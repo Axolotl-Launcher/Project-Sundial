@@ -71,6 +71,12 @@ rather than adding a second logging, tracing, or metrics vocabulary.
 - [ ] If an existing observability helper does not fit, extend `axlauncher_observability` rather than adding a parallel vocabulary. Update this document and [crates.md](crates.md) when a new shared helper or metric category is added.
 - [ ] I confirmed every item in this checklist; every N/A item has a reason in the PR description, and `pnpm standard:check`, `pnpm lifecycle:check`, `pnpm config:check`, and the relevant tests for the touched code pass.
 
+For cancellable worker futures, use `OperationGuard::cancellable()` only when
+all returned results explicitly finish the guard. Dropping a pending future
+then records cancellation. Use `OperationGuard::record_error` for a bounded
+error kind. Seed map metrics count logical queries, including local loot,
+and track their active count and duration across all dependent worker calls.
+
 ## Residency checklist
 
 Evaluate the business nature of every new or changed module or service before

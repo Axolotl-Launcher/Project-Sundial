@@ -22,12 +22,13 @@ const ENGINE_DIRECTORIES: [&str; 7] = [
     "cjson",
 ];
 /// Worker sources: the protocol loop and the original seed map bridge.
-const WORKER_SOURCES: [&str; 8] = [
+const WORKER_SOURCES: [&str; 9] = [
     "seed-map/worker.c",
     "seed-map/ops.c",
     "seed-map/renderer.c",
     "seed-map/features.c",
     "seed-map/details.c",
+    "seed-map/layouts.c",
     "seed-map/extras.c",
     "seed-map/underground_volume.c",
     "seed-map/loot.c",

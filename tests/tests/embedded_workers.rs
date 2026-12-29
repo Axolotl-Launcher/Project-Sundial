@@ -8,8 +8,12 @@ use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
 use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
+#[path = "embedded_workers/discovery.rs"]
+mod discovery;
 #[path = "embedded_workers/jigsaw.rs"]
 mod jigsaw;
+#[path = "embedded_workers/landmarks.rs"]
+mod landmarks;
 #[path = "embedded_workers/log_files.rs"]
 mod log_files;
 #[path = "embedded_workers/native_minecraft.rs"]
@@ -140,13 +144,43 @@ fn assert_seed_map(fixture: &Fixture) {
         assert_eq!(tile.pixels.len(), (TILE_SIZE * TILE_SIZE * 4) as usize);
     }
     assert_seed_features(&renderer, &data);
+    discovery::strongholds(&renderer, &data);
+    discovery::nearby(&renderer, &data);
     assert_city_models(&renderer, &data);
     jigsaw::verify(&renderer, &data);
+    landmarks::verify(&renderer, &data);
     assert_loot_output_limits(&fixture.data);
+    assert_loot_batches(&fixture.data);
     assert_profiles(&renderer, &data);
     assert_underground(&renderer, &data);
     drop(renderer);
     fixture.wait_for_cleanup();
+}
+
+fn assert_loot_batches(data: &DataDir) {
+    use serde_json::{Value, json};
+    let worker = axlauncher_worker::seed_map::Renderer::acquire(0).unwrap();
+    let batch = |rolls: Vec<Value>| {
+        let request = json!({
+            "op": "loot_batch", "seed": "1", "version": 11404,
+            "dimension": 0, "rolls": rolls,
+        });
+        run(worker.call(data, request))
+    };
+    let roll = json!({"name": "chests/pillager_outpost", "loot_seed": "18446744073709551615"});
+    assert!(batch(vec![]).is_err());
+    assert!(batch(vec![roll.clone(); 65]).is_err());
+    for seed in ["", "1.0", "-1", "18446744073709551616"] {
+        let bad = json!({"name":"chests/pillager_outpost","loot_seed": seed});
+        assert!(batch(vec![roll.clone(), bad]).is_err());
+    }
+    let mut rows = vec![roll; 64];
+    rows[1] = json!({"name":"archaeology/trail_ruins_rare","loot_seed":"0"});
+    let result = batch(rows).unwrap();
+    assert_eq!(result.as_array().unwrap().len(), 64);
+    assert_eq!(result[0]["supported"], true);
+    assert_eq!(result[1]["supported"], false);
+    assert_eq!(result[0], result[63]);
 }
 
 fn assert_loot_output_limits(data: &DataDir) {

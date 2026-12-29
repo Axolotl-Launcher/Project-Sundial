@@ -79,3 +79,24 @@ fn coarse_tiles_request_only_markers_that_stay_readable() {
     assert_eq!(mask(64), Feature::Stronghold as u32);
     assert_eq!(mask(256), 0);
 }
+
+#[test]
+fn revisiting_a_world_updates_only_the_supported_slice() {
+    let world = World::new("12345", "26.4", Dimension::Overworld, 128)
+        .unwrap()
+        .with_large_biomes(true)
+        .with_terrain(true, true);
+    let region = Region {
+        x: 0,
+        z: 0,
+        scale: 1,
+        preview: false,
+    };
+    for (level, expected) in [(i32::MIN, -64), (-32, -32), (16, 16), (i32::MAX, 319)] {
+        let restored = world.with_elevation(level);
+        assert_eq!(restored.request(region).unwrap().elevation, expected);
+        assert_eq!(restored.with_elevation(128), world);
+        assert!(restored.same_ores(world));
+        assert!(!restored.same_map(world));
+    }
+}

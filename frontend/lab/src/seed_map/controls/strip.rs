@@ -71,7 +71,10 @@ impl SeedMap {
             false,
             cx,
         )
-        .on_click(cx.listener(|this, _, _, cx| {
+        .on_click(cx.listener(|this, _, window, cx| {
+            window.focus(&this.focus, cx);
+            this.chrome.settings_open = false;
+            this.chrome.nearby.close();
             this.chrome.layers_open = !this.chrome.layers_open;
             cx.notify();
         }));
@@ -79,13 +82,15 @@ impl SeedMap {
             .gap_1()
             .pl_1()
             .flex_shrink_0()
-            .child(
-                Label::new(tr(cx, self.heading_key()))
-                    .text_xs()
-                    .font_weight(axlauncher_ui::FontWeight::EXTRA_BOLD)
-                    .text_color(cx.theme().muted_foreground)
-                    .mr_1(),
-            )
+            .when(self.split.width() >= 835., |row| {
+                row.child(
+                    Label::new(tr(cx, self.heading_key()))
+                        .text_xs()
+                        .font_weight(axlauncher_ui::FontWeight::EXTRA_BOLD)
+                        .text_color(cx.theme().muted_foreground)
+                        .mr_1(),
+                )
+            })
             .child(self.mode_switch(cx))
             .child(names)
             .child(expand)
@@ -102,6 +107,10 @@ impl SeedMap {
             ship: None,
         });
         let named = self.chrome.names;
+        let find = cx.listener(move |this, _, window, cx| {
+            this.open_nearby(Some(kind), window, cx);
+            cx.stop_propagation();
+        });
         div()
             .id(("map-layer", kind as usize))
             .h(px(TOGGLE_SIDE))
@@ -127,10 +136,13 @@ impl SeedMap {
             })
             .when(hidden, |b| b.opacity(HIDDEN_OPACITY))
             .tooltip({
-                let text = layer_tooltip(kind, self.camera.level(), cx);
+                let text = features::layer_tooltip(kind, self.camera.level(), cx);
                 move |window, cx| quiet_tooltip(text.clone(), window, cx)
             })
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_layer(kind, cx)))
+            .when(features::searchable(kind), |button| {
+                button.on_mouse_down(axlauncher_ui::MouseButton::Right, find)
+            })
             .when_some(icon, |b, icon| {
                 b.child(img(icon).size(px(TOGGLE_ICON)).flex_shrink_0())
             })
@@ -163,6 +175,8 @@ impl SeedMap {
             Mode::Underground => Vec::new(),
         };
         options = options.children(toggles);
+        let open = self.chrome.layers_open && self.mode != Mode::Underground;
+        let progress = axlauncher_ui::motion::surface_progress("seed-map-layers", open, window, cx);
         div()
             .relative()
             .flex_shrink_0()
@@ -179,15 +193,12 @@ impl SeedMap {
                     .child(self.strip_heading(cx))
                     .child(options),
             )
-            .when(
-                self.chrome.layers_open && self.mode != Mode::Underground,
-                |strip| {
-                    strip.child(
-                        axlauncher_ui::deferred(self.layer_checklist(window, cx))
-                            .with_priority(CHECKLIST_LAYER),
-                    )
-                },
-            )
+            .when_some(progress, |strip, progress| {
+                strip.child(
+                    axlauncher_ui::deferred(self.layer_checklist(progress, window, cx))
+                        .with_priority(CHECKLIST_LAYER),
+                )
+            })
             .into_any_element()
     }
 
@@ -270,7 +281,12 @@ impl SeedMap {
         rows
     }
 
-    fn layer_checklist(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn layer_checklist(
+        &self,
+        progress: f32,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let actions = if self.mode == Mode::Structures {
             self.structure_actions(cx)
@@ -280,7 +296,14 @@ impl SeedMap {
         let grid = div()
             .id("map-layer-checklist")
             .grid()
-            .grid_cols(4)
+            .grid_cols(if self.split.width() < 640. {
+                2
+            } else if self.split.width() < 900. {
+                3
+            } else {
+                4
+            })
+            .min_h_0()
             .gap_x_3()
             .gap_y_1()
             .p(px(10.))
@@ -296,10 +319,11 @@ impl SeedMap {
         v_flex()
             .id("map-layer-panel")
             .absolute()
-            .top(px(70.))
+            .top(px(70. - 8. * (1. - progress)))
+            .opacity(progress)
             .left(px(-1.))
             .right(px(-1.))
-            .max_h(px(416.))
+            .max_h((self.split.bounds.get().size.height - px(14.)).clamp(px(120.), px(416.)))
             .gap_2()
             .p(px(10.))
             .rounded_md()
@@ -311,6 +335,9 @@ impl SeedMap {
             .child(h_flex().gap_1().children(actions))
             .child(grid)
             .children(range)
+            .when(!self.chrome.layers_open, |panel| {
+                panel.child(div().absolute().inset_0().occlude())
+            })
             .into_any_element()
     }
 
@@ -354,12 +381,4 @@ impl SeedMap {
             )
             .into_any_element()
     }
-}
-
-fn layer_tooltip(kind: Feature, level: i32, cx: &axlauncher_ui::App) -> String {
-    let name = features::label(kind, cx);
-    if level > kind.max_scale() {
-        return tr(cx, "seed-map.zoom-to-show").replace("{layer}", name);
-    }
-    name.to_owned()
 }

@@ -319,13 +319,13 @@ owner = "backend/core/src/desktop/seed_map.rs"
 scope = ["Worker"]
 events = []
 startup = ["Renderer::acquire"]
-run = ["Renderer::render", "Renderer::markers"]
+run = ["Renderer::render", "Renderer::markers", "Renderer::structures_in", "Renderer::structure", "Renderer::loot_many"]
 cancel = ["backend/workers/host/src/seed_map.rs::close"]
 shutdown = ["backend/workers/host/src/seed_map.rs::reap"]
 terminal = []
-deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT"]
+deadline = ["REQUEST_TIMEOUT", "STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT"]
 status = "partial"
-gap = "Renderer lanes have no terminal event of their own; worker lifecycle events are published by the workers service, and cancellation is owned by the worker host close and reap path."
+gap = "Renderer lanes run on demand while leased. Search and loot state are per request, and decoded templates are released after each layout. Lanes have no independent terminal event. The worker host closes and reaps them and the workers service publishes lifecycle events."
 residency = "on-demand"
 
 [[service]]
