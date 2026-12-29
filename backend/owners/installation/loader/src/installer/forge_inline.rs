@@ -10,12 +10,12 @@ use serde_json::{Map, Value, json};
 use super::{InstallerArchive, malformed, read_entry};
 use crate::library;
 
-/// Legacy HTTP Maven repository for Forge files.
+/// Plain HTTP Maven repository for Forge files.
 const FORGE_FILES_MAVEN_HTTP: &str = "http://files.minecraftforge.net/maven";
 /// HTTPS Maven repository for Forge files.
 const FORGE_FILES_MAVEN: &str = "https://files.minecraftforge.net/maven";
-/// Legacy Forge Maven repository host.
-const FORGE_LEGACY_MAVEN: &str = "http://maven.minecraftforge.net";
+/// Insecure HTTP Forge Maven repository host.
+const FORGE_MAVEN_INSECURE: &str = "http://maven.minecraftforge.net";
 
 const FORGE: LoaderKind = LoaderKind::Forge;
 const FORGE_MAVEN: &str = "https://maven.minecraftforge.net";
@@ -217,7 +217,7 @@ fn repository<'a>(name: &str, stated: Option<&'a str>) -> &'a str {
     }
     match stated.map(|url| url.trim_end_matches('/')) {
         None | Some("") => MOJANG_MAVEN,
-        Some(FORGE_FILES_MAVEN_HTTP | FORGE_FILES_MAVEN | FORGE_LEGACY_MAVEN) => FORGE_MAVEN,
+        Some(FORGE_FILES_MAVEN_HTTP | FORGE_FILES_MAVEN | FORGE_MAVEN_INSECURE) => FORGE_MAVEN,
         Some(url) => url,
     }
 }

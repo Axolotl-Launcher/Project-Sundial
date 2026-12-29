@@ -1695,14 +1695,7 @@ name = "FORGE_FILES_MAVEN_HTTP"
 owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
 kind = "url"
 value = "\"http://files.minecraftforge.net/maven\""
-summary = "Legacy HTTP Maven repository for Forge files."
-
-[[parameter]]
-name = "FORGE_LEGACY_MAVEN"
-owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
-kind = "url"
-value = "\"http://maven.minecraftforge.net\""
-summary = "Legacy Forge Maven repository host."
+summary = "Plain HTTP Maven repository for Forge files."
 
 [[parameter]]
 name = "FORGE_MAVEN"
@@ -1710,6 +1703,13 @@ owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
 kind = "url"
 value = "\"https://maven.minecraftforge.net\""
 summary = "Forge Maven repository."
+
+[[parameter]]
+name = "FORGE_MAVEN_INSECURE"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"http://maven.minecraftforge.net\""
+summary = "Insecure HTTP Forge Maven repository host."
 
 [[parameter]]
 name = "MAVEN_CENTRAL"
