@@ -36,7 +36,7 @@ impl Default for Split {
 }
 
 impl Split {
-    fn width(&self) -> f32 {
+    pub(super) fn width(&self) -> f32 {
         f32::from(self.bounds.get().size.width).max(1.)
     }
 

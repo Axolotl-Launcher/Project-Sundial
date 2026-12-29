@@ -7,7 +7,7 @@ use super::{Request, fetch};
 use crate::i18n::tr;
 use crate::seed_map::details::{
     Inspector, landmarks,
-    projection::{CONTAINER_COLOR, PIN_BORDER, PinHit, Target, WIDTH},
+    projection::{PIN_BORDER, PinHit, Target, WIDTH},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -38,6 +38,7 @@ impl Inspector {
             return;
         }
         self.hover = hit;
+        self.loot.preview_job = None;
         if let Some(Target::Container(id)) = target {
             self.preview_loot(id, cx);
         }
@@ -59,26 +60,27 @@ impl Inspector {
             root,
             world,
             marker: self.marker,
-            wanted: vec![container],
+            missing: vec![container],
             cached: vec![(id, None)],
         };
         let job = cx.background_spawn(fetch(request));
-        cx.spawn(async move |view, cx| {
+        self.loot.preview_job = Some(cx.spawn(async move |view, cx| {
             let results = job.await;
             let update = view.update(cx, |panel, cx| panel.hover_loaded(results, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Structure inspector closed"));
-        })
-        .detach();
+        }));
     }
 
     fn hover_loaded(
         &mut self,
-        results: Result<Vec<(u32, super::Loot)>, String>,
+        results: Result<Vec<(u32, super::Loot)>, super::QueryError>,
         cx: &mut Context<'_, Self>,
     ) {
         match results {
-            Ok(results) => self.remember(&results),
-            Err(error) => tracing::debug!(%error, "Could not preview chest loot"),
+            Ok(results) => self.loot.remember(&results),
+            Err(error) => {
+                tracing::debug!(error_kind = error.kind(), "Could not preview chest loot")
+            }
         }
         cx.notify();
     }
@@ -134,7 +136,7 @@ impl Inspector {
                             .size(px(side))
                             .border(px(scale))
                             .border_color(rgb(PIN_BORDER))
-                            .bg(rgb(CONTAINER_COLOR)),
+                            .bg(rgb(hover.color)),
                     )
                 })
                 .child(card)

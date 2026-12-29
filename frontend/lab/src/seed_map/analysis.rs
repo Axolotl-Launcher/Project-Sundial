@@ -12,7 +12,7 @@ use super::{Mode, SeedMap, features};
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        Dimension, Feature, World,
+        Dimension, Feature, Marker, World,
         discovery::Rect,
         ores::{ORE_MIN_VERSION, OreKind},
     },
@@ -44,10 +44,12 @@ const MINERALS: [OreKind; 13] = [
 ];
 
 /// Structures whose containers the loot search reads.
-const LOOT_STRUCTURES: [Feature; 15] = [
+const LOOT_STRUCTURES: [Feature; 17] = [
     Feature::Village,
     Feature::TrialChambers,
     Feature::Outpost,
+    Feature::Mansion,
+    Feature::TrailRuins,
     Feature::Shipwreck,
     Feature::AncientCity,
     Feature::RuinedPortal,
@@ -108,6 +110,7 @@ pub(super) struct Area {
 enum AnalysisAction {
     Close,
     Locate([i32; 2]),
+    Inspect(Marker, u32),
 }
 impl EventEmitter<AnalysisAction> for AreaPanel {}
 
@@ -119,6 +122,7 @@ pub(super) struct AreaPanel {
     min_y: Entity<InputState>,
     max_y: Entity<InputState>,
     query: Entity<InputState>,
+    scroll: axlauncher_ui::ListState,
     generation: u64,
     task: Option<Task<()>>,
     status: Status,
@@ -142,11 +146,6 @@ fn heights(world: World) -> [i32; 2] {
 }
 
 impl SeedMap {
-    /// Whether the split shows a side pane: structure details or area analysis.
-    pub(super) fn side_open(&self) -> bool {
-        self.details.is_some() || self.area.panel.is_some()
-    }
-
     fn analysis_scope(&self, cx: &axlauncher_ui::App) -> Option<Scope> {
         let (root, world) = (self.root.clone()?, self.world?);
         let minerals = if world.version_code() >= ORE_MIN_VERSION {
@@ -196,7 +195,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.area.panel.as_ref() != Some(panel) {
+        if self.area.panel.as_ref() != Some(panel) || self.details.is_some() {
             return;
         }
         match *action {
@@ -205,13 +204,12 @@ impl SeedMap {
                 cx.notify();
             }
             AnalysisAction::Locate(at) => self.locate_chest(at, window, cx),
+            AnalysisAction::Inspect(marker, id) => {
+                self.open_inspector(marker, Some(id), window, cx);
+                window.focus(&self.focus, cx);
+                cx.notify();
+            }
         }
-    }
-
-    /// Clears the selection and its pane when the world it analyzed changes.
-    pub(super) fn close_analysis(&mut self) {
-        self.area.selected = None;
-        self.area.panel = None;
     }
 
     pub(super) fn cancel_analysis(&self, cx: &mut Context<'_, Self>) {
@@ -221,6 +219,8 @@ impl SeedMap {
     }
 
     fn locate_chest(&mut self, at: [i32; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.remember_jump(self.dimension, at);
+        self.clear_selection();
         self.center_on(at, window, cx);
         self.pin = Some(at);
         self.pick = super::Pick::Point;
@@ -258,6 +258,7 @@ impl AreaPanel {
             min_y,
             max_y,
             query,
+            scroll: super::rows::state(),
             generation: 0,
             task: None,
             status: Status::Idle,
@@ -327,6 +328,7 @@ impl AreaPanel {
 
     /// Starts a run and returns its generation; replies from older runs are dropped.
     fn begin(&mut self, total: usize, discovering: bool) -> u64 {
+        self.scroll.reset(1);
         self.generation += 1;
         self.status = Status::Running;
         self.progress = Progress {

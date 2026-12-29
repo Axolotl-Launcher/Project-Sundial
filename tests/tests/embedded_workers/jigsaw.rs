@@ -193,8 +193,12 @@ fn trial_chambers(layout: &Layout) {
 }
 
 fn loot(renderer: &Renderer, data: &DataRoot, world: World, marker: Marker, layout: &Layout) {
-    for c in layout.insight.containers() {
+    let containers = layout.insight.containers().cloned().collect::<Vec<_>>();
+    let group = run(renderer.loot_many(data, world, marker, &containers));
+    assert_eq!(group.len(), containers.len());
+    for (c, batched) in containers.iter().zip(group) {
         let result = run(renderer.loot(data, world, marker, c)).unwrap();
+        assert_eq!(batched.as_ref().unwrap(), &result, "container {}", c.id);
         assert!(result.supported && !result.truncated, "{c:?}: {result:?}");
         assert_eq!(result.estimated, c.estimated);
         let expected = match (marker.kind, c.id) {

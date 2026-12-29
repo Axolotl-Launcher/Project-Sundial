@@ -17,11 +17,14 @@ use std::{
 use xz2::write::XzEncoder;
 use zip::ZipArchive;
 
-use super::{Snapshot, colors};
+use super::{BlockShape, Snapshot, colors};
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Server = ZipArchive<Cursor<Vec<u8>>>;
 const VERSIONS: &[(&str, i32)] = &[
+    ("1.11.2", 11100),
+    ("1.12.2", 11200),
+    ("1.13.2", 11300),
     ("1.14.4", 11400),
     ("1.15.2", 11500),
     ("1.16.1", 11601),
@@ -56,6 +59,8 @@ struct State {
     // Block states before Java 26.3 store the ID in Name.
     #[serde(alias = "Name")]
     id: String,
+    #[serde(default, alias = "Properties")]
+    properties: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -68,14 +73,16 @@ struct Block {
 #[derive(Deserialize)]
 struct Tag {
     final_state: Option<String>,
+    metadata: Option<String>,
 }
 
 #[derive(Default, Serialize)]
 struct Pack {
     colors: Vec<[u8; 3]>,
+    shapes: BTreeMap<u16, BlockShape>,
     templates: BTreeMap<String, Vec<Snapshot>>,
     #[serde(skip)]
-    indices: HashMap<String, u16>,
+    indices: HashMap<BlockShape, HashMap<String, u16>>,
 }
 
 fn server(file: &Path) -> Result<Server> {
@@ -96,33 +103,134 @@ fn server(file: &Path) -> Result<Server> {
     Ok(jar)
 }
 
-fn template_path(entry: &str) -> Option<&str> {
+fn template_path(entry: &str) -> Option<String> {
+    if let Some(label) = entry
+        .strip_prefix("assets/minecraft/structures/mansion/")
+        .and_then(|entry| entry.strip_suffix(".nbt"))
+    {
+        let suffix = match label {
+            "carpet_south" | "carpet_west" | "indoors_door" | "indoors_wall" => "_1",
+            _ => "",
+        };
+        return Some(format!("woodland_mansion/{label}{suffix}"));
+    }
     let name = entry
         .strip_prefix("data/minecraft/structure/")
         .or_else(|| entry.strip_prefix("data/minecraft/structures/"))?
         .strip_suffix(".nbt")?;
     let (family, _) = name.split_once('/')?;
+    if matches!(
+        name,
+        "pillager_outpost/base_plate" | "pillager_outpost/feature_plate"
+    ) {
+        return None;
+    }
     matches!(
         family,
-        "village" | "bastion" | "ancient_city" | "trial_chambers"
+        "village"
+            | "bastion"
+            | "ancient_city"
+            | "trial_chambers"
+            | "woodland_mansion"
+            | "pillager_outpost"
+            | "trail_ruins"
     )
-    .then_some(name)
+    .then(|| name.to_owned())
+}
+
+// Before the flattening, wood and textile variants lived in the block state.
+fn flatten(state: &mut State) {
+    let name = state.id.trim_start_matches("minecraft:");
+    let (key, material) = match name {
+        "planks" => ("variant", "planks"),
+        "log" | "log2" => ("variant", "log"),
+        "leaves" | "leaves2" => ("variant", "leaves"),
+        "wooden_slab" => ("variant", "slab"),
+        "wool" | "carpet" | "stained_glass" => ("color", name),
+        _ => return,
+    };
+    if let Some(variant) = state.properties.get(key) {
+        let prefix = if variant == "silver" {
+            "light_gray"
+        } else {
+            variant
+        };
+        state.id = format!("minecraft:{prefix}_{material}");
+    }
+}
+
+const DIRECTIONS: [&str; 4] = ["north", "east", "south", "west"];
+
+fn geometry(state: &State) -> BlockShape {
+    let name = state.id.trim_start_matches("minecraft:");
+    let property = |key: &str| state.properties.get(key).map_or("", String::as_str);
+    let connections = || {
+        DIRECTIONS
+            .iter()
+            .enumerate()
+            .filter(|(_, side)| property(side) == "true")
+            .fold(0, |mask, (i, _)| mask | 1 << i)
+    };
+    match name {
+        "chain" | "iron_chain" if property("axis") == "y" => BlockShape::Chain,
+        "iron_bars" => BlockShape::Bars(connections()),
+        _ if name.ends_with("_pane") => BlockShape::Pane(connections()),
+        _ if name.ends_with("_fence") => BlockShape::Fence(connections()),
+        _ if name.ends_with("_carpet") => BlockShape::Carpet,
+        _ if name.ends_with("_slab") => match (property("type"), property("half")) {
+            ("double", _) => BlockShape::Cube,
+            ("top", _) | (_, "top") => BlockShape::UpperSlab,
+            _ => BlockShape::LowerSlab,
+        },
+        _ if name.ends_with("_stairs") => {
+            let Some(facing) = DIRECTIONS
+                .iter()
+                .position(|side| *side == property("facing"))
+            else {
+                return BlockShape::Cube;
+            };
+            // A north-facing stair rises along its north-west and north-east quarters.
+            let north: u8 = match property("shape") {
+                "outer_left" => 0b1000,
+                "outer_right" => 0b0001,
+                "inner_left" => 0b1101,
+                "inner_right" => 0b1011,
+                _ => 0b1001,
+            };
+            let corners = ((north << facing) | (north >> (4 - facing))) & 15;
+            BlockShape::Stairs {
+                corners,
+                inverted: property("half") == "top",
+            }
+        }
+        _ => BlockShape::Cube,
+    }
 }
 
 impl Pack {
-    fn index(&mut self, block: &str, village: bool, colors: &colors::Colors) -> Result<u16> {
+    fn index(
+        &mut self,
+        block: &str,
+        shape: BlockShape,
+        ignore_air: bool,
+        colors: &colors::Colors,
+    ) -> Result<u16> {
         let name = block.trim_start_matches("minecraft:");
         match name {
             "structure_void" | "structure_block" => return Ok(0),
-            "air" | "cave_air" | "void_air" => return Ok(u16::from(!village)),
+            "air" | "cave_air" | "void_air" => return Ok(u16::from(!ignore_air)),
             _ => {}
         }
-        if let Some(&index) = self.indices.get(name) {
+        let entries = self.indices.entry(shape).or_default();
+        if let Some(&index) = entries.get(name) {
             return Ok(index);
         }
         // Reserve 0 for no change and 1 for clearing previously placed blocks.
         let index = u16::try_from(self.colors.len() + 2)?;
-        self.indices.insert(name.to_owned(), index);
+        entries.insert(name.to_owned(), index);
+        if shape != BlockShape::Cube {
+            self.shapes.insert(index, shape);
+        }
         self.colors.push(colors.rgb(name));
         Ok(index)
     }
@@ -132,7 +240,7 @@ fn record(
     pack: &mut Pack,
     name: &str,
     since: i32,
-    data: Structure,
+    mut data: Structure,
     colors: &colors::Colors,
 ) -> Result<()> {
     let size = data.size;
@@ -141,8 +249,12 @@ fn record(
     }
     let [width, height, depth] = size;
     let mut cells = vec![0; usize::try_from(width * height * depth)?];
+    if since < 11300 {
+        data.palette.iter_mut().for_each(flatten);
+    }
     let palette = &data.palette;
-    let village = name.starts_with("village/");
+    let shapes: Vec<_> = palette.iter().map(geometry).collect();
+    let ignore_air = name.starts_with("village/") || name.starts_with("pillager_outpost/");
     for block in data.blocks {
         let [x, y, z] = block.pos;
         if (0..3).any(|i| !(0..size[i]).contains(&block.pos[i])) {
@@ -160,9 +272,17 @@ fn record(
                 .and_then(|tag| tag.final_state.as_deref())
                 .unwrap_or("air");
             id = state.split_once('[').map_or(state, |(kind, _)| kind);
+        } else if id == "minecraft:structure_block"
+            && block
+                .nbt
+                .as_ref()
+                .and_then(|tag| tag.metadata.as_deref())
+                .is_some_and(|tag| tag.starts_with("Chest"))
+        {
+            id = "minecraft:chest";
         }
         let index = usize::try_from(x + width * (z + depth * y))?;
-        cells[index] = pack.index(id, village, colors)?;
+        cells[index] = pack.index(id, shapes[block.state], ignore_air, colors)?;
     }
     let runs = cells
         .chunk_by(|a, b| a == b)
@@ -188,7 +308,7 @@ fn add_version(
     for entry in jar.file_names() {
         let entry = entry?;
         if let Some(name) = template_path(&entry) {
-            entries.push((entry.to_string(), name.to_owned()));
+            entries.push((entry.to_string(), name));
         }
     }
     if entries.is_empty() {
@@ -218,6 +338,10 @@ fn verify_sources(folder: &Path, assets: &Path, colors: &colors::Colors) -> Resu
     }
     let actual = super::pack()?;
     assert_eq!(expected.colors, actual.colors);
+    assert_eq!(expected.shapes.len(), actual.shapes.len());
+    for (index, shape) in expected.shapes {
+        assert_eq!(shape, actual.shapes[&index]);
+    }
     assert_eq!(expected.templates.len(), actual.templates.len());
     for (name, snapshots) in expected.templates {
         assert_eq!(snapshots, actual.templates[&name], "{name}");

@@ -51,17 +51,67 @@ fn viewport_is_covered_by_aligned_tiles_at_every_scale() {
     }
 }
 
-#[test]
-fn continuous_drag_moves_before_release_and_does_not_select_a_pin() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
+pub(super) fn map_window(
+    app: &TestAppContext,
+    reduced: bool,
+) -> gpui::Result<(VisualTestContext, Entity<SeedMap>)> {
+    let (handle, panel) = axlauncher_ui::test_window!(app, move |cx| {
         kit::init(cx);
+        cx.set_reduce_motion(reduced);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
         })
     })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let window = VisualTestContext::from_window(handle, app);
     window.run_until_parked();
+    Ok((window, panel))
+}
+
+pub(super) fn map_button(
+    window: &mut VisualTestContext,
+    id: impl Into<ElementId>,
+) -> Bounds<Pixels> {
+    window.run_until_parked();
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let path = id.into();
+        accessibility_snapshots(window)
+            .iter()
+            .find(|node| node.path().last() == Some(&path))
+            .unwrap_or_else(|| panic!("missing {path:?}"))
+            .bounds()
+    })
+}
+
+#[test]
+fn short_map_keeps_both_popup_actions_clear_of_the_selected_point() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
+    window.simulate_resize(size(px(515.), px(508.)));
+    window.run_until_parked();
+    let bounds = app.read(|cx| panel.read(cx).camera.bounds);
+    let pin = bounds.center();
+    window.simulate_click(pin, Modifiers::default());
+    for id in ["map-teleport", "map-draft-marker"] {
+        let action = map_button(&mut window, id);
+        assert!(bounds.contains(&action.origin) && bounds.contains(&action.bottom_right()));
+        assert!(!action.contains(&pin));
+    }
+    app.read(|cx| assert!(!panel.read(cx).show_bottom_bar()));
+    window.update(|_, cx| {
+        panel.update(cx, |map, _| {
+            map.camera.move_to([10000., 0.]);
+            assert!(map.show_bottom_bar());
+        })
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn continuous_drag_moves_before_release_and_does_not_select_a_pin() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
     let bounds = window.update(|_, cx| panel.read(cx).camera.bounds);
     assert!(bounds.size.width > px(0.) && bounds.size.height > px(0.));
     let start = bounds.center();

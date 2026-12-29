@@ -38,6 +38,10 @@ pub(in crate::seed_map::details) fn mob<'a>(id: &'a str, cx: &App) -> &'a str {
         "slime" => "seed-map.jigsaw.mob-slime",
         "silverfish" => "seed-map.jigsaw.mob-silverfish",
         "magma_cube" => "seed-map.jigsaw.mob-magma-cube",
+        "vindicator" => "seed-map.jigsaw.mob-vindicator",
+        "evoker" => "seed-map.jigsaw.mob-evoker",
+        "iron_golem" => "seed-map.jigsaw.mob-iron-golem",
+        "allay" => "seed-map.jigsaw.mob-allay",
         _ => return id,
     };
     tr(cx, key)
@@ -45,6 +49,9 @@ pub(in crate::seed_map::details) fn mob<'a>(id: &'a str, cx: &App) -> &'a str {
 
 pub(super) fn table_key(path: &str) -> Option<&'static str> {
     Some(match path {
+        "chests/woodland_mansion" => "seed-map.mansion.loot",
+        "archaeology/trail_ruins_common" => "seed-map.trail.common",
+        "archaeology/trail_ruins_rare" => "seed-map.trail.rare",
         "chests/ancient_city" => "seed-map.jigsaw.loot-chests-ancient-city",
         "chests/ancient_city_ice_box" => "seed-map.jigsaw.loot-chests-ancient-city-ice-box",
         "chests/village/village_plains_house" => "seed-map.jigsaw.loot-chests-village-plains-house",

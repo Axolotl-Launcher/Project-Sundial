@@ -55,6 +55,9 @@ pub use drop_text::drop_window;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;
+
+/// Match compact controls when measuring adjacent content and placeholders.
+pub use tokens::{COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, SELECT_TEXT as COMPACT_TEXT};
 #[path = "shell/workflow.rs"]
 pub mod workflow;
 
