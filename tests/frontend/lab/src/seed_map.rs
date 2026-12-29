@@ -67,15 +67,18 @@ pub(super) fn map_window(
     Ok((window, panel))
 }
 
-pub(super) fn map_button(window: &mut VisualTestContext, id: &'static str) -> Bounds<Pixels> {
+pub(super) fn map_button(
+    window: &mut VisualTestContext,
+    id: impl Into<ElementId>,
+) -> Bounds<Pixels> {
     window.run_until_parked();
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let path = ElementId::from(id);
+        let path = id.into();
         accessibility_snapshots(window)
             .iter()
             .find(|node| node.path().last() == Some(&path))
-            .unwrap_or_else(|| panic!("missing {id}"))
+            .unwrap_or_else(|| panic!("missing {path:?}"))
             .bounds()
     })
 }

@@ -101,6 +101,7 @@ impl SeedMap {
         let loading = self.tiles.loading() || self.mode == super::Mode::Ores;
         let horizontal = x_positions(width, short)
             .into_iter()
+            .filter(|_| !(short && self.chrome.nearby.open))
             .filter(|at| !loading || (*at as f32 - width / 2.).abs() > 128.);
         for (i, at) in horizontal.enumerate() {
             let offset = px(at as f32);
@@ -150,6 +151,7 @@ impl SeedMap {
         };
         if self.chrome.layers_open
             || self.chrome.settings_open
+            || self.chrome.nearby.open
             || self.underground_mode()
             || width < 560.
         {

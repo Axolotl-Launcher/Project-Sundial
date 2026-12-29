@@ -62,8 +62,7 @@ impl SeedMap {
         self.stop_measuring();
         self.close_analysis();
         self.clear_selection();
-        self.chrome.layers_open = false;
-        self.chrome.settings_open = false;
+        self.chrome.dismiss_panels();
         self.ensure_ore_selection(cx);
         self.refresh(cx);
     }

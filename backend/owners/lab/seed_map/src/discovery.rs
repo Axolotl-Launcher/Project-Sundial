@@ -5,6 +5,9 @@
 
 use super::{DataDir, Feature, InvalidSlice, Layers, Marker, Region, Renderer, TILE_SIZE, World};
 
+mod nearby;
+pub use nearby::{NEARBY_RADII, NearbySearch};
+
 /// Every structure with loot stays readable at this scale, so one pass finds them all.
 const DISCOVERY_SCALE: i32 = 4;
 

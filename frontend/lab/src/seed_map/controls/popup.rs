@@ -74,8 +74,7 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) {
         self.drafting = false;
-        self.chrome.layers_open = false;
-        self.chrome.settings_open = false;
+        self.chrome.dismiss_panels();
         let world = self.camera.world(at).map(|v| v.floor() as i32);
         if self.chrome.measuring {
             self.measure(world);
@@ -126,8 +125,7 @@ impl SeedMap {
     pub(super) fn draft_at(&mut self, at: Point<Pixels>, cx: &mut Context<'_, Self>) {
         self.stop_measuring();
         self.clear_selection();
-        self.chrome.settings_open = false;
-        self.chrome.layers_open = false;
+        self.chrome.dismiss_panels();
         self.pin = Some(self.camera.world(at).map(|v| v.floor() as i32));
         self.pick = Pick::Point;
         self.drafting = true;
@@ -338,9 +336,9 @@ impl SeedMap {
     }
 
     pub(super) fn popup_anchor(&self) -> Option<([i32; 2], Point<Pixels>)> {
-        let at = self
-            .pin
-            .filter(|_| self.details.is_none() && !self.chrome.settings_open)?;
+        let at = self.pin.filter(|_| {
+            self.details.is_none() && !self.chrome.settings_open && !self.chrome.nearby.open
+        })?;
         let screen = self.camera.screen(at);
         self.camera
             .bounds

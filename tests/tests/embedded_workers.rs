@@ -145,6 +145,7 @@ fn assert_seed_map(fixture: &Fixture) {
     }
     assert_seed_features(&renderer, &data);
     discovery::strongholds(&renderer, &data);
+    discovery::nearby(&renderer, &data);
     assert_city_models(&renderer, &data);
     jigsaw::verify(&renderer, &data);
     landmarks::verify(&renderer, &data);

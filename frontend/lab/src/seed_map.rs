@@ -33,6 +33,8 @@ mod markers;
 mod mode;
 #[path = "seed_map/navigation/motion.rs"]
 mod motion;
+#[path = "seed_map/overlays/nearby.rs"]
+mod nearby;
 #[path = "seed_map/ores/art.rs"]
 mod ore_art;
 #[path = "seed_map/ores/marks.rs"]
@@ -92,6 +94,7 @@ use tiles::Tiles;
 /// Map surface toggles that do not change the generated world.
 #[derive(Default)]
 struct Chrome {
+    nearby: nearby::Nearby,
     names: bool,
     layers_open: bool,
     settings_open: bool,
@@ -294,6 +297,7 @@ impl SeedMap {
     }
 
     pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
+        self.chrome.nearby = nearby::Nearby::default();
         self.cancel_analysis(cx);
         self.root = None;
         self.underground = None;
@@ -311,6 +315,7 @@ impl SeedMap {
 
     pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.refresh_configuration_labels(window, cx);
+        self.chrome.nearby.refresh_labels(window, cx);
         cx.notify();
         let Some(inspector) = &self.details else {
             return;
@@ -338,6 +343,7 @@ impl SeedMap {
         let world = match self.configured_world(self.dimension, cx) {
             Ok(world) => world,
             Err(error) => {
+                self.chrome.nearby.close();
                 self.error = Some(error);
                 self.tiles.stop();
                 cx.notify();

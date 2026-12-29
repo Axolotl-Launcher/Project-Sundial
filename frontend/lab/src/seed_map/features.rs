@@ -73,6 +73,25 @@ pub(super) fn visible(selected: Layers, dimension: Dimension) -> Layers {
     }
     layers
 }
+
+pub(super) fn searchable(kind: Feature) -> bool {
+    !matches!(kind, Feature::Spawn | Feature::SlimeChunk)
+}
+
+pub(super) fn layer_tooltip(kind: Feature, level: i32, cx: &App) -> String {
+    let name = label(kind, cx);
+    let mut text = if level > kind.max_scale() {
+        tr(cx, "seed-map.zoom-to-show").replace("{layer}", name)
+    } else {
+        name.to_owned()
+    };
+    if searchable(kind) {
+        text.push_str(" · ");
+        text.push_str(tr(cx, "seed-map.nearby.layer-hint"));
+    }
+    text
+}
+
 pub(super) fn label(feature: Feature, cx: &App) -> &'static str {
     let key = match feature {
         Feature::Village => "seed-map.feature.village",

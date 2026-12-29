@@ -15,6 +15,13 @@ positions, including its version and biome size. Before 1.19.3 the biome search
 also advances the ring generator, so the worker resolves those rings in order.
 Newer releases can skip biome searches outside the requested region.
 
+[Nearby search](src/discovery/nearby.rs) uses marker-only requests for a
+single structure type, independent of the viewport and enabled layers. It
+returns up to eight structure starts within 1,024, 4,096 or 16,384 blocks
+of the origin. The distance to each unscanned region bounds its nearest
+possible start. Rows appear only once even a tie cannot change their order.
+Changing type, radius, dimension or world cancels the old search.
+
 Java 26.4 worlds (data version 5136) use the engine's `MC_26_4` rules.
 The 81 non-jigsaw templates share the 26.3 pack because only their data
 version changed. The map and loot inspector use the selected release's

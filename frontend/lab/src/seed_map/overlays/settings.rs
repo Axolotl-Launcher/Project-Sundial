@@ -63,6 +63,36 @@ impl SeedMap {
             .into_any_element()
     }
 
+    pub(in crate::seed_map) fn map_flyout(
+        &self,
+        width: f32,
+        progress: f32,
+        cx: &axlauncher_ui::App,
+    ) -> (
+        axlauncher_ui::Div,
+        axlauncher_ui::Pixels,
+        axlauncher_ui::Pixels,
+    ) {
+        let viewport = self.camera.bounds.size;
+        let bottom = if self.short_map() { EDGE } else { 80. };
+        let top = if self.short_map() { EDGE } else { 28. };
+        let height = (f32::from(viewport.height) - bottom - top).clamp(72., 448.);
+        let panel = floating(cx)
+            .right(px(EDGE))
+            .opacity(progress)
+            .w((viewport.width - px(EDGE * 2.)).max(px(0.)).min(px(width)))
+            .max_h(px(height))
+            .p_3();
+        (panel, px(height), px(bottom - 8. * (1. - progress)))
+    }
+
+    pub(in crate::seed_map) fn scroll_flyout(
+        panel: axlauncher_ui::Div,
+        id: impl Into<axlauncher_ui::ElementId>,
+    ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
+        panel.id(id).overflow_y_scroll()
+    }
+
     pub(in crate::seed_map) fn settings_panel(
         &self,
         window: &mut Window,
@@ -70,19 +100,9 @@ impl SeedMap {
     ) -> Option<AnyElement> {
         let open = self.chrome.settings_open;
         let progress = motion::surface_progress("seed-map-settings", open, window, cx)?;
-        let viewport = self.camera.bounds.size;
-        let bottom = if self.short_map() { EDGE } else { 80. };
-        let height = (f32::from(viewport.height) - bottom - EDGE).clamp(72., 448.);
+        let (panel, _, bottom) = self.map_flyout(288., progress, cx);
         let surfaces = SurfaceLevels::current(cx);
-        let panel = floating(cx)
-            .id("map-settings-panel")
-            .right(px(EDGE))
-            .bottom(px(bottom - 8. * (1. - progress)))
-            .opacity(progress)
-            .w((viewport.width - px(EDGE * 2.)).max(px(0.)).min(px(288.)))
-            .max_h(px(height))
-            .p_3()
-            .overflow_y_scroll()
+        let panel = Self::scroll_flyout(panel.bottom(bottom), "map-settings-panel")
             .child(self.settings_header(cx))
             .child(self.setting_row(
                 "seed-map.chunk-coordinates",

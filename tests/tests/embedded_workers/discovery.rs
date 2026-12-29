@@ -6,8 +6,27 @@
 use super::run;
 use axlauncher_core::desktop::{
     data::DataRoot,
-    seed_map::{Dimension, Feature, Region, Renderer, World},
+    seed_map::{Dimension, Feature, Region, Renderer, World, discovery::NearbySearch},
 };
+
+pub(super) fn nearby(renderer: &Renderer, data: &DataRoot) {
+    let world = World::new("12345", "26.4", Dimension::Overworld, 64).unwrap();
+    for (kind, radius, nearest) in [
+        (Feature::Outpost, 1024, Some([272, -960])),
+        (Feature::TrailRuins, 1024, Some([608, 32])),
+        (Feature::Monument, 4096, Some([608, -1840])),
+        (Feature::Mansion, 4096, None),
+        (Feature::Mansion, 16384, Some([4656, 7056])),
+    ] {
+        let mut query = NearbySearch::new(kind, [0; 2], radius);
+        while let Some(region) = query.next_region() {
+            let starts =
+                run(renderer.structures_in(data, world, region, query.bounds(), &[kind])).unwrap();
+            query.accept(&starts);
+        }
+        assert_eq!(query.hits().first().map(|m| m.at), nearest, "{kind:?}");
+    }
+}
 
 pub(super) fn strongholds(renderer: &Renderer, data: &DataRoot) {
     let world = World::new("12345", "26.4", Dimension::Overworld, 64).unwrap();

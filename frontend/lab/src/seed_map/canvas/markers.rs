@@ -10,7 +10,7 @@ pub(super) fn icon_scale(scale: f64) -> f32 {
 }
 
 impl SeedMap {
-    /// Markers of the current level whose tiles touch the view, in stable tile order.
+    /// Keep a selected start visible during tile changes and at coarser zoom levels.
     pub(super) fn markers(&self) -> Vec<Marker> {
         let level = self.camera.level();
         let mut regions = self
@@ -25,9 +25,12 @@ impl SeedMap {
             .collect::<Vec<_>>();
         regions.sort_unstable_by_key(|(key, _)| (key.x, key.z));
         let padded = self.camera.bounds.dilate(axlauncher_ui::px(28.));
+        let selected = self.selected_marker();
         regions
             .into_iter()
             .flat_map(|(_, tile)| tile.markers.iter().copied())
+            .filter(|marker| Some(*marker) != selected)
+            .chain(selected)
             .filter(|marker| padded.contains(&self.camera.screen(marker.at)))
             .collect()
     }

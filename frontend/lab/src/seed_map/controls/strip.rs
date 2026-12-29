@@ -74,6 +74,7 @@ impl SeedMap {
         .on_click(cx.listener(|this, _, window, cx| {
             window.focus(&this.focus, cx);
             this.chrome.settings_open = false;
+            this.chrome.nearby.close();
             this.chrome.layers_open = !this.chrome.layers_open;
             cx.notify();
         }));
@@ -106,6 +107,10 @@ impl SeedMap {
             ship: None,
         });
         let named = self.chrome.names;
+        let find = cx.listener(move |this, _, window, cx| {
+            this.open_nearby(Some(kind), window, cx);
+            cx.stop_propagation();
+        });
         div()
             .id(("map-layer", kind as usize))
             .h(px(TOGGLE_SIDE))
@@ -131,10 +136,13 @@ impl SeedMap {
             })
             .when(hidden, |b| b.opacity(HIDDEN_OPACITY))
             .tooltip({
-                let text = layer_tooltip(kind, self.camera.level(), cx);
+                let text = features::layer_tooltip(kind, self.camera.level(), cx);
                 move |window, cx| quiet_tooltip(text.clone(), window, cx)
             })
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_layer(kind, cx)))
+            .when(features::searchable(kind), |button| {
+                button.on_mouse_down(axlauncher_ui::MouseButton::Right, find)
+            })
             .when_some(icon, |b, icon| {
                 b.child(img(icon).size(px(TOGGLE_ICON)).flex_shrink_0())
             })
@@ -373,12 +381,4 @@ impl SeedMap {
             )
             .into_any_element()
     }
-}
-
-fn layer_tooltip(kind: Feature, level: i32, cx: &axlauncher_ui::App) -> String {
-    let name = features::label(kind, cx);
-    if level > kind.max_scale() {
-        return tr(cx, "seed-map.zoom-to-show").replace("{layer}", name);
-    }
-    name.to_owned()
 }

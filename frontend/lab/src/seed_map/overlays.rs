@@ -54,7 +54,10 @@ impl SeedMap {
     }
 
     pub(super) fn show_bottom_bar(&self) -> bool {
-        !self.short_map() || !(self.chrome.settings_open || self.popup_anchor().is_some())
+        !self.short_map()
+            || !(self.chrome.settings_open
+                || self.chrome.nearby.open
+                || self.popup_anchor().is_some())
     }
 
     fn controls_stack(&self, cx: &axlauncher_ui::App) -> Div {
@@ -128,6 +131,7 @@ impl SeedMap {
         )
         .on_click(cx.listener(|this, _, window, cx| {
             window.focus(&this.focus, cx);
+            this.chrome.nearby.close();
             this.toggle_ruler();
             cx.notify();
         }));
@@ -141,6 +145,7 @@ impl SeedMap {
         .on_click(cx.listener(|this, _, window, cx| {
             window.focus(&this.focus, cx);
             this.chrome.layers_open = false;
+            this.chrome.nearby.close();
             this.chrome.settings_open = !this.chrome.settings_open;
             cx.notify();
         }));
@@ -283,11 +288,14 @@ impl SeedMap {
                 "map-nearby",
                 IconName::Search,
                 "seed-map.search-nearby",
-                false,
+                self.chrome.nearby.open,
                 cx,
             )
-            .disabled(self.markers().is_empty())
-            .on_click(cx.listener(|this, _, window, cx| this.nearest_feature(window, cx)));
+            .tooltip(tr(cx, "seed-map.nearby.shortcut"))
+            .disabled(
+                self.world.is_none() || self.error.is_some() || self.nearby_choices(cx).is_empty(),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_nearby(window, cx)));
         floating(cx)
             .id("map-bottom-toolbar")
             .left(px(EDGE))

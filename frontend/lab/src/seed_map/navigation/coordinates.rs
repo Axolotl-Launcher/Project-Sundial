@@ -133,8 +133,7 @@ impl SeedMap {
         self.linked = None;
         self.clear_selection();
         self.stop_measuring();
-        self.chrome.layers_open = false;
-        self.chrome.settings_open = false;
+        self.chrome.dismiss_panels();
         self.pin = Some(at);
         window.focus(&self.focus, cx);
         if same {

@@ -135,26 +135,26 @@ impl SeedMap {
             return;
         };
         self.remember_jump(self.dimension, spawn);
+        self.chrome.dismiss_panels();
         self.clear_selection();
         self.pin = Some(spawn);
         self.pick = super::Pick::Spawn;
         self.center_on(spawn, window, cx);
     }
 
-    /// Jumps to the closest loaded marker and opens it like a click would.
-    pub(super) fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    /// Quick jump to a visible start, excluding the spawn and slime overlays.
+    fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [cx_, cz] = self.camera.center;
         let distance = |at: [i32; 2]| (f64::from(at[0]) - cx_).hypot(f64::from(at[1]) - cz);
         let Some(marker) = self
             .markers()
             .into_iter()
+            .filter(|m| super::features::searchable(m.kind))
             .min_by(|a, b| distance(a.at).total_cmp(&distance(b.at)))
         else {
             return;
         };
-        self.remember_jump(self.dimension, marker.at);
-        self.center_on(marker.at, window, cx);
-        self.select_marker(marker, window, cx);
+        self.visit_structure(marker, window, cx);
     }
 
     /// Moves the view to the linked position when switching between Overworld and Nether.
@@ -209,6 +209,8 @@ impl SeedMap {
             "+" | "=" => self.zoom(center, 2., window, cx),
             "-" => self.zoom(center, 0.5, window, cx),
             "f" if !event.is_held => self.chrome.expanded = !self.chrome.expanded,
+            "n" if !event.is_held && modifiers.shift => self.nearest_feature(window, cx),
+            "n" if !event.is_held => self.toggle_nearby(window, cx),
             _ => return,
         }
         cx.notify();
@@ -253,6 +255,7 @@ impl SeedMap {
         if same_generator {
             return;
         }
+        self.chrome.nearby.close();
         if !self.world.is_some_and(|old| old.same_spawn(world)) {
             self.linked = None;
             self.visits = super::visits::Visits::default();
@@ -276,10 +279,8 @@ impl SeedMap {
         if event.keystroke.key != "escape" || event.is_held || self.underground_mode() {
             return;
         }
-        if self.chrome.layers_open {
-            self.chrome.layers_open = false;
-        } else if self.chrome.settings_open {
-            self.chrome.settings_open = false;
+        if self.chrome.layers_open || self.chrome.settings_open || self.chrome.nearby.open {
+            self.chrome.dismiss_panels();
         } else if self.drafting {
             self.drafting = false;
         } else if self.chrome.measuring {

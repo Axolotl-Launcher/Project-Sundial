@@ -171,14 +171,16 @@ impl SeedMap {
             .children(self.coordinate_rulers(cx))
             .children(self.selection_ring(window, cx))
             .children(self.selection_mark())
-            .child(self.zoom_stack(cx))
-            .child(self.tool_stack(cx))
+            .when(!self.chrome.nearby.open || !self.narrow_search(), |map| {
+                map.child(self.zoom_stack(cx)).child(self.tool_stack(cx))
+            })
             .children(self.status_chips(cx))
             .when(self.show_bottom_bar(), |map| {
                 map.child(self.bottom_toolbar(window, cx))
             })
             .children(self.selection_popup(window, cx))
             .children(self.settings_panel(window, cx))
+            .children(self.nearby_panel(window, cx))
     }
 
     fn surface_plane(
@@ -279,6 +281,7 @@ impl SeedMap {
 impl Render for SeedMap {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.animate_camera(window, cx);
+        self.sync_nearby(window, cx);
         let expanded = self.chrome.expanded;
         let surfaces = SurfaceLevels::current(cx);
         if self.mode == super::Mode::Ores {

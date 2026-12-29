@@ -167,8 +167,7 @@ impl SeedMap {
         self.motion = None;
         self.linked = None;
         self.destination = None;
-        self.chrome.settings_open = false;
-        self.chrome.layers_open = false;
+        self.chrome.dismiss_panels();
         self.stop_measuring();
         self.clear_selection();
         let switched = self.dimension != view.world.dimension();
