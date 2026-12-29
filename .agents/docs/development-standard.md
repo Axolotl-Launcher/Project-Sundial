@@ -87,12 +87,22 @@ on demand; the implementation is constructed for the call, returns a bounded
 result or handle, and releases its state when the call or idle period ends.
 Read-only data and indexes are loaded on demand, not fully at startup.
 
+Resident frontend pages are the exception: a URL page may stay resident in
+memory only when it is registered in the whitelisted URL page registry, and
+each whitelisted page carries a destruction timer. When the UI leaves the page,
+the timer starts; if the UI does not return before the timeout, the page is
+destroyed and its memory is released. The timer duration is registered in
+`config/parameters.toml`.
+
 - [ ] I evaluated the business nature of every new or changed module or service in this PR and recorded the result (resident, on-demand, or transient) in the PR description.
 - [ ] Inactive or transient modules with a large overhead (for example the Discover content page, search, catalog indexes, or marketplace listings) are exposed only as a lightweight service or lib-style facade for other callers and must not stay resident in memory, even when the capability is indispensable.
 - [ ] The on-demand implementation is constructed when called and holds memory only for the duration of the call or an explicitly bounded active session; it does not stay alive while unused.
 - [ ] After the call, idle timeout, cancellation, or page close, the module drops its state, cancels its tasks, and releases subscriptions, caches, timers, background threads, worker processes, and file handles; nothing is prestarted and no warm cache is kept alive without a caller.
 - [ ] Read-only data, directory indexes, and marketplace listings are not fully loaded at startup; they load on demand and can be released again.
 - [ ] Cross-module callers use a narrow service interface; heavy state and long-lived caches stay out of the desktop core and frontend, and the frontend keeps only the view state it is displaying.
+- [ ] Every frontend page that stays resident in memory is registered in the whitelisted URL page registry before it is kept alive; only URL pages in that whitelist may remain resident, and every other page is constructed on demand and released when the UI leaves it.
+- [ ] Each whitelisted resident page carries a destruction timer: when the UI leaves the page, the timer starts; if the UI has not returned before the timeout, the page is destroyed and its memory, subscriptions, and timers are released. Returning before the timeout cancels the timer and keeps the page, and the timer is cleared on page close, cancellation, shutdown, and terminal.
+- [ ] The destruction timer duration is a named parameter registered in `config/parameters.toml`; no resident page uses a hard-coded timeout.
 - [ ] The service is registered honestly in `config/lifecycle.toml`. The current registry schema has no residency field, so record the on-demand/non-resident nature in `status`, `gap`, or explanatory text now, and add the dedicated residency field in a separate follow-up PR rather than hiding it.
 - [ ] The `shutdown` and `terminal` hooks release all state held by an active on-demand instance and confirm that no task, thread, timer, subscription, or cache survives; if the instance is not active, the hooks are still safe and non-blocking.
 - [ ] After idle release or cancellation, no residual task, background loop, subscription, timer, cache, or child process remains, and a later call can construct a fresh instance.

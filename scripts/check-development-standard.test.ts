@@ -35,6 +35,7 @@ const STANDARD_DOC = [
   "- [ ] Evaluate residency for every module: resident, on-demand, or transient.",
   "- [ ] Inactive heavy modules are lightweight lib-style services and must not stay resident in memory.",
   "- [ ] Load state on demand and release it after idle time.",
+  "- [ ] Register every resident frontend page in the whitelisted URL page registry and start its destruction timer when the UI leaves.",
   "- [ ] Release all state, tasks, and subscriptions in shutdown and terminal hooks.",
   "- [ ] Record the non-resident evaluation in the PR description.",
   "## Dependency change checklist",
@@ -200,15 +201,19 @@ void test("requires the N/A reason wording", () => {
   assert.ok(hasProblem(report, "missing required term `N/A: <reason>`"));
 });
 
-void test("requires the cache cleanup and unsafe memory vocabulary", () => {
+void test("requires the cache cleanup, unsafe memory, and resident page vocabulary", () => {
   const files = baseFiles();
   files[STANDARD_PATH] = STANDARD_DOC.replaceAll("reusability", "reuse")
     .replaceAll("pointer", "address")
-    .replaceAll("destructive", "careful");
+    .replaceAll("destructive", "careful")
+    .replaceAll("whitelisted URL page", "listed page")
+    .replaceAll("destruction timer", "cleanup timer");
   const report = check(files);
   assert.ok(hasProblem(report, "missing required term `reusability`"));
   assert.ok(hasProblem(report, "missing required term `pointer`"));
   assert.ok(hasProblem(report, "missing required term `destructive`"));
+  assert.ok(hasProblem(report, "missing required term `whitelisted URL page`"));
+  assert.ok(hasProblem(report, "missing required term `destruction timer`"));
 });
 
 void test("reports a missing PR template gate", () => {

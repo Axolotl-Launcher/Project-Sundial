@@ -53,6 +53,7 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   `.agents/docs/development-standard.md` item by item, with a reason for any
   item that does not apply, including required hooks, bounded waits, parameter
   registration, full-chain instrumentation, redaction, on-demand residency,
+  whitelisted resident pages with destruction timers,
   dependency-change evaluation, cancellation safety, error handling, removal,
   persistence, security boundaries, tests, compatibility branches, hot-path
   performance, UI consistency, cache cleanup and disk I/O reuse, and unsafe

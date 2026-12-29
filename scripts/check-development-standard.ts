@@ -74,6 +74,8 @@ const REQUIRED_TERMS = [
   "memory leak",
   "overflow",
   "destructive",
+  "whitelisted URL page",
+  "destruction timer",
 ] as const;
 
 export interface StandardReport {
