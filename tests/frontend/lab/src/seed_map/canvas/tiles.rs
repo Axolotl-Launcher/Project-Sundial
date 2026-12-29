@@ -52,6 +52,107 @@ fn clearing_in_flight_tiles_allows_the_same_region_to_be_requested_again() -> gp
     Ok(())
 }
 
+fn cache_starts(lab: &mut SeedMap, cx: &mut App, key: Region, markers: &[Marker]) {
+    let tile = Tile {
+        pixels: vec![0; (key.side() * key.side() * 4) as usize],
+        markers: markers.to_vec(),
+    };
+    lab.tiles.insert(key, Raster::new(key, tile), cx);
+}
+
+fn test_camera(scale: f64) -> Camera {
+    Camera {
+        center: [-128., 0.],
+        scale,
+        bounds: axlauncher_ui::Bounds::new(
+            point(px(0.), px(0.)),
+            axlauncher_ui::size(px(800.), px(480.)),
+        ),
+        density: 1.,
+    }
+}
+
+#[test]
+fn zoom_keeps_one_clickable_start_until_its_own_tile_arrives() -> gpui::Result<()> {
+    let (app, panel, mut window) = tiles_window()?;
+    let world = World::new("12345", "26.4", crate::seed_map::Dimension::Overworld, 64).unwrap();
+    let ruin = Marker {
+        at: [-1, -1],
+        kind: Feature::TrailRuins,
+        ship: None,
+    };
+    let neighbor = Marker {
+        at: [-257, -1],
+        ..ruin
+    };
+    window.update(|_, cx| {
+        panel.update(cx, |lab, cx| {
+            lab.camera = test_camera(1.);
+            let starts = [ruin, neighbor];
+            cache_starts(lab, cx, Tiles::covering(ruin.at, 4), &starts);
+            cache_starts(lab, cx, Tiles::covering(ruin.at, 16), &starts);
+            lab.tiles.plan(world, lab.camera);
+            let screen = lab.camera.screen(ruin.at);
+            assert_eq!(lab.markers(), [ruin, neighbor]);
+            assert_eq!(lab.marker_at(screen), Some(ruin));
+            let key = Tiles::covering(ruin.at, 1);
+            cache_starts(
+                lab,
+                cx,
+                Region {
+                    preview: true,
+                    ..key
+                },
+                &[],
+            );
+            assert_eq!(lab.markers(), [ruin, neighbor]);
+            cache_starts(lab, cx, key, &[]);
+            assert_eq!(lab.marker_at(screen), None);
+            assert_eq!(lab.markers(), [neighbor]);
+            let next = Tiles::covering(neighbor.at, 1);
+            cache_starts(lab, cx, next, &[neighbor]);
+            assert_eq!(lab.markers(), [neighbor]);
+        });
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn reused_starts_obey_scale_and_layer_resets_except_for_the_active_pin() -> gpui::Result<()> {
+    let (app, panel, mut window) = tiles_window()?;
+    let world = World::new("12345", "26.4", crate::seed_map::Dimension::Overworld, 64).unwrap();
+    let outpost = Marker {
+        at: [8, 16],
+        kind: Feature::Outpost,
+        ship: None,
+    };
+    let chambers = Marker {
+        at: [512, 512],
+        kind: Feature::TrialChambers,
+        ship: None,
+    };
+    window.update(|_, cx| {
+        panel.update(cx, |lab, cx| {
+            lab.camera = test_camera(9.);
+            assert_eq!(lab.camera.level(), 16);
+            cache_starts(lab, cx, origin_tile(), &[chambers, outpost]);
+            lab.tiles.plan(world, lab.camera);
+            assert_eq!(lab.markers(), [outpost]);
+            lab.pin = Some(chambers.at);
+            lab.pick = crate::seed_map::Pick::Feature(chambers);
+            assert_eq!(lab.markers(), [outpost, chambers]);
+            lab.tiles.reset_markers();
+            lab.tiles.plan(world, lab.camera);
+            assert_eq!(lab.markers(), [chambers]);
+            lab.pin = None;
+            assert!(lab.markers().is_empty());
+        });
+    });
+    app.quit();
+    Ok(())
+}
+
 fn tiles_window() -> gpui::Result<(TestAppContext, Entity<SeedMap>, VisualTestContext)> {
     let app = TestAppContext::single();
     let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {

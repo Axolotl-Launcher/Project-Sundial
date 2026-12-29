@@ -99,24 +99,11 @@ impl SeedMap {
     }
 
     fn layout_candidates(&self) -> Vec<Marker> {
-        let [left, top] = self.camera.world(self.camera.bounds.origin);
-        let [right, bottom] = self.camera.world(self.camera.bounds.bottom_right());
-        let level = self.camera.level();
-        let inside = |m: &Marker| {
-            let [x, z] = m.at.map(f64::from);
-            x >= left - LOOKAHEAD
-                && x <= right + LOOKAHEAD
-                && z >= top - LOOKAHEAD
-                && z <= bottom + LOOKAHEAD
-        };
+        let margin = px((LOOKAHEAD / self.camera.scale) as f32);
         let [cx, cz] = self.camera.center;
         let mut found = self
-            .tiles
-            .iter()
-            .filter(|(key, _)| key.scale == level && !key.preview)
-            .flat_map(|(_, tile)| tile.markers.iter().copied())
+            .cached_markers(margin)
             .filter(|m| !matches!(m.kind, Feature::SlimeChunk | Feature::Spawn))
-            .filter(inside)
             .collect::<Vec<_>>();
         let distance = |m: &Marker| (f64::from(m.at[0]) - cx).hypot(f64::from(m.at[1]) - cz);
         found.sort_by(|a, b| distance(a).total_cmp(&distance(b)).then(a.cmp(b)));
