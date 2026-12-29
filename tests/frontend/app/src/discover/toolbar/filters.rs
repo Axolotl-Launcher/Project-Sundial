@@ -81,7 +81,7 @@ fn narrow_windows_keep_all_tags_available_without_a_second_row() -> gpui::Result
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    for width in [1280., 680.] {
+    for width in [1280., 1128., 900., 800., 720., 640., 680.] {
         window.simulate_resize(size(px(width), px(680.)));
         window.update(|window, cx| window.draw(cx).clear(cx));
         let version = window.debug_bounds("discover-version-filter").unwrap();
@@ -89,7 +89,7 @@ fn narrow_windows_keep_all_tags_available_without_a_second_row() -> gpui::Result
         let tags = window.debug_bounds("discover-all-tags").unwrap();
         assert_eq!(version.size.height, CONTROL_HEIGHT);
         assert_eq!(version.origin.y, loader.origin.y);
-        assert_eq!(version.origin.y, tags.origin.y);
+        assert_eq!(version.origin.y, tags.origin.y, "filter row at {width}");
         assert!(tags.right() <= px(width));
     }
     let tags = window.debug_bounds("discover-all-tags").unwrap();
