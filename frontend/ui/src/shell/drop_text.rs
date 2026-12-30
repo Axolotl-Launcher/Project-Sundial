@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! GPUI 0.3 delivers external text as an empty ExternalPaths on X11.
-//! Read only the XDND property delivered to this window, never the clipboard.
-
 use crate::Window;
 
 #[cfg(target_os = "linux")]

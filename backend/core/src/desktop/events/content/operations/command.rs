@@ -167,14 +167,11 @@ impl ContentHandler {
         let instance = command.instance.clone();
         let items = items.to_vec();
         let cancel = context.cancellation().clone();
-        tokio::task::spawn_blocking(move || {
-            local::traced("content.stage_local", trace, || {
-                local::stage(&data, &instance, items, || cancel.is_cancelled())
-            })
-        })
-        .await
-        .map_err(|_| OperationError::Runtime)?
-        .map(Prepared::Local)
+        let stage = move || local::stage(&data, &instance, items, || cancel.is_cancelled());
+        tokio::task::spawn_blocking(move || local::traced("content.stage_local", trace, stage))
+            .await
+            .map_err(|_| OperationError::Runtime)?
+            .map(Prepared::Local)
     }
 
     async fn stage(

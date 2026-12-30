@@ -112,10 +112,8 @@ pub(super) fn request_close(window: &GameWindow) -> io::Result<()> {
     connection.flush().map_err(io::Error::other)
 }
 
-/// Read just the drop GPUI received on this window. Never read the clipboard.
 // no-trace: the desktop drop span covers this X11 read and validation without exposing text.
 pub fn take_drop_text(window: u32) -> Option<String> {
-    /// Maximum number of 32-bit units read from the native drop property.
     const MAX_DROP_WORDS: u32 = 1024;
     let (connection, _) = x11rb::connect(None).ok()?;
     let atom = atom(&connection, b"XDND_DATA").ok()?;

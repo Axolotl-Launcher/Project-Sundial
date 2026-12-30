@@ -69,13 +69,7 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
         let instance = instance.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
-                if matches!(&prepared, Prepared::Local(_)) {
-                    super::local::traced("content.commit_local", trace, || {
-                        commit_prepared(writer, &instance, prepared)
-                    })
-                } else {
-                    commit_prepared(writer, &instance, prepared)
-                }
+                commit_with_trace(writer, &instance, prepared, trace)
             })
             .await
             .map_err(|_| OperationError::Runtime)?
@@ -149,6 +143,20 @@ fn refreshes_metadata(kind: ContentOperationKind) -> bool {
         kind,
         ContentOperationKind::SetEnabled | ContentOperationKind::Remove
     )
+}
+
+fn commit_with_trace(
+    writer: ContentWriter,
+    instance: &ContentInstance,
+    prepared: Prepared,
+    trace: axlauncher_observability::TraceContext,
+) -> Result<(Report, OperationOutcome), OperationError> {
+    if !matches!(&prepared, Prepared::Local(_)) {
+        return commit_prepared(writer, instance, prepared);
+    }
+    super::local::traced("content.commit_local", trace, || {
+        commit_prepared(writer, instance, prepared)
+    })
 }
 
 fn commit_prepared(

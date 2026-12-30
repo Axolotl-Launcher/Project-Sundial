@@ -51,7 +51,6 @@ fn descriptors<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) -> io::Result<V
     Ok(manifests)
 }
 
-/// Content signals at the archive root. A combined assets/data pack needs a choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArchiveKind {
     Mod,
@@ -60,7 +59,6 @@ pub enum ArchiveKind {
     Data,
 }
 
-/// Inspect descriptors without extracting untrusted entries or loading the entire file.
 // no-trace: the caller traces inspection or staging around this archive decoder.
 pub fn archive_kinds(input: impl Read + Seek) -> io::Result<Vec<ArchiveKind>> {
     let mut zip = zip::ZipArchive::new(input).map_err(io::Error::other)?;
@@ -69,7 +67,6 @@ pub fn archive_kinds(input: impl Read + Seek) -> io::Result<Vec<ArchiveKind>> {
         .iter()
         .any(|item| !item.id.trim().is_empty())
     {
-        // Mods routinely ship their own pack.mcmeta, assets and data.
         return Ok(vec![ArchiveKind::Mod]);
     }
     let mut assets = false;

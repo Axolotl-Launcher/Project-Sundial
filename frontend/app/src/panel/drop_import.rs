@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! External drops share the live instance selection and the existing install dialogs.
-
 use axlauncher_core::desktop::{
     bootstrap::DataRoot,
     content::{
@@ -28,7 +26,6 @@ mod feedback;
 mod fields;
 mod tray;
 
-/// Maximum number of local files inspected in a single drop.
 const MAX_DROP_FILES: usize = 128;
 
 #[derive(Default)]
@@ -320,7 +317,6 @@ struct Target {
     selected: bool,
 }
 
-/// Only a confirmed selection crosses the dialog boundary.
 struct Selection<'a> {
     data: &'a DataRoot,
     target: Option<&'a Target>,

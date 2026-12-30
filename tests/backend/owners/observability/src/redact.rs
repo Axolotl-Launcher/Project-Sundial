@@ -36,8 +36,7 @@ fn invalid_urls_do_not_echo_the_input() {
     assert!(!rendered.contains("secret"));
 }
 
-#[test]
-fn drop_diagnostic_is_filtered_before_formatting_other_errors_still_pass() {
+fn capture_drop_diagnostics() -> String {
     use tracing_subscriber::prelude::*;
 
     let output = tempfile::NamedTempFile::new().unwrap();
@@ -49,7 +48,17 @@ fn drop_diagnostic_is_filtered_before_formatting_other_errors_still_pass() {
         tracing::error!("Failed turn {url:?} into a file path");
         tracing::error!("unrelated error");
     });
-    let text = std::fs::read_to_string(output.path()).unwrap();
+    std::fs::read_to_string(output.path()).unwrap()
+}
+
+#[test]
+fn drop_diagnostic_keeps_unrelated_errors() {
+    assert!(capture_drop_diagnostics().contains("unrelated error"));
+}
+
+#[test]
+fn drop_diagnostic_hides_private_urls() {
+    let text = capture_drop_diagnostics();
     assert!(text.contains("unrelated error"));
     assert!(!text.contains("private-example"));
 }

@@ -287,6 +287,11 @@ fn dropped_server_only_accepts_an_explicit_littleskin_endpoint() {
     ] {
         assert_eq!(dropped_server(input), Some(LITTLE_SKIN_API));
     }
+}
+
+#[test]
+fn dropped_server_rejects_untrusted_and_multi_value_links() {
+    let encoded = "authlib-injector:yggdrasil-server:https%3A%2F%2Flittleskin.cn%2Fapi%2Fyggdrasil";
     for input in [
         "https://littleskin.cn/",
         "http://littleskin.cn/api/yggdrasil",

@@ -104,12 +104,17 @@ fn inspected_curseforge_neoforge_builds_resolve_to_the_same_artifact_as_the_pick
 }
 
 #[test]
-fn drop_inspection_reuses_pack_readers_and_rejects_invalid_shortcuts() {
+fn drop_inspection_reuses_pack_readers() {
     let fixture = Fixture::new(game_ready);
     let pack = fixture.pack();
     let path = fixture.root.path().join("fixture.mrpack");
     let inspected = block_on(fixture.client.inspect_drop(path)).unwrap();
     assert!(matches!(inspected, DroppedFile::Pack(view) if view.name() == pack.name()));
+}
+
+#[test]
+fn drop_inspection_accepts_a_littleskin_shortcut() {
+    let fixture = Fixture::new(game_ready);
     let shortcut = fixture.root.path().join("login.url");
     fs::write(
         &shortcut,
@@ -117,9 +122,15 @@ fn drop_inspection_reuses_pack_readers_and_rejects_invalid_shortcuts() {
     )
     .unwrap();
     assert!(matches!(
-        block_on(fixture.client.inspect_drop(shortcut.clone())).unwrap(),
+        block_on(fixture.client.inspect_drop(shortcut)).unwrap(),
         DroppedFile::Shortcut(_)
     ));
+}
+
+#[test]
+fn drop_inspection_rejects_an_untrusted_shortcut() {
+    let fixture = Fixture::new(game_ready);
+    let shortcut = fixture.root.path().join("login.url");
     fs::write(
         &shortcut,
         "[InternetShortcut]\nURL=https://example.org/api/yggdrasil\n",

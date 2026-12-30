@@ -16,10 +16,8 @@ use uuid::Uuid;
 use super::AccountId;
 use crate::model::Server;
 
-/// Official LittleSkin API offered by the browser drag button.
 const LITTLE_SKIN_API: &str = "https://littleskin.cn/api/yggdrasil";
 
-/// Accept a single explicit server, never credentials, navigation URLs or arbitrary hosts.
 // no-trace: pure allowlist parser over untrusted text, with no authentication or network access.
 pub fn dropped_server(text: &str) -> Option<&'static str> {
     let text = text.trim();

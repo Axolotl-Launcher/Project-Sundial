@@ -59,7 +59,6 @@ pub fn open_for_read(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
 }
 
-/// Accept only regular user-selected files, never link targets, devices or pipes.
 // no-trace: the drop inspection and staging spans cover file opens without recording paths.
 pub fn open_selected_file(path: &Path) -> io::Result<fs::File> {
     folders::require_file(path)?;

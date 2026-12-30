@@ -9,7 +9,6 @@ use axlauncher_storage::{move_instance_folder, stage_instance};
 
 use super::{Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save};
 
-/// A same-filesystem work directory for one replacement download.
 pub struct ContentStage(tempfile::TempDir);
 
 impl ContentStage {
@@ -17,7 +16,6 @@ impl ContentStage {
         tempfile::tempdir_in(directory).map(Self)
     }
 
-    /// Copy into a vacant, private stage slot before a content transaction.
     // no-trace: content.stage_local covers the entire batch, including these private copies.
     pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
         let path = self.path().join(index.to_string());

@@ -84,7 +84,6 @@ impl ModpackClient {
         })
     }
 
-    /// Give registered modpack readers priority over embedded content markers.
     pub fn inspect_drop(&self, path: PathBuf) -> Reply<DroppedFile, ModpackInspectError> {
         let query = EventEnvelope::new(
             EventScope::Installation(Uuid::new_v4()),
@@ -146,22 +145,25 @@ impl Inspect {
         self,
         trace: axlauncher_observability::TraceContext,
     ) -> Result<DroppedFile, ModpackInspectError> {
-        blocking(move || {
-            use axlauncher_observability::OperationGuard;
-            let guard = OperationGuard::new("content.read_drop", trace);
-            let result = {
-                let _entered = guard.enter();
-                super::identify::inspect_drop(self.0)
-            };
-            if result.is_ok() {
-                guard.success();
-            } else {
-                guard.record_error("unsupported_or_unreadable");
-            }
-            result
-        })
-        .await?
-        .map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
+        blocking(move || self.read_drop(trace)).await?
+    }
+
+    fn read_drop(
+        self,
+        trace: axlauncher_observability::TraceContext,
+    ) -> Result<DroppedFile, ModpackInspectError> {
+        use axlauncher_observability::OperationGuard;
+        let guard = OperationGuard::new("content.read_drop", trace);
+        let result = {
+            let _entered = guard.enter();
+            super::identify::inspect_drop(self.0)
+        };
+        if result.is_ok() {
+            guard.success();
+        } else {
+            guard.record_error("unsupported_or_unreadable");
+        }
+        result.map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
     }
 }
 

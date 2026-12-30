@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Destination groups for the pending selection. Removing a row only edits the batch.
-
 use super::{ResourceKind, Review};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;

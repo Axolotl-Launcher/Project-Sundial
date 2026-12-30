@@ -77,6 +77,13 @@ fn drop_classification_uses_root_content_and_preserves_ambiguous_packs() {
         archive_kinds(archive(&[("shaders/world0/main.fsh", "source")])).unwrap(),
         [ArchiveKind::Shaders]
     );
+}
+
+#[test]
+fn drop_classification_rejects_unrelated_and_invalid_archives() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":15}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let data = ("data/example/function/test.mcfunction", "say hello");
     for entries in [
         vec![("lib/fabric.mod.json", "{}")],
         vec![("shaders/license.txt", "")],

@@ -351,3 +351,27 @@ async fn drop_data_pack_uses_only_the_chosen_world() {
         fs::read(saves.join("Valley/datapacks/garden.zip")).unwrap()
     );
 }
+
+#[tokio::test]
+async fn drop_install_does_not_publish_a_changed_source() {
+    use profile::ContentDestination::Mods;
+    let fixture = Fixture::new();
+    let client = content_client(&fixture.lifecycle.events()).bind(fixture.data.clone());
+    let archive = local(
+        &fixture,
+        "stale.jar",
+        &[("fabric.mod.json", r#"{"id":"before"}"#)],
+    );
+    let selection = archive.select(Mods).unwrap();
+    fs::write(fixture._root.path().join("stale.jar"), "changed").unwrap();
+    let report = client
+        .install_local(&fixture.instance, vec![selection])
+        .unwrap()
+        .result()
+        .await
+        .unwrap()
+        .report;
+    assert_eq!(report.installed(), 0);
+    assert_eq!(report.skipped().len(), 1);
+    assert!(!fixture.mods().join("stale.jar").exists());
+}

@@ -86,8 +86,6 @@ pub const fn redact_url(value: &str) -> UrlSummary<'_> {
     UrlSummary(value)
 }
 
-// GPUI logs the complete external URI before delivering a non-file drop.
-// Filter this diagnostic before either console or file formatting sees it.
 pub(crate) struct DropPrivacy;
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for DropPrivacy {
