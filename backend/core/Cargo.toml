@@ -30,7 +30,6 @@ axlauncher_install_runtime = { workspace = true }
 axlauncher_instance_content = { workspace = true }
 axlauncher_java_discovery = { workspace = true }
 axlauncher_lab_minecraft = { workspace = true }
-axlauncher_recipe = { workspace = true }
 axlauncher_launch = { workspace = true }
 axlauncher_loader = { workspace = true }
 axlauncher_log_share = { workspace = true }
@@ -42,6 +41,7 @@ axlauncher_multiplayer = { workspace = true }
 axlauncher_network = { workspace = true }
 axlauncher_network_spi = { workspace = true }
 axlauncher_observability = { workspace = true }
+axlauncher_recipe = { workspace = true }
 axlauncher_scheduler_backend = { workspace = true }
 axlauncher_schematic = { workspace = true }
 axlauncher_seed_map = { workspace = true }
