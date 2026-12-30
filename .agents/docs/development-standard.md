@@ -298,21 +298,27 @@ commit message, PR description, or owning document. Behavior is guaranteed by
 independent positive and negative tests, not by comments.
 
 Only mandatory SPDX licence headers and machine-readable directives required by
-the build or linter are allowed in program code; they are not explanatory
-comments. This rule supersedes the earlier guidance in `AGENTS.md` that
+the build or a checker are allowed in program code. The
+[instrumentation checker](../../scripts/check-instrumentation.ts) accepts
+`// no-trace: <reason>` above a function when a separate span is unnecessary.
+Replace the placeholder with the owning operation or a specific reason the
+function needs no span, such as a pure in-memory lookup. Keep the directive
+scoped to that function. A missing business-operation span still needs instrumentation.
+
+This rule supersedes the earlier guidance in `AGENTS.md` that
 comments explain only non-obvious reasons, the comment guidance in
 `.agents/docs/zed-rules.md`, and the policy in
 `tests/tests/policy/comment_policy.rs`. Those references remain until a
 separate Rust change rewrites or removes them; this checklist and P-22 in
 [review-lessons.md](review-lessons.md) take precedence.
 
-- [ ] Program code must contain no comments: remove explanatory, time-sensitive, to-do, commented-out, and function- or method-bound comments; only mandatory SPDX licence headers and machine-readable directives required by the build or linter are allowed.
+- [ ] Program code must contain no comments except mandatory SPDX licence headers and machine-readable directives required by the build or a checker.
 - [ ] Intent is expressed through names, types, parameters, and structure, and rationale for a change or a non-obvious decision lives in the commit message, PR description, or owning document rather than in a program-code comment.
 - [ ] Every new or changed behavior has independent positive and negative tests: at least one test proves the expected behavior and at least one proves the rejected, invalid, or opposite case, and each test fails when the behavior changes.
 - [ ] Positive and negative tests are independent: each test sets up its own state, can run alone, and fails for its own assertion rather than because a shared setup or fixture was omitted.
 - [ ] Tests assert observable behavior through public or boundary outcomes rather than implementation details, and do not rely on comments to describe the expected behavior.
 - [ ] A requirement currently carried by a comment is moved into a type, a test, or the owning document in the same change, and the comment is deleted instead of updated.
-- [ ] Existing explanatory comments in changed program code are removed in the same change; the change does not add new comments, and the only exception is the mandatory SPDX licence header.
+- [ ] I removed existing explanatory comments in changed code and checked that each retained or added directive has a real consumer. Each `// no-trace:` gives a concrete reason for the exemption.
 - [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); they stay until a separate Rust change rewrites or removes them.
 - [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
 

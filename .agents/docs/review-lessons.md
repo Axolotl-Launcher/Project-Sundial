@@ -706,7 +706,9 @@ the code is supposed to do.
 - **MUST** (review and hook). Program code contains no comments: no explanatory,
   time-sensitive, to-do, commented-out, or function- or method-bound comments.
   Only mandatory SPDX licence headers and machine-readable directives required
-  by the build or linter are allowed; they are not explanatory comments. Intent
+  by the build or a checker are allowed. This includes a function-specific
+  `// no-trace: <reason>` consumed by the [instrumentation checker](../../scripts/check-instrumentation.ts).
+  State which operation owns the span or why the function needs none. Intent
   is expressed through names, types, parameters, and structure, and rationale
   belongs in the commit message, PR description, or owning document.
 - **MUST** (tests). Every new or changed behavior has independent positive and
