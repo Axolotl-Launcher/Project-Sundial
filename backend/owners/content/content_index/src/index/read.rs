@@ -18,7 +18,6 @@ mod upgrade;
 use super::columns::{project_ref, reference, version_ref};
 
 impl IndexSession<'_> {
-    /// The preferred cached version for each input hash, in input order.
     pub fn installed_matches(
         &self,
         hashes: &[Sha1],
@@ -29,7 +28,6 @@ impl IndexSession<'_> {
         Ok(matches)
     }
 
-    /// The distinct cached projects with an icon URL for the supplied hashes.
     pub fn icon_sources(&self, hashes: &[Sha1]) -> Result<Vec<(ProjectRef, String)>, IndexError> {
         let snapshot = self.connection.unchecked_transaction()?;
         let sources = icon_sources(&snapshot, hashes)?;
@@ -289,7 +287,6 @@ struct ProviderLookups {
 
 impl ProviderLookups {
     fn preferred(&self) -> Option<(Platform, &VersionRef)> {
-        // The first provider with a recorded match wins.
         if let Some(reference) = self.modrinth.as_ref().and_then(|row| row.0.as_ref()) {
             return Some((Platform::Modrinth, reference));
         }

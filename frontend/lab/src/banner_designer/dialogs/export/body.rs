@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Export dialog body: format tabs, dialect picker, code box and material list.
-
 use super::{FORMATS, VERSIONS};
 use crate::banner_designer::BannerDesigner;
 use crate::banner_designer::icons::item_icon;

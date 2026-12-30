@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search and navigation for the persistent Minecraft catalog.
-
 use axlauncher_core::desktop::launching::MinecraftVersionKind;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{

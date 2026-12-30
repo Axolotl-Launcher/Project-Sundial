@@ -3,7 +3,6 @@
 
 use syn::{Arm, Attribute, Expr, Lit, Meta, Pat};
 
-/// Word tokens in AST item/field/variant names that indicate compatibility code.
 pub(super) const COMPAT_WORDS: [&str; 7] = [
     "compat",
     "legacy",
@@ -14,7 +13,6 @@ pub(super) const COMPAT_WORDS: [&str; 7] = [
     "deprecated",
 ];
 
-/// Upstream proper nouns for the active third-party "Legacy Fabric" mod loader.
 pub(super) const UPSTREAM_PRODUCT_NAMES: [&str; 3] =
     ["LegacyFabric", "legacy_fabric", "LEGACY_FABRIC_META"];
 

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Writing a modpack archive from the files of one instance.
-
 use std::io::{self, Read, Seek, Write};
 
 use axlauncher_spi::LoaderKind;
@@ -21,23 +19,18 @@ const MODRINTH_MANIFEST: &str = "modrinth.index.json";
 const CURSEFORGE_MANIFEST: &str = "manifest.json";
 const OVERRIDES: &str = "overrides";
 
-/// The archive format written for one pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
-    /// A `.mrpack` archive. Only files with a Modrinth source are listed.
     Modrinth,
-    /// A CurseForge `.zip`. Only files with CurseForge project and file IDs are listed.
     CurseForge,
 }
 
-/// The CurseForge project and file IDs a CurseForge pack references.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurseForgeIds {
     pub project: u32,
     pub file: u32,
 }
 
-/// A Modrinth download and the digests its manifest entry carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModrinthFile {
     pub sha1: String,
@@ -45,7 +38,6 @@ pub struct ModrinthFile {
     pub downloads: Vec<Url>,
 }
 
-/// Display metadata the written manifest carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportMetadata {
     pub name: String,
@@ -54,12 +46,8 @@ pub struct ExportMetadata {
     pub author: Option<String>,
 }
 
-/// One instance file, by its enabled path, and the sources a manifest may reference.
-///
-/// Each format lists a file only through its own reference and bundles the rest.
 pub struct ExportFile {
     pub path: axlauncher_domain::pack::PackPath,
-    /// The on-disk name carries the disabled suffix.
     pub disabled: bool,
     pub size: u64,
     pub modrinth: Option<ModrinthFile>,
@@ -67,7 +55,6 @@ pub struct ExportFile {
 }
 
 impl ExportFile {
-    /// The name this file has in the instance directory.
     pub fn disk_name(&self) -> String {
         if self.disabled {
             format!("{}.disabled", self.path.as_str())
@@ -77,7 +64,6 @@ impl ExportFile {
     }
 }
 
-/// The instance contents to write.
 pub struct ExportPack {
     pub metadata: ExportMetadata,
     pub minecraft: String,
@@ -85,12 +71,10 @@ pub struct ExportPack {
     pub files: Vec<ExportFile>,
 }
 
-/// Opens instance files by their on-disk relative name.
 pub trait FileSource {
     fn open(&mut self, path: &str) -> io::Result<Box<dyn Read + '_>>;
 }
 
-/// Writes one complete archive to a caller-owned sink.
 pub fn write<W: Write + Seek>(
     out: &mut W,
     format: ExportFormat,
@@ -128,7 +112,6 @@ pub enum ExportError {
     Zip(#[from] zip::result::ZipError),
 }
 
-/// The entries and manifest one format selected for the archive.
 pub(crate) struct PackLayout {
     pub(crate) manifest_name: &'static str,
     pub(crate) manifest: Vec<u8>,
@@ -136,13 +119,9 @@ pub(crate) struct PackLayout {
     pub(crate) listed: usize,
 }
 
-/// One file stored below the archive's override directory.
 pub(crate) struct BundledFile {
-    /// The name inside the archive, including the override directory.
     pub(crate) archive_path: String,
-    /// The name inside the instance directory.
     pub(crate) source_path: String,
-    /// The game-relative name the archive installs.
     pub(crate) game_path: String,
     pub(crate) size: u64,
 }

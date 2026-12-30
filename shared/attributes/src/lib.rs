@@ -1,19 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compile-time markers for tracked compatibility branches.
-//!
-//! Every compatibility branch in production code must carry
-//! `#[compat(reason = "...", remove_when = "...")]` (with an optional
-//! `issue = "AXL-123"` link), either directly on an isolated item or on a
-//! `struct` field, `enum` variant, or `match` arm inside `#[compat_scope]`.
-
 mod parse;
 mod scope;
 
 use proc_macro::{Delimiter, Group, Ident, Literal, Punct, Spacing, Span, TokenStream, TokenTree};
 
-/// Marks an item as a compatibility branch tracked by the CI ratchet.
 #[proc_macro_attribute]
 pub fn compat(attr: TokenStream, item: TokenStream) -> TokenStream {
     let tokens = scope::collect_tokens(attr);
@@ -23,10 +15,6 @@ pub fn compat(attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 
-/// Strips and validates inner `#[compat(...)]` attributes on fields, variants, and `match` arms.
-///
-/// Place `#[compat_scope]` above `#[derive(...)]` when annotating `struct` fields or `enum`
-/// variants so inner markers are validated and removed before derive expansion.
 #[proc_macro_attribute]
 pub fn compat_scope(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {

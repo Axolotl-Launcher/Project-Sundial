@@ -20,7 +20,6 @@ pub struct ArchivedFile {
     filtered_length: Option<u64>,
 }
 
-/// Reads only archives whose exact paths and stamps have no reusable hash.
 pub async fn read_archives(
     directory: &Path,
     cache: &Cache,

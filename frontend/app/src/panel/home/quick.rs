@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quick Play lists the selected instance’s worlds and saved servers.
 use super::recent::QuickTarget;
 use super::{RootView, recent};
 use crate::i18n::{interpolate, tr};

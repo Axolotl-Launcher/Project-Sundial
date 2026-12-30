@@ -31,7 +31,6 @@ pub(super) fn section(sources: &[SourceStatus], cx: &App) -> impl IntoElement + 
         .children(sources.iter().map(|sample| {
             let latency = sample.latency.map(|d| format!("{} ms", d.as_millis()));
             let rate = sample.bytes_per_second.map(format_rate);
-            // Labels in each column share a call site, so scope their IDs by service.
             row(
                 "source",
                 [

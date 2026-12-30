@@ -7,7 +7,6 @@ use axlauncher_content_index::{Channel, Target};
 
 use super::PublishedVersion;
 
-/// The least stable channel considered while selecting a version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChannelPolicy {
     Release,
@@ -25,7 +24,6 @@ impl ChannelPolicy {
     }
 }
 
-/// Default checkout order within one project. Missing catalog metadata sorts last.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct DependencyRank {
     channel: (bool, Option<Channel>),
@@ -58,7 +56,6 @@ impl DependencyRank {
     }
 }
 
-/// The highest-ranked version matching the exact target game and a supported loader.
 pub fn pick_version<'a>(
     versions: &'a [PublishedVersion],
     target: &Target,

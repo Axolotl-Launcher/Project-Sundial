@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Head portraits for the accounts that are not currently selected.
 use std::sync::Arc;
 
 use axlauncher_core::desktop::{accounts::AccountKey, player_skin::SkinRequest};
@@ -10,7 +9,6 @@ use axlauncher_ui::{App, AppContext, Context, RenderImage, Task};
 use super::super::AccountsPanel;
 use super::texture::Skin;
 
-/// Portraits keyed by account, with the lookups still filling them in.
 #[derive(Default)]
 pub(in crate::panel::accounts) struct Portraits {
     heads: Vec<(AccountKey, Arc<RenderImage>)>,
@@ -46,7 +44,6 @@ impl Portraits {
 }
 
 impl AccountsPanel {
-    /// The head of `id`: the live one for the selected account, a looked-up one otherwise.
     pub(in crate::panel::accounts) fn portrait(&self, id: AccountKey) -> Option<Arc<RenderImage>> {
         if self.selected().is_some_and(|account| account.key() == id) {
             return self.head();
@@ -54,7 +51,6 @@ impl AccountsPanel {
         self.portraits.get(id)
     }
 
-    /// Fills in the portraits of the unselected accounts, online skins in the background.
     pub(in crate::panel::accounts) fn load_portraits(&mut self, cx: &mut Context<'_, Self>) {
         let Some(snapshot) = &self.snapshot else {
             return;
@@ -93,7 +89,6 @@ impl AccountsPanel {
         self.portraits.track(lookup);
     }
 
-    /// Replaces the default head once the account's own skin arrives.
     fn show_portrait(&mut self, id: AccountKey, skin: Option<&Skin>, cx: &mut Context<'_, Self>) {
         if let Some(skin) = skin {
             self.portraits.put(id, skin.head(), cx);

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Banner designer: recently edited designs and the last export preference.
-
 use axlauncher_banner::{BannerDesign, BannerExportFormat, BannerGameVersion};
 use axlauncher_storage::{DataDir, Document, write_atomic};
 use serde::{Deserialize, Serialize};
@@ -10,14 +8,12 @@ use std::{fs, io, path::PathBuf};
 use thiserror::Error;
 
 const SCHEMA_VERSION: u32 = 1;
-/// The recent list keeps this many designs; the oldest entry leaves first.
 pub const RECENT_LIMIT: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentBanner {
     pub id: String,
-    /// Milliseconds since the Unix epoch when the design was last edited.
     pub saved_at: u64,
     pub design: BannerDesign,
 }
@@ -36,7 +32,6 @@ pub struct BannerDesignerState {
 }
 
 impl BannerDesignerState {
-    /// Drops entries past the document limits: the recent cap and the six-layer limit.
     // no-trace: in-memory banner designer state edit; no I/O or span context.
     pub fn normalize(&mut self) {
         self.recent.truncate(RECENT_LIMIT);
@@ -45,7 +40,6 @@ impl BannerDesignerState {
         }
     }
 
-    /// Puts `design` at the top of the list, replacing an identical banner if there is one.
     // no-trace: in-memory recent design list update; no I/O or span context.
     pub fn record_recent(&mut self, id: String, saved_at: u64, mut design: BannerDesign) {
         design.clamp_layers();
@@ -101,7 +95,6 @@ pub enum BannerDesignerError {
     RefusedSchema { path: PathBuf, found: u32 },
 }
 
-/// Reads the banner designer document; a missing document is an empty state.
 // no-trace: synchronous banner designer document read; bounded file IO without a business operation span.
 pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> {
     let path = data.document(Document::BannerDesigner);
@@ -131,7 +124,6 @@ pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> 
     Ok(state)
 }
 
-/// Edits the latest document under the document lock and publishes it atomically.
 // no-trace: synchronous banner designer document edit; bounded atomic write without a business operation span.
 pub fn update<T>(
     data: &DataDir,

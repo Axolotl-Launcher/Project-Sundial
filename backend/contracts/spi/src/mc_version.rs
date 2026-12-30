@@ -1,8 +1,5 @@
-//! Read-only version identity and an opt-in fallback for unrecognized input.
-
 use std::borrow::Cow;
 
-/// A recognized Java version category. It does not imply installability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JavaVersionKind {
     Release,
@@ -13,7 +10,6 @@ pub enum JavaVersionKind {
     OldAlpha,
 }
 
-/// The canonical ID and category found by a version parser.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaVersion<'input> {
     id: Cow<'input, str>,
@@ -37,10 +33,7 @@ impl<'input> JavaVersion<'input> {
     }
 }
 
-/// Resolves a name without opening files or performing installation.
 pub trait JavaVersionParser {
-    /// An unrecognized input yields `None`. Only a trusted Mojang catalog
-    /// entry should supply `manifest_type`.
     fn parse<'input>(
         &self,
         id: &'input str,
@@ -48,7 +41,6 @@ pub trait JavaVersionParser {
     ) -> Option<JavaVersion<'input>>;
 }
 
-/// Consults a secondary parser without overriding a recognized primary result.
 pub struct WithVersionFallback<Primary, Fallback> {
     primary: Primary,
     fallback: Fallback,

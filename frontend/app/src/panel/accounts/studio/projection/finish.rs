@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolve the four subpixel samples before compositing the ground shadow.
 use super::Surface;
 use image::{Rgba, RgbaImage};
 

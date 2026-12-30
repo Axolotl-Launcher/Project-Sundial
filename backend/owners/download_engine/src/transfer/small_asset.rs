@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Buffered objects are verified before staging.
 use std::io::Write;
 use std::path::Path;
 

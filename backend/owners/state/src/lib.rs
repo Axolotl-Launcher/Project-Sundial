@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Application state and persistence.
-//!
-//! Every document this crate owns carries `schema_version`. A version this
-//! build does not write is left untouched and read-only: converting another
-//! format belongs to a separate tool (see AGENTS.md), and a newer build's data
-//! must not be damaged by an older one.
-
 pub mod banner_designer;
 mod document;
 pub mod javas;

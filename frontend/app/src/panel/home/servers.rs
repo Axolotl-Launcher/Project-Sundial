@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launcher pins never rewrite the game's server list.
 use super::{RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Transfer measurements shared by the transport and scheduler.
 use axlauncher_observability::{Metrics, metric};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::LazyLock;

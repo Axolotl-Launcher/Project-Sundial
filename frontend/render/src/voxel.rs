@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compact world-space block surfaces with a tiled atlas and camera-relative projection.
 use super::{
     Gpu, Viewport, active_gpu,
     pipeline::{Culling, Pipeline},
@@ -10,7 +9,6 @@ use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
 use wgpu::*;
 
-/// Face order is -X, +X, -Y, +Y, -Z, +Z. The mask controls layer visibility.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct BlockFace {
@@ -51,7 +49,6 @@ impl Tile {
     }
 }
 
-// Merge runs, then merge neighboring runs of equal width. UVs repeat per block.
 fn merge(tiles: &mut Vec<Tile>, direction: usize) {
     tiles.sort_unstable_by_key(|tile| tile.key(direction));
     tiles.dedup_by(|next, previous| {
@@ -88,7 +85,6 @@ impl Chunk {
         }
         merge(&mut tiles, 0);
         merge(&mut tiles, 1);
-        // Opaque geometry is the suffix of the opacity-sorted instance buffer.
         let split = tiles.partition_point(|tile| tile.face.opacity < 255);
         let opaque = if split == tiles.len() {
             None
@@ -199,7 +195,6 @@ pub struct World {
 }
 
 impl World {
-    /// A vertical strip of square RGBA tiles ordered by texture index.
     pub fn new(side: u32, atlas: &[u8]) -> Option<Self> {
         let gpu = active_gpu()?;
         let pipeline = |transparent| {
@@ -224,7 +219,6 @@ impl World {
         })
     }
 
-    /// Sort the translucent pass across chunk boundaries without rebuilding opaque meshes.
     fn prepare_fluids(&mut self, gpu: &Gpu, camera: &Camera, chunks: &[&Chunk]) -> Option<u32> {
         self.sorted.clear();
         for chunk in chunks {
@@ -238,7 +232,6 @@ impl World {
         gpu.write_fluids(&mut self.fluid_buffer, &self.sorted)
     }
 
-    /// Submit opaque chunks near to far, then composite translucent faces back to front.
     pub fn draw(
         &mut self,
         viewport: &mut Viewport,

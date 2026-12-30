@@ -2,26 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Daniel Eremeev and the whowrote contributors
 // SPDX-License-Identifier: GPL-3.0-only AND MIT
 
-// Checks commit-message text in the local hook and commit trailers in CI.
-//
-// The log is read by people and agents whose first language differs, and a
-// mixed-language history is harder to search than a uniform one. A name in a
-// sign-off trailer is the documented exception, so trailers are exempt while
-// the subject and body are not.
-//
-// A trailer block is the trailing run of `Key: value` lines after a blank line.
-// The subject is never a trailer: `feat: add x` starts the message, so it stays
-// in scope.
-//
-// `Co-authored-by` is reserved for people. An AI agent or reviewer belongs in
-// an `Assisted-by` trailer, and an automation account is not a co-author.
-//
-// The identity data is a trimmed static copy of whowrote's registry at commit
-// d9fcc50660062ee2d1eb7befc6ea7fe18a88561b. It keeps only explicit logins,
-// exact emails and anchored name patterns; aliases, vendor-wide domains and
-// free-text hints are omitted on purpose. Source:
-// https://github.com/daniel63194/whowrote/tree/d9fcc50660062ee2d1eb7befc6ea7fe18a88561b/registry
-// Copyright (c) 2026 Daniel Eremeev and the whowrote contributors, MIT.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -41,8 +21,6 @@ const BOT_SUFFIX = /\[bot\]$/iu;
 const BOT_WORD = /(?:^|[-_.\s])(?:ro)?bot$/iu;
 const BOT_EMAIL_LOCAL = /^(?:bot|(?:[a-z0-9._%+-]{1,64}[-_.+])bot)$/iu;
 const MAX_IDENTITY = 300;
-// A full release range can exceed execFileSync's 1 MiB default; 64 MiB bounds
-// memory while leaving room for the commit messages themselves.
 const MAX_OUTPUT = 67_108_864;
 const NODE_ARGUMENT_OFFSET = 2;
 const NOT_FOUND = -1;
@@ -61,8 +39,6 @@ interface CompiledIdentity extends IdentityEntry {
   readonly namePatterns: readonly RegExp[];
 }
 
-/// Unicode and dash normalization that keeps the whole value, so an email
-/// after a long display name is still found before any per-field bound applies.
 function normalizeStructural(value: string): string {
   return value
     .normalize("NFKC")
@@ -70,8 +46,6 @@ function normalizeStructural(value: string): string {
     .replace(/[\u2010-\u2015\u2212]/gu, "-");
 }
 
-/// Whitespace collapse and the length bound for one identity field. The bound
-/// keeps regex checks cheap on untrusted input.
 function normalizeIdentity(value: string): string {
   return normalizeStructural(value)
     .replace(/\s+/gu, " ")
@@ -79,10 +53,6 @@ function normalizeIdentity(value: string): string {
     .slice(0, MAX_IDENTITY);
 }
 
-// Registry entries without an explicit login, email or name pattern are
-// omitted rather than promoted from their generic aliases. The broad aliases
-// whowrote also carries ("claude", "cursor", "jules", ...) are unsafe here
-// because they can be people's names.
 const IDENTITY_DATA: readonly IdentityEntry[] = [
   { label: "Aider", kind: "agent", emails: ["aider@aider.chat"] },
   { label: "Amp", kind: "agent", emails: ["amp@ampcode.com"] },
@@ -165,8 +135,6 @@ function unquote(value: string): string {
   return quoted ? trimmed.slice(1, trimmed.length - 1).trim() : trimmed;
 }
 
-/// Parses `Name <email>`, a bare email address, or a bare name. Only the last
-/// angle-bracket pair is read, so display text before the address is harmless.
 function parseIdentity(value: string): ParsedIdentity {
   const text = normalizeStructural(value);
   const left = text.lastIndexOf("<");
@@ -186,8 +154,6 @@ function parseIdentity(value: string): ParsedIdentity {
   return simple === "" ? {} : { name: unquote(simple) };
 }
 
-/// The login carried by a GitHub noreply address, with its numeric prefix
-/// removed, plus a bare name that is itself a GitHub login shape.
 function candidateLogins(identity: ParsedIdentity): string[] {
   const logins = new Set<string>();
   if (identity.email !== undefined) {
@@ -211,9 +177,6 @@ function matchesEntry(
   return name !== undefined && entry.namePatterns.some((pattern) => pattern.test(name));
 }
 
-/// A bot marker is an explicit `[bot]` suffix, a separated `bot` word, or a
-/// bot-local-part email. `Talbot`, `Abbot` and `robot@example.com` do not
-/// match the word and email forms.
 function looksLikeBot(identity: ParsedIdentity, logins: readonly string[]): boolean {
   if (logins.some((login) => BOT_SUFFIX.test(login))) return true;
   if (identity.name !== undefined) {
@@ -252,8 +215,6 @@ function git(args: readonly string[], input?: string): string {
   });
 }
 
-/// Normalizes only the parts Git trailer parsing depends on. The whole message
-/// is not whitespace-collapsed, because line structure identifies the block.
 function normalizeMessage(message: string): string {
   return message
     .replace(/^\uFEFF/u, "")
@@ -264,8 +225,6 @@ function normalizeMessage(message: string): string {
     .replace(/^([\t ]*co-authored-by[\t ]*):[\t ]*/gimu, "Co-authored-by: ");
 }
 
-/// Uses Git's own trailer parser so a body sentence that merely mentions
-/// `Co-authored-by:` is not mistaken for a trailer.
 function parseTrailers(message: string): Trailer[] {
   const output = git(
     ["interpret-trailers", "--parse", "--no-divider"],
@@ -306,8 +265,6 @@ function stripComments(message: string): string {
     .join("\n");
 }
 
-/// Index of the first line of the trailing trailer block, or the line count
-/// when the message has none.
 function trailerBlockStart(lines: readonly string[]): number {
   let index = lines.length - 1;
 
@@ -324,7 +281,6 @@ function trailerBlockStart(lines: readonly string[]): number {
     return lines.length;
   }
 
-  // A trailer block follows a blank line; without one these are body lines.
   const separator = index >= 0 ? lines[index] : undefined;
   return separator === "" ? index + 1 : lines.length;
 }
@@ -373,8 +329,6 @@ function unsignedCommit(record: string): string | undefined {
   return SIGN_OFF.test(trailers) ? undefined : `${shortSha ?? sha} ${subject ?? ""}`;
 }
 
-/// Routine only when `git merge-tree` reproduces the tree without conflicts; a hand-resolved conflict, including one kept to a parent's version, needs the trailer.
-/// `git --attr-source` needs git 2.41+, below the ubuntu-24.04 runner's 2.56.1, so the replay reads the first parent's attributes, not the checkout's: a merge that also rewrites them is not routine.
 function isRoutineMerge(sha: string, first: string, second: string): boolean {
   const result = spawnSync("git", ["--attr-source", first, "merge-tree", "--write-tree", "--no-messages", first, second], { encoding: "utf8" });
   return result.status === 0 && result.stdout === git(["rev-parse", `${sha}^{tree}`]);
@@ -400,8 +354,6 @@ function checkCommitRange(base: string, head: string): number {
   return 1;
 }
 
-/// Includes merge commits: their messages are part of the pushed range and can
-/// carry a Co-authored-by trailer too.
 function commitsInRange(base: string, head: string): CommitRecord[] {
   const records = git(["log", "--reverse", "--format=%h %H", `${base}..${head}`, "--"])
     .split("\n").filter((line) => line.trim() !== "");
@@ -491,9 +443,6 @@ function isDirectInvocation(path: string | undefined): boolean {
   }
 }
 
-// `node <script>` puts the interpreter and the script path ahead of the
-// arguments meant for this program. Importing this module in a test must not
-// run the CLI.
 if (isDirectInvocation(process.argv[1])) {
   process.exitCode = main(process.argv.slice(NODE_ARGUMENT_OFFSET));
 }

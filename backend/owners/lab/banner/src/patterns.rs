@@ -1,14 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java Edition banner patterns grouped as the Minecraft Wiki documents them.
-
 use serde::{Deserialize, Serialize};
 
-/// Survival limit for the number of patterns a single banner can hold.
 pub const MAX_BANNER_LAYERS: usize = 6;
 
-/// Categories the pattern picker groups patterns under, in display order.
 pub const BANNER_PATTERN_CATEGORIES: [BannerPatternCategory; 8] = [
     BannerPatternCategory::Base,
     BannerPatternCategory::Stripes,
@@ -33,7 +29,6 @@ pub enum BannerPatternCategory {
     Icons,
 }
 
-/// A `minecraft:banner_pattern` registry entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BannerPattern {
@@ -86,11 +81,8 @@ pub struct BannerPatternDefinition {
     pub pattern: BannerPattern,
     pub id: &'static str,
     pub category: BannerPatternCategory,
-    /// Banner pattern item the loom consumes (never used up) for this pattern.
     pub pattern_item: Option<&'static str>,
-    /// Short code the 1.8 – 1.12.2 `Patterns` list stores instead of the name.
     pub short_code: Option<&'static str>,
-    /// First game version that ships this pattern; `None` for the 1.13 base set.
     pub since: Option<&'static str>,
 }
 
@@ -170,7 +162,6 @@ pub fn pattern_definition(pattern: BannerPattern) -> &'static BannerPatternDefin
     &DEFINITIONS[pattern as usize]
 }
 
-/// Accepts `stripe_bottom`, `minecraft:stripe_bottom`, a 1.12 short code and mixed case.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn normalize_banner_pattern(value: &str) -> Option<BannerPattern> {
     let normalized = value.trim().to_ascii_lowercase();

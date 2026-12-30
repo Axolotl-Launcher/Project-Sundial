@@ -12,8 +12,6 @@ use crate::policy::{
 use crate::validation::is_valid_provider_id;
 
 impl<N: Network + Sync> AiServer<N> {
-    /// Resolves an API key input and provider fallback using the cached index,
-    /// allowing configured custom providers to select without one.
     pub fn select_provider(
         &self,
         key: &ApiKeyInput,

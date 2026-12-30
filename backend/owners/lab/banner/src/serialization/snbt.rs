@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded SNBT reader for banner item data and its `[key=value]` component syntax.
-
 use super::{
     BannerDesign, BannerLayer, BannerParseError, BannerParseErrorCode, MAX_BANNER_LAYERS,
     require_pattern,
@@ -11,7 +9,6 @@ use crate::colors::{DyeColor, DyeColor as Color};
 use axlauncher_attributes::compat;
 use std::collections::BTreeMap;
 
-/// Nesting limit for untrusted item data; a real banner nests at most four deep.
 const MAX_DEPTH: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,7 +52,6 @@ impl Tag {
         }
     }
 
-    /// The text a pattern field holds, whether quoted or a bare number.
     fn text(&self) -> Option<String> {
         match self {
             Self::String(value) => Some(value.clone()),
@@ -64,7 +60,6 @@ impl Tag {
         }
     }
 
-    /// How the importer renders a tag in an error detail.
     fn describe(&self) -> String {
         match self {
             Self::String(value) => value.clone(),
@@ -128,8 +123,6 @@ fn parse_number(token: &str) -> Option<f64> {
     core.parse().ok()
 }
 
-/// Item data components use the `[key=value,…]` command syntax, which is not
-/// SNBT; each value is parsed as an SNBT tag.
 pub(super) fn from_component_data(
     text: &str,
     fallback: Color,
@@ -219,7 +212,6 @@ fn read_pattern_list(tag: &Tag, classic: bool) -> Result<Vec<BannerLayer>, Banne
     };
     let mut layers = Vec::new();
     for entry in items {
-        // Stop at the layer limit instead of building a list the game would cut.
         if layers.len() >= MAX_BANNER_LAYERS {
             break;
         }

@@ -19,7 +19,6 @@ impl Glyph {
 }
 
 impl SeedMap {
-    /// The chip text and its glyph: a pickaxe for limits, a spinner while scanning, none otherwise.
     fn ore_status_text(&self, cx: &App) -> Option<(Option<Glyph>, String)> {
         if self.mode != Mode::Ores {
             return None;
@@ -56,7 +55,6 @@ impl SeedMap {
         Some((None, tr(cx, key).to_owned()))
     }
 
-    /// The ore mode's status replaces the loading chip at the top center.
     pub(in crate::seed_map) fn ore_status(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let (icon, text) = self.ore_status_text(cx)?;
         Some(crate::seed_map::overlays::top_center(

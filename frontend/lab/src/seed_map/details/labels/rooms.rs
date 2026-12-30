@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Names for procedural rooms and the structures with several similar templates.
-
 use crate::i18n::tr;
 use axlauncher_ui::App;
 

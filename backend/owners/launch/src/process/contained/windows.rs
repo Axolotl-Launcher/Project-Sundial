@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A private job that kills every assigned process when it closes.
-
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
@@ -29,7 +27,6 @@ pub(super) struct Tree {
     job: OwnedHandle,
 }
 
-/// Holds the primary thread until the process belongs to its private job.
 pub(super) fn isolate(command: &mut Command) {
     command
         .creation_flags(CREATE_SUSPENDED | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Zoom thumbnails in place and slide the open caption between grid cells.
 use super::{
     CARD_RADIUS, Screenshot, Screenshots,
     hover::{Hover, HoverPreview, Sample, Slide},

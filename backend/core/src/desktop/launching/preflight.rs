@@ -10,7 +10,6 @@ pub use diagnostics::{LaunchPreflight, LaunchQueryError, preflight};
 
 #[cfg(feature = "dev-tools")]
 mod diagnostics {
-    /// Timeout for launch preflight checks.
     const PREFLIGHT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
     use std::num::NonZeroU16;
@@ -27,7 +26,6 @@ mod diagnostics {
     use super::super::LaunchJob;
     use crate::desktop::{accounts::PreviewSession, events::DesktopEvents};
 
-    /// Display-only launch diagnostics. Nothing in this result can start a process.
     pub enum LaunchPreflight {
         Version(Vec<String>),
         Command(Vec<String>),

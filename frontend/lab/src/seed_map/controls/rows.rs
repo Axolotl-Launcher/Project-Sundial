@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the scroll anchor for variable-height rooms, inventories and area results.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{AnyElement, ListAlignment, ListState, Scrollbar, Window, div, kit::list, px};
 

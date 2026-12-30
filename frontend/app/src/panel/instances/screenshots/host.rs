@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The panel owns navigation between the gallery and instance pages.
 use super::{DataRoot, DesktopEvents, OpenInstance, Screenshots};
 use crate::panel::RootView;
 use axlauncher_ui::{AppContext, Context, Entity, Window};

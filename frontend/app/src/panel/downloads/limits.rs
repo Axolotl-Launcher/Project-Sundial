@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Settings controls for the shared download worker.
-
 use std::num::{NonZeroU32, NonZeroU64};
 
 use axlauncher_core::desktop::settings::{SettingsCommandError, SettingsRequest, SettingsSnapshot};
@@ -174,7 +172,6 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        // Keep only the latest confirmed pair while an earlier write is in flight.
         if self.download_limits.saving {
             self.download_limits.queued = Some(draft);
             return;
@@ -266,7 +263,6 @@ fn new_field(
         let mut input = InputState::new(window, cx)
             .default_value(value)
             .validate(|text, _| text.bytes().all(|byte| byte.is_ascii_digit()));
-        // Handle integer steps explicitly so a step commits immediately without rounding via f64.
         input.set_step(None, window, cx);
         input
     })

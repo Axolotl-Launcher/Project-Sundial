@@ -5,7 +5,6 @@ use std::io::{self, Read};
 
 use axlauncher_download_spi::ExtraDigest;
 
-/// One pinned client file with alternate sources and required integrity checks.
 #[axlauncher_attributes::compat_scope]
 #[derive(Clone)]
 pub struct Download {
@@ -48,7 +47,6 @@ impl Download {
         &self.urls
     }
 
-    /// The manifest's estimate, used to schedule transfers.
     pub fn size_hint(&self) -> Option<u64> {
         self.size_hint
     }
@@ -63,12 +61,10 @@ impl Download {
             .or_else(|| self.md5.map(ExtraDigest::Md5))
     }
 
-    /// An official page where a user can obtain an unavailable download.
     pub fn manual_url(&self) -> Option<&str> {
         self.manual_url.as_deref()
     }
 
-    /// Extra digests complement the transfer engine's SHA-1 check.
     pub fn verify(&self, input: impl Read) -> io::Result<()> {
         self.extra_digest()
             .map_or(Ok(()), |digest| digest.verify(input))

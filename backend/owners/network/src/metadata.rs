@@ -1,5 +1,3 @@
-//! Bounded transport for credential-free metadata requests.
-
 use std::time::{Duration, Instant, SystemTime};
 
 use axlauncher_network_spi::{FetchError, Network};
@@ -18,9 +16,6 @@ const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(90);
 const DEFAULT_COOLDOWN_SECONDS: u32 = 60;
 
-/// A network provider that has not been given a transport yet.
-///
-/// Replacing this with a real HTTP client is the only change a caller sees.
 #[derive(Debug, Default)]
 pub struct UnimplementedNetwork;
 
@@ -30,7 +25,6 @@ impl Network for UnimplementedNetwork {
     }
 }
 
-/// A metadata client that does not redirect, use mirrors, or send credentials.
 pub struct MetadataHttp {
     client: Client,
     request_timeout: Option<Duration>,
@@ -38,7 +32,6 @@ pub struct MetadataHttp {
 
 pub enum MetadataMethod {
     Get,
-    /// A user-selected catalog archive can exceed the metadata budget.
     GetArchive,
     Head,
     PostJson(Vec<u8>),
@@ -75,7 +68,6 @@ impl MetadataHttp {
             .map_err(|_| MetadataError::Transport)
     }
 
-    /// Supplies a preconfigured HTTP client, for example for loopback tests.
     pub fn new(client: Client) -> Self {
         Self {
             client,
@@ -83,7 +75,6 @@ impl MetadataHttp {
         }
     }
 
-    /// An exhausted rate window can accompany an unsuccessful or incomplete response.
     pub async fn send(
         &self,
         method: MetadataMethod,
@@ -138,7 +129,6 @@ impl MetadataHttp {
     }
 }
 
-/// API reads can reconnect once when their effective request budget is known.
 pub(super) async fn send_api_request(
     request: RequestBuilder,
     default_timeout: Option<Duration>,
@@ -170,7 +160,6 @@ pub(super) async fn send_api_request(
 }
 
 fn retryable_read_error(error: &reqwest::Error) -> bool {
-    // A connection deadline can expire before the overall request deadline.
     error.is_connect() || (error.is_request() && !error.is_timeout())
 }
 

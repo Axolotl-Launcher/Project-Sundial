@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map canvas element, its input wiring and marker hit testing.
-
 use super::{Camera, SeedMap, camera::capture_motion};
 
 use axlauncher_ui::prelude::*;

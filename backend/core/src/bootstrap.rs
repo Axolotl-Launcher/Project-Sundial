@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop startup snapshots and data-root queries.
-
 use std::io;
 use std::num::{NonZeroU16, NonZeroU64};
 use std::time::Duration;
@@ -26,12 +24,10 @@ use super::modpacks::ModpackClient;
 use super::settings::{SettingsClient, SettingsOriginView, SettingsSnapshot, WorkspaceAction};
 use super::workspace_relocation::WorkspaceRelocationClient;
 
-/// Timeout for loading the launcher data root.
 const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 #[path = "desktop/bootstrap/maintenance.rs"]
 mod maintenance;
 impl DesktopComposition {
-    /// Starts desktop dispatch and bootstraps Core with the session's drivers.
     // no-trace: starts desktop dispatch and bootstrap; lifecycle stages own the startup observations.
     pub fn start(self) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {
         let (paths, drivers) = self.into_parts();
@@ -40,7 +36,6 @@ impl DesktopComposition {
     }
 }
 
-/// Settings, paths and the event context resolved before the window opens.
 pub struct StartupState {
     pub paths: Option<DataRoot>,
     pub settings: Option<SettingsSnapshot>,
@@ -48,8 +43,6 @@ pub struct StartupState {
 }
 
 impl StartupState {
-    /// Loads cached fonts when data paths are available. If startup could not
-    /// resolve them, decode in memory so the error notice is still readable.
     pub fn load_fonts(
         &self,
         digests: &[[u8; 32]],
@@ -62,7 +55,6 @@ impl StartupState {
     }
 }
 
-/// Everything the frontend needs from a completed desktop bootstrap.
 pub struct StartupSnapshot {
     pub state: StartupState,
     pub instances: Vec<(InstanceRoot, InstanceDiscovery)>,
@@ -74,7 +66,6 @@ pub struct StartupSnapshot {
     pub relocation: Option<WorkspaceRelocationClient>,
 }
 
-/// Reads settings for a selected data root without observing lifecycle stages.
 fn load_startup(paths: DataDir) -> StartupState {
     match load_startup_settings(&paths) {
         Ok(settings) => load_workspace(paths, settings),
@@ -138,9 +129,6 @@ fn resolve_workspace(paths: &mut DataDir, settings: &SettingsSnapshot) -> io::Re
     axlauncher_storage::prepare_workspace(paths, selected)
 }
 
-/// Loads one data root and binds its settings command client to the desktop
-/// event context. Core owns the client construction; the frontend receives
-/// the typed command surface.
 pub fn load_startup_with_events(
     paths: DataDir,
     events: &DesktopEvents,
@@ -150,7 +138,6 @@ pub fn load_startup_with_events(
     (state, Some(SettingsClient::new(data, events)))
 }
 
-/// Reads the settings and instance trees for one requested data root.
 #[derive(Clone)]
 pub enum DataRootRequest {
     Reload(DataRoot),
@@ -182,7 +169,6 @@ impl LoadedDataRoot {
         self.state_version
     }
 
-    /// Applies transfer settings when the caller accepts this root's snapshot.
     pub fn activate_network_settings(&self, events: &DesktopEvents) -> bool {
         activate_network_settings(events, &self.state, self.state_version)
     }
@@ -207,7 +193,6 @@ impl EventPayload for DataRootRequest {
 }
 
 // no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
-/// Resolves the directory and reads its snapshot off the desktop event executor.
 pub fn load_data_root(
     events: &DesktopEvents,
     request: DataRootRequest,
@@ -266,12 +251,10 @@ fn read_data_root(
     })
 }
 
-/// Binds the modpack command surface to the desktop event context.
 pub fn modpack_client(events: &DesktopEvents) -> ModpackClient {
     ModpackClient::new(events)
 }
 
-/// Provides the desktop content client for the running event context.
 pub fn content_client(events: &DesktopEvents) -> ContentClient {
     ContentClient::new(events)
 }
@@ -334,7 +317,6 @@ fn failed_startup(error: impl std::fmt::Display) -> StartupState {
     }
 }
 
-/// Continues desktop startup after the pending move or cleanup has settled.
 pub fn finish_relocation(
     lifecycle: &mut DesktopLifecycle,
     paths: DataDir,

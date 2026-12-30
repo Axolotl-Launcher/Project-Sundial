@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance actions on a project: install one project directly, add it to
-//! the pending list, and carry it into an instance chosen from its preview.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::{
@@ -23,23 +20,17 @@ use crate::{
 use super::super::project_labels::primary_name;
 use super::{Discover, DiscoverContext, InstallationCheck};
 
-/// A project chosen for an instance before the instance was ready to take it.
 pub(in crate::discover) struct Carried {
     refs: Vec<ProjectRef>,
     entry: CartEntry,
     kinds: Vec<ProjectKind>,
 }
 
-/// What a project's instance action can do right now.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::discover) enum InstanceAction {
-    /// The installation check has not finished; installing would guess.
     Checking,
-    /// The installation check failed and can be retried.
     Retry,
-    /// The project is confirmed installed in the target.
     Installed,
-    /// The project can be installed or selected.
     Available { selected: bool },
 }
 
@@ -69,8 +60,6 @@ impl Carried {
 }
 
 impl Discover {
-    /// The instance action for a project, or none when the project does not
-    /// belong to the current destination or instance matching is suspended.
     pub(in crate::discover) fn instance_action(
         &self,
         project: &ProjectSummary,
@@ -109,7 +98,6 @@ impl Discover {
         self.invalidate_inventory(cx);
     }
 
-    /// Toggles the project's place in the pending list.
     pub(in crate::discover) fn toggle_selection(
         &mut self,
         project: &ProjectSummary,
@@ -130,8 +118,6 @@ impl Discover {
         cx.notify();
     }
 
-    /// Remembers a project for the bound instance and adds it once the
-    /// instance can confirm where it goes.
     pub(in crate::discover) fn carry(
         &mut self,
         carried: Option<Carried>,
@@ -146,8 +132,6 @@ impl Discover {
         self.add_carried(cx);
     }
 
-    /// Moves a carried project into the pending list once the instance can
-    /// confirm it is not installed.
     pub(in crate::discover) fn add_carried(&mut self, cx: &mut Context<'_, Self>) {
         let DiscoverContext::Instance(source) = &mut self.context else {
             return;
@@ -169,8 +153,6 @@ impl Discover {
             || matches!(&source.installed, InstallationCheck::Ready(installed)
                 if carried.refs.first().is_some_and(|project| installed.is_addable(project))
                     && !carried.refs.iter().any(|project| installed.contains(project)));
-        // An installed project shows as installed and adds nothing; a project
-        // already pending stays selected rather than toggling off.
         if !eligible || !addable || self.cart.contains_any(&key, &carried.refs) {
             return;
         }
@@ -180,7 +162,6 @@ impl Discover {
         cx.notify();
     }
 
-    /// Applies a change to the current list, then plans the new selection.
     pub(in crate::discover) fn change_cart(
         &mut self,
         cx: &mut Context<'_, Self>,
@@ -215,7 +196,6 @@ impl Discover {
         Some(cx.new(|cx| Review::new(request, ui, finished, window, cx)))
     }
 
-    /// The checked projects the instance does not have yet.
     pub(in crate::discover) fn pending_roots(&self, key: &CartKey) -> Vec<ProjectRef> {
         self.cart
             .selected(key)
@@ -275,7 +255,6 @@ impl Discover {
         }
     }
 
-    /// Removes completed projects from the pending list, keeping later additions.
     fn settle_pending(
         &mut self,
         key: &CartKey,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compass cues stay tied to the search origin. Hovering never moves the map.
-
 use super::{Marker, SeedMap};
 use crate::seed_map::{markers::disc, paint::paint_icon};
 use axlauncher_ui::prelude::*;
@@ -27,7 +25,6 @@ const SECTORS: [&str; 8] = [
     "seed-map.heading.nw",
 ];
 
-/// On a north-up map +Z points down and +X points right.
 #[derive(Clone, Copy)]
 pub(super) struct Bearing {
     pub(super) unit: Screen,
@@ -101,8 +98,6 @@ fn along(a: Pixels, d: Pixels, lo: Pixels, hi: Pixels) -> f32 {
 }
 
 impl Guide {
-    /// Intersect the ray with the free part of the map. If the search origin
-    /// has scrolled away, only point at the target, without fabricating a route.
     fn project(area: Bounds<Pixels>, from: Screen, to: Screen) -> Option<Self> {
         if area.size.width < px(96.) || area.size.height < px(64.) {
             return None;

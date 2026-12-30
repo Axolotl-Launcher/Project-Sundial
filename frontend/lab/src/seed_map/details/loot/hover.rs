@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Inspect a pin without losing the current selection or opening another tab.
-
 use super::{Request, fetch};
 use crate::i18n::tr;
 use crate::seed_map::details::{
@@ -25,7 +23,6 @@ const LEADER_LENGTH: f32 = 18.;
 const SLOT: f32 = 26.;
 const SLOT_ICON: f32 = 24.;
 const COUNT_TEXT: f32 = 9.;
-/// Extend the 11-pixel container square by two preview pixels on each side.
 const HOVER_SIDE: f32 = 15.;
 
 impl Inspector {

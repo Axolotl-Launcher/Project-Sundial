@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The desktop workspace and state shared across its pages.
-
 use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
 
 use axlauncher_core::desktop::accounts::SignInProxy;
@@ -197,7 +195,6 @@ impl RootView {
         }
     }
 
-    /// Drops the diagnostics preview, because what it described has changed.
     #[cfg(feature = "dev-tools")]
     fn invalidate_inspection(&mut self) {
         self.debug.inspection = instances::launch::Inspection::default();

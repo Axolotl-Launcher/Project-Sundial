@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Selects compatible mods for an instance upgrade and resolves their blockers.
-
 use axlauncher_domain::content::ProjectRef;
 use std::collections::{HashMap, VecDeque};
 
@@ -113,7 +111,6 @@ impl InstanceUpgradeMod {
     }
 }
 
-/// Plans mod changes from the existing catalog index and hashed inventory.
 pub fn plan_upgrade_mods(
     index: &ContentIndex,
     entries: Vec<ContentEntry>,
@@ -216,7 +213,6 @@ fn plan_mod(
     }
 }
 
-/// Changes a blocker decision and recalculates the existing plan without I/O.
 pub fn override_upgrade_blocker(
     actions: &mut [InstanceUpgradeMod],
     path: &str,
@@ -253,7 +249,6 @@ fn check_dependencies(actions: &mut [InstanceUpgradeMod]) {
     }
     disable_pending(actions, &mut enabled, &mut dependents, &mut pending);
 
-    // Mods with missing requirements cannot conflict with the remaining mods.
     for index in 0..actions.len() {
         let action = &actions[index];
         if !action.blocked

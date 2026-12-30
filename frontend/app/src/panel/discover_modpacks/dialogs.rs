@@ -22,7 +22,6 @@ use crate::modpacks::{
 
 use super::RootView;
 
-/// The option list scrolls within the decision dialog at this height.
 const OPTIONS_HEIGHT: axlauncher_ui::Rems = rems(22.5);
 
 impl RootView {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Banner designer: Java Edition banner previews, layers, presets and item data.
-
 mod dialogs;
 mod drag;
 mod edit;
@@ -35,7 +33,6 @@ use axlauncher_ui::{
 };
 use std::{cell::Cell, rc::Rc};
 
-/// Distance between two layer card tops: card height plus the list gap.
 pub(super) const LAYER_SLOT: f32 = 104.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,9 +55,7 @@ pub(super) enum ImportMessage {
 pub(super) struct LayerDrag {
     pub from: usize,
     pub target: usize,
-    /// Grab offset from the dragged card's top-left corner.
     pub offset: Point<Pixels>,
-    /// Latest pointer position in window coordinates.
     pub pointer: Point<Pixels>,
 }
 
@@ -187,7 +182,6 @@ impl BannerDesigner {
         }
     }
 
-    /// The retained Lab view uses the shell's newly selected language.
     pub fn refresh_language(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         cx.notify();
     }

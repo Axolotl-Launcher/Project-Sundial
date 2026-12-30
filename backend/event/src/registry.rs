@@ -19,7 +19,6 @@ pub enum RegistrationError {
     },
 }
 
-/// Removes a runtime registration from future dispatch snapshots when dropped.
 #[must_use = "keep the guard alive for as long as the callback is registered"]
 pub struct ScopedRegistration {
     registry: Weak<Mutex<Registry>>,

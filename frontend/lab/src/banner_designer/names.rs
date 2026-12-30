@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Message keys for banner patterns, dye colors, preset sections and items.
-
 use axlauncher_core::desktop::banner_designer::{
     BannerPattern, BannerPatternCategory, BannerPresetSection, DyeColor,
 };
@@ -117,7 +115,6 @@ pub(super) fn preset_name_key(id: &str) -> Option<&'static str> {
     }
 }
 
-/// Display name key for a banner pattern item id.
 pub(super) fn pattern_item_key(item: &str) -> Option<&'static str> {
     match item {
         "minecraft:bordure_indented_banner_pattern" => {

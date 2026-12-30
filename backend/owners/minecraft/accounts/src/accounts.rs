@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft account identity and a versioned account document.
-
 use std::io;
 
 use md5::{Digest, Md5};
@@ -44,7 +42,6 @@ fn safe_field(name: &str, value: &Value) -> bool {
     }
 }
 
-/// A saved Minecraft identity with its local credential reference.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McAccount {
     record_id: Uuid,
@@ -82,7 +79,6 @@ impl McAccount {
         }
     }
 
-    /// An offline identity with Minecraft's name-based UUID as the default.
     pub fn offline(name: &str, uuid: Option<&str>) -> Result<Self, AccountError> {
         let name = name.trim();
         if !(1..=16).contains(&name.chars().count())
@@ -164,7 +160,6 @@ fn offline_uuid(name: &str) -> Uuid {
     uuid::Builder::from_md5_bytes(digest.into()).into_uuid()
 }
 
-/// Why an account document or an identity could not be used.
 #[derive(Debug, thiserror::Error)]
 pub enum AccountError {
     #[error("The selected account changed. Select the account again.")]

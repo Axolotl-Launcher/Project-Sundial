@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Catalog imagery shared by the search control and the source menu.
-
 use std::sync::{Arc, LazyLock};
 
 use crate::{
@@ -22,7 +20,6 @@ static BBSMC: LazyLock<Arc<Image>> = LazyLock::new(|| {
     ))
 });
 
-/// The aggregate pairs two catalog marks in overlapping circular wells.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CatalogMark {
     Aggregate,

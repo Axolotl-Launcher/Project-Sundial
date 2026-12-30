@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Dialog entry points and the shared dialog lifecycle helpers.
-
 mod base_color;
 mod create;
 mod export;
@@ -17,7 +15,6 @@ use axlauncher_ui::{
 };
 
 impl BannerDesigner {
-    /// Drops transient dialog inputs and image cache once a dialog closes.
     pub(super) fn dialog_closed(&mut self, cx: &mut Context<'_, Self>) {
         if self.dialog.is_none() {
             return;
@@ -36,14 +33,12 @@ impl BannerDesigner {
         self.focus.clone()
     }
 
-    /// Forwards dialog dismissal to the editor entity behind a weak handle.
     pub(crate) fn close_dialog_view(view: &WeakEntity<Self>, cx: &mut App) {
         if let Some(entity) = view.upgrade() {
             entity.update(cx, |this, cx| this.dialog_closed(cx));
         }
     }
 
-    /// Applies `action`, then closes the dialog window and restores editor focus.
     pub(crate) fn close_after(
         view: &WeakEntity<Self>,
         window: &mut Window,
@@ -62,7 +57,6 @@ impl BannerDesigner {
         window.focus(&focus, cx);
     }
 
-    /// A quiet cancel or close button wired to reset the dialog state.
     pub(crate) fn cancel_button(
         id: &'static str,
         key: &'static str,

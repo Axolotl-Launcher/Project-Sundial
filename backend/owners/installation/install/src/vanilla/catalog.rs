@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The official Minecraft version catalog used by both browsing and installation.
-
 use axlauncher_network_spi::{FetchKind, Network};
 use serde::Deserialize;
 
 pub(super) const CATALOG: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-/// Mojang's game versions in published order, newest first.
 #[derive(Debug, Deserialize)]
 pub struct MinecraftCatalog {
     latest: Latest,
@@ -20,7 +17,6 @@ struct Latest {
     release: String,
 }
 
-/// A selectable Minecraft version and the manifest that installs it.
 #[derive(Debug, Deserialize)]
 pub struct MinecraftVersion {
     id: String,
@@ -35,7 +31,6 @@ impl MinecraftCatalog {
         &self.latest.release
     }
 
-    /// Each selectable version as its id and manifest type, in published order.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
         self.versions
             .iter()
@@ -69,7 +64,6 @@ impl MinecraftVersion {
     }
 }
 
-/// Fetches Mojang's catalog without downloading any game files.
 pub async fn versions(network: &impl Network) -> Result<MinecraftCatalog, String> {
     fetch_catalog(network, Ok).await
 }

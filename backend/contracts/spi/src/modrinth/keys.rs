@@ -4,13 +4,11 @@ use super::CatalogError;
 
 pub(super) const MAX_BATCH: usize = 100;
 
-/// A bounded batch of IDs or hashes sent as one API query.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Batch<T>(Vec<T>);
 
 impl<T> Batch<T> {
-    /// Maximum number of items in one catalog request.
     pub const LIMIT: usize = MAX_BATCH;
 
     pub fn new(items: Vec<T>) -> Result<Self, CatalogError> {

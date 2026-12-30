@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The screenshot center shares the single-instance browser's file policy.
-
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -37,7 +35,6 @@ pub struct Gallery {
     pub skipped: Vec<String>,
 }
 
-/// Several non-isolated Minecraft versions may share one physical screenshot.
 #[derive(Clone)]
 pub struct Screenshot {
     source: Arc<Source>,
@@ -146,7 +143,6 @@ impl Screenshot {
         self.item.size()
     }
 
-    /// Matches a previous scan only when both snapshots carry a complete file stamp.
     pub fn same_capture(&self, previous: &Self) -> bool {
         self.source.key == previous.source.key
             && self.name() == previous.name()
@@ -164,7 +160,6 @@ impl Screenshot {
         self.item.load(events)
     }
 
-    /// Reacquire the instance writer and check the file stamp after confirmation.
     pub fn recycle(
         &self,
         events: &DesktopEvents,
@@ -240,7 +235,6 @@ impl BrowserItem {
         let mut bytes = Vec::new();
         let mut file = self.open()?;
         let mut input = file.by_ref().take(MAX_BYTES + 1);
-        // Check PNG dimensions before buffering the image data.
         input.by_ref().take(24).read_to_end(&mut bytes)?;
         if let Some(header) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
             && let [width, height] = header.as_chunks::<4>().0
@@ -261,7 +255,6 @@ impl BrowserItem {
         let bytes = self.image_bytes()?;
         let (decoder, is_png) = screenshot_decoder(&bytes)?;
         let (width, height) = decoder.dimensions();
-        // GPUI decodes the original PNG for display. Only transcode other formats here.
         let png = if is_png {
             drop(decoder);
             bytes
@@ -293,7 +286,6 @@ fn screenshot_decoder(bytes: &[u8]) -> io::Result<(impl ImageDecoder + '_, bool)
     let is_png = reader.format() == Some(ImageFormat::Png);
     let mut decoder = reader.into_decoder().map_err(image_error)?;
     let (width, height) = decoder.dimensions();
-    // Conversion can reuse an RGBA8 frame. Other formats keep both frames alive.
     let mut limits = artwork::limits();
     limits.reserve(bytes.len() as u64).map_err(image_error)?;
     limits.reserve(decoder.total_bytes()).map_err(image_error)?;
@@ -331,7 +323,6 @@ fn write_archive(shots: &[Screenshot], destination: &Path) -> io::Result<()> {
     if shots.is_empty() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    // Fail fast, but still commit atomically without replacing a racing writer.
     if destination.try_exists()? {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
@@ -341,7 +332,6 @@ fn write_archive(shots: &[Screenshot], destination: &Path) -> io::Result<()> {
     for (index, shot) in shots.iter().enumerate() {
         let mut file = shot.item.open()?;
         let size = file.metadata()?.len();
-        // The same vanilla timestamp can occur in several instances.
         let name = format!("{:04}-{}", index + 1, shot.name());
         zip.start_file(name, options).map_err(io::Error::other)?;
         if io::copy(&mut file.by_ref().take(size), &mut zip)? != size {

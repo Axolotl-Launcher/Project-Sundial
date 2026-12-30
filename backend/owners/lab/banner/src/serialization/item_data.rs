@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Item NBT and 1.12 damage-value export helpers for non-modern game versions.
-
 use super::{CLASSIC_BANNER_ITEM, join_comma};
 use crate::design::BannerDesign;
 use crate::patterns::pattern_definition;
@@ -29,7 +27,6 @@ pub(super) fn classic_give_command(
     )
 }
 
-/// Item NBT from 1.13 to 1.20.4 uses the modern dye index and pattern short codes.
 #[compat(
     reason = "Java 1.13 to 1.20.4 store banner patterns in BlockEntityTag NBT",
     remove_when = "Item NBT banner export is dropped"
@@ -39,7 +36,6 @@ pub(super) fn nbt_item_data(design: &BannerDesign) -> String {
     let patterns = join_comma(design.layers.iter().map(|layer| {
         let color = format!("{}b", layer.color.nbt_index());
         let definition = pattern_definition(layer.pattern);
-        // 1.20.5 patterns have no short code; the game ignores them in this dialect.
         let code = definition.short_code.unwrap_or(definition.id);
         format!("{{Pattern:\"{code}\",Color:{color}}}")
     }));

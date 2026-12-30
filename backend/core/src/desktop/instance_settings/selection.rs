@@ -11,7 +11,6 @@ use super::{
     instance_model::{InstanceId, InstanceRoot},
 };
 
-/// The selected profile in the current desktop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstanceSessionApplied(Option<InstanceId>);
 
@@ -29,14 +28,12 @@ impl EventPayload for InstanceSessionApplied {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// A session selection whose observation can be published after the view applies it.
 pub struct InstanceSelection {
     slot: Reservation,
     event: EventEnvelope<InstanceSessionApplied>,
 }
 
 impl InstanceSelection {
-    /// Reserves a selection observation on the selected instance's root.
     pub fn prepare(
         root: &InstanceRoot,
         data: &DataRoot,
@@ -58,7 +55,6 @@ impl InstanceSelection {
     }
 }
 
-/// Capacity set aside before a profile commit that may change the view's selection.
 pub struct InstanceSelectionSlot(Reservation);
 
 impl InstanceSelectionSlot {

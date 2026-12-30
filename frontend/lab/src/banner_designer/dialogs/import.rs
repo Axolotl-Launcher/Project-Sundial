@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Import dialog: paste a give command, item data or design JSON, or open a file.
-
 use crate::banner_designer::{BannerDesigner, Dialog, ImportMessage};
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::{

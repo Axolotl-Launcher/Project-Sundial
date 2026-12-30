@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Delivery plumbing for panel-scoped event subscriptions.
-
 use std::sync::{Arc, Mutex};
 
 use axlauncher_core::desktop::events::{
@@ -12,13 +10,6 @@ use tokio::sync::{mpsc, watch};
 
 const MAX_WAITING: usize = 64;
 
-/// Serializes a post-hook delivery with the subscription's quit close.
-///
-/// A wake delivered while GPUI waits for quit futures can deadlock the test
-/// scheduler: its blocking wait takes the random source before the scheduler
-/// state, while a task scheduled from the event thread takes them in the
-/// opposite order. Closing through the same gate means shutdown never observes
-/// a delivery that wakes a foreground task after its inbox was closed.
 #[derive(Default)]
 pub(crate) struct DeliveryGate {
     closed: Mutex<bool>,
@@ -42,7 +33,6 @@ impl DeliveryGate {
     }
 }
 
-/// One subscription's inbox and the gate shared with its post-hook.
 pub(crate) struct SubscriptionInbox<Message> {
     pub(crate) registration: ScopedSubscription,
     pub(crate) updates: mpsc::Receiver<Message>,
@@ -63,13 +53,11 @@ pub(crate) fn close_latest(gate: &DeliveryGate, closed: &watch::Sender<bool>) {
     });
 }
 
-/// Receives only the newest progress sample; older samples are replaced.
 pub(crate) struct LatestReceiver<T> {
     updates: watch::Receiver<Option<T>>,
     closed: watch::Receiver<bool>,
 }
 
-/// A latest-value subscription that keeps its registration and close sender alive.
 pub(crate) struct LatestSubscription<T> {
     pub(crate) _registration: ScopedSubscription,
     pub(crate) updates: LatestReceiver<T>,
@@ -128,7 +116,6 @@ pub(crate) fn subscribe<E: EventPayload + Clone>(
     })
 }
 
-/// Progress is best-effort; a slow view keeps only the newest sample.
 pub(crate) fn subscribe_latest<E: EventPayload + Clone>(
     events: &DesktopEvents,
     scope: EventScope,
@@ -159,7 +146,6 @@ pub(crate) fn subscribe_latest<E: EventPayload + Clone>(
     }
 }
 
-/// Observes only the event published from one reservation.
 pub(crate) fn subscribe_event<E: EventPayload + Clone>(
     events: &DesktopEvents,
     event: EventId,

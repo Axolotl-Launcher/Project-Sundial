@@ -1,14 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ordering loader versions, whose schemes only share being dotted numbers.
-//!
-//! Numeric components sort numerically, text components sort after numeric
-//! ones, and a development suffix sorts before its unsuffixed release.
-
 use std::cmp::Ordering;
 
-/// Orders two version strings, ignoring build metadata after `+`.
 pub(super) fn compare(left: &str, right: &str) -> Ordering {
     let (left_core, left_pre) = split_pre(left);
     let (right_core, right_pre) = split_pre(right);

@@ -1,31 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recoloring: which dyes a design paints and swapping one set for another.
-
 use crate::colors::DyeColor;
 use crate::design::BannerDesign;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BannerColorUsage {
     pub color: DyeColor,
-    /// Pattern layers painted in this color.
     pub layers: usize,
-    /// Whether the base of the banner is filled in this color.
     pub base: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BannerColorReplaceOptions {
-    /// Colors that change; every other color keeps its own.
     pub colors: Vec<DyeColor>,
-    /// Color every match becomes.
     pub target: DyeColor,
-    /// Whether the base is recolored when its color is being replaced. Defaults to true.
     pub include_base: Option<bool>,
 }
 
-/// The colors a design paints, in dye order, with how often each one appears.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn describe_color_usage(design: &BannerDesign) -> Vec<BannerColorUsage> {
     DyeColor::ALL
@@ -43,9 +35,6 @@ pub fn describe_color_usage(design: &BannerDesign) -> Vec<BannerColorUsage> {
         .collect()
 }
 
-/// Rewrites every layer painted in one of `colors` to `target`. The base
-/// follows the same rule unless `include_base` is off. Returns `None` when
-/// nothing changes, so callers can skip a history entry for a no-op.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn replace_banner_colors(
     design: &BannerDesign,

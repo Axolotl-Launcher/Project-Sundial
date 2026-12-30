@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rust source helpers for the desktop lifecycle registry check: tracked
-// production files, hook symbol parsing, declaration lookup, and bounded
-// function-body extraction for unbounded wait points.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -41,8 +38,6 @@ const WAIT_PATTERNS: Readonly<Record<WaitKind, RegExp>> = {
   await: /\.await\b/,
 };
 
-/// Production Rust is tracked, not under a test or vendor directory, and not a
-/// `tests.rs` module declared with `#[cfg(test)]`.
 export function isProductionRust(file: string): boolean {
   const path = file.replaceAll("\\", "/");
   if (!path.endsWith(".rs")) {
@@ -60,7 +55,6 @@ export function trackedRustFiles(root: string): string[] {
   return output.split("\0").filter((file) => file.length > 0 && isProductionRust(file));
 }
 
-/// Parses `fn`, `Type::fn`, `path::fn`, or `path::Type::fn`.
 export function parseSymbol(symbol: string): ParsedSymbol | null {
   const parts = symbol.split("::");
   if (parts.some((part) => part.length === 0)) {
@@ -170,8 +164,6 @@ function charLiteralEnd(source: string, index: number): number | null {
   return null;
 }
 
-/// Replaces comments, strings and character literals with spaces while keeping
-/// every index and newline in place, so brace matching stays aligned.
 export function stripRustNoise(source: string): string {
   const output = source.split("");
   let index = 0;
@@ -242,7 +234,6 @@ export function declaredTypes(source: string): string[] {
   return names;
 }
 
-/// Returns the cleaned body of the first `fn name` in the source, or null.
 export function functionBody(source: string, name: string): string | null {
   const clean = stripRustNoise(source);
   const match = functionPattern(name).exec(clean);

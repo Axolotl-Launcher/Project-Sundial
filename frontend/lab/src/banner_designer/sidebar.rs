@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Editor sidebar: exit and history, tool shortcuts, and the reorderable layer list.
-
 use super::BannerDesigner;
 use crate::i18n::{tr, tr_args};
 use axlauncher_core::desktop::banner_designer::{BannerDesign, MAX_BANNER_LAYERS};

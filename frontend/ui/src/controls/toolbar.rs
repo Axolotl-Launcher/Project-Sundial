@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Toolbar surfaces that hold a page's search, filters and actions.
-
 use crate::{ActiveTheme, App, Div, Palette, Styled, div, px, rgb, v_flex};
 
-/// Height of the hairline divider between toolbar control groups.
 const DIVIDER_HEIGHT: crate::Pixels = px(16.);
 const RAISED_TOP: crate::Pixels = px(16.);
 const RAISED_BOTTOM: crate::Pixels = px(14.);
@@ -21,7 +18,6 @@ const HEADER_TITLE_TEXT: crate::Pixels = px(20.);
 const HEADER_TITLE_LINE: crate::Pixels = px(26.);
 const HEADER_META_GAP: crate::Pixels = px(14.);
 
-/// Builds the band at the top of a library or catalog page.
 pub fn toolbar_surface(cx: &App) -> Div {
     v_flex()
         .w_full()
@@ -33,7 +29,6 @@ pub fn toolbar_surface(cx: &App) -> Div {
         .bg(cx.theme().background)
 }
 
-/// Builds the flat band that carries an instance detail page's content tools.
 pub fn detail_toolbar_surface(cx: &App) -> Div {
     v_flex()
         .w_full()
@@ -48,7 +43,6 @@ pub fn detail_toolbar_surface(cx: &App) -> Div {
         .border_color(cx.theme().border)
 }
 
-/// Builds the band above an instance detail page; its folder tabs sit flush at the bottom.
 pub fn detail_header_surface(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     v_flex()
@@ -60,7 +54,6 @@ pub fn detail_header_surface(cx: &App) -> Div {
         .bg(rgb(colors.toolbar))
 }
 
-/// Builds the detail header's title above its line of metadata items.
 pub fn detail_header_title(
     title: impl Into<crate::SharedString>,
     meta: impl IntoIterator<Item = Div>,
@@ -82,7 +75,6 @@ pub fn detail_header_title(
         .child(crate::h_flex().gap(HEADER_META_GAP).children(meta))
 }
 
-/// Builds the hairline that separates groups of toolbar controls.
 pub fn toolbar_divider(cx: &App) -> Div {
     div()
         .w_px()

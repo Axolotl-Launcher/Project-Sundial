@@ -48,7 +48,6 @@ mod versions;
 #[cfg(test)]
 use versions::file_id;
 
-/// Space between the last result and the capsule once scrolled to the end.
 const CAPSULE_CLEARANCE: axlauncher_ui::Pixels = px(17.);
 
 fn result_slot(
@@ -160,8 +159,6 @@ impl Discover {
         cx.notify();
     }
 
-    /// Keyboard shortcuts for the results, preview and full page. Text fields
-    /// keep their own keys; only Escape reaches past them.
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         let keystroke = &event.keystroke;
         let typing = self.input.read(cx).focus_handle(cx).is_focused(window);
@@ -202,7 +199,6 @@ impl Discover {
         }
     }
 
-    /// The header, the results bar and the scrolling results column.
     fn render_catalog(
         &self,
         reserve_capsule: bool,
@@ -346,7 +342,6 @@ impl Discover {
     }
 }
 
-// Labels derive their default accessibility ID from the caller's location.
 #[track_caller]
 fn muted(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> Label {
     Label::new(text)

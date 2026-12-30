@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rust lexing and span helpers for the parameter registry scanner.
-//
-// One pass builds two views of a file with stable offsets: `code` has comments
-// and string literals blanked, `uncommented` keeps string literals so a
-// constant's value can be compared with the source expression. Helpers here
-// find `#[cfg(test)]` item spans and the offsets of top-level tokens.
 
 const QUOTE = '"';
 const APOSTROPHE = "'";
@@ -62,7 +56,6 @@ export function blankRange(chars: string[], from: number, to: number): void {
   }
 }
 
-/// Splits a raw string starting at `start` into its inner text and end offset.
 function rawStringParts(
   text: string,
   start: number,
@@ -140,7 +133,6 @@ function blockCommentEnd(text: string, start: number): number {
   return text.length;
 }
 
-/// The end offset of a character literal, or `null` for a lifetime.
 function charLiteralEnd(text: string, start: number): number | null {
   let cursor = start + OPENING_QUOTE;
   if (cursor >= text.length) {
@@ -236,7 +228,6 @@ export function mergeSpans(spans: Span[]): Span[] {
   return merged;
 }
 
-/// The offset just after the `{...}` block that opens at `open`.
 function matchingBrace(code: string, open: number): number {
   let depth = 0;
   for (let cursor = open; cursor < code.length; cursor += 1) {
@@ -253,7 +244,6 @@ function matchingBrace(code: string, open: number): number {
   return code.length;
 }
 
-/// The end offset of the item that follows an attribute ending at `from`.
 function itemEnd(code: string, from: number): number {
   let parens = 0;
   let brackets = 0;
@@ -302,7 +292,6 @@ export function normalizeExpression(expression: string): string {
   return expression.replace(WHITESPACE_RUN, " ").trim();
 }
 
-/// The offset of `target` at bracket depth zero at or after `from`.
 export function topLevel(code: string, from: number, target: string): number {
   let depth = 0;
   for (let cursor = from; cursor < code.length; cursor += 1) {
@@ -318,7 +307,6 @@ export function topLevel(code: string, from: number, target: string): number {
   return NOT_FOUND;
 }
 
-/// The `///` lines directly above `line`, skipping attributes in between.
 export function docComment(text: string, line: number): string {
   const lines = text.split(LINE_SPLIT);
   const parts: string[] = [];

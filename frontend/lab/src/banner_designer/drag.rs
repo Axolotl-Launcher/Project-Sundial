@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Layer list cards, the floating drag ghost and the drop-slot preview.
-
 use super::BannerDesigner;
 use super::icons::item_icon;
 use super::widgets::{color_swatch, framed_preview};
@@ -247,7 +245,6 @@ fn layer_text(
 }
 
 impl BannerDesigner {
-    /// The floating copy of the dragged layer card that follows the pointer.
     pub(crate) fn ghost_card(
         this: &Self,
         design: &BannerDesign,

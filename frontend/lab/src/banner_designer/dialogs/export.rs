@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Export dialog: give command, item data and design JSON in three game dialects.
-
 mod body;
 use crate::banner_designer::{BannerDesigner, Dialog};
 use crate::i18n::tr;

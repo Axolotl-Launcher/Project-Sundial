@@ -1,19 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Steps the packaging scripts share: where the tree is, which version it
-// carries, and how a file lands in a package root.
 
 import { chmodSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export const repoRoot = resolve(import.meta.dirname, "..", "..");
 
-/// File modes the package payload uses.
 export const EXECUTABLE = 0o755;
 export const READABLE = 0o644;
 
-/// The workspace manifest is the only place the version is written down.
 export function workspaceVersion(): string {
   const manifest = readFileSync(join(repoRoot, "Cargo.toml"), "utf8");
   const version = /^version = "(.*)"$/m.exec(manifest)?.[1];
@@ -29,7 +25,6 @@ export function copyInto(source: string, target: string, mode: number): void {
   chmodSync(target, mode);
 }
 
-/// `node script.ts <first> <second>`: neither argument has a default.
 export function argument(value: string | undefined, name: string): string {
   if (value === undefined) {
     throw new Error(`missing argument: ${name}`);
@@ -43,12 +38,8 @@ export function requireTrue(condition: boolean, message: string): void {
   }
 }
 
-/// Each format has its own name for the machine: Debian says `amd64` and
-/// `arm64`, RPM and AppImage say `x86_64` and `aarch64`.
 export type Architecture = "x86_64" | "aarch64";
 
-/// The ELF header carries the machine at a fixed offset, so the artifact names
-/// follow the binary instead of a flag someone has to keep in step.
 export function binaryArchitecture(binary: string): Architecture {
   const header = readFileSync(binary).subarray(0, ELF_IDENT_SIZE);
   const machine = header.readUInt16LE(ELF_MACHINE_OFFSET);

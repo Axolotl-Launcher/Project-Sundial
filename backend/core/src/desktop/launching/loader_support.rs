@@ -1,19 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop launch and installation check the capabilities a loader declares.
-//!
-//! An adapter states what it needs; Core compares that declaration with what
-//! this desktop build can supply before a catalog query or installation uses
-//! the adapter. The availability query is public so a picker can show why a
-//! loader cannot be chosen without starting an install.
-
 use axlauncher_spi::{LoaderCapabilities, LoaderError, LoaderKind};
 
-/// The loader capabilities this desktop build can supply.
 pub const PROVIDED: LoaderCapabilities = LoaderCapabilities::ALL;
 
-/// Whether this build can use an adapter for `kind`, and why not when it cannot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoaderAvailability {
     Available {
@@ -30,13 +21,11 @@ pub enum LoaderAvailability {
 }
 
 impl LoaderAvailability {
-    /// Whether an adapter for this kind can be used.
     // no-trace: pure availability query over capabilities.
     pub fn is_available(self) -> bool {
         matches!(self, Self::Available { .. })
     }
 
-    /// The message a picker or error mapping shows for an unavailable loader.
     // no-trace: pure availability message projection.
     pub fn reason(self) -> Option<String> {
         match self {
@@ -49,7 +38,6 @@ impl LoaderAvailability {
     }
 }
 
-/// Reports what this build can do with `kind`.
 // no-trace: reports adapter capabilities without performing loader I/O.
 pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
     match axlauncher_loader::capabilities(kind) {
@@ -69,7 +57,6 @@ pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
     }
 }
 
-/// Rejects adapters whose declared capabilities are unavailable in this build.
 // no-trace: validates adapter capabilities without performing loader I/O.
 pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     match loader_availability(kind) {
@@ -81,7 +68,6 @@ pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     }
 }
 
-/// The loader kinds whose adapter this build can use, in picker order.
 // no-trace: pure capability projection over loader kinds.
 pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
     LoaderKind::ALL

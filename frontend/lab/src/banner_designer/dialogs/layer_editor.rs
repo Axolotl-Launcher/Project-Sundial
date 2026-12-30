@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Layer editor dialog: pick a dye, then the pattern it paints.
-
 use crate::banner_designer::widgets::{color_grid, color_swatch, framed_preview, section};
 use crate::banner_designer::{BannerDesigner, Dialog};
 use crate::i18n::tr;

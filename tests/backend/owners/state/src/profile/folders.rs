@@ -137,7 +137,6 @@ fn discovery_hides_an_active_move_and_lists_a_restored_profile() {
     assert!(active.instances.is_empty());
     assert!(active.issues.is_empty());
 
-    // The recycle bin returns the profile to the holding path after deletion.
     drop(lock);
     let restored = super::super::discover(root.path());
     assert_eq!(restored.instances.len(), 1);

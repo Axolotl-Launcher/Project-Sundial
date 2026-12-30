@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Pack file acquisition in the profile root's private staging directory.
-
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Localized project names, categories and metadata shown in Discover.
-
 use crate::byte_size::byte_size;
 use axlauncher_core::desktop::{
     content_catalog::{ProjectKind, ProjectSummary, ReleaseChannel, VersionSummary},
@@ -30,7 +28,6 @@ pub(in crate::discover) fn loader_label(loader: &str) -> &str {
     }
 }
 
-/// The project name in the launcher language, when the index knows one.
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
     match language(cx) {
         LauncherLanguage::English => project.name_en.as_deref(),
@@ -39,11 +36,8 @@ pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str
     .unwrap_or(&project.name)
 }
 
-/// Category tags shown on one row before the rest are left out.
 const MAX_CATEGORIES: usize = 2;
 
-/// Loader slugs Modrinth lists among display categories; the source tag and
-/// instance filter already say this.
 const LOADERS: [&str; 8] = [
     "fabric",
     "forge",
@@ -55,7 +49,6 @@ const LOADERS: [&str; 8] = [
     "optifine",
 ];
 
-/// Localized category labels in catalog order, skipping loader slugs.
 pub(super) fn category_labels(categories: &[String], cx: &App) -> Vec<String> {
     all_category_labels(categories, cx)
         .take(MAX_CATEGORIES)
@@ -105,7 +98,6 @@ fn category_key(slug: &str) -> Option<&'static str> {
     })
 }
 
-/// A download count in the compact form the catalog rows use, such as 64.2M.
 pub(super) fn compact_count(count: u64, cx: &App) -> String {
     let steps: &[(u64, &str)] = match language(cx) {
         LauncherLanguage::English => &[(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")],
@@ -164,7 +156,6 @@ pub(super) fn channel_label(channel: Option<ReleaseChannel>, cx: &App) -> Option
     ))
 }
 
-/// A release's name, its channel tag, and its date and primary file size.
 pub(super) fn release_card_parts(
     version: &VersionSummary,
     cx: &App,

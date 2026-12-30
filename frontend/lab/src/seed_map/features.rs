@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Layer order, defaults and names follow the original seed map's feature table.
-
 use super::{Dimension, Feature, SeedMap};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layers, Marker, structure::ContainerKind};
@@ -26,7 +24,6 @@ impl SeedMap {
     }
 }
 
-/// Structure layers in toolbar order; the spawn toggle follows them in the Overworld.
 pub(super) fn choices(dim: Dimension) -> &'static [Feature] {
     match dim {
         Dimension::Overworld => &[
@@ -63,7 +60,6 @@ pub(super) fn choices(dim: Dimension) -> &'static [Feature] {
     }
 }
 
-/// The lightweight starting set: one landmark per dimension plus the spawn point.
 pub(super) fn default_layers() -> Layers {
     let mut layers = Layers::default();
     for feature in [
@@ -80,7 +76,6 @@ pub(super) fn default_layers() -> Layers {
     layers
 }
 
-/// Drops selected features that do not generate in `dimension`.
 pub(super) fn visible(selected: Layers, dimension: Dimension) -> Layers {
     let mut layers = Layers::default();
     let spawn = (dimension == Dimension::Overworld).then_some(&Feature::Spawn);

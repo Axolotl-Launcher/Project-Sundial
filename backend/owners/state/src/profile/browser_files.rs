@@ -34,7 +34,6 @@ impl ContentFiles {
         Ok(())
     }
 
-    /// Recheck the selected entry under the current instance's writer before changing it.
     pub fn edit_browser_entry(
         &self,
         relative: &Path,

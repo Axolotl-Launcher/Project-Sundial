@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The official marks of the mod loaders, drawn in the loader column and on cards.
-
 use std::sync::{Arc, LazyLock};
 
 use crate::{App, Image, ImageFormat, Img, Palette, Pixels, Styled, StyledImage as _, img};
 
-/// A mod loader that has a drawn mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoaderMark {
     Fabric,
@@ -17,7 +14,6 @@ pub enum LoaderMark {
 }
 
 impl LoaderMark {
-    /// The mark for a stored loader kind such as `fabric` or `neoforge`, ignoring case.
     pub fn for_kind(kind: &str) -> Option<Self> {
         match kind.trim().to_ascii_lowercase().as_str() {
             "fabric" | "legacy-fabric" => Some(Self::Fabric),
@@ -51,7 +47,6 @@ static FABRIC: LazyLock<Arc<Image>> =
     LazyLock::new(|| png(include_bytes!("../../assets/loaders/fabric.png")));
 static NEOFORGE: LazyLock<Arc<Image>> =
     LazyLock::new(|| png(include_bytes!("../../assets/loaders/neoforge.png")));
-// Forge's light anvil would vanish on light surfaces, so the light theme draws it dark.
 static FORGE_DARK: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg(include_bytes!("../../assets/loaders/forge-dark.svg")));
 static FORGE_LIGHT: LazyLock<Arc<Image>> =
@@ -59,7 +54,6 @@ static FORGE_LIGHT: LazyLock<Arc<Image>> =
 static QUILT: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg(include_bytes!("../../assets/loaders/quilt.svg")));
 
-/// Draws `mark` at `size` in the current theme's colours.
 pub fn loader_mark(mark: LoaderMark, size: Pixels, cx: &App) -> Img {
     img(mark.image(Palette::current(cx)))
         .size(size)

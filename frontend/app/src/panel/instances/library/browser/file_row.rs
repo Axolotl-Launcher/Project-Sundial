@@ -83,7 +83,6 @@ pub(super) fn file_target(name: &str, origin: InstanceFolder) -> FileTarget {
     if axlauncher_lab::is_schematic(path) {
         return FileTarget::Preview;
     }
-    // Instance folders can contain runnable mods and scripts. Only open known documents.
     const DOCUMENTS: &[&str] = &[
         "txt",
         "log",

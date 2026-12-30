@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Create dialog: base color and the Minecraft Wiki preset gallery.
-
 use crate::banner_designer::widgets::{banner_preview, color_grid, section};
 use crate::banner_designer::{BannerDesigner, Dialog};
 use crate::i18n::tr;

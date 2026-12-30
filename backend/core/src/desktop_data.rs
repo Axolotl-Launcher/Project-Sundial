@@ -5,7 +5,6 @@ use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile;
 use axlauncher_storage::{DataDir, DataPath, RunMode, WorkspaceAccess};
 
-/// Holds shared workspace access while an operation uses the saved location.
 pub(super) fn lock_active_workspace(data: &DataDir) -> Result<Option<File>, String> {
     if data.mode() != RunMode::Installed {
         return Ok(None);
@@ -48,7 +47,6 @@ pub(super) fn loader_kind(kind: minecraft::LoaderKind) -> LoaderKind {
     }
 }
 
-/// Game and optional loader choice submitted by the desktop creation form.
 #[derive(Clone)]
 pub struct GameSelection(pub(super) axlauncher_state::profile::Game);
 
@@ -81,7 +79,6 @@ impl From<axlauncher_state::profile::Game> for GameSelection {
     }
 }
 
-/// A desktop session's resolved paths, without storage operations.
 #[derive(Clone, Debug)]
 pub struct DataRoot(pub(super) DataDir);
 

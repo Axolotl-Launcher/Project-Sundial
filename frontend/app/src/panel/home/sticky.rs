@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The bar the first section collapses into once the page scrolls past it.
-
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -19,12 +17,9 @@ use super::recent::version_text;
 use super::{Geometry, RootView};
 
 pub(super) const HEIGHT: Pixels = px(72.);
-/// Scroll progress at which the bar starts to appear.
 const REVEAL_START: f32 = 0.55;
-/// How far above its resting place the bar starts.
 const RISE: Pixels = px(14.);
 
-/// The bar's visibility for a scroll progress, eased from hidden to shown.
 pub(super) fn reveal(progress: f32) -> f32 {
     let t = ((progress - REVEAL_START) / (1. - REVEAL_START)).clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -125,7 +120,6 @@ impl RootView {
     }
 }
 
-/// Loader, version, total play time and launches on one line.
 fn summary(instance: &Instance, cx: &App) -> String {
     let hours = (instance.play_history().0 / 3600).to_string();
     let launches = instance.play_sessions().to_string();

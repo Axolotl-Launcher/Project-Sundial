@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Graph viewport. Project artwork and focus stay in GPUI's normal element tree.
-
 use super::{Browser, RelationKind, Resolution, style, tr};
 
 use axlauncher_ui::{

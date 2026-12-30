@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The lab's tool picker, as the original lab index; entering a tool shows it in place.
-
 mod view;
 
 use super::seed_map::SeedMap;
@@ -152,7 +150,6 @@ impl LabHome {
         }
     }
 
-    /// The retained Lab views use the shell's newly selected language.
     pub fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.category.update(cx, |picker, cx| {
             picker.set_items(category_options(cx), window, cx);
@@ -260,7 +257,6 @@ impl LabHome {
             .unwrap_or_default()
     }
 
-    /// Tools matching the search and both filters, favorites first.
     fn visible(&self, cx: &App) -> Vec<Tool> {
         let query = self.search.read(cx).value().trim().to_lowercase();
         let category = self.category.read(cx).selected_value().copied().flatten();

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Expands Maven shorthand in loader profiles into explicit downloads.
-
 use axlauncher_domain::maven;
 use axlauncher_spi::{LoaderError, LoaderKind};
 use serde_json::{Map, Value, json};
@@ -48,8 +46,6 @@ fn fill_library(kind: LoaderKind, library: &mut Map<String, Value>) -> Result<()
         return Ok(());
     }
     let downloads = native_downloads(kind, name, repository, natives)?;
-    // Clearing the Maven root prevents a plain JAR download for a library
-    // that is published only with classifiers.
     library.remove("url");
     library.insert("downloads".into(), downloads);
     Ok(())

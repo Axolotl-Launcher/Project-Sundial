@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop application services and their wiring ports.
-
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -92,7 +90,6 @@ pub use events::content;
 
 const EVENT_SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN.saturating_add(1);
 
-/// The shared desktop runtime, for driving Core work from threads outside it.
 #[derive(Clone)]
 pub struct DesktopRuntime {
     handle: tokio::runtime::Handle,
@@ -160,7 +157,6 @@ impl DesktopRuntime {
         drop(self.local_reads.write().await);
     }
 
-    /// Drives a disposable future that must stay on the caller's thread.
     fn wait_local_background<T>(
         &self,
         operation: impl Future<Output = T>,
@@ -181,8 +177,6 @@ impl DesktopRuntime {
         })
     }
 
-    /// Runs disposable work on the shared executor. Closing the session or
-    /// dropping the caller cancels the task.
     // no-trace: spawns disposable session work; the caller owns the operation span.
     pub(crate) async fn background<T: Send + 'static>(
         &self,
@@ -218,23 +212,17 @@ impl DesktopRuntime {
         self.drive_owner_work(self.background(operation))
     }
 
-    /// Drives `operation` to completion from a thread outside any async task.
-    ///
-    /// The future runs on the calling thread, while tasks it spawns, such as
-    /// pooled HTTP connections, live on the shared runtime and outlive the call.
     // no-trace: drives a future on the session runtime; the operation owns its span.
     pub(crate) fn drive_owner_work<T>(&self, operation: impl Future<Output = T>) -> T {
         self.handle.block_on(operation)
     }
 }
 
-/// Drives `operation` from a blocking-pool thread of the shared runtime.
 fn on_current_runtime<T>(operation: impl Future<Output = T>) -> std::io::Result<T> {
     let runtime = tokio::runtime::Handle::try_current().map_err(std::io::Error::other)?;
     Ok(runtime.block_on(operation))
 }
 
-/// Drives one future in a test that has no desktop runtime of its own.
 #[cfg(test)]
 fn on_test_runtime<T>(operation: impl Future<Output = T>) -> std::io::Result<T> {
     let runtime = tokio::runtime::Builder::new_multi_thread()

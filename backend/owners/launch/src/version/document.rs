@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reads Minecraft version documents from the game tree.
-
 use std::path::PathBuf;
 use std::{fs, io};
 
@@ -19,7 +17,6 @@ pub use axlauncher_domain::minecraft_version::{
     OsRule, Processor, Rule, ValueOrValues, maven_path,
 };
 
-/// Why a version document could not be used.
 #[derive(Debug)]
 pub enum VersionError {
     InvalidId {
@@ -62,7 +59,6 @@ impl std::error::Error for VersionError {
     }
 }
 
-/// Reads the version document in a game tree without resolving its parents.
 // no-trace: reads a local version document; desktop launching owns the operation span.
 pub fn load(game: &GameDir, id: &str) -> Result<Version, VersionError> {
     let version: Version = read_document(game, id)?;
@@ -83,7 +79,6 @@ pub fn load(game: &GameDir, id: &str) -> Result<Version, VersionError> {
     Ok(version)
 }
 
-/// The original game's publication date, independent of the loader's build.
 pub(crate) fn release_time(game: &GameDir, id: &str) -> Result<Option<String>, VersionError> {
     #[derive(Deserialize)]
     struct Publication {
@@ -106,7 +101,6 @@ pub fn read_document<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(|source| VersionError::Parse { path, source })
 }
 
-/// The canonical document or the single JSON file in a renamed Minecraft folder.
 // no-trace: resolves a local version document path; desktop launching owns the operation span.
 pub fn document_path(game: &GameDir, id: &str) -> Result<PathBuf, VersionError> {
     if !is_version_id(id) {

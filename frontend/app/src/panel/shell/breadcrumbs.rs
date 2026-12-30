@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page-level navigation follows the origin of the open view.
 use super::{Page, RootView};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::InstanceId;

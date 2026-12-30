@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Installer templates and generated file checks shared by readiness and execution.
-
 use std::{
     ffi::OsString,
     fs, io,
@@ -22,7 +20,6 @@ use templates::{launcher_data, library_path, resolve_template};
 
 const CLIENT: &str = "client";
 
-/// The cached Maven installers for one registered game tree.
 pub struct InstallerCache<'a>(&'a GameDir);
 
 impl<'a> InstallerCache<'a> {
@@ -30,7 +27,6 @@ impl<'a> InstallerCache<'a> {
         Self(game)
     }
 
-    /// Installed Forge and NeoForge outputs verified from the available installer recipe.
     // no-trace: verifies cached installer outputs; installation owns the operation span.
     pub fn verify(
         &self,
@@ -52,7 +48,6 @@ impl<'a> InstallerCache<'a> {
         verify_outputs(self.0, minecraft, &version).map_err(|error| error.to_string())
     }
 
-    /// An available local installer, if the matching Maven file already exists.
     pub fn load(
         &self,
         minecraft: &str,
@@ -110,7 +105,6 @@ fn verify_outputs(game: &GameDir, base: &str, version: &Version) -> Result<(), P
     }
 }
 
-/// The tool, argument and output paths resolved for one client recipe.
 pub struct ProcessorFiles<'a> {
     game: &'a GameDir,
     version: &'a Version,
@@ -164,35 +158,22 @@ impl<'a> ProcessorFiles<'a> {
     }
 }
 
-/// Why the patch stage stopped.
 #[derive(Debug)]
 pub enum ProcessorError {
-    /// A tool could not be located under `libraries`.
     ToolMissing {
-        /// The coordinate the profile named.
         coordinate: String,
     },
-    /// A tool's manifest could not be read or names no entry point.
     ToolUnreadable {
-        /// The tool's jar.
         path: PathBuf,
-        /// What went wrong.
         reason: String,
     },
-    /// A tool exited non-zero.
     Failed {
-        /// The coordinate whose run failed.
         coordinate: String,
-        /// The exit code, when the tool returned one.
         code: Option<i32>,
-        /// The first few kilobytes written by the tool to standard error.
         diagnostics: String,
     },
-    /// The tool could not be started.
     Spawn {
-        /// The executable that could not be started.
         program: PathBuf,
-        /// Why.
         source: io::Error,
     },
     Cancelled,

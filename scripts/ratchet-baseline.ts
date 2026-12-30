@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// In-place editing of the flat ratchet baseline.
-//
-// A TOML serialiser would drop the comments that explain each metric and make
-// the baseline review harder. The file is deliberately flat, so rewriting only
-// the numeric value keeps SPDX headers, comments and key ordering intact.
 
 import { COUNTER_VERSION, COVERAGE_METRICS, METRIC_DEFINITIONS } from "./ratchet-metrics.ts";
 
@@ -23,7 +18,6 @@ const METRIC_KEYS = new Set([
   ...COVERAGE_METRICS,
 ]);
 
-/// The parsed baseline manifest.
 export interface Baseline {
   readonly schemaVersion: number;
   readonly counterVersion: number;
@@ -32,7 +26,6 @@ export interface Baseline {
   readonly numbers: ReadonlyMap<string, number>;
 }
 
-/// One changed baseline value, for the update preview.
 export interface BaselineChange {
   readonly key: string;
   readonly before: string;
@@ -44,7 +37,6 @@ export interface BaselineRewrite {
   readonly changes: readonly BaselineChange[];
 }
 
-/// True when no metric or counter version differs from the baseline.
 export function isBaselineCurrent(
   baseline: Baseline,
   values: ReadonlyMap<string, number>,
@@ -67,11 +59,6 @@ interface ValueParts {
   readonly suffix: string;
 }
 
-/// Split a raw value from an optional trailing TOML comment.
-///
-/// The line pattern consumes whitespace around `=`, so `raw` starts at the
-/// value. Quotes and escapes are tracked so `#` inside a string is not a
-/// comment. The suffix retains the exact whitespace and comment text.
 function splitValue(raw: string): ValueParts {
   let quoted = false;
   let escaped = false;
@@ -162,7 +149,6 @@ function parseBoolean(value: string, key: string, line: number): boolean {
   );
 }
 
-/// Parse `tests/ci-ratchet.toml`, rejecting duplicate and malformed keys.
 export function parseBaseline(text: string): Baseline {
   const numbers = new Map<string, number>();
   const seen = new Set<string>();
@@ -220,7 +206,6 @@ export function parseBaseline(text: string): Baseline {
   };
 }
 
-/// Rewrite measured values while preserving every other byte of the file.
 export function rewriteBaseline(
   text: string,
   values: ReadonlyMap<string, number>,

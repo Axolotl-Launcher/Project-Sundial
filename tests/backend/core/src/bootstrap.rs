@@ -243,7 +243,6 @@ fn observe_startup(paths: std::io::Result<DataDir>) -> (StartupSnapshot, Vec<Lif
         Stage::ContentProviders,
     ];
     let observed = expected.map(|stage| {
-        // Boot can still be queued when this test registers its observer.
         let mut event = received.recv_timeout(Duration::from_secs(5)).unwrap();
         if event.stage == Stage::Boot {
             event = received.recv_timeout(Duration::from_secs(5)).unwrap();

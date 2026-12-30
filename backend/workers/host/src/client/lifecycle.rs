@@ -2,7 +2,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// The embedded service an observation belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkerKind {
     SeedMap,
@@ -18,7 +17,6 @@ impl WorkerKind {
     }
 }
 
-/// One host-observed transition in a worker process slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkerState {
     Spawn { pid: u32 },
@@ -30,7 +28,6 @@ pub enum WorkerState {
     Crash,
 }
 
-/// A credential-free lifecycle record emitted by the host for one worker slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkerLifecycle {
     pub kind: WorkerKind,
@@ -38,7 +35,6 @@ pub struct WorkerLifecycle {
     pub state: WorkerState,
 }
 
-/// Receives host lifecycle observations. Workers never publish into desktop events.
 pub trait LifecycleObserver: Send + Sync {
     fn observe(&self, lifecycle: WorkerLifecycle);
 }
@@ -47,7 +43,6 @@ static OBSERVERS: Mutex<Vec<(u64, Arc<dyn LifecycleObserver>)>> = Mutex::new(Vec
 static NEXT_OBSERVER: AtomicU64 = AtomicU64::new(1);
 static NEXT_WORKER: AtomicU64 = AtomicU64::new(1);
 
-/// Removes one host observer when closed or dropped.
 #[must_use = "keep the subscription alive while lifecycle observations are wanted"]
 pub struct LifecycleSubscription {
     id: Option<u64>,
@@ -120,7 +115,6 @@ enum Phase {
     Done,
 }
 
-/// The deterministic worker lifecycle order shared by every service slot.
 #[derive(Debug)]
 pub(crate) struct LifecycleMachine {
     kind: WorkerKind,

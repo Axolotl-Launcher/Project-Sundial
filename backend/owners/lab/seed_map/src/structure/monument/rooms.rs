@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Expand the room graph one cell at a time, keeping interior walls out of merged rooms.
-
 use super::{BRICK, Brush, DARK, LIGHT, Position, Room, SPONGE, STONE};
 
 mod galleries;

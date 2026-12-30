@@ -10,9 +10,7 @@ use reqwest::dns::{Name, Resolve, Resolving};
 
 use super::mirrors::fetch_alternate;
 
-/// SHA-1 of the empty input, as `sha1sum` reports it.
 const EMPTY_SHA1: &str = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
-/// SHA-1 of `abc`, as `sha1sum` reports it.
 const ABC_SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 
 #[test]

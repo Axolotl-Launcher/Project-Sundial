@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Oriented masonry in a water-filled monument. The foundations below the
-//! building depend on the seafloor and stay outside the schematic.
-
 use super::{BRICK, Brush, Color, DARK, LIGHT, Position, STONE};
 
 const LAST: i32 = 57;
 
 impl Brush<'_> {
-    /// Reflect the west half across the seam between columns 28 and 29.
     fn paired(&mut self, from: Position, to: Position, color: Color) {
         self.fill(from, to, color);
         self.fill(
@@ -35,7 +31,6 @@ pub(super) fn exterior(brush: &mut Brush<'_>) {
 fn foundation(brush: &mut Brush<'_>) {
     brush.fill([0, 0, 21], [57, 0, 57], STONE);
     brush.paired([0, 0, 0], [24, 0, 20], STONE);
-    // Four-block pads at nine-block intervals skip the front entrance.
     for i in 0..=6 {
         let offset = i * 9;
         brush.paired([0, 0, offset], [3, 0, offset + 3], BRICK);
@@ -51,8 +46,6 @@ fn foundation(brush: &mut Brush<'_>) {
 }
 
 fn terraces(brush: &mut Brush<'_>) {
-    // The first two courses rise around the wings. The third steps back
-    // to span the central maze. Each terrace is hollow under its ledge.
     for i in 0..4 {
         let y = 1 + i;
         let end = LAST - i;
@@ -79,7 +72,6 @@ fn eaves(brush: &mut Brush<'_>, x: i32, y: i32, end: i32) {
 }
 
 fn approach(brush: &mut Brush<'_>) {
-    // Four illuminated arches lead up to the stepped opening in the facade.
     for z in [5, 9, 13, 17] {
         brush.paired([24, 2, z], [24, 4, z], BRICK);
         brush.paired([22, 4, z], [23, 4, z], BRICK);
@@ -231,8 +223,6 @@ fn upper_wing(brush: &mut Brush<'_>) {
 }
 
 pub(super) fn penthouse(brush: &mut Brush<'_>) {
-    // The floor replaces the central patch of the maze ceiling. Its access
-    // shaft is two blocks wide and faces the entrance.
     brush.fill([0, -1, 0], [13, -1, 13], STONE);
     brush.fill([2, -1, 2], [11, -1, 11], BRICK);
     brush.clear([6, -1, 3], [7, -1, 4]);

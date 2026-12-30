@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Replace colors dialog: pick colors in use, then the dye they become.
-
 mod body;
 use crate::banner_designer::{BannerDesigner, Dialog};
 use crate::i18n::tr;

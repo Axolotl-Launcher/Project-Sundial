@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
-//! Every storage path enum variant must be documented in the path guide.
 const GUIDE: &str = include_str!("../../../.agents/docs/filesystem-paths.md");
 const PATHS: &str = include_str!("../../../backend/owners/storage/layout/src/paths.rs");
 const DOCUMENTS: &str = include_str!("../../../backend/owners/storage/layout/src/documents.rs");

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launcher preferences and data root controls.
-
 use axlauncher_core::desktop::launching::DEFAULT_GAME_LANGUAGE;
 use axlauncher_core::desktop::settings::{
     SettingsCommandError, SettingsRequest, SettingsSnapshot, ThemeChoice,

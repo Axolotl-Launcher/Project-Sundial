@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version catalogs used by the profile creation form.
-
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::time::Duration;
@@ -26,14 +24,12 @@ use crate::desktop::settings::DownloadOptions;
 pub use crate::desktop::loader_support::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
 
-/// Timeout for launch catalog queries.
 const CATALOG_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(20);
 
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const CATALOG_QUERY: CallbackOptions =
     CallbackOptions::new("version-catalog", 0, CATALOG_QUERY_TIMEOUT);
 
-/// The selectable game versions in Mojang's published order.
 pub struct MinecraftCatalog {
     latest: String,
     entries: Vec<(String, MinecraftVersionKind)>,
@@ -87,7 +83,6 @@ fn display_kind(id: &str, manifest_kind: &str) -> MinecraftVersionKind {
     }
 }
 
-/// A loader build as shown in its catalog picker.
 #[derive(Clone)]
 pub struct LoaderBuild {
     version: String,
@@ -196,8 +191,6 @@ fn catalog_envelope<T: Send + Sync + 'static>(
     )
 }
 
-/// Provider futures are not `Send`, so a blocking-pool thread drives them on
-/// the shared runtime, where their pooled connections outlive the request.
 async fn blocking_catalog<T: Send + 'static, F: Future<Output = Result<T, String>>>(
     read: impl FnOnce() -> F + Send + 'static,
 ) -> Result<T, CatalogQueryError> {

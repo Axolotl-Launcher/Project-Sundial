@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Select options keep their values when translated labels are replaced.
-
 use axlauncher_ui::{Entity, SelectItem, SelectState, SharedString};
 
 pub(super) type Picker<T> = Entity<SelectState<Vec<OptionLabel<T>>>>;

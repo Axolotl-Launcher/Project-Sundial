@@ -14,7 +14,6 @@ use crate::{
     tonal_button, v_flex,
 };
 
-/// Visual meaning of a non-interactive tag in a content row.
 #[derive(Clone, Copy)]
 pub enum TagKind {
     Primary,
@@ -25,7 +24,6 @@ pub enum TagKind {
     Count,
 }
 
-/// Renders metadata such as a content kind, provider, or count.
 pub fn tag(
     id: impl Into<ElementId>,
     kind: TagKind,
@@ -84,7 +82,6 @@ pub fn tag(
         )
 }
 
-/// Builds a category filter that exposes its current selection to assistive technology.
 pub fn category_chip(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -151,7 +148,6 @@ pub fn category_chip(
         )
 }
 
-/// An unselected chip has no fill until hovered.
 fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
@@ -163,7 +159,6 @@ fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     Button::new(id).custom(style)
 }
 
-/// Builds a navigation tile with a visible icon and caption.
 pub fn navigation_tile(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -244,10 +239,6 @@ fn navigation_tile_content(
         )
 }
 
-/// Vertical navigation rail separating primary and footer tiles.
-///
-/// The rail draws no fill: it sits on the shell's chrome surface, which also
-/// rounds the window's corners.
 pub fn navigation_rail(
     id: impl Into<ElementId>,
     primary: impl IntoIterator<Item = AnyElement>,
@@ -281,7 +272,6 @@ pub fn navigation_rail(
         .into_any_element()
 }
 
-/// Frames an icon-only group of edge navigation controls.
 pub fn edge_tabs(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     v_flex()

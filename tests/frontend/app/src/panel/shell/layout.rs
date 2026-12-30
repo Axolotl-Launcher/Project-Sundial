@@ -91,7 +91,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         Page::Accounts,
         Page::Settings,
     ] {
-        // Render the real route without starting a network search.
         view.update(window, |root, cx| {
             root.page = page;
             cx.notify();
@@ -105,7 +104,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             continue;
         }
         if page == Page::Home {
-            // Home fills the page with its sections and draws no page title.
             assert!(window.debug_bounds("home.section.instance").is_some());
             continue;
         }
@@ -115,7 +113,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(stage.size.width > px(200.) && stage.size.height > px(350.));
             assert!(stage.right() < first.left());
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
-            // The account center opens on its stage and tabs, without a page title.
             continue;
         }
         let label = window.debug_bounds("page-title").unwrap();

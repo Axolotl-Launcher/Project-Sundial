@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Replace colors dialog body: color usage, target swatches and live preview.
-
 use crate::banner_designer::BannerDesigner;
 use crate::banner_designer::widgets::{color_grid, color_swatch, framed_preview, section};
 use crate::i18n::tr;

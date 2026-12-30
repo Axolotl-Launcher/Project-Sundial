@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map display mode and the strip's mode switch.
-
 use super::{
     Mode, SeedMap,
     underground::{Exit, Fly, FrameChanged},
@@ -28,7 +26,6 @@ const MODES: [(Mode, DesignIcon, &str); 3] = [
         "seed-map.underground-mode",
     ),
 ];
-/// Unavailable modes stay visible but inert.
 const DISABLED_OPACITY: f32 = 0.5;
 
 impl SeedMap {
@@ -67,7 +64,6 @@ impl SeedMap {
         self.refresh(cx);
     }
 
-    /// Leaves a mode that the selected release or dimension no longer supports.
     pub(super) fn fit_mode(&mut self, cx: &axlauncher_ui::App) {
         if !self.mode_available(self.surface_mode, cx) {
             self.surface_mode = Mode::Structures;
@@ -176,7 +172,6 @@ impl SeedMap {
 }
 
 impl SeedMap {
-    /// Keeps one fly view for the current world while underground mode is shown.
     pub(super) fn sync_underground(
         &mut self,
         window: &axlauncher_ui::Window,

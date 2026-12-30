@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Orthographic projection with a depth buffer shared by the plan and orbit views.
-
 mod cutaway;
 mod pins;
 mod shapes;
@@ -17,10 +15,8 @@ pub(super) use pins::{
 };
 use std::sync::Arc;
 
-/// The preview renders at this size, in the original's 4:3 frame.
 pub(super) const WIDTH: u32 = 640;
 pub(super) const HEIGHT: u32 = 480;
-/// The frame size per screen axis, then a depth extent for the third.
 const EXTENT: [u32; 3] = [WIDTH, HEIGHT, HEIGHT];
 type Vec3 = [f32; 3];
 
@@ -33,7 +29,6 @@ pub(super) enum Mode {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Orbit {
-    /// Only the initial view determines the fit, so rotating never changes scale.
     pub home: [f32; 2],
     pub yaw: f32,
     pub pitch: f32,
@@ -41,7 +36,6 @@ pub(super) struct Orbit {
     pub plan: bool,
     pub cut: Option<i32>,
     pub focus: Option<usize>,
-    /// World-space offset of the orbit pivot from the structure centre.
     pub pan: [f64; 3],
     pub mode: Mode,
     pub pins: Pins,
@@ -148,8 +142,6 @@ impl Projection {
             .focus
             .and_then(|index| layout.parts.get(index))
             .map_or(layout.parts.as_slice(), std::slice::from_ref);
-        // Fitting against the live view would shift the pivot and zoom on
-        // every turn of an asymmetric structure.
         let origin = parts.first().map_or([0; 3], |part| part.min);
         let (min, max) = projected_bounds(parts, origin, &frame);
         let fit = |i: usize| EXTENT[i] as f32 / (max[i] - min[i]).max(1.) as f32;
@@ -170,8 +162,6 @@ impl Projection {
             .map(|row| f64::from((row[0] * delta[0] + row[1] * delta[1]) / scale))
     }
 
-    /// Moving along the viewing ray leaves the orthographic image unchanged.
-    /// Keep the previous depth if the centre looks through a gap.
     fn rotation_pan(&self, pan: [f64; 3], depth: f32) -> [f64; 3] {
         if !depth.is_finite() {
             return pan;
@@ -199,7 +189,6 @@ impl Projection {
     }
 }
 
-/// Moves the pivot so the structure follows a drag of delta preview pixels.
 pub(super) fn panned(layout: &Layout, orbit: Orbit, delta: [f32; 2]) -> [f64; 3] {
     let projection = Projection::new(layout, orbit);
     let shift = projection.pan_delta(delta);
@@ -221,9 +210,6 @@ struct Surface {
 }
 
 impl Surface {
-    /// Draw the nearer layers first. Reversing the entire stream, including
-    /// small boxes and faces, keeps equal-depth fragments in their original
-    /// priority order when paired with the strict depth test in Scan.
     fn draw_order<T>(&self, items: &mut [T]) {
         if self.reversed {
             items.reverse();
@@ -377,7 +363,6 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
                         .is_none_or(|tops| block.at[1] <= tops[block.part])
             })
             .collect::<Vec<_>>();
-        // Layout cells arrive in ascending world Y. Looking down, visit the roof first.
         surface.reversed = surface.projection.looking_down();
         voxels::paint(&mut surface, &mut blocks);
     }

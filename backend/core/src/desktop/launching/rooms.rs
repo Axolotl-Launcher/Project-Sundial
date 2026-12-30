@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One room session per desktop, with private invitation and game state.
 pub use super::events::rooms::{Active, Changed, Phase, Snapshot};
 use super::{
     accounts::DesktopAccounts,
@@ -146,7 +145,6 @@ impl Attempt {
                 self.open(&request, accounts, client.as_ref())
             })
             .await;
-        // A guest's invitation can contain a password. Monitoring needs only the connection.
         drop(request);
         let result = match opening {
             Ok(Some(mut connection)) => {

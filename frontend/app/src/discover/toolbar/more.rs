@@ -11,11 +11,8 @@ use axlauncher_ui::{
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, Discover, segment, tr};
 use crate::discover::catalog_paths::{curseforge_class, modrinth_section};
 
-/// CurseForge search page URL.
 const CURSEFORGE_SEARCH_URL: &str = "https://www.curseforge.com/minecraft/search";
-/// BBSMC modpack search page URL.
 const BBSMC_MODPACKS_URL: &str = "https://bbsmc.net/modpacks";
-/// Base URL for Modrinth search pages.
 const MODRINTH_SEARCH_URL: &str = "https://modrinth.com/";
 
 struct MoreMenu {

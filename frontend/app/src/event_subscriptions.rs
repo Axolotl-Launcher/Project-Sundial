@@ -1,14 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hands typed desktop events to the GPUI entity that owns their projection.
-//!
-//! A panel owns one [`PanelSubscriptions`] value. Dropping the panel drops
-//! every subscription, and rebinding to a new scope drops the old generation
-//! before the new one starts. Progress uses a latest-value mailbox so a slow
-//! panel coalesces samples instead of growing a queue; committed state keeps
-//! its order and terminals use a separate reliable channel.
-
 use std::{
     future::{poll_fn, ready},
     sync::{Arc, Mutex},
@@ -50,10 +42,6 @@ pub(crate) fn start_account_request<T: Send + 'static, V: 'static>(
     }))
 }
 
-/// Subscriptions owned by one panel or entity lifetime.
-///
-/// The panel subscribes while it is constructed or its scope changes, never
-/// from `render`. Labels make repeated binding idempotent.
 #[derive(Default)]
 pub(crate) struct PanelSubscriptions {
     scope: Option<EventScope>,
@@ -68,7 +56,6 @@ impl PanelSubscriptions {
         }
     }
 
-    /// Drops the previous generation when the panel's scope changed.
     pub(crate) fn rebind(&mut self, scope: EventScope) -> bool {
         if self.scope == Some(scope) {
             return false;
@@ -78,7 +65,6 @@ impl PanelSubscriptions {
         true
     }
 
-    /// Cancels every subscription before the panel starts a new generation.
     pub(crate) fn reset(&mut self) {
         self.scope = None;
         self.subscriptions.clear();
@@ -100,7 +86,6 @@ impl PanelSubscriptions {
         true
     }
 
-    /// Subscribes to a repeating state that the panel can apply as latest only.
     pub(crate) fn subscribe_latest<View: 'static, E: EventPayload + Clone>(
         &mut self,
         events: &DesktopEvents,
@@ -256,8 +241,6 @@ impl EventSubscription {
         }
     }
 
-    /// Releases queued values before the desktop bus starts draining at quit,
-    /// even if the entity's own release is still pending.
     fn close_on_quit<View: 'static>(
         cx: &mut Context<'_, View>,
         close: &Arc<dyn Fn()>,
@@ -276,8 +259,6 @@ impl Drop for EventSubscription {
             close();
         }
         self.quit.take();
-        // Remove the registration before stopping the projection task so no
-        // post-hook can observe a half-live subscription.
         self.registration.take();
         self.task.take();
     }

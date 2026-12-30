@@ -21,7 +21,6 @@ pub use super::instance_snapshot::{InstanceDirectorySnapshot, WorkspaceEntryStam
 
 pub use crate::desktop::instance_identity::{InstanceId, InstanceKey};
 
-/// The registered Minecraft tree or the managed workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstanceRoot {
     Workspace,
@@ -62,7 +61,6 @@ impl InstanceRoot {
     }
 }
 
-/// One launcher instance projected into desktop actions and views.
 #[derive(Debug, Clone)]
 pub struct Instance {
     key: InstanceKey,
@@ -208,7 +206,6 @@ impl Instance {
     }
 }
 
-/// The paths and root association of a desktop instance.
 pub struct InstanceLocation<'a> {
     instance: &'a Instance,
 }
@@ -262,7 +259,6 @@ impl<'a> InstanceLocation<'a> {
     }
 }
 
-/// Minecraft and loader versions known for an instance.
 pub struct GameDescriptor<'a> {
     base: Option<&'a str>,
     version: Option<&'a str>,
@@ -333,7 +329,6 @@ fn content_target(
     })
 }
 
-/// One root's rows and the issues reported while discovering them.
 #[derive(Clone, Debug, Default)]
 pub struct InstanceDiscovery {
     pub instances: Vec<Instance>,
@@ -358,12 +353,10 @@ impl InstanceDiscovery {
         &self.directory_snapshot
     }
 
-    /// Marks the root so the next directory check reads it again in full.
     pub fn invalidate(&mut self) {
         self.directory_snapshot = InstanceDirectorySnapshot::default();
     }
 
-    /// Replaces one workspace row and preserves the scan baseline for its neighbors.
     pub fn apply_entry(&mut self, instance: Instance, stamp: WorkspaceEntryStamp) {
         let directory = instance.location().directory();
         match self

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Large structures have hundreds of parts. Keep their engine IDs stable while
-//! drawing just the visible rows, with the portal room first for strongholds.
-
 use super::{Inspector, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
@@ -11,10 +8,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, AnyElement, Context, Label, Window, canvas, div, v_flex};
 use std::sync::Arc;
 
-/// Reserve room for the actions, view controls and at least one part.
 const CONTROL_SPACE: f32 = 360.;
 
-/// The layout tab explains heights the engine cannot place in the world.
 fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
     let insight = &layout.insight;
     let key = if insight.has_limit("relative_height") {
@@ -187,7 +182,6 @@ impl Inspector {
     }
 }
 
-/// Short panes scroll the preview with the list so every control stays reachable.
 fn pane_probe(
     compact: bool,
     resize: impl FnOnce(&bool, &mut Window, &mut axlauncher_ui::App) + 'static,

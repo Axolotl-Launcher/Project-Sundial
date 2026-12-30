@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop launch orchestration across profiles, authentication and local files.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -63,7 +61,6 @@ pub enum LaunchFailure {
     Canceled,
 }
 
-/// The same profile and version selection for preview, inspection and launch.
 pub struct LaunchJob {
     request: LaunchRequest,
     preference: JavaPreference,
@@ -191,7 +188,6 @@ impl LaunchJob {
     }
 }
 
-/// A reserved launch whose scope and terminal identity are known before it starts.
 pub struct LaunchAttempt {
     job: LaunchJob,
     observation: Option<observe::Observation>,
@@ -204,7 +200,6 @@ pub struct LaunchAttempt {
 
 impl LaunchAttempt {
     // no-trace: reserves launch identity and a shutdown hook; the launched operation traces itself.
-    /// Reserves the attempt identity before the view subscribes to its events.
     pub fn begin(mut job: LaunchJob, events: &DesktopEvents) -> Result<Self, ReserveError> {
         let attempt = uuid::Uuid::new_v4();
         job.mark_attempt(attempt);
@@ -232,7 +227,6 @@ impl LaunchAttempt {
         })
     }
 
-    /// Stops this launch attempt during desktop shutdown.
     pub(super) fn shutdown(&self) {
         self.control.stop();
     }

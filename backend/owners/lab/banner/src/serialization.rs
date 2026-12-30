@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Banner item data: design JSON, give commands and the item NBT dialects of
-//! older game versions, plus the importer for that same text.
-
 mod command;
 mod item_data;
 mod snbt;
@@ -19,18 +16,13 @@ use std::fmt;
 pub const BANNER_DESIGN_FORMAT: &str = "axolotl-banner";
 pub const BANNER_DESIGN_VERSION: u32 = 1;
 
-/// Largest import the parser accepts. A six layer design is a few hundred bytes.
 pub const MAX_IMPORT_BYTES: usize = 256 * 1024;
 
-/// Newest game version that still reads the legacy item NBT.
 pub const BANNER_ITEM_NBT_MAX_VERSION: &str = "1.20.4";
-/// Newest game version that still has one banner item for every dye.
 pub const BANNER_CLASSIC_MAX_VERSION: &str = "1.12.2";
 
-/// The item 1.12.2 and older use for every dye; the color lives in the damage value.
 const CLASSIC_BANNER_ITEM: &str = "minecraft:banner";
 
-/// Item data dialect to emit; defaults to the 1.20.5+ components.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BannerGameVersion {
@@ -40,7 +32,6 @@ pub enum BannerGameVersion {
     Classic,
 }
 
-/// Shapes the export view can copy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BannerExportFormat {
@@ -132,7 +123,6 @@ pub fn to_design_json(design: &BannerDesign) -> String {
     }
 }
 
-/// `[{pattern:"minecraft:stripe_bottom",color:"red"}]`, empty when the banner is plain.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn to_patterns_component(design: &BannerDesign) -> String {
     if design.layers.is_empty() {
@@ -166,8 +156,6 @@ pub struct BannerCommandOptions {
     pub version: BannerGameVersion,
 }
 
-/// Patterns the chosen export target cannot carry. Unknown pattern ids are
-/// skipped by the game, so the caller warns before copying the command.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn unsupported_patterns(
     design: &BannerDesign,
@@ -190,7 +178,6 @@ pub fn unsupported_patterns(
     missing
 }
 
-/// Compares dotted version strings, treating missing segments as zero.
 pub(super) fn compare_game_versions(left: &str, right: &str) -> std::cmp::Ordering {
     let parts = |value: &str| {
         value
@@ -223,7 +210,6 @@ pub fn to_give_command(design: &BannerDesign, options: &BannerCommandOptions) ->
         return item_data::classic_give_command(design, target, count, &data);
     }
     let item = design.base_color.banner_item();
-    // The component or NBT hangs off the item id with no space in between.
     format!("/give {target} {item}{data} {count}")
 }
 
@@ -274,7 +260,6 @@ pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
     Err(BannerParseError::bare(BannerParseErrorCode::Unsupported))
 }
 
-/// `^\/?\s*give\b` in the original importer.
 fn is_give_command(text: &str) -> bool {
     let rest = text.strip_prefix('/').unwrap_or(text).trim_start();
     let mut chars = rest.chars();
@@ -303,7 +288,6 @@ fn from_design_file(
         .and_then(serde_json::Value::as_array);
     let mut layers = Vec::new();
     for entry in raw_layers.into_iter().flatten() {
-        // A banner cannot hold more layers than the survival limit.
         if layers.len() >= MAX_BANNER_LAYERS {
             break;
         }

@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Writing a resolved loader profile into the game root.
-//!
-//! Installation acquires the vanilla version and resolves the loader in
-//! parallel. If the provider names an installer archive, installation downloads
-//! it through the file downloader and hands its bytes to the provider.
-//! Installation validates the resolved profile and files before placement.
-
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -22,24 +15,15 @@ mod installer;
 
 pub use error::{LoaderInstallError, PlaceError};
 
-/// Longest version id accepted; long enough for any loader's own scheme.
 const MAX_ID_LEN: usize = 120;
 
-/// What a placed profile left on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
-    /// The id the profile was written under.
     pub version_id: String,
-    /// The version document's path.
     pub document: PathBuf,
-    /// How many extra files the loader brought with it.
     pub files: usize,
 }
 
-/// Writes `profile` into `game_root` and returns what it left there.
-///
-/// The parent version document must already exist. The returned id names the
-/// resolved profile and the client JAR that installation will prepare for it.
 // no-trace: writes a resolved loader profile; installation owns the operation span.
 pub fn place(game_root: &GameDir, profile: &LoaderProfile) -> Result<Placed, PlaceError> {
     place_version(game_root, profile).map(|(placed, _)| placed)
@@ -110,9 +94,6 @@ fn resolve_profile(game_root: &GameDir, profile: &LoaderProfile) -> Result<Versi
     {
         return Err(PlaceError::InvalidId { id: jar.clone() });
     }
-    // An installer's id must not equal the vanilla version it inherits from:
-    // the document under `versions/<game>/` is that parent, and writing over it
-    // would replace vanilla for every profile on the version.
     if version
         .inherits_from
         .as_deref()
@@ -123,10 +104,6 @@ fn resolve_profile(game_root: &GameDir, profile: &LoaderProfile) -> Result<Versi
         });
     }
     version.id.clone_from(&profile.version_id);
-    // The resolution below already keeps the profile's jar when it names one
-    // and the parent's otherwise, defaulting to the profile's own id last.
-    // Overwriting `jar` here would discard the parent's, which is the jar a
-    // Fabric or Quilt profile must run.
     resolve(game_root, version).map_err(|source| PlaceError::Inheritance { source })
 }
 
@@ -137,7 +114,6 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), PlaceError> {
     })
 }
 
-/// A version id is a directory name: no separators, no traversal, not empty.
 fn check_id(id: &str) -> Result<(), PlaceError> {
     let usable = !matches!(id, "" | "." | "..")
         && id.len() <= MAX_ID_LEN
@@ -151,11 +127,6 @@ fn check_id(id: &str) -> Result<(), PlaceError> {
     }
 }
 
-/// A loader file's path, checked to stay under the game root.
-///
-/// The format writes these with `/`, so a backslash is a path from another
-/// system rather than a separator to translate, and `..` is refused instead of
-/// resolved: a network answer has no business naming anything above the root.
 fn safe_relative(path: &str) -> Option<PathBuf> {
     if path.is_empty() || path.starts_with('/') || path.contains(['\\', ':']) {
         return None;
@@ -170,26 +141,12 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
     Some(relative)
 }
 
-/// A loader that is installed and can be launched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoaderInstalled {
-    /// The version id the launch asks for; the document on disk is under it.
     pub version_id: String,
     pub prepared: Prepared,
 }
 
-/// A loader install prepares the vanilla version and resolves the loader.
-/// It then places the profile as a self-contained document (which
-/// resolves what it inherits and needs the parent on disk), and every file the
-/// resolved profile names is prepared. Preparing the resolved profile is what
-/// keeps the parent's client jar and libraries in the same pass instead of a
-/// second one.
-///
-/// `loader` is supplied by the caller rather than chosen here: this system may
-/// not depend on a provider, and which provider serves a kind is a wiring
-/// decision.
-/// Everything a loader install needs, gathered so the call site reads as one
-/// decision rather than seven positional arguments.
 pub struct InstallRequest<
     'a,
     N: axlauncher_network_spi::Network,
@@ -302,7 +259,6 @@ where
         cancel: &Cancellation,
         report: &mut impl FnMut(Progress),
     ) -> Result<(), LoaderInstallError> {
-        // A missing tool JAR would mask the error that prevented its download.
         if let Some(failure) = prepared.failures.first() {
             return Err(LoaderInstallError::Incomplete {
                 failure: failure.clone(),
@@ -352,11 +308,6 @@ where
     }
 }
 
-/// The patch steps are Java tools, so they run on the runtime the version
-/// document asks for, discovered through the Java port. A profile without
-/// processors — Fabric and Quilt — never asks for one, which keeps a loader
-/// install working on a machine whose only Java is the one the game itself
-/// will need.
 pub(crate) fn processor_java(
     java: &impl axlauncher_spi::Java,
     version: &Version,

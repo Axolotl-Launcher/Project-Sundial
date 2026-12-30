@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A source link centres one container in the existing plan or 3D view.
-
 use crate::seed_map::details::{
     Action, Inspector, Tab,
     projection::{self, Pins, Target, WIDTH},
@@ -58,7 +56,6 @@ impl Inspector {
         true
     }
 
-    /// Begin the cue on the first frame that actually contains the new pin.
     pub(in crate::seed_map::details) fn located_pin(
         &self,
         window: &mut Window,

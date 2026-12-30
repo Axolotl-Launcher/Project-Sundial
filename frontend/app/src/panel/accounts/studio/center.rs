@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A stable stage beside the skin library and the armor editor.
 use super::{AccountsPanel, Section};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -63,7 +62,6 @@ impl Render for AccountsPanel {
     }
 }
 
-/// A tab's label color and the rule under it.
 fn tab_colors(active: bool, cx: &axlauncher_ui::App) -> (axlauncher_ui::Hsla, axlauncher_ui::Hsla) {
     if active {
         return (cx.theme().foreground, cx.theme().primary);
@@ -120,7 +118,6 @@ impl AccountsPanel {
             .child(self.slot_column(cx))
     }
 
-    /// The two sections as text tabs, with the skin tools at the row's end.
     fn sections(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let mut tabs = h_flex().gap(TAB_GAP).flex_shrink_0();
         for (section, key) in [

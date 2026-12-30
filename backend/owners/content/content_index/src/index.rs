@@ -13,6 +13,7 @@ use crate::clock::{Clock, SystemClock};
 mod columns;
 mod database;
 mod garbage;
+mod icon_cache;
 mod icons;
 mod identities;
 mod read;
@@ -41,7 +42,19 @@ pub enum IndexError {
     Incomplete,
 }
 
-/// Shared content metadata in the machine cache.
+impl IndexError {
+    // no-trace: classifies bounded error kinds for callers that own the operation span.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Unavailable(_) => "unavailable",
+            Self::Sql(_) => "sql",
+            Self::Io(_) => "io",
+            Self::Json(_) => "json",
+            Self::Incomplete => "incomplete",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ContentIndex {
     database: database::Database,
@@ -67,7 +80,6 @@ impl ContentIndex {
         }
     }
 
-    /// One connection for a synchronous unit of index work.
     pub fn session(&self) -> Result<IndexSession<'_>, IndexError> {
         Ok(IndexSession {
             icons: &self.icons,
@@ -78,7 +90,6 @@ impl ContentIndex {
     }
 }
 
-/// A connection shared by the queries and transactions of one unit of work.
 pub struct IndexSession<'a> {
     icons: &'a Path,
     clock: &'a dyn Clock,

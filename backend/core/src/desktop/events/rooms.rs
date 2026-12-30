@@ -172,7 +172,6 @@ impl DesktopEvents {
     ) -> axlauncher_multiplayer::Launch {
         self.worlds.track(marker)
     }
-    /// Read-only discovery can run alongside node requests.
     pub fn discover_world(
         &self,
         reported: Option<NonZeroU16>,

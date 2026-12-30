@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft's Game Collection carousel on the public collectibles page.
-
 use std::collections::HashSet;
 
 use axlauncher_network::metadata::{MetadataError, MetadataHttp, MetadataMethod, MetadataResponse};
@@ -34,7 +32,6 @@ pub async fn list() -> Result<Vec<Wallpaper>, Error> {
 }
 
 impl Wallpaper {
-    /// Both assets must belong to Minecraft's own collection.
     pub fn from_slide(title: String, preview: &str, archive: &str) -> Option<Self> {
         let base = Url::parse(COLLECTION).ok()?;
         let archive = asset(&base, archive)?;
@@ -127,7 +124,6 @@ fn asset(base: &Url, path: &str) -> Option<Url> {
     (super::minecraft_site(&url) && url.path().starts_with(ASSETS)).then_some(url)
 }
 
-// The tab container is itself a section enclosing multiple independent collections.
 fn descendants(root: &Handle, within_section: bool) -> impl Iterator<Item = Handle> {
     let mut stack: Vec<_> = root.children.borrow().iter().rev().cloned().collect();
     std::iter::from_fn(move || {

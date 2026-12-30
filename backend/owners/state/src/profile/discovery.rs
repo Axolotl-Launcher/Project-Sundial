@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Directory-backed discovery of portable instances.
-
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fmt;
@@ -65,7 +63,6 @@ impl std::error::Error for DiscoveryError {
     }
 }
 
-/// Valid instances together with per-directory discovery errors.
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct ProfileDiscovery {
@@ -73,7 +70,6 @@ pub struct ProfileDiscovery {
     pub issues: Vec<DiscoveryError>,
 }
 
-/// The physical directory is independent of the UUID in the manifest.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct DiscoveredProfile {
@@ -81,7 +77,6 @@ pub struct DiscoveredProfile {
     pub profile: Profile,
 }
 
-/// The direct children with readable `.axlprofile` files, ordered by name.
 pub fn discover(profiles: &Path) -> ProfileDiscovery {
     match fs::read_dir(profiles) {
         Ok(entries) => scan_entries(profiles, entries.map(|entry| entry.map(|e| e.path()))),
@@ -90,7 +85,6 @@ pub fn discover(profiles: &Path) -> ProfileDiscovery {
     }
 }
 
-/// Recheck the direct children captured by a workspace scan, including active moves.
 pub fn discover_candidates<'a>(
     profiles: &Path,
     names: impl IntoIterator<Item = &'a OsStr>,
@@ -130,7 +124,6 @@ fn scan_entries(
     result
 }
 
-/// Reads one instance directory the way [`discover`] reads each child.
 pub fn discover_directory(directory: &Path) -> Result<Option<DiscoveredProfile>, DiscoveryError> {
     let directory = directory.to_owned();
     let metadata = fs::symlink_metadata(&directory).map_err(|source| DiscoveryError::Read {
@@ -150,7 +143,6 @@ pub fn discover_directory(directory: &Path) -> Result<Option<DiscoveredProfile>,
     Ok(profile?.map(|profile| DiscoveredProfile { directory, profile }))
 }
 
-/// The order [`discover`] lists profiles in: by display name, then directory.
 pub fn discovery_order(a: &DiscoveredProfile, b: &DiscoveredProfile) -> std::cmp::Ordering {
     a.profile
         .name()

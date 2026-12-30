@@ -87,7 +87,6 @@ impl ListReads {
         active.insert(directory.clone(), flight.clone());
         let active = Arc::clone(&self.active);
         let blocking = runtime.spawn_blocking(read);
-        // Keep the read registered until blocking work exits, even if every caller leaves.
         runtime.spawn(async move {
             let result = blocking.await.unwrap_or(Err(ContentError::Runtime));
             active

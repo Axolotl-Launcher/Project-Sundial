@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the current destination mounted until the sidebar handoff completes.
-
 use super::{Page, RootView};
 use crate::features::{SettingsSection, settings_groups};
 use crate::panel::instances::Workflow;
@@ -177,7 +175,6 @@ impl RootView {
             self.activate_page(page, motion::PageSlide::Still, window, cx);
             return;
         }
-        // Another click during the fade only replaces the destination.
         self.navigation.pending = Some((page, motion::PageSlide::Up));
         cx.notify();
     }
@@ -262,7 +259,6 @@ impl RootView {
             (Page::Home, Page::Article) | (Page::Instances, Page::InstanceContent(_)) => {
                 (Forward, true)
             }
-            // Discover callers bind a specific project or instance immediately after navigation.
             (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
                 (Forward, false)
             }

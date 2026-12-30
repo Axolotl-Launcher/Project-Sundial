@@ -1,18 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolving a mod loader into a version profile or installer archive.
-//!
-//! A loader's metadata service publishes two things a launcher needs: the
-//! loader versions it offers for a game version, and a version profile — a
-//! document that names the vanilla version in `inheritsFrom` and adds the
-//! loader's main class, libraries and arguments. Forge and NeoForge keep the
-//! profile in an archive that the installation system downloads. Pinned
-//! versions can resolve directly from the profile or installer checksum.
-//!
-//! [`provider`] selects a [`ModLoader`] for both catalog requests and installs.
-//! Loaders with different formats keep their parsing and resolution separate.
-
 use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_mc_version::is_path_safe_version;
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
@@ -35,21 +23,12 @@ pub use providers::{capabilities, installer_candidates, provider, supported_kind
 const BAD_REQUEST: u16 = 400;
 const NOT_FOUND: u16 = 404;
 
-/// Fabric's metadata service, whose scheme the `/versions/...` paths below are
-/// written for.
 const FABRIC_META: &str = "https://meta.fabricmc.net/v2";
 
-/// Legacy Fabric's separate catalog for older Minecraft releases.
 const LEGACY_FABRIC_META: &str = "https://meta.legacyfabric.net/v2";
 
-/// Quilt's metadata service, whose scheme matches Fabric's.
 const QUILT_META: &str = "https://meta.quiltmc.org/v3";
 
-/// A loader whose metadata service publishes versions and version profiles.
-///
-/// The network provider is owned rather than borrowed so the type can be held
-/// in the wiring for as long as the launcher runs, which is where a provider
-/// is chosen once.
 #[derive(Debug, Clone)]
 struct LoaderApi<N: Network> {
     network: N,
@@ -58,7 +37,6 @@ struct LoaderApi<N: Network> {
 }
 
 impl<N: Network> LoaderApi<N> {
-    /// Fabric's metadata at its public service.
     pub fn fabric(network: N) -> Self {
         Self {
             network,
@@ -67,7 +45,6 @@ impl<N: Network> LoaderApi<N> {
         }
     }
 
-    /// Legacy Fabric's Minecraft versions and launch profiles.
     pub fn legacy_fabric(network: N) -> Self {
         Self {
             network,
@@ -76,7 +53,6 @@ impl<N: Network> LoaderApi<N> {
         }
     }
 
-    /// Quilt's metadata at its public service.
     pub fn quilt(network: N) -> Self {
         Self {
             network,
@@ -107,7 +83,6 @@ impl<N: Network> LoaderApi<N> {
         };
         let bytes = match response {
             Ok(bytes) => bytes,
-            // Fabric sends a 400 with an empty list for unsupported versions.
             Err(FetchError::Rejected { body, .. }) if is_empty_listing(&body) => {
                 return Err(no_versions());
             }
@@ -190,7 +165,6 @@ impl<N: Network> LoaderApi<N> {
     }
 }
 
-/// One listing entry, as both services write it.
 #[derive(Deserialize)]
 struct Entry {
     loader: Tag,
@@ -203,8 +177,6 @@ struct Tag {
     stable: Option<bool>,
 }
 
-/// The part of a version profile this provider must understand: its id, and
-/// the vanilla version it extends.
 #[derive(Deserialize)]
 struct ProfileHead {
     id: String,
@@ -266,12 +238,6 @@ impl<N: Network> ModLoader for LoaderApi<N> {
     }
 }
 
-/// The version to use when a caller does not name one: the newest stable entry
-/// if there is one, otherwise the newest entry.
-///
-/// The services list newest first, so this is the first match in listing order
-/// rather than a version comparison: a loader's scheme is its own, and parsing
-/// it here would break on the first beta that spells itself differently.
 fn recommended(offers: &[LoaderVersion]) -> &LoaderVersion {
     offers
         .iter()
@@ -279,7 +245,6 @@ fn recommended(offers: &[LoaderVersion]) -> &LoaderVersion {
         .unwrap_or(&offers[0])
 }
 
-/// Whether a rejected body is an empty JSON list.
 fn is_empty_listing(body: &[u8]) -> bool {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
         return false;

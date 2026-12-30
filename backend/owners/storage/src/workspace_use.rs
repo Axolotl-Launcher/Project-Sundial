@@ -7,13 +7,11 @@ use std::path::PathBuf;
 
 use crate::{DataDir, Document, workspace_games_running};
 
-/// Games and installations use shared access while relocation requires exclusivity.
 pub enum WorkspaceAccess {
     Shared,
     Relocate,
 }
 
-/// Configuration keeps the lock outside the workspace that can be renamed.
 pub fn lock_workspace(data: &DataDir, access: WorkspaceAccess) -> io::Result<File> {
     let directory = workspace_use_dir(data);
     fs::create_dir_all(&directory)?;

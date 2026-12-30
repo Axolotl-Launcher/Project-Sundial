@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The bottom-bar biome cluster: highlight switch and the grouped picker.
-
 #[path = "biome_panel/entries.rs"]
 mod entries;
 
@@ -22,7 +20,6 @@ use axlauncher_ui::{
 };
 use std::collections::BTreeSet;
 
-/// Biome IDs the user picked, kept across dimension switches.
 #[derive(Default)]
 pub(super) struct Highlight {
     pub enabled: bool,
@@ -56,7 +53,6 @@ enum Bulk {
 }
 
 impl SeedMap {
-    /// Pushes the current selection to the cached rasters.
     pub(super) fn apply_tint(&mut self, cx: &mut Context<'_, Self>) {
         let selected = self
             .local_biomes()
@@ -249,7 +245,6 @@ impl SeedMap {
         list.into_any_element()
     }
 
-    /// Matching biomes of `category` that the selected release generates.
     fn offered(&self, category: Category, query: &str, cx: &axlauncher_ui::App) -> Vec<Biome> {
         let mut members = matching(category, query, cx);
         members.retain(|biome| self.biome_supported(biome.id, cx));

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runs game preparation and reports its progress within a modpack task.
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axlauncher_event::EventMetadata;

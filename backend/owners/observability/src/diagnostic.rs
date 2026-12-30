@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::TraceContext;
 
-/// The bounded result of one observed boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Success,
@@ -33,7 +32,6 @@ impl Outcome {
     }
 }
 
-/// A credential-free projection of one dispatched event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EventObservation {
     pub event_id: Uuid,
@@ -45,7 +43,6 @@ pub struct EventObservation {
     pub outcome: Outcome,
 }
 
-/// A completed operation that a hook may inspect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OperationObservation {
     pub operation: &'static str,
@@ -54,7 +51,6 @@ pub struct OperationObservation {
     pub elapsed: Duration,
 }
 
-/// A hook that panicked while observing one boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HookFailure {
     pub hook: &'static str,

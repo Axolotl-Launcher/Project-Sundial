@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The first step: choose whole categories, packs and worlds.
-
 use std::ops::Range;
 
 use axlauncher_core::desktop::modpacks::{ExportCategory, ModpackExportSnapshot};
@@ -17,7 +15,6 @@ use super::ExportPage;
 use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
-/// Indents the packs and worlds below their category.
 const ENTRY_INDENT: axlauncher_ui::Rems = rems(2.);
 
 impl ExportPage {
@@ -178,17 +175,14 @@ impl ExportPage {
     }
 }
 
-/// One category, pack or world row of the first step.
 struct GroupRow {
     groups: Range<usize>,
     label: String,
     nested: bool,
     icon: DesignIcon,
-    /// The row's position in the whole list, for its stable ID and fill.
     index: usize,
 }
 
-/// The pack or world folder name a nested row shows.
 fn entry_name(snapshot: &ModpackExportSnapshot, group: usize) -> String {
     let entry = snapshot
         .groups
@@ -201,7 +195,6 @@ fn entry_name(snapshot: &ModpackExportSnapshot, group: usize) -> String {
         .to_owned()
 }
 
-/// Consecutive groups of one category, in snapshot order.
 fn category_ranges(snapshot: &ModpackExportSnapshot) -> Vec<Range<usize>> {
     let mut ranges: Vec<Range<usize>> = Vec::new();
     for (index, group) in snapshot.groups.iter().enumerate() {

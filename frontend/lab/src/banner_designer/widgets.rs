@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared banner designer widgets: previews, headings and dye swatch grids.
-
 use super::images::BannerImages;
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::{
@@ -74,7 +72,6 @@ pub(super) fn color_swatch(color: DyeColor, size: f32, cx: &App) -> Div {
         .bg(rgb(u32::from_be_bytes([0, red, green, blue])))
 }
 
-/// Black or white tick chosen by WCAG relative luminance so it stays readable.
 fn tick_color(color: DyeColor) -> u32 {
     let linear = |channel: u8| {
         let value = f64::from(channel) / 255.;
@@ -89,7 +86,6 @@ fn tick_color(color: DyeColor) -> u32 {
     if luminance > 0.25 { 0x000000 } else { 0xffffff }
 }
 
-/// The sixteen vanilla dye swatches in game index order, eight per row.
 pub(super) fn color_grid(
     id_prefix: &'static str,
     selected: DyeColor,

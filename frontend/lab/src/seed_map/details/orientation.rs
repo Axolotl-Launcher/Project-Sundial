@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The preview's world axes follow the image that is actually on screen.
-
 use super::{
     Inspector,
     projection::{Orbit, PinHit, WIDTH, axes},
@@ -14,7 +12,6 @@ use axlauncher_ui::{
     point, px, rgb, rgba,
 };
 
-/// Inset in logical pixels for the structure preview orientation axes.
 const MARGIN: f32 = 6.;
 const TIP: f32 = 16.;
 const SIDE: f32 = 68.;
@@ -45,8 +42,6 @@ fn project(orbit: Orbit) -> [Axis; 3] {
     result
 }
 
-/// A tip seen end-on collapses into the origin. If two tips coincide, keep
-/// the nearer label and let the colored stems describe the remaining axes.
 fn labels(axes: &[Axis; 3]) -> [bool; 3] {
     let length = |p: Point<Pixels>| f32::from(p.x).hypot(f32::from(p.y));
     let mut shown = [false; 3];
@@ -58,8 +53,6 @@ fn labels(axes: &[Axis; 3]) -> [bool; 3] {
     shown
 }
 
-/// Fade in screen space so turning the model cannot bury a clickable pin
-/// beneath the indicator. No delayed animation follows a drag.
 fn clearance(hits: &[PinHit], size: Size<Pixels>) -> f32 {
     let [w, h] = [size.width, size.height].map(f32::from);
     let scale = w / WIDTH as f32;

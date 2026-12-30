@@ -32,7 +32,6 @@ impl Output {
             .ok_or_else(|| self.error("processor output is missing or incomplete"))
     }
 
-    /// Removes stale outputs only from inside the game tree, without following the final symlink.
     pub fn withdraw(&self, game: &GameDir) -> Result<(), ProcessorError> {
         match fs::symlink_metadata(&self.path) {
             Ok(_) => (),

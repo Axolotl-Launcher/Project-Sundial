@@ -239,7 +239,6 @@ fn a_second_save_can_precede_the_first_instance_update() {
     click(&mut window, "instance-detail-settings");
     let directory = window.update(|_, cx| {
         view.update(cx, |view, _| {
-            // Keep the list at its initial snapshot until both saves have completed.
             view.instance_subscriptions.clear();
             selected_directory(view)
         })

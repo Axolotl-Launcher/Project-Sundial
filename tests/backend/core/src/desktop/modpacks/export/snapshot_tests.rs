@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The categorized file list an export dialog starts from.
-
 use super::*;
 
 fn group_of<'a>(snapshot: &'a ModpackExportSnapshot, path: &str) -> &'a ExportGroup {

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java Edition's status request for a saved multiplayer destination.
 pub mod lan;
 pub mod rooms;
 use std::{io, net::SocketAddr, time::Duration};
@@ -10,7 +9,6 @@ use tokio::{
     net::TcpStream,
 };
 
-/// Timeout for Minecraft status pings.
 const STATUS_TIMEOUT: std::time::Duration = Duration::from_secs(4);
 
 pub async fn status(host: &str, port: u16) -> io::Result<Vec<u8>> {
@@ -27,7 +25,6 @@ async fn request(host: &str, port: u16, pinned: Option<SocketAddr>) -> io::Resul
         Some(addr) => TcpStream::connect(addr).await?,
         None => TcpStream::connect((host, port)).await?,
     };
-    // Packet ID, protocol -1 (status only), host, big-endian port and next state.
     let mut handshake = vec![0, 255, 255, 255, 255, 15];
     varint(host.len(), &mut handshake);
     handshake.extend_from_slice(host.as_bytes());

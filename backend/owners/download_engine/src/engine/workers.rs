@@ -1,20 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Each worker polls local download futures. The caller supplies the same engine and network pools to both.
-
 use axlauncher_download_spi::DownloadFailure;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-/// Dispatch owned jobs to two persistent runtimes without moving non-`Send` bodies.
 pub struct DownloadWorkers<T> {
     senders: [UnboundedSender<T>; 2],
     next: AtomicUsize,
 }
 
 impl<T: Send + 'static> DownloadWorkers<T> {
-    /// Start both workers before accepting the first transfer.
     pub fn start<F: Future<Output = ()> + 'static>(run: fn(T) -> F) -> Result<Self, String> {
         Ok(Self {
             senders: [start(0, run)?, start(1, run)?],
@@ -22,7 +18,6 @@ impl<T: Send + 'static> DownloadWorkers<T> {
         })
     }
 
-    /// Enqueue a transfer. Dropping the pool lets already submitted jobs drain.
     pub fn submit(&self, request: T) -> Result<(), DownloadFailure> {
         let index = self.next.fetch_add(1, Ordering::Relaxed) % self.senders.len();
         self.senders[index]

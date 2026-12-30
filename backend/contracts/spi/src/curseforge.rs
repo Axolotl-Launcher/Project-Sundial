@@ -1,5 +1,3 @@
-//! CurseForge metadata shared by the public catalog and modpack planner.
-
 use serde::Deserialize;
 
 mod files;
@@ -7,7 +5,6 @@ pub use files::{FileFilters, ModLoaderType, Page, PageRequest, validate_game_ver
 
 pub const MINECRAFT_GAME_ID: u32 = 432;
 
-/// Resolves pinned manifest entries without giving the importer credentials or HTTP access.
 pub trait ModpackCatalog: Sync {
     fn get_mods(&self, ids: &[u32]) -> impl Future<Output = Result<Vec<Mod>, CatalogError>> + Send;
     fn get_files(
@@ -48,7 +45,6 @@ pub struct Mod {
     pub screenshots: Vec<Screenshot>,
 }
 
-/// A file indexed under a game version, release channel and optional loader.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileIndex {
@@ -172,7 +168,6 @@ pub struct FileHash {
 }
 
 impl FileHash {
-    // Values from the CurseForge HashAlgo enum.
     pub const SHA1: u32 = 1;
     pub const MD5: u32 = 2;
 }

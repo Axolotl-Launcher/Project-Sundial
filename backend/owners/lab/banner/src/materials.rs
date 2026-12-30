@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Crafting and loom materials a banner design needs.
-
 use crate::colors::{DyeColor, DyeColor as Color};
 use crate::design::BannerDesign;
 use crate::patterns::pattern_definition;
@@ -16,12 +14,8 @@ pub struct BannerDyeTotal {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BannerMaterials {
-    /// Banner item the design starts from, always one. Its color is the base color.
     pub banner_item: String,
-    /// Dyes the loom consumes, one per pattern layer. The base color is not
-    /// counted: a banner gets its base color from the wool it is crafted with.
     pub dyes: Vec<BannerDyeTotal>,
-    /// Banner pattern items the loom requires, never consumed, one entry per kind.
     pub pattern_items: Vec<String>,
     pub layer_count: usize,
 }

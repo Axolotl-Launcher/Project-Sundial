@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Child processes whose descendants are stopped together with them.
-//!
-//! Installer processors run Java tools that may start their own children. The
-//! whole tree must be gone before the caller releases the files it writes, so
-//! a contained child is killed as a group when it is cancelled or dropped.
-
 use std::io;
 use std::process::{Child, ChildStderr, Command, ExitStatus};
 use std::thread;
@@ -19,12 +13,9 @@ mod platform;
 #[path = "contained/unix.rs"]
 mod platform;
 
-/// How often a stop polls for the last process in the tree.
 const DRAIN_POLL: Duration = Duration::from_millis(20);
-/// A killed tree that is still alive after this long is reported as an error.
 const DRAIN_LIMIT: Duration = Duration::from_secs(10);
 
-/// A spawned child and every process it starts, stopped as one group.
 pub struct ContainedChild {
     child: Child,
     tree: platform::Tree,
@@ -33,9 +24,6 @@ pub struct ContainedChild {
 }
 
 impl ContainedChild {
-    /// Starts `command` in a private process group or job.
-    ///
-    /// A child that cannot be contained is killed instead of left running.
     pub fn spawn(mut command: Command) -> io::Result<Self> {
         platform::isolate(&mut command);
         let mut tree = platform::Tree::new()?;
@@ -60,12 +48,12 @@ impl ContainedChild {
         self.child.stderr.take()
     }
 
+    // no-trace: polls the contained process under the launch supervisor span
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         #[cfg(unix)]
         if !self.signalled && !self.tree.leader_exited()? {
             return Ok(None);
         }
-        // Keep the leader waitable until the last group signal is sent.
         #[cfg(unix)]
         if !self.signalled {
             self.terminate()?;
@@ -73,9 +61,6 @@ impl ContainedChild {
         self.child.try_wait()
     }
 
-    /// Kills every process in the tree and blocks until none remains.
-    ///
-    /// Call it after a normal exit too, so no descendant outlives the child.
     pub fn stop_tree(&mut self) -> io::Result<()> {
         if !self.stopped {
             self.terminate()?;
@@ -98,7 +83,6 @@ impl ContainedChild {
     }
 }
 
-/// Polls until `drained` reports an empty tree or `limit` passes.
 fn drain_within(limit: Duration, mut drained: impl FnMut() -> io::Result<bool>) -> io::Result<()> {
     let deadline = Instant::now() + limit;
     while !drained()? {

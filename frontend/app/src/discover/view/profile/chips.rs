@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded groups of project labels shared by the drawer and the full page.
-
 use crate::i18n::tr;
 use axlauncher_ui::kit::base::{MotionReveal, Spring, spring};
 use axlauncher_ui::prelude::*;
@@ -112,7 +110,6 @@ fn toggle(open: &mut bool, cx: &mut Context<'_, bool>) {
     cx.notify();
 }
 
-/// Collapse consecutive patch releases only. A gap always starts another chip.
 pub(super) fn game_ranges(games: &[String]) -> Vec<String> {
     let mut result = Vec::new();
     let mut versions = games.iter().map(String::as_str).peekable();

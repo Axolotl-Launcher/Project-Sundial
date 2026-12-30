@@ -10,7 +10,6 @@ use axlauncher_storage::{
     move_instance_folder, write_atomic,
 };
 
-/// A version directory prepared on the registered root's filesystem.
 pub struct StagedInstance {
     pub(super) game: GameDir,
     staging: MinecraftStaging,
@@ -19,12 +18,10 @@ pub struct StagedInstance {
 }
 
 impl StagedInstance {
-    /// Reserves a private stage independently of the shared game files.
     pub fn new(game: GameDir, name: &str) -> io::Result<Self> {
         Self::create(game, name, false)
     }
 
-    /// Reserves a private stage for an existing linked native version.
     pub fn for_upgrade(game: GameDir, name: &str) -> io::Result<Self> {
         Self::create(game, name, true)
     }
@@ -64,7 +61,6 @@ impl StagedInstance {
         ManagedFile::MinecraftStagedFolder(&self.name).path(self.staging())
     }
 
-    /// The completed instance becomes discoverable with one no-replace move.
     pub fn publish(self, base: &str) -> io::Result<PathBuf> {
         if self.upgrade {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -77,7 +73,6 @@ impl StagedInstance {
         Ok(destination)
     }
 
-    /// Records the link and lock inside the private, isolated version stage.
     pub fn set_pack(
         &mut self,
         link: &PackLink,

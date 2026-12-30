@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Give command parser: selector, item, data dialect and damage value.
-
 use super::snbt::{from_component_data, from_snbt};
 use super::{BannerDesign, BannerParseError, BannerParseErrorCode};
 use crate::colors::DyeColor;
@@ -12,7 +10,6 @@ fn invalid(detail: impl Into<String>) -> BannerParseError {
     BannerParseError::new(BannerParseErrorCode::InvalidData, detail)
 }
 
-/// Tracks a quoted section so delimiters inside it stay literal.
 #[derive(Default)]
 struct Quote {
     active: Option<char>,
@@ -20,7 +17,6 @@ struct Quote {
 }
 
 impl Quote {
-    /// Consumes `ch` when it belongs to a quoted section.
     fn consume(&mut self, ch: char) -> bool {
         let Some(active) = self.active else {
             return false;
@@ -44,8 +40,6 @@ impl Quote {
     }
 }
 
-/// Reads the selector a give command targets. Selectors can carry spaces inside
-/// quotes or brackets, so the token ends at the first top-level whitespace.
 fn read_target(text: &str) -> Option<&str> {
     let mut depth = 0_i32;
     let mut quote = Quote::default();
@@ -89,9 +83,6 @@ fn read_balanced(text: &str, open: char, close: char) -> Result<&str, BannerPars
     Err(invalid("unbalanced brackets"))
 }
 
-/// Reads the dye a give command's item stands for. 1.13 split the banner into
-/// one item per dye; before that the single `minecraft:banner` carried its
-/// color in the damage value instead.
 fn item_color_from_id(item_id: &str, damage: i64) -> Result<DyeColor, BannerParseError> {
     let normalized = item_id.trim().to_ascii_lowercase();
     let normalized = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
@@ -137,12 +128,10 @@ fn digit_runs(text: &str) -> Vec<&str> {
     runs
 }
 
-/// Splits the item id suffix into optional item data and the damage value.
 fn split_item_data(rest: &str) -> Result<(Option<&str>, i64), BannerParseError> {
     if let Some(open @ ('[' | '{')) = rest.chars().next() {
         return Ok((Some(read_balanced(rest, open, closing(open))?), 0));
     }
-    // 1.12 and older order the arguments as count, damage value, then data.
     let start = rest.find(['[', '{']);
     let prefix = start.map_or(rest, |index| &rest[..index]);
     let damage = digit_runs(prefix)
@@ -160,7 +149,6 @@ fn split_item_data(rest: &str) -> Result<(Option<&str>, i64), BannerParseError> 
 pub(super) fn parse_give_command(command: &str) -> Result<BannerDesign, BannerParseError> {
     let rest = command.strip_prefix('/').unwrap_or(command);
     let rest = rest.trim_start();
-    // `is_give_command` already matched the four ASCII letters of `give`.
     let rest = rest.get(4..).unwrap_or_default().trim_start();
     let target = read_target(rest).ok_or_else(|| invalid("missing item"))?;
     let rest = rest[target.len()..].trim_start();

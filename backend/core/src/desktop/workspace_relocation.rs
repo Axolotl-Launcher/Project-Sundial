@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Startup relocation orchestration across Storage and State.
-
 use std::io;
 use std::path::Path;
 use std::sync::{
@@ -68,7 +66,6 @@ impl WorkspaceRelocationClient {
         }
     }
 
-    /// Stops an in-flight relocation during desktop shutdown.
     pub(super) fn shutdown(&self) {
         self.shutdown.store(true, Ordering::Release);
     }

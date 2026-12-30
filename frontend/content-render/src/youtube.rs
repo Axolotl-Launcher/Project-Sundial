@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Convert embedded media to ordinary web links. Never forward player parameters.
-
 use axlauncher_ui::kit::base::Link;
 use axlauncher_ui::kit::component::text::{MarkdownParseContext, MarkdownPlugin};
 use axlauncher_ui::prelude::*;
@@ -10,7 +8,6 @@ use axlauncher_ui::{ActiveTheme, App, IntoElement, MarkdownNode, SharedString, W
 use markdown::mdast::Node;
 use url::Url;
 
-/// Base URL of a YouTube watch link.
 const WATCH_URL: &str = "https://www.youtube.com/watch?v=";
 
 const INLINE_VIDEO: &str = "youtube-thumbnail";

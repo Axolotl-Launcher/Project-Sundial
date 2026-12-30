@@ -3,13 +3,6 @@
 
 #![forbid(unsafe_code)]
 
-//! Structured logs, spans, metrics and lifecycle hooks.
-//!
-//! The launcher uses one observability vocabulary across the event bus, worker
-//! IPC, install and launch attempts, storage commits and network clients.
-//! Callers pass credential-free values only. [`Secret`] and [`UrlSummary`]
-//! make that rule hard to break by accident.
-
 mod cleanup;
 mod diagnostic;
 pub mod file_sink;

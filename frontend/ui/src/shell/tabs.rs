@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Segmented and folder tab styling for GPUI Kit's `base::Tabs`.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
@@ -45,10 +43,6 @@ enum Shape {
     Folder,
 }
 
-/// A controlled tab list in Quiet's segmented or folder shape.
-///
-/// The owner keeps the selected index and supplies it again after
-/// [`QuietTabs::on_change`] reports an activation.
 #[derive(IntoElement)]
 pub struct QuietTabs {
     id: ElementId,
@@ -59,17 +53,14 @@ pub struct QuietTabs {
 }
 
 impl QuietTabs {
-    /// An inset selector whose selected segment shows its caption beside the icon.
     pub fn segmented(id: impl Into<ElementId>) -> Self {
         Self::new(id, Shape::Segmented)
     }
 
-    /// A translucent, borderless selector for tabs over cover artwork.
     pub fn capsule(id: impl Into<ElementId>) -> Self {
         Self::new(id, Shape::Capsule)
     }
 
-    /// A row of folder tabs whose selected tab merges into the surface below.
     pub fn folder(id: impl Into<ElementId>) -> Self {
         Self::new(id, Shape::Folder)
     }
@@ -84,7 +75,6 @@ impl QuietTabs {
         }
     }
 
-    /// Appends a tab with a label and an optional icon.
     pub fn tab(mut self, icon: Option<Icon>, label: impl Into<SharedString>) -> Self {
         self.items.push(Item {
             icon,
@@ -94,7 +84,6 @@ impl QuietTabs {
         self
     }
 
-    /// Appends a folder tab with a trailing count, such as the number of items it lists.
     pub fn counted_tab(
         mut self,
         icon: Option<Icon>,
@@ -109,13 +98,11 @@ impl QuietTabs {
         self
     }
 
-    /// Marks the tab at `index` as selected.
     pub fn selected_index(mut self, index: usize) -> Self {
         self.selected = index;
         self
     }
 
-    /// Reports the index of an activated tab.
     pub fn on_change(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self

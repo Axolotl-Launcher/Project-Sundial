@@ -1,15 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Front-face compositing that mirrors how the game layers banner patterns.
-
 use crate::design::{BannerDesign, BannerLayer};
 use crate::masks::{MASK_LEN, pattern_mask};
 
-/// Renders the front face into RGBA pixels, row-major, 20 × 40 texels.
-///
-/// The base color fills the face and every pattern layer is tinted with its
-/// dye color and painted over the result with its mask alpha.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn render_banner_pixels(design: &BannerDesign) -> Vec<u8> {
     let mut pixels = vec![0_u8; MASK_LEN * 4];
@@ -48,7 +42,6 @@ fn blend_pixel(pixel: &mut [u8; 4], color: [u8; 3], coverage: f32) {
     pixel[3] = 255;
 }
 
-/// Pixels of a single layer painted over the base color, used for layer cards.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn render_layer_pixels(design: &BannerDesign, layer_index: usize) -> Vec<u8> {
     let single = BannerDesign {

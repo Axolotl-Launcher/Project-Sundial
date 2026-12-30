@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop profile mutations and session selection observations.
-
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -29,7 +27,6 @@ mod commits;
 pub(super) use commits::{CommitSelection, InstanceCommits};
 pub use commits::{InstanceCommitted, RootUpdate};
 
-/// The disposition of an instance folder after a successful removal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceRemoval {
     Recycled,
@@ -50,7 +47,6 @@ pub use super::instance_selection::{
     InstanceSelection, InstanceSelectionSlot, InstanceSessionApplied,
 };
 
-/// The fields or operation affected by an instance commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceChange {
     Created(InstanceCreation),
@@ -77,7 +73,6 @@ pub enum InstanceCreation {
     Upgrade,
 }
 
-/// Opaque folder identities distinguish rows that share a profile UUID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstanceFolderMove {
     source: u64,
@@ -107,7 +102,6 @@ fn folder_key(folder: &Path) -> u64 {
         .hash_one(folder.file_name())
 }
 
-/// A durable mutation in one profile root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstanceCommit {
     data_root: RootScope,
@@ -129,7 +123,6 @@ impl InstanceCommit {
     }
 }
 
-/// Binds desktop instance writes to an immutable directory snapshot.
 #[derive(Clone)]
 pub struct DesktopInstances {
     pub(super) data: DataDir,
@@ -166,7 +159,6 @@ impl DesktopInstances {
         self.data_root
     }
 
-    /// Observes removal only after recycling or permanent deletion completes.
     pub fn delete(
         &self,
         directory: &Path,

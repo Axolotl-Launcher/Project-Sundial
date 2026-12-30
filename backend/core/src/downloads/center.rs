@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Session-scoped task storage and coalesced structural notifications.
-
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -75,7 +73,6 @@ impl DownloadCenter {
         }))
     }
 
-    /// The session engine's live bytes received across transfers.
     // no-trace: reads the session transfer statistics.
     pub fn bytes_received(&self) -> u64 {
         self.transfer_stats().bytes_received
@@ -85,7 +82,6 @@ impl DownloadCenter {
         super::download_transport::stats(self.0.drivers.downloads())
     }
 
-    /// The shared runtime that drives this center's transfers.
     pub(in crate::desktop) fn runtime(&self) -> DesktopRuntime {
         self.0.runtime.clone()
     }

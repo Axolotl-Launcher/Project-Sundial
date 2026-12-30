@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Front-face alpha masks for the vanilla banner pattern textures.
-//!
-//! The banner texture is a 42 × 41 wrap-around of the whole banner: only rows
-//! 1..40 of columns 1..20 are the front face, so each mask stores that 20 × 40
-//! face as alpha coverage.
-
 use crate::patterns::BannerPattern;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -62,8 +56,6 @@ fn load_masks() -> Result<HashMap<BannerPattern, Vec<u8>>, String> {
     Ok(masks)
 }
 
-/// Alpha coverage of a pattern mask, or `None` for `base`, which paints the
-/// whole face instead of using a texture.
 // no-trace: pure banner domain computation; no I/O or span context.
 pub fn pattern_mask(pattern: BannerPattern) -> Option<&'static [u8]> {
     MASKS.get(&pattern).map(Vec::as_slice)

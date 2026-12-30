@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Validate an origin's capacity across concurrent files, ranges and backups.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -16,15 +14,11 @@ use super::{Admission, SegmentActivity, Transfer, TransferError};
 use crate::resources::{Lease, Shared};
 use crate::retry::Accepted;
 
-/// Minimum pacing step for transfer openings.
 const PACE_STEP_FLOOR: std::time::Duration = Duration::from_millis(3);
-/// Pacing step budget for transfer openings.
 const PACE_STEP_BUDGET: std::time::Duration = Duration::from_millis(200);
 pub(crate) const FIRST: usize = 5;
 pub(crate) const SECOND: usize = 9;
 pub(crate) const PROBES: usize = 4;
-// Prepare the rest of the first probe group, then overlap two to three
-// round trips of TCP/TLS setup with one round trip for response headers.
 pub(crate) const INITIAL_HANDSHAKES: usize = PROBES - 1;
 pub(crate) const HANDSHAKES: usize = 10;
 
@@ -39,8 +33,6 @@ struct Window {
     state: Mutex<State>,
 }
 
-// A request that is preparing a connection already holds all the file,
-// host and global quotas. Only this origin's send slot is deferred.
 struct Pipeline {
     short: bool,
     requests: Arc<Semaphore>,
@@ -113,8 +105,6 @@ impl Window {
     }
 
     fn new(size: Option<u64>, http1: bool) -> Self {
-        // Short batches can finish before a second handshake. Start the
-        // sixth request alongside the first five but hold the next group.
         let short = short(size);
         let width = FIRST + usize::from(short);
         let pipeline = (http1 || short).then(|| Pipeline {
@@ -150,21 +140,12 @@ impl Window {
         if initial && state.initial == 0 {
             state.slow_open = self.opened.elapsed() >= crate::profile::QUICK_OPEN;
         }
-        // A tiny response may finish before the next successful header.
-        // Count the requests sent together before the first reply. Later
-        // sequential completions cannot increase this estimate.
         state.initial += usize::from(initial);
         self.peak.record(state.responding.max(state.initial));
-        // Successful responses under a cap can confirm live capacity.
-        // Banking them for a larger window would release the entire host
-        // queue at once when the cap expires.
         if state.width >= cap {
             return;
         }
         state.received += 1;
-        // The sixth request probes a common five-stream cap alone. After
-        // that, keep only a few unconfirmed requests ahead of live bodies.
-        // Probe one beyond each power of two before crossing it.
         let target = match state.responding {
             0..FIRST => FIRST,
             FIRST => FIRST + 1,
@@ -174,9 +155,6 @@ impl Window {
         let next = if target > state.width {
             target
         } else if state.received >= state.width {
-            // Once the first two groups have succeeded, fast short
-            // responses may close before the next headers arrive. Open
-            // two groups at a time while only a few bodies remain live.
             let short_batch = state.width >= SECOND
                 && state.responding <= PROBES
                 && self.pipeline.as_ref().is_some_and(|pipe| pipe.short);
@@ -225,9 +203,6 @@ impl Pipeline {
         if slot.tiny {
             self.pace(&slot.window).await;
         }
-        // A body can finish before the next four response headers arrive.
-        // Reusing its slot immediately can overshoot a socket limit when
-        // the origin still counts the idle connection.
         if !self.short && slot.window.state().width >= SECOND {
             let probe = permit(&self.probes).await;
             *slot.probe.lock().unwrap_or_else(PoisonError::into_inner) = Some(probe);
@@ -247,13 +222,8 @@ impl Pipeline {
             return;
         }
         let width = u32::try_from(width).unwrap_or(u32::MAX);
-        // Tiny bodies can release a full window before a rejection gets
-        // back. Spread sends over at most 200 ms per window, allowing
-        // one probe group immediately after an idle period.
         let step = PACE_STEP_FLOOR.min(PACE_STEP_BUDGET / width);
         let burst = step * (PROBES as u32 - 1);
-        // Only the head sleeps. Booking every deadline in advance would
-        // release the whole queue together after a delayed timer.
         let mut next = self.next_send.lock().await;
         let at = next.unwrap_or_else(Instant::now);
         if at > Instant::now() + burst {
@@ -264,9 +234,6 @@ impl Pipeline {
 }
 
 impl Slot {
-    // A pending HTTP/1.1 handshake bypasses the idle pool. On a fast
-    // opening a body can finish before a new connection would be ready.
-    // Keep overlapping handshakes on slower paths and after ramp-up.
     pub(super) fn prefer_pool(&self) -> bool {
         if self.window.pipeline.as_ref().is_none_or(|pipe| pipe.short)
             || self.window.opened.elapsed() >= crate::profile::QUICK_OPEN
@@ -314,7 +281,6 @@ impl Drop for Slot {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
-    /// Waits for every quota the request needs and charges its retry budget.
     pub(crate) async fn admit(
         &self,
         recovery: bool,
@@ -369,15 +335,12 @@ impl<Net: Network> Transfer<'_, Net> {
     }
 
     async fn confirmed_host(&self) -> Option<Lease> {
-        // Keep small files behind the send window during recovery.
         if short(self.plan.job.size) {
             return None;
         }
         let cap = || self.resources.cooldowns.cap_with_expiry(self.origin);
         cap()?;
         let host = self.host.acquire_capped(cap).await;
-        // The host queue can outlive the cap. Drop the lease before
-        // rejoining the normal opening queue in that case.
         cap()?;
         Some(host)
     }

@@ -1,5 +1,3 @@
-//! Public BBSMC modpack lookups and browser download links.
-
 use std::collections::HashSet;
 
 use axlauncher_network::metadata::{MetadataError, MetadataHttp, MetadataMethod, MetadataResponse};
@@ -14,7 +12,6 @@ use crate::USER_AGENT;
 const API_ORIGIN: &str = "https://api.bbsmc.net/";
 const MODPACK_NOT_FOUND: &str = "BBSMC modpack not found.";
 
-/// BBSMC metadata requests belonging to one desktop lookup and its I/O runtime.
 pub struct Catalog(MetadataHttp);
 
 impl Catalog {
@@ -24,7 +21,6 @@ impl Catalog {
             .map_err(lookup_error)
     }
 
-    /// Searches BBSMC's catalog with the modpack facet on every request.
     pub async fn search(&self, mut search: Search) -> Result<SearchPage, String> {
         search.require_any([Facet {
             field: FacetField::ProjectType,
@@ -36,7 +32,6 @@ impl Catalog {
         self.get(url, lookup_error).await
     }
 
-    /// Resolves a project ID or slug to a BBSMC modpack.
     pub async fn modpack(&self, key: &ProjectKey) -> Result<Project, String> {
         let url = endpoint(&["v2", "project", key.as_str()])?;
         let project: Project = self.get(url, modpack_lookup_error).await?;
@@ -49,10 +44,9 @@ impl Catalog {
         }
     }
 
-    /// Fetches the full version list in the order BBSMC displays it.
+    // no-trace: catalog request under the enclosing catalog refresh span
     pub async fn versions(&self, project: &ProjectKey) -> Result<Vec<ModpackVersion>, String> {
         let mut url = endpoint(&["v2", "project", project.as_str(), "version"])?;
-        // BBSMC can apply its limit before sorting by publication date.
         url.query_pairs_mut()
             .append_pair("include_changelog", "false");
         self.get(url, lookup_error).await
@@ -78,7 +72,6 @@ impl Catalog {
     }
 }
 
-/// The site the browser opens for a BBSMC modpack download.
 #[derive(Clone)]
 pub enum DownloadSite {
     Baidu,
@@ -87,7 +80,6 @@ pub enum DownloadSite {
     BbsMcCdn(String),
 }
 
-/// A validated HTTPS link for downloading the archive in a browser.
 #[derive(Clone)]
 pub struct ExternalDownload {
     url: Url,
@@ -112,7 +104,6 @@ pub struct ModpackVersion {
     files: Option<Vec<ArchiveFile>>,
 }
 
-/// Release metadata used by Discovery.
 #[derive(Deserialize)]
 #[non_exhaustive]
 pub struct VersionMetadata {
@@ -137,7 +128,6 @@ struct ArchiveFile {
 }
 
 impl ModpackVersion {
-    /// Download links preserve the published order within each source and omit duplicates.
     pub fn into_parts(self) -> (VersionMetadata, Vec<ExternalDownload>) {
         let version = self.version;
         let mut seen = HashSet::new();

@@ -26,12 +26,10 @@ struct IndexPublication<'a> {
 }
 
 impl<N: Network + Sync> AiServer<N> {
-    /// Fetches and validates the models.dev index. Concurrent calls coalesce.
     pub async fn refresh_index(&self) -> Result<IndexRefresh, AiError> {
         self.refresh_index_with(&self.network).await
     }
 
-    /// Fetches the index through `network`, applying current caller settings.
     pub async fn refresh_index_with(&self, network: &N) -> Result<IndexRefresh, AiError> {
         let before = self.index_generation();
         let _flight = self.index_flight.lock().await;
@@ -110,12 +108,10 @@ impl<N: Network + Sync> AiServer<N> {
         }
     }
 
-    /// Fetches one provider shard unless its cached content matches the index hash.
     pub async fn refresh_provider(&self, id: &str) -> Result<ProviderRefresh, AiError> {
         self.refresh_provider_with(&self.network, id).await
     }
 
-    /// Fetches one provider shard through `network`.
     pub async fn refresh_provider_with(
         &self,
         network: &N,
@@ -265,12 +261,10 @@ impl<N: Network + Sync> AiServer<N> {
         self.store.read_provider(id, manifest).is_ok()
     }
 
-    /// Refreshes the index, then fetches changed provider shards concurrently.
     pub async fn refresh_all(&self) -> Result<BatchReport, AiError> {
         self.refresh_all_with(&self.network).await
     }
 
-    /// Refreshes the catalog through `network`.
     pub async fn refresh_all_with(&self, network: &N) -> Result<BatchReport, AiError> {
         let index_refresh = self.refresh_index_with(network).await?;
         let ids: Vec<String> = {

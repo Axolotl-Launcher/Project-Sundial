@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Enforces the parameter registry in config/parameters.toml.
-//
-// Every tunable constant in production Rust must be listed there, either as a
-// [[parameter]] whose value matches the source or as an [[excluded]] false
-// positive with a reason. Production code must also keep durations, semaphore
-// limits, and http(s) URLs in named constants so they can be registered.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -66,8 +60,6 @@ export interface RepositoryReport {
   readonly exclusions: number;
 }
 
-/// Production Rust is tracked, not under a test or vendor directory, and not a
-/// `tests.rs` module declared with `#[cfg(test)]`.
 export function isProductionRust(file: string): boolean {
   const path = file.replaceAll("\\", "/");
   if (!path.endsWith(".rs")) {
@@ -193,7 +185,6 @@ function checkOrder(
   }
 }
 
-/// Parses config/parameters.toml and reports structural problems.
 export function parseRegistry(text: string): { registry: Registry; problems: string[] } {
   const problems: string[] = [];
   let document: unknown;
@@ -291,8 +282,6 @@ function checkCoverage(registry: Registry, constants: ReadonlyMap<string, RustCo
   return problems;
 }
 
-/// A duration literal is allowed only as the whole value of a registered
-/// `duration` parameter with that name.
 function registeredDuration(registry: Registry, literal: InlineLiteral): boolean {
   return registry.parameters.some(
     (parameter) =>
@@ -327,7 +316,6 @@ function inlineProblems(registry: Registry, scans: readonly RustScan[]): string[
   return problems;
 }
 
-/// Checks registry entries against scans and rejects inline tunable literals.
 export function checkSource(registry: Registry, scans: readonly RustScan[]): string[] {
   const constants = new Map<string, RustConstant>();
   for (const scan of scans) {
@@ -343,7 +331,6 @@ export function checkSource(registry: Registry, scans: readonly RustScan[]): str
   ];
 }
 
-/// Runs the whole check against a repository checkout.
 export function checkRepository(root: string): RepositoryReport {
   const text = readFileSync(join(root, REGISTRY_PATH), "utf8");
   const { registry, problems } = parseRegistry(text);

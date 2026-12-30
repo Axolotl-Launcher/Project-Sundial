@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Start screen: the create and import entry points plus recently edited designs.
-
 use super::BannerDesigner;
 use super::widgets::{banner_preview, color_swatch};
 use crate::i18n::tr;

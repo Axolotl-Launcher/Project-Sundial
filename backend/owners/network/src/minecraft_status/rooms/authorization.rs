@@ -8,7 +8,6 @@ use super::{
 use std::net::SocketAddr;
 use tokio::time::timeout;
 
-/// Scheme prefix for the room authorization URL.
 const AUTHORIZE_SCHEME: &str = "https://";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,7 +35,6 @@ enum SakuraHost {
 }
 
 fn sakura_host(host: &str) -> Option<SakuraHost> {
-    // Verified via authenticated GET https://api.natfrp.com/v4/nodes on 2026-12-24 UTC.
     const VERIFIED: &[&str] = &[
         "act", "aim", "air", "any", "art", "bar", "box", "boy", "bus", "can", "cat", "cup", "dad",
         "end", "few", "fly", "fun", "gap", "hat", "net", "oak", "off", "oil", "put", "rib", "sea",
@@ -117,7 +115,6 @@ async fn authorize(
                 return Err(Gate::Rejected);
             }
         }
-        // A redirect may follow authorization. Only the game handshake confirms access.
         302 | 303 => {}
         _ => return Err(Gate::Manual),
     }

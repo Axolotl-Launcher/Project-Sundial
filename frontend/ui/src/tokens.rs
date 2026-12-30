@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Component tokens from Ardot's implementation page. Colors are semantic roles;
-//! the metrics are logical pixels at the design's native desktop density.
-
 use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
 
 pub(crate) mod list;

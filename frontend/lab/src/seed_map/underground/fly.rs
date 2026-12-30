@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Free flight: drag to look, WASD to move, Space and Shift to rise and sink, wheel for speed.
-
 use super::{Camera, Fly, Loaded, raster};
 use axlauncher_ui::{
     Context, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent,
@@ -14,14 +12,11 @@ use std::time::Instant;
 pub(super) const DEFAULT_SPEED: f32 = 8.;
 const MIN_SPEED: f32 = 4.;
 const MAX_SPEED: f32 = 60.;
-/// Each wheel notch scales the speed like the original walk view.
 const SPEED_STEP: f32 = 0.85;
-/// Radians turned per pixel of pointer travel.
 const LOOK: f32 = 0.002;
 const PITCH_LIMIT: f32 = 1.55;
 const MOVE_KEYS: [&str; 5] = ["w", "a", "s", "d", "space"];
 const SHIFT: &str = "shift";
-/// The ticker's frame interval while flying.
 const FRAME: std::time::Duration = std::time::Duration::from_millis(16);
 
 impl Fly {
@@ -125,7 +120,6 @@ impl Fly {
         cx.notify();
     }
 
-    /// Moves the camera for the time since the last frame; returns whether it moved.
     pub(super) fn step(&mut self) -> bool {
         let now = Instant::now();
         let elapsed = self
@@ -160,7 +154,6 @@ impl Fly {
         true
     }
 
-    /// Redraws about sixty times a second while a movement key is held.
     fn start_ticker(&mut self, cx: &mut Context<'_, Self>) {
         if self.ticking {
             return;
@@ -183,7 +176,6 @@ impl Fly {
 
 impl Loaded {
     fn has_face(&self, [x, y, z]: [i32; 3], side: usize, layers: u8) -> bool {
-        // The mesh builder emits each (x, z) column together, surface first.
         let faces = &self.faces.faces;
         let start = faces.partition_point(|face| [face.at[0], face.at[2]] < [x, z]);
         faces[start..]
@@ -195,7 +187,6 @@ impl Loaded {
     }
 }
 
-/// Step across entry faces so a ray inside rock skips its hidden interior.
 pub(super) fn target(
     camera: Camera,
     chunks: &HashMap<[i32; 2], Loaded>,
@@ -238,7 +229,6 @@ fn inverse(direction: f64) -> f64 {
     }
 }
 
-/// Ray distance to the first cell border along one axis.
 fn first_boundary(origin: f64, cell: i32, direction: f64) -> f64 {
     if direction == 0. {
         return f64::INFINITY;

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Pointer gestures always start from the pose on screen, even when the
-//! renderer is still working on the last movement of a previous drag.
-
 use super::{
     Inspector, Orbit,
     projection::{self, PinHit, Pins, Target},
@@ -35,8 +32,6 @@ impl Drag {
     }
 }
 
-/// A different zoom, slice or focus is an explicit change. Never undo it
-/// by taking the pivot or orientation from an unrelated image.
 fn same_view(current: Orbit, shown: Orbit) -> bool {
     current
         == Orbit {
@@ -71,8 +66,6 @@ impl Inspector {
             .as_ref()
             .filter(|frame| same_view(orbit, frame.orbit))
         {
-            // Freeze the visible pose. A click resumes the pending redraw, a
-            // drag replaces it. The old task must never present over either.
             self.rendering = None;
             orbit = grab_pose(frame, event.button);
         }
@@ -110,7 +103,6 @@ impl Inspector {
         if drag.button == MouseButton::Right || drag.orbit.plan {
             self.pan_by([dx, dy]);
         } else {
-            // A drag spanning the viewport height turns the model once.
             let height = f32::from(self.preview.get().size.height).max(1.);
             let radians = std::f32::consts::TAU / height;
             self.orbit.yaw -= dx * radians;
@@ -184,8 +176,6 @@ impl Inspector {
         }
         let delta = event.delta.pixel_delta(window.rem_size()).y / window.rem_size();
         let zoom = (self.orbit.zoom * 1.12_f32.powf(delta)).clamp(0.2, 40.);
-        // Keep the world point beneath the wheel cursor fixed. The next
-        // rotation still uses the point at the centre of the resulting view.
         let offset = event.position - self.preview.get().center();
         let shift = self.orbit.zoom / zoom - 1.;
         self.pan_by([f32::from(offset.x) * shift, f32::from(offset.y) * shift]);

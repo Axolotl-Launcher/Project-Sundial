@@ -161,7 +161,6 @@ fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
     let temp = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(temp.path()).unwrap();
     let folder = profile_folder(&data, "Screenshots");
-    // Valid IHDRs followed by an empty IDAT. A pixel read would instead report invalid data.
     for (name, header) in [
         (
             "34032x21728.png",

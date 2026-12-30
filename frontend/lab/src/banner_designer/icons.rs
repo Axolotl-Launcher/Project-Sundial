@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft item icons sourced from the shared Lab bundle for dye, banner and pattern rows.
-
 use axlauncher_core::desktop::banner_designer::{
     BANNER_PATTERN_CATEGORIES, DyeColor, pattern_definition, patterns_in_category,
 };

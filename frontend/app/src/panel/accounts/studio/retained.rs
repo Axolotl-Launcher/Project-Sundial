@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Record atlas faces once and replay only the joint transforms on animated frames.
 use super::projection::{Block, Orbit, Painter, Point, shadow, transform};
 use super::{
     model::{self, Equipment},
@@ -81,7 +80,6 @@ impl Preview {
         let pixels = model
             .draw(&mut self.viewport, [384, 512], 38., &frame.pose)
             .ok_or("draw or readback")?;
-        // GPUI RenderImage stores BGRA bytes in the image crate's four-channel frame.
         let mut image = RgbaImage::from_raw(384, 512, pixels).ok_or("image conversion")?;
         shadow(&mut image, orbit.pitch, 512. / 38.);
         Ok(image)

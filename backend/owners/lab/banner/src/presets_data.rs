@@ -1,15 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preset designs documented on the Minecraft Wiki, in picker order.
-
 use crate::colors::DyeColor;
 use crate::colors::DyeColor::*;
 use crate::design::{BannerDesign, BannerLayer};
 use crate::patterns::BannerPattern;
 use crate::patterns::BannerPattern::*;
 
-/// Presets are grouped in the picker; the order here is the order of the sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BannerPresetSection {
     Patterns,
@@ -30,9 +27,7 @@ pub const PRESET_SECTIONS: [BannerPresetSection; 5] = [
 pub struct BannerPreset {
     pub id: &'static str,
     pub section: BannerPresetSection,
-    /// Literal caption for glyph presets such as `A` or `7`, which need no translation.
     pub label: Option<&'static str>,
-    /// Base color the preset starts from; also drives the preset card preview.
     pub base: DyeColor,
     pub layers: &'static [(BannerPattern, DyeColor)],
 }

@@ -62,7 +62,6 @@ pub(super) enum ResumeChoice {
     EditUpgradeOptions,
 }
 
-/// Inputs for a fresh or resumed attempt, with no backend execution handles.
 #[derive(Clone)]
 pub struct ModpackRequest {
     pub(super) source: Source,
@@ -72,7 +71,6 @@ pub struct ModpackRequest {
 }
 
 impl ModpackRequest {
-    /// Editing options keeps the acquired archive and invalidates the current review.
     pub fn edit_upgrade_options(
         resume: ModpackResume,
         folder: String,
@@ -89,7 +87,6 @@ impl ModpackRequest {
         }
     }
 
-    /// Starts a reviewed in-place update of a linked workspace profile.
     pub fn upgrade(
         data: DataRoot,
         instance: ContentInstance,
@@ -114,7 +111,6 @@ impl ModpackRequest {
         }
     }
 
-    /// Applies decisions to the exact review that produced this resume token.
     pub fn confirm_review(
         resume: ModpackResume,
         decision: ReviewDecision,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launcher preferences with a searchable sidebar and a separate detail viewport.
-
 use super::{Page, RootView};
 use crate::features::{SettingsSection as Section, settings_groups, spec};
 use crate::i18n::tr;

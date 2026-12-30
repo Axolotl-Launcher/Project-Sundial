@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Attribute each file to the latest phase reported by its installation session.
-
 use std::cell::Cell;
 
 use axlauncher_install::prepare::Progress;

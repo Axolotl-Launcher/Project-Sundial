@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Detects runtimes declared by an enclosing application's product metadata.
-
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -54,7 +52,6 @@ fn matches_runtime(root: &Path, executable: &Path, mac_bundle: bool) -> bool {
 }
 
 fn resolve_declaration(path: &Path, mac_bundle: bool) -> Option<&Path> {
-    // A macOS product manifest lives in Resources and refers to its sibling runtime bundle.
     let path = if mac_bundle {
         path.strip_prefix("..").ok()?
     } else {

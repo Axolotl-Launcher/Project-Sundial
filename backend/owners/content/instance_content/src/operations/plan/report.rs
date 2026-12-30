@@ -133,7 +133,6 @@ impl<B> ContentPlan<B> {
         })
     }
 
-    /// The resolved plan contents for binding to a desktop review session.
     pub fn into_parts(self) -> PlanParts<B> {
         self.0
     }
@@ -182,7 +181,6 @@ impl<B> ContentPlan<B> {
             .insert(parent);
     }
 
-    /// Group incoming edges under the actual project shown in the review, including alternate sources.
     pub(super) fn resolve_sources(&mut self, matches: impl Fn(&ProjectRef, &ProjectRef) -> bool) {
         let parts = &mut self.0;
         let projects: Vec<_> = parts.projects().cloned().collect();

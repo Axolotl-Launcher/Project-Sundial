@@ -6,11 +6,8 @@ use axlauncher_ui::kit::component::menu::{PopupMenu, PopupMenuItem};
 use axlauncher_ui::{App, ClipboardItem, IconName};
 use url::Url;
 
-/// BBSMC website origin.
 const BBSMC_ORIGIN: &str = "https://bbsmc.net/";
-/// Modrinth website origin.
 const MODRINTH_ORIGIN: &str = "https://modrinth.com/";
-/// CurseForge website origin.
 const CURSEFORGE_ORIGIN: &str = "https://www.curseforge.com/minecraft/";
 
 pub(super) fn link_items(menu: PopupMenu, project: &ProjectSummary, cx: &App) -> PopupMenu {

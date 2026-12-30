@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Item artwork and localized names for the seed map's loot inspector.
-
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_core::desktop::lab_minecraft::{self, Bundle};
 use axlauncher_lab_minecraft::{JavaVersionId, NameIndex, ResourceError};
@@ -13,8 +11,6 @@ use std::{
     fmt,
     sync::{Arc, OnceLock},
 };
-// These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
-// atlas as soon as a future update supplies its own textures.
 const EXTRA_ICONS: &[(&str, &[u8])] = &[
     (
         "chiseled_soulshale",
@@ -31,17 +27,14 @@ struct Icon {
     display: OnceLock<Arc<RenderImage>>,
 }
 
-/// Decoded item icons keyed by `minecraft:` id, plus their localized names.
 #[derive(Default)]
 pub(super) struct Items {
     art: HashMap<String, Icon>,
     readable: HashMap<String, String>,
     names: Option<Arc<NameIndex>>,
-    // Keeps a scratch-extracted bundle alive for as long as these names are used.
     _bundle: Option<Arc<Bundle>>,
 }
 
-/// Errors from loading the shared bundle, decoding icons or reading names.
 #[derive(Debug)]
 pub(super) enum ItemsError {
     Bundle(String),
@@ -66,7 +59,6 @@ impl From<ResourceError> for ItemsError {
 }
 
 impl Items {
-    /// Blocking load of the bundle's icons, item manifest and names; run off the UI thread.
     pub fn load(root: &DataRoot) -> Result<Self, ItemsError> {
         let bundle = lab_minecraft::bundle(root).map_err(ItemsError::Bundle)?;
         let resources = bundle.resources();
@@ -125,12 +117,10 @@ impl Items {
         }
     }
 
-    /// The raw 32 px icon pixels, for callers that derive their own artwork.
     pub fn pixels(&self, id: &str) -> Option<&RgbaImage> {
         self.art.get(&namespaced(id)).map(|icon| &icon.pixels)
     }
 
-    /// The vanilla translation, falling back to English, the manifest name, then the id.
     pub fn name(&self, id: &str, language: &str) -> String {
         let id = namespaced(id);
         let path = id.trim_start_matches("minecraft:");
@@ -141,8 +131,6 @@ impl Items {
             .unwrap_or(id)
     }
 
-    /// Templates and discs share a generic item name. Vanilla distinguishes
-    /// them using a second line in the tooltip.
     pub fn variant(&self, id: &str, language: &str) -> Option<String> {
         let path = id.trim_start_matches("minecraft:");
         let key = if let Some(song) = path.strip_prefix("music_disc_") {
@@ -155,7 +143,6 @@ impl Items {
         self.translate(&key, language)
     }
 
-    /// A translation key such as `enchantment.minecraft.sharpness`.
     pub fn translate(&self, key: &str, language: &str) -> Option<String> {
         self.names.as_ref()?.translate(key, language)
     }

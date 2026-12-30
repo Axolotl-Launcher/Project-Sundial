@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Design edits: opening, committing, undo and redo, layers and colors.
-
 use super::BannerDesigner;
 use super::persist::PendingWrite;
 use axlauncher_core::desktop::banner_designer::{
@@ -41,7 +39,6 @@ impl BannerDesigner {
         cx.notify();
     }
 
-    /// Replaces the design and remembers the state it replaced, so it can be undone.
     pub(super) fn commit(&mut self, next: BannerDesign, cx: &mut Context<'_, Self>) {
         let Some(current) = &self.design else {
             return;
@@ -126,7 +123,6 @@ impl BannerDesigner {
         self.commit(next, cx);
     }
 
-    /// Moves the layer at display index `from` to display index `to`, both top-first.
     pub(super) fn reorder(&mut self, from: usize, to: usize, cx: &mut Context<'_, Self>) {
         let Some(design) = self.design.clone() else {
             return;

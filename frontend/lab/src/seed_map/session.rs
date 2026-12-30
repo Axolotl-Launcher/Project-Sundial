@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep navigation state while releasing expensive work when leaving the map.
-
 use super::{Mode, SeedMap, details, layouts, panels};
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_ui::{Context, Window};

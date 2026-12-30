@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java Edition banner designs: dye colors, pattern definitions and masks,
-//! front-face rendering, preset galleries, recoloring, materials and item data.
-
 mod colors;
 mod design;
 mod history;

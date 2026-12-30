@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The title bar's account capsule and the menu that switches and manages accounts.
-
 use axlauncher_core::desktop::accounts::{Account, AccountId, AccountKey, Persistence};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -22,7 +20,6 @@ const MENU_LIST_MAX: axlauncher_ui::Pixels = px(372.);
 const AVATAR: axlauncher_ui::Pixels = px(40.);
 const BADGE: axlauncher_ui::Pixels = px(18.);
 
-/// The account center asks the shell to show its page.
 pub(in crate::panel) struct OpenAccountCenter;
 
 impl EventEmitter<OpenAccountCenter> for AccountsPanel {}
@@ -49,7 +46,6 @@ impl Focusable for AccountMenu {
     }
 }
 
-/// One row of the menu, detached from the snapshot it was read from.
 struct Row {
     key: AccountKey,
     name: String,
@@ -171,7 +167,6 @@ impl AccountMenu {
             .into_any_element()
     }
 
-    /// The row's end control: the current mark, a sign-in prompt or the remove action.
     fn trailing(
         &self,
         row: &Row,
@@ -239,7 +234,6 @@ impl AccountMenu {
     }
 }
 
-/// Names the hover group of one menu row.
 struct SharedGroup;
 
 impl SharedGroup {
@@ -258,7 +252,6 @@ fn managed(account: &Account, persistence: Option<Persistence>, cx: &App) -> Man
     }
 }
 
-/// The account's head with a badge naming where the account comes from.
 fn avatar(
     head: Option<std::sync::Arc<axlauncher_ui::RenderImage>>,
     id: AccountId,

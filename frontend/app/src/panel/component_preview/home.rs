@@ -9,7 +9,6 @@ use axlauncher_ui::{
 
 use super::{preview_group, tr};
 
-/// Shows the minimal Home's version block above its dock.
 pub(super) fn render_home(cx: &App) -> impl IntoElement + use<> {
     let stats = home_stats(
         [

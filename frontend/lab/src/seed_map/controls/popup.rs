@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What a click selects, the crosshair at a plain point and the selection popup.
-
 use super::{Pick, markers::icon_scale};
 use super::{SeedMap, features, journal::MARKER_COLORS};
 use crate::i18n::tr;
@@ -16,7 +14,6 @@ use axlauncher_ui::{
 #[path = "popup/placement.rs"]
 mod placement;
 
-/// Custom markers are hit within this many pixels of their dot.
 const PIN_HIT: f32 = 14.;
 const CROSSHAIR: f32 = 24.;
 
@@ -36,7 +33,6 @@ fn card_action(
 }
 
 impl SeedMap {
-    /// Structures within 13 px (scaled with the icons) of the pointer, spawn within 14 px.
     pub(super) fn marker_at(&self, point: Point<Pixels>) -> Option<Marker> {
         let scale = icon_scale(self.camera.scale);
         let distance = |m: &Marker| {
@@ -66,7 +62,6 @@ impl SeedMap {
             })
     }
 
-    /// Mirrors the original click priority: custom marker, structure, spawn, then the point.
     pub(super) fn select_at(
         &mut self,
         at: Point<Pixels>,
@@ -113,7 +108,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// The ruler takes two points; a third click starts a new measurement.
     fn measure(&mut self, at: [i32; 2]) {
         if self.ruler.len() != 1 {
             self.ruler.clear();
@@ -121,7 +115,6 @@ impl SeedMap {
         self.ruler.push(at);
     }
 
-    /// A secondary click opens the marker draft at the pointer.
     pub(super) fn draft_at(&mut self, at: Point<Pixels>, cx: &mut Context<'_, Self>) {
         self.stop_measuring();
         self.clear_selection();

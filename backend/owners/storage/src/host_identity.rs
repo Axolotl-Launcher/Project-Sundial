@@ -21,7 +21,6 @@ pub fn processor_name() -> Option<String> {
     system.cpus().first().map(|cpu| cpu.brand().to_owned())
 }
 
-/// Windows reports the NT version separately from the marketing name.
 #[cfg(windows)]
 pub fn os_version() -> Option<String> {
     let key = windows_registry::LOCAL_MACHINE

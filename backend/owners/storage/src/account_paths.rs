@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! User-owned account data, independent of workspace and game paths.
-
 mod device_user;
 pub mod protocol;
 use crate::{AtomicFile, DataDir, RunMode};

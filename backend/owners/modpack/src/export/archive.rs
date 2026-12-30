@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! ZIP assembly shared by both pack formats.
-
 use std::io::{self, Read, Seek, Write};
 
 use zip::CompressionMethod;
@@ -19,7 +17,6 @@ const COMPRESSED_EXTENSIONS: [&str; 12] = [
     "jar", "zip", "mrpack", "png", "jpg", "jpeg", "ogg", "m4a", "mp3", "webp", "lzma", "xz",
 ];
 
-/// The bytes one archive write has stored so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExportProgress {
     pub written_files: usize,
@@ -28,7 +25,6 @@ pub struct ExportProgress {
     pub total_bytes: u64,
 }
 
-/// What one archive write produced.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExportReport {
     pub listed: usize,
@@ -96,7 +92,6 @@ fn copy(
     }
 }
 
-/// Compressed containers are stored so large packs spend no time deflating them.
 fn entry_options(name: &str) -> SimpleFileOptions {
     let plain = name.strip_suffix(".disabled").unwrap_or(name);
     let extension = plain

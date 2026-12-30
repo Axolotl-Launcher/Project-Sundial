@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Live diagnostics and standalone probes through the Core download facade.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -20,7 +18,6 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
-/// Placeholder shown in the debug download URL field.
 const URL_PLACEHOLDER: &str = "https://…";
 
 #[path = "batch.rs"]

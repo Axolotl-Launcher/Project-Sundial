@@ -38,7 +38,6 @@ pub struct ContentEntry {
     kind: ResourceKind,
     pub relative_path: String,
     identities: Vec<ProjectRef>,
-    /// The archive's filename state according to the launcher suffix.
     pub enabled: bool,
     pub size_bytes: u64,
     pub sha1: Option<Sha1>,
@@ -53,7 +52,6 @@ pub struct ContentEntry {
     pub required_by: Vec<String>,
 }
 
-/// The catalog fields displayed together for a content entry.
 #[non_exhaustive]
 pub struct CatalogDetails<'a> {
     pub project: Option<&'a ProjectRef>,
@@ -67,7 +65,6 @@ pub struct CatalogDetails<'a> {
 }
 
 impl ContentEntry {
-    /// Match a lowercased inventory search against the file, project and authors.
     pub fn matches_search(&self, term: &str) -> bool {
         if term.is_empty() || self.relative_path.to_lowercase().contains(term) {
             return true;
@@ -173,7 +170,6 @@ impl ContentEntry {
         }
     }
 
-    /// Keeps expired metadata visible and signals when the inventory needs a refresh.
     pub fn read_metadata(
         entries: &mut [Self],
         index: &ContentIndex,
@@ -234,7 +230,6 @@ pub enum VersionSelectionError {
     Index(#[from] IndexError),
 }
 
-/// The selected version and the enabled project identities used for dependency checks.
 pub struct VersionSelection {
     project: ProjectRef,
     installed: VersionRef,
@@ -242,7 +237,6 @@ pub struct VersionSelection {
 }
 
 impl VersionSelection {
-    /// Reads the selected version and enabled project identities in one index session.
     pub fn read<'a>(
         index: &ContentIndex,
         path: &str,
@@ -304,7 +298,6 @@ fn enabled_versions(
         .filter_map(|entry| Some((entry, entry.version.as_ref()?)))
 }
 
-/// Relative paths of enabled content whose installed version requires a project.
 pub fn required_by(entries: &[ContentEntry], project: &ProjectRef) -> Vec<String> {
     enabled_versions(entries)
         .filter(|(_, version)| required_projects(version).any(|reference| reference == project))
@@ -312,7 +305,6 @@ pub fn required_by(entries: &[ContentEntry], project: &ProjectRef) -> Vec<String
         .collect()
 }
 
-/// The projects of the enabled, identified files in this instance.
 pub fn enabled_projects(entries: &[ContentEntry]) -> BTreeSet<ProjectRef> {
     enabled_versions(entries)
         .filter_map(|(entry, _)| entry.catalog_details().project)
@@ -320,7 +312,6 @@ pub fn enabled_projects(entries: &[ContentEntry]) -> BTreeSet<ProjectRef> {
         .collect()
 }
 
-/// Required projects that have no enabled installed entry in this instance.
 pub fn missing_required(
     installed: &BTreeSet<ProjectRef>,
     version: &VersionSummary,

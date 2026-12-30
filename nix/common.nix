@@ -1,9 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# What every artifact shares: the cargo inputs, the workspace metadata, the
-# glibc floor and the build steps for the embedded worker libraries.
-
 { lib }:
 let
   src = lib.fileset.toSource {
@@ -11,7 +8,6 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../vendor/cubiomes
-      # Banner designer embeds its pattern masks and tool cover image.
       ../backend/owners/lab/banner/assets
       ../frontend/lab/src/banner_designer/assets
       ../backend/owners/lab/seed_map/src/assets
@@ -19,7 +15,6 @@ let
       ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml
-      # frontend/ui embeds the window icon and font faces with include_bytes!.
       ../packaging/icons
       ../frontend/app/assets
       ../frontend/render/src/shaders
@@ -27,18 +22,13 @@ let
       ../frontend/content-render/assets
       ../shared/i18n/locales
       ../shared/lab-minecraft/assets
-      # The names index build script embeds the schema and seed data.
       ../backend/owners/content/content_names/data
-      # Crash analysis embeds its diagnosis rules with include_str!.
       ../backend/owners/crash_analysis/rules/common.toml
       (lib.fileset.fileFilter (file: file.name == "Cargo.toml") ../.)
       (lib.fileset.fileFilter (file: file.hasExt "rs") ../.)
     ];
   };
 
-  # Read the workspace manifest from the tree, not from the filtered source:
-  # the filtered path is a derivation, and reading it would make evaluation
-  # depend on building it, which `nix flake check --no-build` refuses.
   manifest = lib.importTOML ../Cargo.toml;
   smokeWorker = ''
     smoke_worker() {
@@ -68,14 +58,10 @@ in
     platforms = builtins.attrNames (import ./platforms.nix);
   };
 
-  # Symbols baked at link time decide the floor, so this is the oldest glibc the
-  # legacy build may be linked against.
   glibcFloor = "2.35";
 
   buildPhase =
     {
-      # The legacy dependency stage compiles a dummy launcher, so it cannot
-      # execute the worker handshake. The real artifacts run it where supported.
       smoke ? true,
     }:
     let

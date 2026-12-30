@@ -19,9 +19,7 @@ use super::{
 use crate::desktop::content::ContentClient;
 use crate::desktop::events::DesktopEvents;
 
-/// Lifetime of a modpack install handler.
 const INSTALL_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
-/// Timeout for modpack inspection queries.
 const INSPECT_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
 pub type ModpackInspectReply = Reply<ModpackInspectView, ModpackInspectError>;
@@ -32,7 +30,6 @@ const INSTALL_HANDLER: CallbackOptions =
 const INSPECT_QUERY: CallbackOptions =
     CallbackOptions::new("modpack-inspect", 0, INSPECT_QUERY_TIMEOUT);
 
-/// The modpack commands and queries installed by desktop bootstrap.
 #[derive(Clone)]
 pub struct ModpackClient {
     events: DesktopEvents,
@@ -40,7 +37,6 @@ pub struct ModpackClient {
 }
 
 impl ModpackClient {
-    /// A catalog version can be installed when its pack archive has a verification digest.
     pub fn can_install_version(
         provider: crate::desktop::content_catalog::Provider,
         version: &crate::desktop::content_catalog::VersionSummary,
@@ -70,7 +66,6 @@ impl ModpackClient {
         &self.events
     }
 
-    /// Reads a selected archive without touching the data directory.
     pub fn inspect(&self, path: PathBuf) -> ModpackInspectReply {
         let query = EventEnvelope::new(
             EventScope::Installation(Uuid::new_v4()),
@@ -84,7 +79,6 @@ impl ModpackClient {
         })
     }
 
-    /// Submits an install or resume after the caller binds its progress scope.
     pub fn submit(
         &self,
         request: ModpackRequest,
@@ -103,7 +97,6 @@ impl ModpackClient {
         )
     }
 
-    /// The installed release determines the least stable channel this query considers.
     pub fn check_update(
         &self,
         data: crate::desktop::data::DataRoot,
@@ -112,7 +105,6 @@ impl ModpackClient {
         super::updates::check(&self.events, data, source)
     }
 
-    /// Identifies instances supported by the in-place modpack updater.
     pub fn can_check_update(instance: &crate::desktop::instance_model::Instance) -> bool {
         if let Some(profile) = instance.profile() {
             return super::upgrade::linked_profile(profile).is_ok();

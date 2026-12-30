@@ -13,10 +13,8 @@ use std::{
 use crate::folders::{optional_file, regular, require_file};
 use crate::{AtomicFile, ManagedFile, is_real_directory, move_file};
 
-/// File operations relative to a validated instance directory.
 pub struct InstanceFiles<'a>(&'a Path);
 
-/// The kind of existing entry that prevents a pack file from being placed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstanceFileBlocker {
     Ancestor(String),
@@ -56,13 +54,11 @@ impl<'a> InstanceFiles<'a> {
         Ok(())
     }
 
-    /// Reads a regular file without traversing links in the instance.
     pub fn read(&self, path: &str) -> io::Result<Option<PathBuf>> {
         let file = pack_file(self.0, path, false)?;
         Ok(optional_file(&file)?.then_some(file))
     }
 
-    /// Finds an existing file ancestor or inventories a directory occupying the path.
     pub fn blocker(&self, path: &str) -> io::Result<Option<InstanceFileBlocker>> {
         if !valid_relative(path) {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -83,20 +79,17 @@ impl<'a> InstanceFiles<'a> {
         }
     }
 
-    /// Removes an empty tree from a staged instance after approved files have been removed.
     pub fn remove_empty_tree(&self, path: &str) -> io::Result<()> {
         let directory = pack_file(self.0, path, false)?;
         ensure_directory(&directory, false)?;
         remove_empty_tree(directory)
     }
 
-    /// Copies a verified file to a vacant path on the instance's filesystem.
     pub fn install(&self, path: &str, verified: &Path) -> io::Result<()> {
         let destination = pack_file(self.0, path, true)?;
         write_verified(verified, &destination, false)
     }
 
-    /// Promotes verified bytes and removes the previous filename if it changed.
     pub fn replace(&self, previous: &str, next: &str, verified: &Path) -> io::Result<()> {
         let previous = pack_file(self.0, previous, false)?;
         require_file(&previous)?;
@@ -109,14 +102,12 @@ impl<'a> InstanceFiles<'a> {
         Ok(())
     }
 
-    /// Removes an existing regular file from the instance.
     pub fn remove(&self, path: &str) -> io::Result<()> {
         let file = pack_file(self.0, path, false)?;
         require_file(&file)?;
         fs::remove_file(file)
     }
 
-    /// Moves a displaced file into an instance's pack backup directory.
     pub fn backup(&self, path: &str, release: &str) -> io::Result<()> {
         let file = pack_file(self.0, path, false)?;
         require_file(&file)?;
@@ -127,7 +118,6 @@ impl<'a> InstanceFiles<'a> {
         move_file(&file, &backup)
     }
 
-    /// Moves a regular file to a vacant relative path within the instance.
     pub fn rename(&self, previous: &str, next: &str) -> io::Result<()> {
         let previous = pack_file(self.0, previous, false)?;
         require_file(&previous)?;
@@ -256,7 +246,6 @@ mod tree;
 
 pub use tree::{InstanceTree, TreeFile};
 
-/// Pins a diagnostic directory and opens only singly linked regular files below it.
 pub struct DiagnosticDirectory(Dir);
 
 impl DiagnosticDirectory {

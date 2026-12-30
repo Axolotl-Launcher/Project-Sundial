@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla Java Edition dye colors in the game's dye color index order.
-
 use axlauncher_attributes::compat;
 use serde::{Deserialize, Serialize};
 
-/// A vanilla dye color, ordered like the game's dye color index (0 white … 15 black).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DyeColor {
@@ -31,7 +28,6 @@ pub enum DyeColor {
 struct DyeDefinition {
     color: DyeColor,
     id: &'static str,
-    /// The hex color the game multiplies banner textures by.
     hex: &'static str,
 }
 
@@ -142,19 +138,16 @@ impl DyeColor {
         &DEFINITIONS[self as usize]
     }
 
-    /// Registry id without the `minecraft:` namespace.
     // no-trace: pure banner domain computation; no I/O or span context.
     pub fn id(self) -> &'static str {
         self.definition().id
     }
 
-    /// Index stored in the pre-1.20.5 `Base` and `Color` NBT fields.
     // no-trace: pure banner domain computation; no I/O or span context.
     pub fn nbt_index(self) -> u8 {
         self as u8
     }
 
-    /// Dye damage stored by 1.12 and earlier, where black is 0 and white is 15.
     #[compat(
         reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
         remove_when = "Classic 1.12 banner import and export are dropped"
@@ -165,7 +158,6 @@ impl DyeColor {
     }
 
     // no-trace: pure banner domain computation; no I/O or span context.
-    /// Diffuse hex color used to tint banner textures.
     pub fn hex(self) -> &'static str {
         self.definition().hex
     }
@@ -184,7 +176,6 @@ impl DyeColor {
         format!("minecraft:{}_dye", self.id())
     }
 
-    /// Accepts `red`, `minecraft:red` and mixed case.
     // no-trace: pure banner domain computation; no I/O or span context.
     pub fn normalize(value: &str) -> Option<Self> {
         let normalized = value.trim().to_ascii_lowercase();
@@ -208,7 +199,6 @@ impl DyeColor {
             .map(|definition| definition.color)
     }
 
-    /// Reads the 1.12 and earlier dye damage order, where black is 0 and white is 15.
     #[compat(
         reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
         remove_when = "Classic 1.12 banner import and export are dropped"

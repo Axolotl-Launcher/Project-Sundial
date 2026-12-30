@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Local resource discovery by directory and file name.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -43,18 +41,15 @@ pub struct Resource {
     pub kind: ResourceKind,
     pub size_bytes: Option<u64>,
     pub modified: Option<SystemTime>,
-    /// The suffix-derived state for content archives and schematics.
     pub enabled: Option<bool>,
 }
 
-/// A toggleable resource's current state and path in the opposite state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToggleState {
     pub enabled: bool,
     pub counterpart: String,
 }
 
-/// The file-name toggle for a resource path relative to the game directory.
 pub fn toggle_state(kind: ResourceKind, path: &str) -> Option<ToggleState> {
     let base_path = toggle_base_path(kind, path)?;
     let enabled = base_path == path;
@@ -69,15 +64,10 @@ pub fn toggle_state(kind: ResourceKind, path: &str) -> Option<ToggleState> {
     })
 }
 
-/// The current local inventory, with paths relative to the game directory.
-///
-/// Only schematics recurse. World entries come from `level.dat` and screenshots
-/// from PNG files. The scan uses filesystem metadata without opening archives.
 pub fn scan_resources(root: &Path) -> io::Result<Vec<Resource>> {
     scan_inventory(root, RESOURCE_KINDS)
 }
 
-/// Classifies a cached relative path using the indexed archive locations.
 pub fn content_kind(path: &str) -> Option<ResourceKind> {
     let (parent, _) = path.rsplit_once('/')?;
     let kind = match parent {
@@ -97,7 +87,6 @@ pub fn content_kind(path: &str) -> Option<ResourceKind> {
     Some(kind)
 }
 
-/// The sorted local inventory for one resource kind.
 pub fn scan_kind(root: &Path, kind: ResourceKind) -> io::Result<Vec<Resource>> {
     scan_inventory(root, [kind])
 }
@@ -123,7 +112,6 @@ pub(super) fn scan_content_folder(
     Ok(entries)
 }
 
-/// Local save directories eligible for a data pack installation.
 pub fn data_pack_worlds(root: &Path) -> io::Result<Vec<String>> {
     Ok(scan_kind(root, ResourceKind::World)?
         .into_iter()
@@ -173,7 +161,6 @@ fn collect_kind(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) 
     Ok(())
 }
 
-/// Counts the enabled archives that Minecraft can load from this instance.
 pub fn count_enabled_mods(root: &Path) -> io::Result<usize> {
     let mut count = 0;
     visit(&ManagedFile::InstanceMods.path(root), |entry, metadata| {
@@ -274,8 +261,6 @@ fn scan_saves(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) ->
     })
 }
 
-// Save-local data packs are optional to the inventory. Directories that the
-// user cannot read must not prevent other content from being discovered.
 fn skip_unreadable(result: io::Result<()>) -> io::Result<()> {
     match result {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Ok(()),
@@ -307,7 +292,6 @@ fn visit(
     Ok(())
 }
 
-/// Formats shown by the desktop screenshot browser and accepted for recycling.
 pub fn is_screenshot_name(name: &str) -> bool {
     axlauncher_domain::is_portable_directory_name(name)
         && has_extension(name, &["png", "jpg", "jpeg", "webp"])

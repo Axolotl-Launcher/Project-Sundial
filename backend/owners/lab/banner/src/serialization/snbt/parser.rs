@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded SNBT parser state and component reader.
-
 use super::{MAX_DEPTH, Tag, invalid, is_component_char, is_token_delimiter, token_tag, unescape};
 use crate::serialization::BannerParseError;
 
@@ -141,7 +139,6 @@ impl<'a> Parser<'a> {
         Ok(key)
     }
 
-    /// Consumes the `,` between entries, or the closing bracket that ends the list.
     pub(super) fn next_separator(&mut self, end: char) -> Result<bool, BannerParseError> {
         self.skip_ws();
         let separator = self.bump();
@@ -159,8 +156,6 @@ impl<'a> Parser<'a> {
         Ok(true)
     }
 
-    /// SNBT arrays start with `B;`, `I;` or `L;`; the banner data never reads them,
-    /// so the type marker is skipped and the elements parse as ordinary values.
     pub(super) fn skip_array_prefix(&mut self) {
         let start = self.pos;
         while self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {

@@ -1,13 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Which game versions and loaders the download dialog offers, and which
-//! release a choice selects. Pure functions over release facts, so tests
-//! need no catalog.
-
 use axlauncher_core::desktop::content_catalog::{ReleaseChannel, VersionSummary};
 
-/// What the version and loader choices need to know about one release.
 pub(in crate::discover) struct ReleaseFacts<'a> {
     pub(in crate::discover) games: &'a [String],
     pub(in crate::discover) loaders: &'a [String],
@@ -24,7 +19,6 @@ impl<'a> ReleaseFacts<'a> {
     }
 }
 
-/// Every released game version, newest first by version number.
 pub(super) fn game_choices(releases: &[ReleaseFacts<'_>]) -> Vec<String> {
     let mut games: Vec<String> = Vec::new();
     let versions = releases.iter().flat_map(|release| release.games);
@@ -37,7 +31,6 @@ pub(super) fn game_choices(releases: &[ReleaseFacts<'_>]) -> Vec<String> {
     games
 }
 
-/// The numeric parts of a game version, so 1.21.10 sorts after 1.21.9.
 fn version_key(version: &str) -> Vec<u32> {
     version
         .split('.')
@@ -45,7 +38,6 @@ fn version_key(version: &str) -> Vec<u32> {
         .collect()
 }
 
-/// Loaders with a release for `game`, first appearance first.
 pub(super) fn loader_choices(releases: &[ReleaseFacts<'_>], game: Option<&str>) -> Vec<String> {
     let mut loaders: Vec<String> = Vec::new();
     let fitting = releases
@@ -59,14 +51,10 @@ pub(super) fn loader_choices(releases: &[ReleaseFacts<'_>], game: Option<&str>) 
     loaders
 }
 
-/// Whether a catalog tag names a Minecraft version. CurseForge lists
-/// environments and loaders, such as "Client" or "NeoForge", beside them.
-/// Snapshots and pre-releases carry letters and are left out too.
 pub(super) fn is_game_version(tag: &str) -> bool {
     !tag.is_empty() && tag.chars().all(|part| part.is_ascii_digit() || part == '.')
 }
 
-/// The first game version of the newest stable release, or of the newest one.
 pub(super) fn default_game(releases: &[ReleaseFacts<'_>]) -> Option<String> {
     releases
         .iter()
@@ -81,7 +69,6 @@ pub(super) fn default_game(releases: &[ReleaseFacts<'_>]) -> Option<String> {
         })
 }
 
-/// The newest release for the game version and loader, stable before pre-release.
 pub(super) fn pick_release(
     releases: &[ReleaseFacts<'_>],
     game: Option<&str>,

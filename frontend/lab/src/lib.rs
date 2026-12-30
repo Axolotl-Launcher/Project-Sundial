@@ -1,5 +1,3 @@
-//! Desktop Lab tools and their retained view state.
-
 mod banner_designer;
 mod cover;
 mod i18n;

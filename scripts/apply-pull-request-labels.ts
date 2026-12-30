@@ -1,18 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Applies `module:`, `version:` and `status: unreviewed` labels to a pull
-// request, based on the paths it changes.
-//
-// The changed files come from the GitHub API. The labeling workflow checks
-// out only trusted scripts from the default branch.
 
 import { execFileSync } from "node:child_process";
 
 import { modulesForPaths } from "./pull-request-labels.ts";
 import { ensureVersionLabel } from "./version-labels.ts";
 
-/// The repository the workflow runs in, e.g. `owner/name`.
 const REPOSITORY = process.env["GITHUB_REPOSITORY"];
 
 const REVIEWED = "status: reviewed";
@@ -39,7 +33,6 @@ function reviews(number: string): string[] {
   ], { encoding: "utf8" }).split("\n");
 }
 
-/// Reads the version from the workspace package section of the base manifest.
 export function workspaceVersion(manifest: string): string | undefined {
   const section = manifest.split(/^[ \t]*\[/m).find((table) => /^workspace\.package\]/.test(table));
   return /^\s*version\s*=\s*"([0-9][0-9A-Za-z.+-]*)"/m.exec(section ?? "")?.[1];
@@ -64,7 +57,6 @@ function apply(number: string, add: readonly string[], remove: readonly string[]
   );
 }
 
-/// Reconciles the review state and the version of the current base branch.
 export function labelChanges(
   labels: readonly string[], modules: readonly string[], states: readonly string[], version?: string,
 ): {

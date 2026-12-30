@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recent-design and export-preference persistence through the State owner.
-
 use super::BannerDesigner;
 use axlauncher_core::desktop::banner_designer::{
     BannerDesign, BannerExportFormat, BannerGameVersion, ExportPreference, RecentBanner,
@@ -14,7 +12,6 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// A document edit queued so the State owner sees them in user order.
 pub(super) enum PendingWrite {
     Record {
         id: String,
@@ -141,7 +138,6 @@ impl BannerDesigner {
             return;
         }
         if local != self.local_epoch || self.writes.has_pending_for(&read_root) {
-            // Local edits or queued writes for this root already own the state.
             self.loaded_root = self.root.clone();
             cx.notify();
             return;
@@ -234,7 +230,6 @@ impl BannerDesigner {
         (format!("banner-{millis:x}-{}", self.sequence), millis)
     }
 
-    /// Keeps the banner being edited so it can be reopened from the start screen.
     pub(super) fn remember_design(&mut self, cx: &mut Context<'_, Self>) {
         let Some(design) = self.design.clone() else {
             return;

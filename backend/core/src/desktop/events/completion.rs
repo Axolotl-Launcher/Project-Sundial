@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A reserved terminal event that settles a request with a private result.
-
 use axlauncher_event::{EventId, EventOrigin, EventPayload, EventScope, Reservation, ReserveError};
 
 use super::{DesktopEvents, publish_reserved};
 
-/// The reserved terminal event for a desktop request with a private result.
 pub struct RequestCompletion<E> {
     slot: Reservation,
     settled: E,

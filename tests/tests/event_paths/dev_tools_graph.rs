@@ -1,5 +1,3 @@
-//! Cargo's feature graph enables dev-tools only through explicit desktop opt-in.
-
 use super::{platform_dependency, workspace};
 
 #[test]

@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Read absolute block positions from fields, debug text and copied teleport commands.
-
 use super::Dimension;
 use axlauncher_core::desktop::seed_map::WORLD_LIMIT;
 
-/// Maximum bytes in a trimmed coordinate pair or teleport command.
 const PASTE_LIMIT: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +33,6 @@ fn point(x: &str, z: &str) -> Option<Destination> {
 }
 
 fn xyz(x: &str, y: &str, z: &str) -> Option<Destination> {
-    // The launcher's own copy action uses ~ when the elevation is unknown.
     if y != "~" {
         decimal(y)?;
     }
@@ -115,7 +111,6 @@ pub(super) fn pasted(input: &str) -> Option<Destination> {
     plain(body)
 }
 
-/// A pair or triple in either field replaces both values. Reject conflicting triples.
 pub(super) fn fields(x: &str, z: &str) -> Option<Destination> {
     if let Some(pos) = point(x, z) {
         return Some(pos);

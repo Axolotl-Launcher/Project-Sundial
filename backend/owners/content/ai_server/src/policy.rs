@@ -9,7 +9,6 @@ use crate::error::SelectionError;
 use crate::model::{Index, ProviderSummary};
 use crate::validation::is_valid_provider_id;
 
-/// Caller-supplied API key input, including JSON null and absent values.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub enum ApiKeyInput {
     #[default]
@@ -28,7 +27,6 @@ impl fmt::Debug for ApiKeyInput {
     }
 }
 
-/// How an API key input is treated before selecting a provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiKeyClass {
     Anonymous,
@@ -55,7 +53,6 @@ impl ApiKeyInput {
         }
     }
 
-    /// Only a non-placeholder user value is treated as a real credential.
     pub fn is_credential(&self) -> bool {
         self.classify() == ApiKeyClass::Custom
     }
@@ -95,7 +92,6 @@ impl From<String> for ApiKeyInput {
     }
 }
 
-/// A user-defined model entry or override.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomModel {
     pub id: String,
@@ -105,7 +101,6 @@ pub struct CustomModel {
     pub base_url: Option<String>,
 }
 
-/// A user-defined provider or an override for a catalog provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomProvider {
     pub id: String,
@@ -114,9 +109,6 @@ pub struct CustomProvider {
     pub doc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
-    /// Environment variable names required by this provider. `None` inherits
-    /// the catalog provider's names when overriding one, or means no known
-    /// credential requirement for a standalone custom provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<Vec<String>>,
     #[serde(default)]
@@ -141,13 +133,10 @@ impl CustomProvider {
     }
 }
 
-/// Explicit public/anonymous provider policy and user provider overrides.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthConfig {
-    /// Ordered anonymous/public fallback provider identifiers.
     #[serde(default)]
     pub public_providers: Vec<String>,
-    /// Custom providers and provider/model overrides; never persisted by the cache.
     #[serde(default)]
     pub custom_providers: Vec<CustomProvider>,
 }
@@ -170,7 +159,6 @@ pub enum ProviderAuthMode {
     Credential,
 }
 
-/// The provider chosen for one request; it never carries the key value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderSelection {
     pub requested_provider: String,
@@ -182,12 +170,10 @@ pub struct ProviderSelection {
     pub custom_models: Vec<CustomModel>,
 }
 
-/// Whether a provider may be called without a real credential.
 pub fn provider_supports_anonymous(provider: &ProviderSummary, config: &AuthConfig) -> bool {
     supports_anonymous_summary(provider.id.as_str(), Some(provider), true, config)
 }
 
-/// Chooses a provider without sending or storing the supplied key.
 pub fn select_provider(
     index: &Index,
     key: &ApiKeyInput,

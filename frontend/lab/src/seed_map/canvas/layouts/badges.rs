@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Place labels against actual footprints. An icon beats obscuring the next room.
-
 use super::{Marker, SeedMap};
 use crate::seed_map::features;
 use axlauncher_ui::prelude::*;
@@ -105,7 +103,6 @@ impl SeedMap {
                 })
             })
             .collect::<Vec<_>>();
-        // Prioritize the selection without changing the order of equally important labels on pan.
         sites.sort_unstable_by_key(|site| (!site.selected, !site.projected, site.marker));
         sites
     }

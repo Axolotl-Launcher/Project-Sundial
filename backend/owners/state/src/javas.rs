@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Machine-local Java registrations and preferences.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -15,14 +13,12 @@ use uuid::Uuid;
 
 const SCHEMA_VERSION: u32 = 1;
 
-/// The user's preferred installation for a Java major.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct PreferredJava {
     major_version: u32,
     path: PathBuf,
 }
 
-/// The local catalog entries and selections that persist across scans.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Javas {
@@ -34,7 +30,6 @@ pub struct Javas {
 }
 
 impl Javas {
-    /// Rebases registrations and every preference that points to them.
     pub fn relocate_paths(
         &mut self,
         mut relocate: impl FnMut(&Path, Option<u32>) -> Option<PathBuf>,
@@ -66,7 +61,6 @@ impl Javas {
             .map(|entry| (entry.major_version, entry.path.as_path()))
     }
 
-    /// A major has at most one preferred installation.
     pub fn set_preferred(&mut self, major: u32, path: Option<PathBuf>) {
         self.preferred.retain(|entry| entry.major_version != major);
         if let Some(path) = path {
@@ -100,7 +94,6 @@ impl Javas {
         self.installations.insert(path, Some(major));
     }
 
-    /// Removes a registration and clears preferences that referred to it.
     pub fn remove(&mut self, path: &Path) -> bool {
         if self.installations.remove(path).is_none() {
             return false;
@@ -118,7 +111,6 @@ impl Javas {
         self.profiles.get(id).map(PathBuf::as_path)
     }
 
-    /// Saves a machine-local override for a portable profile ID.
     pub fn set_profile_preference(&mut self, id: &str, path: Option<PathBuf>) {
         if let Some(path) = path {
             self.profiles.insert(id.to_owned(), path);
@@ -196,7 +188,6 @@ pub enum JavasError {
     RefusedSchema { path: PathBuf, found: u32 },
 }
 
-/// Reads the machine-local preferences for the current data directory.
 pub fn load(data: &DataDir) -> Result<Javas, JavasError> {
     let path = data.document(Document::JavaCatalog);
     let bytes = match fs::read(&path) {
@@ -218,7 +209,6 @@ pub fn load(data: &DataDir) -> Result<Javas, JavasError> {
     Ok(document.javas)
 }
 
-/// Concurrent writers edit the latest catalog under a lock before atomic publication.
 pub fn update<T>(data: &DataDir, edit: impl FnOnce(&mut Javas) -> T) -> Result<T, JavasError> {
     let path = data.document(Document::JavaCatalog);
     let failure = |source| JavasError::Write {

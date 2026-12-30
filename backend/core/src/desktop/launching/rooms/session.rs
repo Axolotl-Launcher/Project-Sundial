@@ -5,7 +5,6 @@ use super::{Attempt, Error, Failure, Forward, Terracotta, World, service};
 use axlauncher_multiplayer::{GameStatus, SakuraGuest, local_game};
 use std::time::Duration;
 
-/// Polling interval of the room session monitor.
 const MONITOR_TICK: std::time::Duration = Duration::from_millis(500);
 
 impl Attempt {

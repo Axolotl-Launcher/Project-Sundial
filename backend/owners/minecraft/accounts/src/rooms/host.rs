@@ -15,9 +15,7 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Polling interval for room host queries.
 const QUERY_POLL_INTERVAL: std::time::Duration = Duration::from_millis(500);
-/// Retry delay while waiting for a room host to become ready.
 const READY_RETRY_DELAY: std::time::Duration = Duration::from_millis(750);
 
 pub struct Forward {
@@ -115,7 +113,6 @@ impl Forward {
     }
 }
 impl Access {
-    /// frpc_windows_amd64 0.51.0-sakura-15.1 from the official v4 client catalog.
     pub const FRPC_SHA256: &str =
         "64234a5178af28df1a91d416d5cd26012447eb74d0856d06febfb1c8606b0b5f";
 

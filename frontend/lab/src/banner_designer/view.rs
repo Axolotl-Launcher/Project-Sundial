@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page frame: header actions, the large preview and the sidebar.
-
 use super::BannerDesigner;
 use super::widgets;
 use crate::i18n::tr;
@@ -13,7 +11,6 @@ use axlauncher_ui::{
     Render, SurfaceLevels, Window, canvas, div, h_flex, px, square_icon_button, v_flex,
 };
 
-/// Integer texel scale that fits the preview area of the current window.
 fn preview_scale(window: &Window, layout: PageLayout) -> u32 {
     let height = f32::from(window.viewport_size().height) - 200.;
     let width = f32::from(layout.content_width()) - 400.;

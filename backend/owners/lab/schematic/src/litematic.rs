@@ -128,8 +128,6 @@ fn export_region(
     };
     let original = session.litematic_region(&region.manifest.name);
     let mut exported_region = original.cloned().unwrap_or_default();
-    // The block array always starts at the minimum corner, so the region
-    // geometry is normalised to it exactly like the rebuilt block data.
     exported_region.put("Position", litematic_vec3(region.manifest.min));
     exported_region.put(
         "Size",
@@ -141,8 +139,6 @@ fn export_region(
         long_array(pack_litematic_values(&block_states, bits)),
     );
     if original.is_none() {
-        // A region rebuilt from a Sponge source has no Litematic NBT of its
-        // own, and Litematica reads these lists unconditionally.
         for key in [
             "Entities",
             "TileEntities",

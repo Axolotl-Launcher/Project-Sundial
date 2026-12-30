@@ -1,19 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The parts of a Minecraft version document the launcher reads.
-//!
-//! Only what a launch needs is modelled. Fields this build does not use are
-//! ignored by serde rather than rejected, so a newer game version does not make
-//! an older launcher fail to parse it.
-
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod library;
 pub use library::{Artifact, Library, LibraryDownloads, maven_path};
 
-/// An adapter's version document, retained for verbatim persistence.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VersionDocument(Vec<u8>);
 
@@ -29,12 +22,6 @@ impl VersionDocument {
     }
 }
 
-/// A version document as Mojang publishes it.
-///
-/// A loader's profile is the same shape plus the fields that describe how it
-/// is derived from a vanilla one. Keeping them in this type is what lets a
-/// caller hold one value whether the document came from Mojang or from a
-/// loader's installer.
 #[axlauncher_attributes::compat_scope]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LaunchProfile {
@@ -53,7 +40,6 @@ pub struct LaunchProfile {
     pub libraries: Vec<Library>,
     #[serde(default)]
     pub arguments: Option<Arguments>,
-    /// The flat argument string versions before 1.13 use.
     #[compat(
         reason = "Pre-1.13 manifests declare game CLI flags in flat minecraftArguments",
         remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"
@@ -70,38 +56,26 @@ pub struct LaunchProfile {
     pub assets: Option<String>,
     #[serde(default, rename = "javaVersion")]
     pub java_version: Option<JavaVersion>,
-    /// The vanilla version a loader's profile is layered onto.
     #[serde(default, rename = "inheritsFrom")]
     pub inherits_from: Option<String>,
-    /// The jar under `versions/` the game runs from, when it is not this
-    /// document's own id.
     #[serde(default)]
     pub jar: Option<String>,
-    /// The client jar download, which an install needs and a launch does not.
     #[serde(default)]
     pub downloads: Option<Downloads>,
-    /// The logging configuration the JVM arguments point at.
     #[serde(default)]
     pub logging: Option<Logging>,
-    /// The install steps a loader's profile declares.
     #[serde(default)]
     pub processors: Vec<Processor>,
-    /// The values a processor's arguments refer to, keyed by the name it names.
     #[serde(default)]
     pub data: BTreeMap<String, DataEntry>,
 }
 
-/// The downloads a version document names for the game itself.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 pub struct Downloads {
     #[serde(default)]
     pub client: Option<GameDownload>,
 }
 
-/// One downloadable game file.
-///
-/// Unlike a library artifact it has no relative path: the game's own files are
-/// named by the version directory they belong to, not by a Maven coordinate.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameDownload {
     #[serde(default)]
@@ -112,27 +86,22 @@ pub struct GameDownload {
     pub url: String,
 }
 
-/// The logging configuration the game is started with.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Logging {
     #[serde(default)]
     pub client: Option<LoggingClient>,
 }
 
-/// One side's logging configuration: the JVM argument and the file it names.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LoggingClient {
-    /// The argument with a `${path}` placeholder for the configuration file.
     pub argument: String,
     pub file: LoggingFile,
     #[serde(default, rename = "type")]
     pub kind: Option<String>,
 }
 
-/// The logging configuration file, named by id rather than by Maven path.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LoggingFile {
-    /// The name used for the file in the shared logging directory.
     pub id: String,
     #[serde(default)]
     pub sha1: Option<String>,
@@ -142,27 +111,19 @@ pub struct LoggingFile {
     pub url: String,
 }
 
-/// One step of a loader's install, run before the game is started.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Processor {
-    /// The Maven coordinate of the tool that runs this step.
     pub jar: String,
     #[serde(default)]
     pub classpath: Vec<String>,
     #[serde(default)]
     pub args: Vec<String>,
-    /// The files this step produces, as argument templates.
     #[serde(default)]
     pub outputs: BTreeMap<String, String>,
-    /// Which side this step belongs to, when it names one.
     #[serde(default)]
     pub sides: Option<Vec<String>>,
 }
 
-/// One named value a processor's arguments refer to.
-///
-/// The value may be a literal, a `[Maven coordinate]` naming a library, or a
-/// `'quoted literal'`; the brackets and quotes are part of how it is written.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DataEntry {
     pub client: String,
@@ -173,7 +134,6 @@ pub struct DataEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct AssetIndex {
     pub id: String,
-    /// Where the index document can be fetched when it is not on disk.
     #[serde(default)]
     pub url: String,
     #[serde(default)]
@@ -187,17 +147,11 @@ pub struct JavaVersion {
 }
 
 impl LaunchProfile {
-    /// The jar under `versions/` the game runs from.
-    ///
-    /// A loader's profile names the vanilla jar here, because the loader's own
-    /// code arrives on the classpath and the game jar stays the one Mojang
-    /// shipped. A document without the field runs from its own folder.
     // no-trace: pure profile projection; no I/O or span context.
     pub fn jar_id(&self) -> &str {
         self.jar.as_deref().unwrap_or(&self.id)
     }
 
-    /// Whether the resolved launch libraries include OptiFine.
     // no-trace: pure query over in-memory libraries; no I/O or span context.
     pub fn uses_optifine(&self) -> bool {
         self.libraries.iter().any(|library| {
@@ -215,12 +169,10 @@ pub struct Arguments {
     pub game: Vec<Argument>,
     #[serde(default)]
     pub jvm: Vec<Argument>,
-    /// Arguments for a launcher's own JVM, which this build does not use.
     #[serde(default)]
     pub default_user_jvm: Vec<Argument>,
 }
 
-/// One argument: either always present or gated by rules.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Argument {

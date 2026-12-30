@@ -3,7 +3,6 @@
 
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
-/// A snapshot of the host's physical memory, including reclaimable memory.
 pub struct PhysicalMemory {
     available_bytes: u64,
     total_bytes: u64,
@@ -19,10 +18,6 @@ impl PhysicalMemory {
         total_bytes: 0,
     };
 
-    /// Refreshes RAM figures without collecting CPU or process information.
-    ///
-    /// A zero total signals an unavailable or inconsistent reading; callers
-    /// can choose a conservative budget instead of assuming a host capacity.
     pub fn read() -> Self {
         let refresh = RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram());
         Self::from_system(System::new_with_specifics(refresh))
@@ -45,15 +40,10 @@ impl PhysicalMemory {
         }
     }
 
-    /// Available RAM, including reclaimable memory.
-    ///
-    /// A zero value may indicate memory pressure; [`Self::total_bytes`] is
-    /// also zero if the reading itself is unavailable.
     pub fn available_bytes(&self) -> u64 {
         self.available_bytes
     }
 
-    /// Host capacity in bytes. Zero indicates an unavailable reading.
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }

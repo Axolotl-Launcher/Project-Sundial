@@ -24,7 +24,6 @@ fn client_root(installation: &DataDir) -> PathBuf {
         .join("multiplayer")
 }
 
-/// Verified helper images are cached separately from user leases and session files.
 pub struct HelperCache {
     data: DataDir,
     executable: PathBuf,
@@ -275,8 +274,6 @@ impl HelperFiles {
         for (name, &(_, hash)) in NAMES.into_iter().zip(images) {
             install(&source.join(name), &target.join(name), hash)?;
         }
-        // The unmodified helper launches through its per-process extraction directory.
-        // Resolve that directory to the same NTFS image paths before starting a room.
         let extracted = tempfile::tempdir_in(self.directory())?;
         fs::rename(&source, extracted.path().join("unpacked"))?;
         junction::create(&target, &source)?;

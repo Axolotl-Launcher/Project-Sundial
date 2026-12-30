@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Four neighbouring cells share each corner of a fluid surface.
 use super::{Block, Doc, Filters, State, camera::*};
 use axlauncher_render::structure::Face;
 

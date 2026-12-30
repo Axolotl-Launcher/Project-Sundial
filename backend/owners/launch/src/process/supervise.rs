@@ -11,7 +11,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Interval of the process supervision probe.
 const PROBE_INTERVAL: std::time::Duration = Duration::from_secs(1);
 
 const SLOW_START: Duration = Duration::from_secs(180);

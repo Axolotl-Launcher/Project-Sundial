@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The launcher's language setting mapped onto the shared translation package.
-//!
-//! Catalog embedding, locale-tag lookup and interpolation belong to
-//! `axlauncher_i18n`. The UI crate shares the active locale across features.
-
 pub(crate) mod ago;
 
 use axlauncher_core::desktop::settings::LauncherLanguage;

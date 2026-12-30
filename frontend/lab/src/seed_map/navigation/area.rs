@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Right-drag selects a rectangular area for analysis.
-
 use super::SeedMap;
 use axlauncher_ui::{Context, Pixels, Point, Window};
 
-/// A drag must travel this far before it selects an area instead of opening the marker draft.
 const AREA_THRESHOLD: f32 = 4.;
 
-/// Orders two corners into an inclusive minimum and maximum block.
 pub(super) fn normalized([a, b]: [[i32; 2]; 2]) -> [[i32; 2]; 2] {
     [
         [a[0].min(b[0]), a[1].min(b[1])],
@@ -47,7 +43,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// The rectangle to draw: the live drag, else the selected area.
     pub(super) fn area_corners(&self) -> Option<[[i32; 2]; 2]> {
         let [min, max] = normalized(self.area.drag.or(self.area.selected)?);
         Some([min, [max[0] + 1, max[1] + 1]])

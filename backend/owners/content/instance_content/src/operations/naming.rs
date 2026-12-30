@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-/// An enabled filename for a replacement, preserving a custom prefix or suffix.
 pub fn replacement_name(current: &str, installed: Option<&str>, replacement: &str) -> String {
     let current = jar_stem(current.trim_end_matches(".disabled"));
     let next = jar_stem(replacement);

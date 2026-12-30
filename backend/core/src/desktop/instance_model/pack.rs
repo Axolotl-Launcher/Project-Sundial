@@ -12,7 +12,6 @@ use super::{
 };
 
 impl DesktopInstances {
-    /// Removes the pack association and broadcasts the resulting profile snapshot.
     pub fn unlink_pack(
         &self,
         directory: &Path,

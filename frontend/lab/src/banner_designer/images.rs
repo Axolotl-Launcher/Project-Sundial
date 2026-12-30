@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cached nearest-neighbour banner bitmaps for GPUI's bilinear image sampling.
-
 use axlauncher_core::desktop::banner_designer::{
     BANNER_FACE_HEIGHT, BANNER_FACE_WIDTH, BannerDesign, render_banner_pixels,
 };
@@ -16,7 +14,6 @@ pub(super) struct BannerImages {
 }
 
 impl BannerImages {
-    /// Caches nearest-neighbour upscales so banner previews keep crisp texel edges.
     pub(super) fn image(&self, design: &BannerDesign, scale: u32) -> Arc<RenderImage> {
         let scale = scale.max(1);
         let key = (design.clone(), scale);
@@ -28,7 +25,6 @@ impl BannerImages {
         image
     }
 
-    /// Drops every bitmap; call when the design or an open dialog changes.
     pub(super) fn clear(&mut self, cx: &mut App) {
         for (_, image) in self.cache.get_mut().drain() {
             defer_drop_image(image, cx);
@@ -60,7 +56,6 @@ fn build(design: &BannerDesign, scale: u32) -> Arc<RenderImage> {
     } else {
         source
     };
-    // GPUI's image renderer reads blue, green, red, alpha byte order.
     for pixel in frame.pixels_mut() {
         let [red, green, blue, alpha] = pixel.0;
         *pixel = image::Rgba([blue, green, red, alpha]);

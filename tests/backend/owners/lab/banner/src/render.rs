@@ -28,7 +28,6 @@ fn rendering_paints_the_base_then_layers_in_order() {
     };
     let pixels = render_banner_pixels(&design);
     assert_eq!(pixels.len(), 20 * 40 * 4);
-    // The white base layer covers everything, including the earlier border.
     assert_eq!(pixel(&pixels, 0, 0), [0xf9, 0xff, 0xfe, 255]);
     assert_eq!(pixel(&pixels, 10, 20), [0xf9, 0xff, 0xfe, 255]);
 

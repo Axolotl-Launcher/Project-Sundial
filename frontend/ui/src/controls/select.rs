@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Single-choice select control with an anchored dropdown popup.
-
 mod popup;
 mod render;
 mod state;
@@ -23,7 +21,6 @@ use crate::{
 
 pub use state::SelectState;
 
-/// Confirmation event emitted by [`SelectState`] when an item is chosen.
 pub enum SelectEvent<D: SelectDelegate + 'static>
 where
     <D::Item as SelectItem>::Value: PartialEq + Clone,
@@ -31,7 +28,6 @@ where
     Confirm(Option<<D::Item as SelectItem>::Value>),
 }
 
-/// Anchored single-choice dropdown.
 #[derive(gpui_kit::IntoElement)]
 pub struct Select<D: SelectDelegate + 'static>
 where
@@ -85,7 +81,6 @@ where
     D: SelectDelegate + 'static,
     <D::Item as SelectItem>::Value: PartialEq + Clone,
 {
-    /// Element bound to an existing [`SelectState`].
     pub fn new(state: &Entity<SelectState<D>>) -> Self {
         Self {
             id: ("select", state.entity_id()).into(),
@@ -97,61 +92,51 @@ where
         }
     }
 
-    /// Assigns an explicit element ID for the select root.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = id.into();
         self
     }
 
-    /// Stable identifier exposed to assistive technology and UI automation.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
     }
 
-    /// Screen-reader name describing the select's purpose.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
     }
 
-    /// Placeholder text rendered when no item is selected.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.presentation.placeholder = Some(placeholder.into());
         self
     }
 
-    /// Placeholder text inside the menu's search field when searchable.
     pub fn search_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.presentation.search_placeholder = Some(placeholder.into());
         self
     }
 
-    /// Prefix prepended before the active selection title in the trigger.
     pub fn title_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
         self.presentation.title_prefix = Some(prefix.into());
         self
     }
 
-    /// Minimum or fixed width of the floating dropdown surface.
     pub fn menu_width(mut self, width: impl Into<Length>) -> Self {
         self.presentation.menu_width = width.into();
         self
     }
 
-    /// Maximum height of the scrollable option list.
     pub fn menu_max_h(mut self, max_h: impl Into<Length>) -> Self {
         self.presentation.menu_max_h = max_h.into();
         self
     }
 
-    /// Disables trigger interaction and menu opening.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.presentation.disabled = disabled;
         self
     }
 
-    /// Custom trailing icon replacing the default chevron.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.presentation.icon = Some(icon.into());
         self

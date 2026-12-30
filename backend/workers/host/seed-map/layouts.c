@@ -15,7 +15,6 @@ cJSON *layout_position(int x, int y, int z) {
     return value;
 }
 
-// JSON numbers would round the 64-bit Java loot seed before the next worker request.
 void layout_seed(cJSON *value, uint64_t seed) {
     char text[21];
     snprintf(text, sizeof(text), "%" PRIu64, seed);
@@ -82,7 +81,6 @@ void layout_markers(cJSON *result, cJSON *containers, const Piece *pieces,
         cJSON_AddStringToObject(value, "type", unseeded ? "unseeded_chest" : kinds[m->type]);
         if (m->lootTable) cJSON_AddStringToObject(value, "table", m->lootTable);
         if (m->mob) cJSON_AddStringToObject(value, "mob", m->mob);
-        // Vault rewards depend on gameplay. Never treat a reward table as a seeded chest.
         if (m->chestIndex < 0 && !m->itemCount && m->type != JIGSAW_SUSPICIOUS_GRAVEL) {
             cJSON_AddItemToArray(markers, value);
             continue;
@@ -108,7 +106,6 @@ static void landmark(cJSON *markers, const char *kind, int piece, Pos3 at, int a
     cJSON_AddItemToArray(markers, value);
 }
 
-// One jump per room, anchored on a sponge when the release provides an exact mask.
 static void sponge_room(cJSON *markers, const Piece *piece, int i, const MonumentLayout *layout) {
     const MonumentRoom *room = &layout->rooms[i];
     int count = 0;
@@ -139,7 +136,6 @@ void monument_details(cJSON *result, const Piece *pieces, int count, const Monum
         cJSON_AddNumberToObject(value, "design", piece->additionalData);
         cJSON_AddNumberToObject(value, "pillar", room->pillar);
         if (piece->type == MONUMENT_SPONGE) {
-            // Each 36-bit occupancy mask fits losslessly in a JSON number.
             cJSON *masks = cJSON_AddArrayToObject(value, "sponges");
             for (int k = 0; k < 2; k++)
                 cJSON_AddItemToArray(masks, cJSON_CreateNumber((double)room->sponges[k]));
@@ -164,7 +160,6 @@ void layout_attributes(cJSON *value, const Piece *piece, int type) {
         cJSON_AddStringToObject(value, "role", roles[piece->type]);
         cJSON_AddNumberToObject(value, "floor", piece->depth + 1);
     } else if (type == Outpost && piece->name && !strcmp(piece->name, "pillager_outpost/watchtower")) {
-        // Keep the sparse overlay in ascending world Y, Z, X order.
         cJSON *overlay = cJSON_AddArrayToObject(value, "overgrowth");
         int index = 0;
         for (int y = piece->bb0.y; y <= piece->bb1.y; y++)

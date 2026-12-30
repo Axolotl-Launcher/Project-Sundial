@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Each equipped piece owns its material, pattern and inlay.
 use super::texture::bundled;
 use image::{RgbaImage, imageops};
 

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The project type filter: the kind tabs, the menu for further catalog
-//! kinds, and their localized labels.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content_catalog::{ProjectKind, Provider, SearchScope};
@@ -19,7 +16,6 @@ use super::presentation::{CONTROL_HEIGHT, CONTROL_TEXT};
 use super::project_labels::{kind_icon, kind_label};
 use super::{Discover, tr};
 
-/// Kinds shown as tabs; other catalog kinds stay reachable from "more".
 const PRIMARY_KINDS: [ProjectKind; 5] = [
     ProjectKind::Modpack,
     ProjectKind::Mod,
@@ -91,7 +87,6 @@ impl Discover {
             .unwrap_or_else(|| self.kind(cx))
     }
 
-    /// Follow visual order, including the choices in the overflow menu.
     pub(super) fn kind_index(&self, cx: &App) -> usize {
         if let Some(index) = self.destination_index() {
             return index;
@@ -104,7 +99,6 @@ impl Discover {
             .unwrap_or_default()
     }
 
-    /// Switches the catalog to `kind` and searches again from the first page.
     pub(super) fn select_kind(
         &mut self,
         kind: ProjectKind,

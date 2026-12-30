@@ -6,7 +6,6 @@ use std::num::NonZeroUsize;
 use tokio::sync::Semaphore;
 use url::Url;
 
-/// Scheme prefix for mirror download URLs.
 const MIRROR_SCHEME: &str = "https://";
 
 const BMCLAPI_CONNECTIONS: usize = 16;
@@ -17,7 +16,6 @@ static BMCLAPI_BUFFERED: Semaphore = Semaphore::const_new(BMCLAPI_CONNECTIONS);
 static MCIM_BUFFERED: Semaphore = Semaphore::const_new(MCIM_CONNECTIONS);
 static ALIYUN_BUFFERED: Semaphore = Semaphore::const_new(ALIYUN_CONNECTIONS);
 
-/// The user's order for public sources.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MirrorPreference {
     #[default]
@@ -26,7 +24,6 @@ pub enum MirrorPreference {
     MirrorPreferred,
 }
 
-/// Endpoints supplied by the application for the supported public mirrors.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MirrorHosts {
     pub bmclapi: Option<ServiceHost>,
@@ -59,7 +56,6 @@ impl Mirror {
     }
 }
 
-/// Source preferences and configured endpoints for downloads.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MirrorSettings {
     pub metadata: MirrorPreference,

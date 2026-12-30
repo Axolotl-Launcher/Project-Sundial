@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reads instance roots and single workspace entries into the desktop model.
-
 use std::path::Path;
 
 use axlauncher_minecraft_instances as minecraft;
@@ -12,7 +10,6 @@ use axlauncher_storage::{DataDir, DataPath, GameDir, GameLayout};
 use super::instance_model::{Instance, InstanceDirectorySnapshot, InstanceDiscovery, InstanceRoot};
 use super::instance_snapshot::WorkspaceEntryStamp;
 
-/// Re-reads one workspace instance after an in-place profile commit.
 pub(in crate::desktop) fn discover_workspace_entry(
     data: &DataDir,
     directory: &Path,
@@ -23,7 +20,6 @@ pub(in crate::desktop) fn discover_workspace_entry(
     Some((instance, stamp))
 }
 
-/// Discovers the workspace and registered roots supplied by the caller.
 pub fn discover_roots(
     data: Option<&DataDir>,
     roots: impl IntoIterator<Item = InstanceRoot>,
@@ -44,7 +40,6 @@ pub fn discover_root(data: &DataDir, root: &InstanceRoot) -> InstanceDiscovery {
     discover_with_directories(data, root, read_snapshot(data, root))
 }
 
-/// Scans a root when its instance metadata differs or is unavailable.
 pub fn discover_changed_root(
     data: &DataDir,
     root: &InstanceRoot,
