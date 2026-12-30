@@ -3,10 +3,28 @@
 
 //! Layer order, defaults and names follow the original seed map's feature table.
 
-use super::{Dimension, Feature};
+use super::{Dimension, Feature, SeedMap};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layers, Marker, structure::ContainerKind};
 use axlauncher_ui::App;
+
+impl SeedMap {
+    pub(super) fn pack_features(&self) -> impl Iterator<Item = Feature> + '_ {
+        self.packs
+            .active
+            .iter()
+            .flat_map(|p| p.features(self.dimension))
+    }
+
+    pub(super) fn pack_structure(&self, kind: Feature, cx: &App) -> Option<String> {
+        let structure = self.packs.active.as_ref()?.structure(kind)?;
+        Some(if structure.estimated {
+            tr(cx, "seed-map.pack.estimated").replace("{name}", &structure.name)
+        } else {
+            structure.name.clone()
+        })
+    }
+}
 
 /// Structure layers in toolbar order; the spawn toggle follows them in the Overworld.
 pub(super) fn choices(dim: Dimension) -> &'static [Feature] {
@@ -66,7 +84,11 @@ pub(super) fn default_layers() -> Layers {
 pub(super) fn visible(selected: Layers, dimension: Dimension) -> Layers {
     let mut layers = Layers::default();
     let spawn = (dimension == Dimension::Overworld).then_some(&Feature::Spawn);
-    for &feature in choices(dimension).iter().chain(spawn) {
+    for &feature in choices(dimension)
+        .iter()
+        .chain(spawn)
+        .chain([&Feature::DataPack(0)])
+    {
         if selected.contains(feature) {
             layers.toggle(feature);
         }
@@ -121,6 +143,7 @@ pub(super) fn label(feature: Feature, cx: &App) -> &'static str {
         Feature::AbandonedCamp => "seed-map.feature.abandoned-camp",
         Feature::NetherFossil => "seed-map.feature.nether-fossil",
         Feature::Spawn => "seed-map.feature.spawn",
+        Feature::DataPack(_) => "seed-map.feature.pack",
     };
     tr(cx, key)
 }

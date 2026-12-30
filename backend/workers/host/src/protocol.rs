@@ -2,6 +2,7 @@ use std::io::{self, Read, Write};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use crate::limits::MAX_FRAME;
 use axlauncher_observability::TraceContext;
 
 // Private worker frames are shared with cJSON. Its number type is a double,
@@ -48,8 +49,6 @@ mod wire_trace {
             .transpose()
     }
 }
-
-const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
 pub(super) enum Input<Command> {

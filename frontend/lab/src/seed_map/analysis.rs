@@ -93,6 +93,7 @@ pub(super) struct Progress {
 /// What an analysis reads besides the area: world, offered ores and structures.
 #[derive(Clone)]
 pub(super) struct Scope {
+    pub packs: super::ActivePacks,
     pub root: DataRoot,
     pub world: World,
     pub minerals: Vec<OreKind>,
@@ -163,6 +164,7 @@ impl SeedMap {
             .filter(|kind| LOOT_STRUCTURES.contains(kind) && self.feature_supported(*kind, cx))
             .collect();
         Some(Scope {
+            packs: self.packs.active.clone(),
             root,
             world,
             minerals,

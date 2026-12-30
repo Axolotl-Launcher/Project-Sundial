@@ -1,18 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Monotonic debt ratchet.
-//
-// Ceilings must not grow and floors must not shrink. Improvements are also
-// failures: the baseline is only meaningful when it is tightened in the same
-// change, so `ratchet:check` never lets a stale number linger.
-
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { isBaselineCurrent, parseBaseline, rewriteBaseline } from "./ratchet-baseline.ts";
 import type { Baseline } from "./ratchet-baseline.ts";
+import { coverage } from "./ratchet-coverage.ts";
 import { formatDelta, formatOffender } from "./ratchet-format.ts";
 import {
   COUNTER_VERSION,
@@ -47,6 +42,7 @@ interface MetricResult {
 }
 
 interface CheckOptions {
+  readonly lcov: string | undefined;
   readonly json: boolean;
   readonly explain: boolean;
 }
@@ -61,17 +57,21 @@ class UsageError extends Error {}
 function usage(): string {
   return [
     "Usage:",
-    "  node scripts/ratchet.ts check [--json] [--explain]",
+    "  node scripts/ratchet.ts check [--json] [--explain] [--lcov=FILE]",
+    "    --lcov=FILE requires FILE.expected from cargo llvm-cov report --lcov --skip-functions",
     "  node scripts/ratchet.ts update [--dry-run] [--allow-debt]",
     "",
   ].join("\n");
 }
 
 function parseCheckOptions(args: readonly string[]): CheckOptions {
+  let lcov: string | undefined;
   let json = false;
   let explain = false;
   for (const arg of args) {
-    if (arg === "--json") {
+    if (arg.startsWith("--lcov=") && lcov === undefined && arg !== "--lcov=") {
+      lcov = arg.slice("--lcov=".length);
+    } else if (arg === "--json") {
       json = true;
     } else if (arg === "--explain") {
       explain = true;
@@ -82,7 +82,7 @@ function parseCheckOptions(args: readonly string[]): CheckOptions {
   if (json && explain) {
     throw new UsageError("--json and --explain cannot be combined");
   }
-  return { json, explain };
+  return { json, explain, lcov };
 }
 
 function parseUpdateOptions(args: readonly string[]): UpdateOptions {
@@ -141,7 +141,7 @@ function classify(
   return growth ? "regression" : "improvement";
 }
 
-function evaluate(snapshot: RepositorySnapshot): MetricResult[] {
+function evaluate(snapshot: RepositorySnapshot, lcov: string | undefined): MetricResult[] {
   const baseline = parseBaseline(snapshot.readText(BASELINE_PATH));
   validateSchemaVersion(baseline);
   validateCounterVersion(baseline);
@@ -163,18 +163,16 @@ function evaluate(snapshot: RepositorySnapshot): MetricResult[] {
       offenders: measured.offenders,
     });
   }
+  const report = lcov === undefined ? undefined : coverage(snapshot, lcov);
   for (const metric of COVERAGE_METRICS) {
     const base = baseline.numbers.get(metric);
-    if (base === undefined) {
-      throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
-    }
+    if (base === undefined) throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
+    const actual = report?.get(metric) ?? null;
+    const below = actual !== null && baseline.coverageMeasured && actual < base;
     rows.push({
-      metric,
-      baseline: base,
-      actual: null,
-      delta: null,
-      status: "unmeasured",
-      offenders: [],
+      metric, baseline: base, actual, offenders: [],
+      delta: actual === null ? null : actual - base,
+      status: actual === null ? "unmeasured" : below ? "regression" : "pass",
     });
   }
   return rows;
@@ -207,6 +205,10 @@ function failureText(rows: readonly MetricResult[]): string {
       lines.push(
         "The baseline can be tightened. Run `pnpm ratchet:update` and commit the result.",
       );
+      continue;
+    }
+    if (row.metric.startsWith("coverage_")) {
+      lines.push("Restore line coverage to the measured floor.");
       continue;
     }
     if (isFloorMetric(row.metric)) {
@@ -260,7 +262,7 @@ function appendSummary(table: string, failures: string): void {
 
 function check(root: string, options: CheckOptions): number {
   const snapshot = new RepositorySnapshot(root);
-  const rows = evaluate(snapshot);
+  const rows = evaluate(snapshot, options.lcov);
   const table = formatTable(rows);
   const failures = failureText(rows);
   if (options.explain) {
@@ -363,7 +365,6 @@ function update(root: string, options: UpdateOptions): number {
   return EXIT_OK;
 }
 
-/// Run one ratchet command; exported for tests.
 export function runRatchet(argv: readonly string[], root: string): number {
   const [command, ...args] = argv;
   try {

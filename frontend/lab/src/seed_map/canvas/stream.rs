@@ -20,7 +20,9 @@ impl SeedMap {
     fn next(&mut self, lane: usize) -> Option<Work> {
         let root = self.root.clone()?;
         let world = self.world?;
-        self.tiles.next(lane, root, world)
+        let mut work = self.tiles.next(lane, root, world)?;
+        work.packs = self.packs.active.clone();
+        Some(work)
     }
 
     pub(super) fn start_lane(&mut self, lane: usize, cx: &mut Context<'_, Self>) {

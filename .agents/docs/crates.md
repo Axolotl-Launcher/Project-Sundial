@@ -64,6 +64,15 @@ and sequences the owner calls, but does not implement loader protocols, file
 preparation, profile writes, or process execution. GPUI workers and channels,
 progress redraw throttling, and view state stay in `frontend`.
 
+Run synchronous `InstallRequest` entry points such as `install` and
+`install_profile` off the UI thread. The desktop service drives the installation
+future to completion on the calling thread through `drive_owner_work`. GPUI
+callers use `cx.background_spawn` and deliver progress and terminal events
+back to the view. When a loader install fails, `state::profile::mark_failed`
+changes the status and preserves the last installed version ID. If saving
+that status also fails, the service reports the secondary failure on the
+install span and returns the original installer error.
+
 New instances are published after game installation succeeds. A launch checks
 local readiness before spawning and reuses the desktop installation service to
 prepare missing files in the owning game tree.

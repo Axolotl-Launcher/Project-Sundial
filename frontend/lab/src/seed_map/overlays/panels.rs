@@ -116,21 +116,34 @@ impl Nearby {
             (error.is_none() && query.next_region().is_some()).then(|| query.progress());
         true
     }
-
-    pub(super) fn refresh_labels(&mut self, window: &mut Window, cx: &mut App) {
-        self.rows.take();
-        let Some(picker) = &self.picker else { return };
-        picker.update(cx, |state, cx| {
-            state.set_items(options(&self.choices, cx), window, cx)
-        });
-    }
 }
 
-pub(super) fn options(kinds: &[Feature], cx: &App) -> Vec<OptionLabel<Feature>> {
-    kinds
-        .iter()
-        .map(|&k| OptionLabel::new(k, features::label(k, cx)))
-        .collect()
+impl SeedMap {
+    pub(super) fn refresh_nearby_labels(&mut self, window: &mut Window, cx: &mut App) {
+        self.chrome.nearby.rows.take();
+        let Some(picker) = &self.chrome.nearby.picker else {
+            return;
+        };
+        picker.update(cx, |state, cx| {
+            state.set_items(
+                self.nearby_options(&self.chrome.nearby.choices, cx),
+                window,
+                cx,
+            )
+        });
+    }
+
+    pub(super) fn nearby_options(&self, kinds: &[Feature], cx: &App) -> Vec<OptionLabel<Feature>> {
+        kinds
+            .iter()
+            .map(|&kind| {
+                let name = self
+                    .pack_structure(kind, cx)
+                    .unwrap_or_else(|| features::label(kind, cx).into());
+                OptionLabel::new(kind, name)
+            })
+            .collect()
+    }
 }
 
 pub(super) const EDGE: f32 = 12.;

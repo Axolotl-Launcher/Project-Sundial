@@ -3,12 +3,18 @@
 
 //! Per-release engine capabilities that hide layers, biomes, ores and dimensions it lacks.
 
-use super::{Feature, SeedMap};
+use super::{ActivePacks, Feature, SeedMap};
 use axlauncher_core::desktop::seed_map::{
     Dimension, Renderer, ores::OreKind, profile::VersionProfile,
 };
-use axlauncher_ui::{App, AppContext, Context};
+use axlauncher_ui::{App, AppContext, Context, Task};
 use std::collections::HashMap;
+
+#[derive(Default)]
+pub(super) struct PackState {
+    pub(super) active: ActivePacks,
+    pub(super) loading: Option<Task<()>>,
+}
 
 /// Releases whose profile is loaded (`Some`) or being requested (`None`).
 #[derive(Default)]
@@ -77,10 +83,13 @@ impl SeedMap {
         let index = VersionProfile::dimension_index(self.dimension);
         self.profile(cx)
             .and_then(|profile| profile.features.get(index))
-            .is_none_or(|mask| mask & feature as u32 != 0)
+            .is_none_or(|mask| mask & feature.mask() != 0)
     }
 
     pub(super) fn biome_supported(&self, id: u8, cx: &App) -> bool {
+        if let Some(packs) = &self.packs.active {
+            return packs.definition(id).is_none() && packs.home(id, self.dimension).is_some();
+        }
         self.profile(cx)
             .is_none_or(|profile| profile.biomes.contains(&id))
     }

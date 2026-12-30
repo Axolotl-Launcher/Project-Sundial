@@ -27,6 +27,12 @@ impl QueryError {
 
 impl From<InvalidSlice> for QueryError {
     fn from(value: InvalidSlice) -> Self {
+        Self::from(&value)
+    }
+}
+
+impl From<&InvalidSlice> for QueryError {
+    fn from(value: &InvalidSlice) -> Self {
         match value {
             InvalidSlice::Seed | InvalidSlice::Version | InvalidSlice::Coordinates => {
                 Self::InvalidInput
@@ -48,7 +54,15 @@ impl Query {
     }
 
     pub fn resolve<T>(self, result: Result<T, QueryError>) -> Result<T, QueryError> {
-        self.finish(result.as_ref().err().copied());
+        self.record_outcome(result, |&error| error)
+    }
+
+    pub(super) fn record_outcome<T, E>(
+        self,
+        result: Result<T, E>,
+        classify: impl FnOnce(&E) -> QueryError,
+    ) -> Result<T, E> {
+        self.finish(result.as_ref().err().map(classify));
         result
     }
 

@@ -6,13 +6,16 @@
 use axlauncher_storage::WorkerLibrary;
 use std::{env, path::Path, process::Command};
 
+#[path = "src/limits.rs"]
+mod limits;
 #[path = "build/loot_bounds.rs"]
 mod loot_bounds;
 
 const ENGINE: &str = "../../../vendor/cubiomes";
 
 /// Engine directories compiled into the worker; tests and tooling stay out.
-const ENGINE_DIRECTORIES: [&str; 7] = [
+const ENGINE_DIRECTORIES: [&str; 8] = [
+    "datapack",
     "features",
     "loot",
     "loot_tables",
@@ -22,7 +25,8 @@ const ENGINE_DIRECTORIES: [&str; 7] = [
     "cjson",
 ];
 /// Worker sources: the protocol loop and the original seed map bridge.
-const WORKER_SOURCES: [&str; 9] = [
+const WORKER_SOURCES: [&str; 10] = [
+    "seed-map/datapacks.c",
     "seed-map/worker.c",
     "seed-map/ops.c",
     "seed-map/renderer.c",
@@ -61,6 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     println!("cargo:rerun-if-changed=seed-map");
+    println!("cargo:rerun-if-changed=src/limits.rs");
     println!("cargo:rerun-if-changed=build/loot_bounds.rs");
     println!("cargo:rerun-if-changed={ENGINE}");
     println!("cargo:rerun-if-env-changed=AXOLOTL_CUBIOMES_CC");
@@ -75,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut command = compiler(&os)?;
     configure(&mut command, &os);
     let built = command
+        .arg(format!("-DAXL_MAX_FRAME={}", limits::MAX_FRAME))
         .arg("-I")
         .arg(format!("{ENGINE}/loot"))
         .arg("-include")
@@ -189,7 +195,7 @@ fn mingw() -> Result<Command, Box<dyn std::error::Error>> {
         if arch == "aarch64" {
             "--rtlib=compiler-rt"
         } else {
-            "-static-libgcc"
+            "-static"
         },
         "-Wl,--export-all-symbols",
         "-Wl,--no-insert-timestamp",

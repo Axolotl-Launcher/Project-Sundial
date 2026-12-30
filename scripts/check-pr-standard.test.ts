@@ -14,7 +14,7 @@ import {
 } from "./check-pr-standard.ts";
 
 const HEADINGS = ["Lifecycle", "Observability"];
-const CHECKLIST_COUNT = 18;
+const CHECKLIST_COUNT = 19;
 const TWO = 2;
 const FOUR = 4;
 const SHA_LENGTH = 40;
@@ -235,4 +235,85 @@ void test("pr-standard.yml runs the body check with pinned actions", () => {
   assert.ok(dependencyEnv);
   assert.equal(dependencyEnv["PR_BODY"], "${{ github.event.pull_request.body }}");
   assert.equal(dependencyEnv["PR_BASE_SHA"], "${{ github.event.pull_request.base.sha }}");
+});
+
+void test("reports duplicate checklist names instead of counting one gate twice", () => {
+  const report = check(body(), [...HEADINGS, "Lifecycle"]);
+  assert.match(report.problems.join("\n"), /duplicate checklist `Lifecycle`/);
+  assert.equal(report.checked, TWO);
+});
+
+void test("reads only checklist headings outside comments and fenced examples", () => {
+  const text = [
+    "## Lifecycle checklist", "<!--", "## Hidden checklist", "-->",
+    "~~~~md", "~~~", "## Sample checklist", "~~~~", "## Observability checklist",
+  ].join("\r\n");
+  assert.deepEqual(readChecklistHeadings(text), HEADINGS);
+});
+
+void test("example headings and unclosed comments cannot supply PR evidence", () => {
+  const example = `~~~~md\n${TESTING_OK}\n~~~~\n`;
+  assert.match(check(body({ testing: example })).problems.join("\n"), /missing `## Testing`/);
+  const hidden = check(body({ extra: "<!-- unfinished" }));
+  assert.equal(hidden.checked, 0);
+  const release = check(body({ release: "~~~md\n" + RELEASE_OK }));
+  assert.match(release.problems.join("\n"), /missing final `Release Notes:`/);
+});
+
+void test("only a valid closing fence ends a gate example", () => {
+  const example = ["~~~md", "~~~more", gate("Lifecycle"), "~~~", gate("Observability")].join("\n");
+  const report = check(body({ gates: example }));
+  assert.equal(report.checked, 1);
+  assert.match(report.problems.join("\n"), /missing gate for `Lifecycle`/);
+});
+
+void test("keeps shell headings and literal comment markers inside a test command block", () => {
+  const testing = "## Testing\n\n```sh\n## Verify\nprintf '<!--'\npnpm tsc\n```\n\nExit code 0.\n";
+  assert.deepEqual(check(body({ testing, extra: "~~~md\n## Testing\n~~~" })).problems, []);
+});
+
+void test("command options and skipped commands alone do not report a test outcome", () => {
+  for (const text of [
+    "`cargo nextest run --no-tests=fail`",
+    "~~~sh\ncargo nextest run --no-tests=fail\n~~~",
+    "pnpm test skipped.",
+    "`pnpm test` skipped.",
+    "Not run: `cargo test`.",
+    "Not run: cargo test.",
+  ]) {
+    const report = check(body({ testing: "## Testing\n\n" + text }));
+    assert.match(report.problems.join("\n"), /commands actually run and their result/, text);
+  }
+});
+
+void test("recognises exit codes and a reason for a skipped command", () => {
+  for (const text of ["`pnpm tsc` exited with code 1.", "`cargo test` skipped because Rust is unavailable."]) {
+    assert.deepEqual(check(body({ testing: "## Testing\n\n" + text })).problems, [], text);
+  }
+});
+
+void test("the final release section has a single meaningful bullet", () => {
+  for (const release of [
+    RELEASE_OK + "- Fixed installation\n",
+    RELEASE_OK + RELEASE_OK,
+    "Release Notes:\n\n- Improved\n",
+    "Release Notes:\n\n- [GPUI] Improved\n",
+  ]) {
+    assert.ok(check(body({ release })).problems.length > 0, release);
+  }
+});
+
+void test("inline examples of HTML comments leave the rest of the PR visible", () => {
+  const extra = "The input ends with `<!--`.";
+  assert.deepEqual(check(body({ extra })).problems, []);
+});
+
+void test("recognises a backticked exit code and reasons before the skipped command", () => {
+  for (const text of [
+    "`pnpm tsc` returned exit code `0`.",
+    "No runner available, so `cargo test` was skipped.",
+    "未运行：缺少测试环境。",
+  ]) {
+    assert.deepEqual(check(body({ testing: "## Testing\n\n" + text })).problems, [], text);
+  }
 });

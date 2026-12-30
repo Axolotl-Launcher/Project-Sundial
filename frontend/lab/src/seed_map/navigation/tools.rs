@@ -6,12 +6,8 @@
 use super::SeedMap;
 use axlauncher_core::desktop::{
     seed_history::SeedSource,
-    seed_map::{
-        Dimension, Renderer, World,
-        world_import::{ImportedWorld, read_world},
-    },
+    seed_map::{Dimension, Renderer, World},
 };
-use axlauncher_ui::choose_directory;
 use axlauncher_ui::{AppContext, Context, KeyDownEvent, Window};
 
 /// Nether coordinates map to Overworld coordinates at a ratio of one to eight.
@@ -39,59 +35,12 @@ pub(super) fn linked_position(at: [f64; 2], from: Dimension, to: Dimension) -> O
     }
 }
 
-fn read_task(
-    cx: &axlauncher_ui::AsyncWindowContext,
-    folder: std::path::PathBuf,
-) -> axlauncher_ui::Task<std::io::Result<ImportedWorld>> {
-    cx.background_spawn(async move { read_world(&folder) })
-}
-
 impl SeedMap {
     pub(super) fn randomize_seed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let seed = fastrand::i64(..).to_string();
         self.seed_source = Some(SeedSource::Random);
         self.seed
             .update(cx, |field, cx| field.set_value(seed, window, cx));
-        self.generate(cx);
-    }
-
-    pub(super) fn import_world(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let selection = choose_directory("Choose a Minecraft world folder", cx);
-        cx.spawn_in(window, async move |view, cx| {
-            let read = match selection.await {
-                Ok(Some(folder)) => read_task(cx, folder).await,
-                Ok(None) => return,
-                Err(error) => Err(std::io::Error::other(error)),
-            };
-            let update = view.update_in(cx, |lab, window, cx| lab.world_imported(read, window, cx));
-            update.unwrap_or_else(|error| tracing::debug!(%error, "Seed map closed"));
-        })
-        .detach();
-    }
-
-    fn world_imported(
-        &mut self,
-        read: std::io::Result<ImportedWorld>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let world = match read {
-            Ok(world) => world,
-            Err(error) => {
-                self.notice = Some(error.to_string());
-                cx.notify();
-                return;
-            }
-        };
-        self.notice = None;
-        self.seed_source = Some(SeedSource::World);
-        self.seed_label = Some(world.name);
-        let seed = world.seed.to_string();
-        self.seed
-            .update(cx, |field, cx| field.set_value(seed, window, cx));
-        if let Some(version) = world.version {
-            self.select_version(version, window, cx);
-        }
         self.generate(cx);
     }
 

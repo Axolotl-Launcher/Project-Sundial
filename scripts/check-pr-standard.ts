@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Checks a pull request body against the development standard gates: every
-// checklist gate is ticked, every N/A carries a reason, the Testing section
-// records real commands, and the final Release Notes bullet is valid.
-
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -13,22 +9,25 @@ const CHECKLIST_HEADING = /^##\s+(.+?)\s+checklist\s*$/;
 const GATE_LINE =
   /^- \[([ xX])\] Confirmed every item in the (.+?) checklist of \.agents\/docs\/development-standard\.md, or explained non-applicability in this PR(?:\s|$)/;
 const GATE_HINT = "Confirmed every item in the";
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const COMMENT_END = "-->";
 const NA_TOKEN = /\bN\/A\b/g;
 const NA_REASON = /^:\s*(\S.*)$/;
 const NA_BULLET = /^\s*- N\/A\s*$/;
 const RELEASE_HEADING = /^(?:#+\s*)?Release Notes:\s*$/;
-const RELEASE_BULLET = /^- (?:(?:Added|Fixed|Improved)\b|\[GPUI\] Improved\b|N\/A$)/;
+const RELEASE_BULLET = /^- (?:(?:Added|Fixed|Improved|\[GPUI\] Improved)\s+\S|N\/A$)/;
 const TESTING_HEADING = /^##\s+Testing\s*$/;
 const NEXT_HEADING = /^##\s+/;
-const FENCE_MARKER = /^(`{3,}|~{3,})/;
+const FENCE_MARKER = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_END = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const INLINE_CODE = /`([^`]+)`/g;
 const PLACEHOLDER_REASON = "<reason>";
 const TESTING_COMMAND =
   /\b(?:cargo|pnpm|node|git|gh|rustc|python|pytest|npm|deno|bun|make|cmake|just|prek|manual)\b|`[^`\n]+`/i;
 const TESTING_OUTCOME =
-  /\b(?:passed|pass|failed|fail|skipped|successful|success|succeeded|verified|confirmed|not run|not executed|did not run|could not run)\b|通过|失败|跳过|未运行|未执行/i;
+  /(?<![=/-])\b(?:passed|pass|failed|fail|successful|success|succeeded|verified|confirmed)\b(?!-)|通过|失败/i;
+const EXIT_CODE = /\bexit(?:ed)?(?: with)?(?: code)?\s*[:=]?\s*-?\d+\b|退出码\s*[:：]?\s*\d+/i;
 const TESTING_NOT_RUN =
-  /\b(?:not run|not executed|did not run|could not run|skipped)\b|未运行|未执行/i;
+  /\b(?:not run|not executed|did not run|could not run|skipped)\b|未运行|未执行|跳过/i;
 const TWO = 2;
 const NODE_ARGUMENT_OFFSET = 2;
 
@@ -38,38 +37,93 @@ export interface PrStandardReport {
   readonly checked: number;
 }
 
-/// Removes HTML comments while keeping the line count unchanged.
+interface Markdown {
+  readonly lines: readonly string[];
+  readonly prose: readonly string[];
+}
+
+function outsideComments(line: string, hidden: boolean): { text: string; hidden: boolean } {
+  const opening = /`[^`]+`|<!--/g;
+  let text = "";
+  let offset = 0;
+  while (offset < line.length) {
+    if (hidden) {
+      const end = line.indexOf(COMMENT_END, offset);
+      if (end < 0) {
+        return { text, hidden };
+      }
+      offset = end + COMMENT_END.length;
+      hidden = false;
+      continue;
+    }
+    opening.lastIndex = offset;
+    const token = opening.exec(line);
+    if (token === null) {
+      return { text: text + line.slice(offset), hidden };
+    }
+    hidden = token[0] === "<!--";
+    text += line.slice(offset, hidden ? token.index : opening.lastIndex);
+    offset = opening.lastIndex;
+  }
+  return { text, hidden };
+}
+
+export function readMarkdown(text: string): Markdown {
+  const lines: string[] = [];
+  const prose: string[] = [];
+  let fence: string | undefined;
+  let hidden = false;
+  for (const line of text.split(/\r\n?|\n/)) {
+    if (fence !== undefined) {
+      if (FENCE_END.exec(line)?.[1]?.startsWith(fence)) {
+        fence = undefined;
+      }
+      lines.push(line);
+      prose.push("");
+      continue;
+    }
+    fence = hidden ? undefined : FENCE_MARKER.exec(line)?.[1];
+    if (fence !== undefined) {
+      lines.push(line);
+      prose.push("");
+      continue;
+    }
+    const visible = outsideComments(line, hidden);
+    hidden = visible.hidden;
+    lines.push(visible.text);
+    prose.push(visible.text);
+  }
+  return { lines, prose };
+}
+
 export function stripHtmlComments(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .replace(HTML_COMMENT, (comment) => comment.replace(/[^\n]/g, ""));
+  return readMarkdown(text).lines.join("\n");
+}
+
+interface ChecklistSection {
+  readonly name: string;
+  readonly lines: string[];
+}
+
+export function checklistSections(prose: readonly string[]): ChecklistSection[] {
+  const sections: ChecklistSection[] = [];
+  let current: ChecklistSection | undefined;
+  for (const line of prose) {
+    if (!NEXT_HEADING.test(line)) {
+      current?.lines.push(line);
+      continue;
+    }
+    const name = CHECKLIST_HEADING.exec(line)?.[1];
+    current = name === undefined ? undefined : { name, lines: [] };
+    if (current !== undefined) {
+      sections.push(current);
+    }
+  }
+  return sections;
 }
 
 export function readChecklistHeadings(text: string): string[] {
-  const names: string[] = [];
-  for (const line of text.split("\n")) {
-    const match = CHECKLIST_HEADING.exec(line);
-    if (match?.[1] !== undefined) {
-      names.push(match[1]);
-    }
-  }
-  return names;
-}
-
-function fenceFlags(lines: readonly string[]): boolean[] {
-  const flags: boolean[] = [];
-  let open: string | null = null;
-  for (const line of lines) {
-    const trimmed = line.trim();
-    const marker = FENCE_MARKER.exec(trimmed)?.[1] ?? null;
-    if (marker !== null && (open === null || trimmed.startsWith(open))) {
-      open = open === null ? marker : null;
-      flags.push(true);
-    } else {
-      flags.push(open !== null);
-    }
-  }
-  return flags;
+  return checklistSections(readMarkdown(text).prose).map(({ name }) => name);
 }
 
 function checkGateLine(
@@ -102,22 +156,24 @@ function checkGateLine(
 
 function checkGates(
   lines: readonly string[],
-  fences: readonly boolean[],
   headings: readonly string[],
   problems: string[],
 ): { readonly gates: number; readonly checked: number } {
   const states = new Map<string, boolean>();
   let gates = 0;
-  for (const [index, line] of lines.entries()) {
-    if (fences[index] === true) {
-      continue;
-    }
+  for (const line of lines) {
     if (checkGateLine(line, headings, states, problems)) {
       gates += 1;
     }
   }
   let checked = 0;
+  const seen = new Set<string>();
   for (const name of headings) {
+    if (seen.has(name)) {
+      problems.push(`duplicate checklist \`${name}\``);
+      continue;
+    }
+    seen.add(name);
     const state = states.get(name);
     if (state === undefined) {
       problems.push(`missing gate for \`${name}\` checklist`);
@@ -130,41 +186,43 @@ function checkGates(
   return { gates, checked };
 }
 
-function checkTesting(lines: readonly string[], problems: string[]): void {
-  const start = lines.findIndex((line) => TESTING_HEADING.test(line.trim()));
+function explainsSkippedTest(line: string): boolean {
+  if (!TESTING_NOT_RUN.test(line)) {
+    return false;
+  }
+  const reason = line
+    .replace(TESTING_NOT_RUN, " ")
+    .replace(INLINE_CODE, " ")
+    .replace(TESTING_COMMAND, " ")
+    .replace(/(?:^|\s)--?\S+/g, " ");
+  return /\p{Script=Han}{2,}/u.test(reason)
+    || reason.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= TWO;
+}
+
+function checkTesting({ lines, prose }: Markdown, problems: string[]): void {
+  const start = prose.findIndex((line) => TESTING_HEADING.test(line.trim()));
   if (start < 0) {
     problems.push("missing `## Testing` section");
     return;
   }
-  const body: string[] = [];
-  for (const line of lines.slice(start + 1)) {
-    if (NEXT_HEADING.test(line)) {
+  let command = false;
+  let outcome = false;
+  let explained = false;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const visible = prose[index] ?? "";
+    if (NEXT_HEADING.test(visible.trimStart()) || RELEASE_HEADING.test(visible.trim())) {
       break;
     }
-    body.push(line);
-  }
-  const fences = fenceFlags(body);
-  const content = body
-    .map((line, index) => ({ line: line.trim(), fenced: fences[index] === true }))
-    .filter(
-      ({ line }) =>
-        line.length > 0 &&
-        FENCE_MARKER.exec(line) === null &&
-        !line.startsWith("#"),
-    );
-  const hasCommand = content.some(({ line, fenced }) => fenced || TESTING_COMMAND.test(line));
-  const hasOutcome = content.some(({ line }) => TESTING_OUTCOME.test(line));
-  const hasNotRunReason = content.some(({ line }) => {
-    if (!TESTING_NOT_RUN.test(line)) {
-      return false;
+    const line = (lines[index] ?? "").trim();
+    if (line.length === 0 || FENCE_MARKER.test(line) || line.startsWith("#")) {
+      continue;
     }
-    const reason = line
-      .replace(TESTING_NOT_RUN, " ")
-      .replace(/^[\s:;,.()\-–—]+/u, "")
-      .trim();
-    return reason.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= TWO;
-  });
-  if (!((hasCommand && hasOutcome) || hasNotRunReason)) {
+    command ||= visible === "" || TESTING_COMMAND.test(line);
+    const result = line.replace(INLINE_CODE, (_, code: string) => /^-?\d+$/.test(code) ? code : "");
+    outcome ||= TESTING_OUTCOME.test(result) || EXIT_CODE.test(result);
+    explained ||= explainsSkippedTest(visible);
+  }
+  if (!(command && outcome) && !explained) {
     problems.push(
       "`## Testing` must record the commands actually run and their result, or explain why something was not run",
     );
@@ -197,14 +255,10 @@ function checkNaLine(line: string, releaseIndex: number, lineNumber: number, pro
 
 function checkNaReasons(
   lines: readonly string[],
-  fences: readonly boolean[],
   releaseIndex: number,
   problems: string[],
 ): void {
   for (let index = 0; index < lines.length; index += 1) {
-    if (fences[index] === true) {
-      continue;
-    }
     checkNaLine(lines[index] ?? "", releaseIndex, index + 1, problems);
   }
 }
@@ -218,18 +272,27 @@ function checkReleaseBullets(after: readonly string[], problems: string[]): void
     problems.push("`Release Notes:` needs a `- Added`, `- Fixed`, `- Improved`, or `- N/A` bullet");
     return;
   }
+  let valid = 0;
   for (const bullet of bullets) {
     const trimmed = bullet.trim();
-    if (!RELEASE_BULLET.test(trimmed)) {
+    if (RELEASE_BULLET.test(trimmed)) {
+      valid += 1;
+    } else {
       problems.push(`Release Notes bullet must start with Added, Fixed, Improved, or N/A: ${trimmed}`);
     }
   }
+  if (valid > 1) {
+    problems.push("Release Notes must contain exactly one bullet");
+  }
 }
 
-function checkReleaseNotes(lines: readonly string[], problems: string[]): number {
+function checkReleaseNotes({ lines, prose }: Markdown, problems: string[]): number {
   let index = -1;
   for (let cursor = 0; cursor < lines.length; cursor += 1) {
-    if (RELEASE_HEADING.test((lines[cursor] ?? "").trim())) {
+    if (RELEASE_HEADING.test((prose[cursor] ?? "").trim())) {
+      if (index >= 0) {
+        problems.push("duplicate Release Notes section");
+      }
       index = cursor;
     }
   }
@@ -241,7 +304,6 @@ function checkReleaseNotes(lines: readonly string[], problems: string[]): number
   return index;
 }
 
-/// Validates a pull request body against the given checklist names.
 export function checkPullRequestBody(
   body: string,
   headings: readonly string[],
@@ -250,16 +312,14 @@ export function checkPullRequestBody(
     return { problems: ["pull request body is empty"], gates: 0, checked: 0 };
   }
   const problems: string[] = [];
-  const lines = stripHtmlComments(body).split("\n");
-  const fences = fenceFlags(lines);
-  const gateResult = checkGates(lines, fences, headings, problems);
-  const releaseIndex = checkReleaseNotes(lines, problems);
-  checkNaReasons(lines, fences, releaseIndex, problems);
-  checkTesting(lines, problems);
+  const markdown = readMarkdown(body);
+  const gateResult = checkGates(markdown.prose, headings, problems);
+  const releaseIndex = checkReleaseNotes(markdown, problems);
+  checkNaReasons(markdown.prose, releaseIndex, problems);
+  checkTesting(markdown, problems);
   return { problems, gates: gateResult.gates, checked: gateResult.checked };
 }
 
-/// Reads the checklist headings from the repository standard document.
 export function loadHeadings(root: string): string[] {
   const text = readFileSync(join(root, STANDARD_PATH), "utf8");
   return readChecklistHeadings(text);

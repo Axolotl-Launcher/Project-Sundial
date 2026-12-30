@@ -4,6 +4,7 @@
 //! Java Edition seed map queries and interpretation of the worker's results.
 
 mod assets;
+pub mod data_packs;
 pub mod discovery;
 mod features;
 pub mod ores;
@@ -15,8 +16,11 @@ mod versions;
 pub mod world_import;
 use axlauncher_storage::DataDir;
 use axlauncher_worker::seed_map;
+use data_packs::DataPacks;
 pub use features::{Feature, Layers};
+use query::Query;
 pub use query::QueryError;
+use std::sync::Arc;
 pub use structure::{Block, Layout, Part};
 use versions::VERSIONS;
 use versions::version_code;
@@ -42,9 +46,7 @@ pub struct Marker {
 
 impl Marker {
     fn decode([x, z, mask, ship]: [i32; 4]) -> Result<Self, InvalidSlice> {
-        let kind = Feature::ALL
-            .into_iter()
-            .find(|k| *k as i32 == mask)
+        let kind = Feature::decode(mask as u32)
             .ok_or_else(|| InvalidSlice::Engine("Unknown marker kind".into()))?;
         Ok(Self {
             kind,
@@ -189,7 +191,7 @@ impl World {
     fn spawn_query(self) -> Self {
         Self {
             dimension: Dimension::Overworld,
-            layers: Layers(Feature::Spawn as u32),
+            layers: Layers(Feature::Spawn.mask()),
             ..self
         }
     }
@@ -248,6 +250,7 @@ impl World {
             version: self.version,
             dimension: self.dimension as i32,
             markers_only: false,
+            pack_structure: None,
             feature: if region.preview {
                 0
             } else {
@@ -266,32 +269,52 @@ impl World {
 }
 
 /// A batch holds a single native worker alive across adjacent tiles.
-pub struct Renderer(seed_map::Renderer);
-
-async fn query_markers(
-    worker: &seed_map::Renderer,
-    root: &DataDir,
-    world: World,
-    region: Region,
-    parent: Option<&seed_map::QueryScope>,
-) -> Result<Vec<Marker>, InvalidSlice> {
-    let mut query = world.request(region)?;
-    if query.feature == 0 {
-        return Ok(Vec::new());
-    }
-    query.markers_only = true;
-    let (_, markers) = worker
-        .render_traced(root, query, parent)
-        .await
-        .map_err(InvalidSlice::Engine)?;
-    markers.into_iter().map(Marker::decode).collect()
-}
+pub struct Renderer(seed_map::Renderer, Option<Arc<DataPacks>>);
 
 impl Renderer {
+    // no-trace: leases a configured lane. The first request starts the worker.
     pub fn acquire(lane: usize) -> Result<Self, InvalidSlice> {
         seed_map::Renderer::acquire(lane)
-            .map(Self)
+            .map(|worker| Self(worker, None))
             .map_err(InvalidSlice::Engine)
+    }
+
+    // no-trace: only assigns a shared snapshot to the batch.
+    pub fn with_data_packs(mut self, packs: Option<Arc<DataPacks>>) -> Self {
+        self.1 = packs;
+        self
+    }
+
+    fn snapshot(&self, world: World) -> Result<Option<&seed_map::PackSnapshot>, InvalidSlice> {
+        self.1
+            .as_ref()
+            .map(|packs| packs.snapshot(world))
+            .transpose()
+    }
+
+    async fn query_markers(
+        &self,
+        root: &DataDir,
+        world: World,
+        region: Region,
+        kinds: &[Feature],
+        parent: &seed_map::QueryScope,
+    ) -> Result<Vec<Marker>, InvalidSlice> {
+        let snapshot = self.snapshot(world)?;
+        let mut tile = world.request(region)?;
+        if tile.feature == 0 {
+            return Ok(Vec::new());
+        }
+        tile.markers_only = true;
+        if let [Feature::DataPack(index)] = kinds {
+            tile.pack_structure = Some(*index);
+        }
+        let (_, markers) = self
+            .0
+            .render_traced(root, tile, snapshot, Some(parent))
+            .await
+            .map_err(InvalidSlice::Engine)?;
+        markers.into_iter().map(Marker::decode).collect()
     }
 
     /// Layer changes reuse the cached terrain and only query structure positions.
@@ -301,7 +324,11 @@ impl Renderer {
         world: World,
         region: Region,
     ) -> Result<Vec<Marker>, InvalidSlice> {
-        query_markers(&self.0, root, world, region, None).await
+        let query = Query::start("seed_map.markers");
+        let result = self
+            .query_markers(root, world, region, &[], &query.scope)
+            .await;
+        query.record_outcome(result, |error| error.into())
     }
 
     /// The Overworld spawn lies near the origin, so one coarse markers query finds it.
@@ -331,9 +358,26 @@ impl Renderer {
         world: World,
         region: Region,
     ) -> Result<Tile, InvalidSlice> {
+        let query = Query::start("seed_map.render");
+        let result = self.render_tile(root, world, region, &query.scope).await;
+        query.record_outcome(result, |error| error.into())
+    }
+
+    async fn render_tile(
+        &self,
+        root: &DataDir,
+        world: World,
+        region: Region,
+        parent: &seed_map::QueryScope,
+    ) -> Result<Tile, InvalidSlice> {
         let (pixels, markers) = self
             .0
-            .render(root, world.request(region)?)
+            .render_traced(
+                root,
+                world.request(region)?,
+                self.snapshot(world)?,
+                Some(parent),
+            )
             .await
             .map_err(InvalidSlice::Engine)?;
         if pixels.len() != (region.side().pow(2) * 4) as usize {

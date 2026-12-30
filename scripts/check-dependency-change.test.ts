@@ -159,3 +159,18 @@ void test("reads the pull request body from the CLI argument", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+void test("Markdown examples cannot supply a dependency evaluation or patch reason", () => {
+  const example = "~~~md\n" + EVALUATED + "patch: Required by local callers.\n~~~";
+  const section = "## Dependency change\n\n~~~md\nEvaluation: Reviewed the API changes.\npatch: Required by local callers.\n~~~";
+  for (const body of [example, section]) {
+    const report = checkDependencyChange(input({ files: ["Cargo.toml", "fix.patch"], body }));
+    assert.match(report.problems.join("\n"), /Evaluation:/);
+    assert.match(report.problems.join("\n"), /patch:/);
+  }
+});
+
+void test("a heading inside a code example does not end a dependency evaluation", () => {
+  const body = "## Dependency change\n\n~~~sh\n## Test commands\n~~~\nEvaluation: All callers use the unchanged API.\n";
+  assert.deepEqual(checkDependencyChange(input({ files: ["Cargo.toml"], body })).problems, []);
+});

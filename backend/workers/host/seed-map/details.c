@@ -65,7 +65,7 @@ char *axolotl_seed_map_structure_details(
     setupGenerator(&g, mc, flags);
     applySeed(&g, dimension, seed);
     int biome = getBiomeAt(&g, 4, x >> 2, dimension == DIM_OVERWORLD ? 80 : 16, z >> 2);
-    if (type == Village && mc >= MC_1_14) {
+    if ((type == Village && mc >= MC_1_14) || type == Abandoned_Camp) {
         biome = isViableStructurePos(type, &g, x, z, 0);
         if (!biome) goto finish;
     }

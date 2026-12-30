@@ -372,7 +372,8 @@ int axolotl_seed_map_render(
     int32_t contours,
     uint8_t *ids,
     uint8_t *rgb,
-    size_t rgb_len
+    size_t rgb_len,
+    const DataPack *pack
 ) {
     if (!rgb || width <= 0 || height <= 0 || scale <= 0) return -1;
     if (rgb_len < (size_t)width * (size_t)height * 3) return -2;
@@ -395,7 +396,9 @@ int axolotl_seed_map_render(
     int *biomes = allocCache(&generator, range);
     if (!biomes) return -3;
     int result;
-    if (dimension == DIM_OVERWORLD && minecraft_version >= MC_1_18) {
+    if (hasDataPackBiomeSource(pack, dimension)) {
+        result = sampleDataPackSlice(pack, biomes, x, render_elevation, z, width, height, scale) ? 0 : -1;
+    } else if (dimension == DIM_OVERWORLD && minecraft_version >= MC_1_18) {
         /* Use the same surface/Voronoi path at every coarse scale. */
         axolotl_gen_surface_biomes(
             biomes, &generator, x, z, scale, width, height, render_elevation);
@@ -410,6 +413,15 @@ int axolotl_seed_map_render(
 
     unsigned char colors[256][3];
     initBiomeColors(colors);
+    if (pack) {
+        for (int i = 0; i < 256; i++) {
+            uint32_t color;
+            if (!getDataPackBiomeName(pack, i, &color)) continue;
+            colors[i][0] = color >> 16;
+            colors[i][1] = color >> 8;
+            colors[i][2] = color;
+        }
+    }
     biomesToImage(rgb, colors, biomes, width, height, 1, 2);
 
     for (size_t i = 0; i < (size_t)width * height; i++) ids[i] = (uint8_t)biomes[i];

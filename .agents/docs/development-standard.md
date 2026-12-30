@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 18 checklists. All of them
+an observability file. This document currently has 19 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -30,7 +30,9 @@ The Settings and schema checklist records the layered settings document model
 and the entry points every new setting must touch. The Delivery and review
 checklist records evidence, mutation verification, review boundaries, and commit
 and push discipline; Product Copy and the deep-link security model live in the
-UI consistency and Security boundary checklists.
+UI consistency and Security boundary checklists. The Platform and shared layer
+checklist records the loaded OS shell module re-export boundary and the shared
+foundation used by reusable capabilities and assets.
 
 ## Lifecycle checklist
 
@@ -134,6 +136,13 @@ Evaluate every dependency change before touching it: adding, upgrading,
 downgrading, replacing, or removing a Cargo crate, npm package, toolchain, or
 external service client. A dependency is not upgraded blindly, and a broken
 upstream refactor must stop at this repository's adapter boundary.
+
+For a manifest or lockfile change, put the evaluation in the PR's
+`## Dependency change` section on a line starting with `Evaluation:`.
+Give reasons for deprecated allowances and patches on their own lines
+starting with `allow(deprecated):` and `patch:` when applicable. Keep these
+entries outside code blocks so reviewers can distinguish decisions from
+examples.
 
 - [ ] I identified every dependency change in this PR (add, upgrade, downgrade, replace, or remove; Cargo crate, npm package, toolchain, or external service client), or marked this checklist `N/A: <reason>` when the PR has no dependency change.
 - [ ] Before changing a dependency, I evaluated the dependency's own changes by reading its changelog, release notes, upgrade guide, or migration documentation and comparing API and behaviour between versions: renames, moves, deprecations, semantic changes, default feature changes, and MSRV or engine requirements.
@@ -240,6 +249,11 @@ is recorded in P-28 in [review-lessons.md](review-lessons.md).
 
 ## Tests and reproduction checklist
 
+Use a visible `## Testing` heading. Commands can appear inline or in fenced
+blocks. Report the actual result and exit code separately from command options.
+For example, `--no-tests=fail` specifies how to run a test. It gives no evidence
+that a test ran. When skipping a check, explain the reason in the section.
+
 - [ ] A bug fix first adds a failing test that reproduces the bug, then fixes it.
 - [ ] New or changed logic has unit tests, and test names and assertions describe observable behavior rather than implementation details.
 - [ ] Changes crossing a boundary (events, IPC, workers, filesystem, paths, permissions) run the matching `tests/tests/policy/*` or integration tests.
@@ -260,6 +274,11 @@ pushed. Evidence comes before self-report, a review request is read-only, and
 a commit states why the change was made. P-23 to P-25 and P-29 in
 [review-lessons.md](review-lessons.md) record the full rules.
 
+Give each checklist a unique heading and exactly one matching PR template gate.
+HTML comments and fenced examples do not count as headings, requirements or
+gates. End the PR description with one `Release Notes:` section, a blank line
+and one bullet following the [release notes format](../../CONTRIBUTING.md#release-notes).
+
 - [ ] The PR description reports evidence in three parts: executed commands with exit codes, checked `file:line` or `remote SHA`, and `unverified` items with their reason and impact; an unrun command is never listed and attribution separates this change from baseline or another author's work.
 - [ ] Every new guard, test, gate, or check has `mutation verification` evidence, and the self-review answers the five questions: does the diff match the plan, was every gate and exit code read, are there negative cases, is any single source treated as fact, and are unverified items stated.
 - [ ] A review request is read-only: the reviewer does not edit the reviewed branch, rewrite its commits, or push to a contributor fork; each finding gives `path:line`, the problem, a reproduction command, and a suggested change; a merge rehearsal uses a side-effect-free tree merge.
@@ -279,21 +298,27 @@ commit message, PR description, or owning document. Behavior is guaranteed by
 independent positive and negative tests, not by comments.
 
 Only mandatory SPDX licence headers and machine-readable directives required by
-the build or linter are allowed in program code; they are not explanatory
-comments. This rule supersedes the earlier guidance in `AGENTS.md` that
+the build or a checker are allowed in program code. The
+[instrumentation checker](../../scripts/check-instrumentation.ts) accepts
+`// no-trace: <reason>` above a function when a separate span is unnecessary.
+Replace the placeholder with the owning operation or a specific reason the
+function needs no span, such as a pure in-memory lookup. Keep the directive
+scoped to that function. A missing business-operation span still needs instrumentation.
+
+This rule supersedes the earlier guidance in `AGENTS.md` that
 comments explain only non-obvious reasons, the comment guidance in
 `.agents/docs/zed-rules.md`, and the policy in
 `tests/tests/policy/comment_policy.rs`. Those references remain until a
 separate Rust change rewrites or removes them; this checklist and P-22 in
 [review-lessons.md](review-lessons.md) take precedence.
 
-- [ ] Program code must contain no comments: remove explanatory, time-sensitive, to-do, commented-out, and function- or method-bound comments; only mandatory SPDX licence headers and machine-readable directives required by the build or linter are allowed.
+- [ ] Program code must contain no comments except mandatory SPDX licence headers and machine-readable directives required by the build or a checker.
 - [ ] Intent is expressed through names, types, parameters, and structure, and rationale for a change or a non-obvious decision lives in the commit message, PR description, or owning document rather than in a program-code comment.
 - [ ] Every new or changed behavior has independent positive and negative tests: at least one test proves the expected behavior and at least one proves the rejected, invalid, or opposite case, and each test fails when the behavior changes.
 - [ ] Positive and negative tests are independent: each test sets up its own state, can run alone, and fails for its own assertion rather than because a shared setup or fixture was omitted.
 - [ ] Tests assert observable behavior through public or boundary outcomes rather than implementation details, and do not rely on comments to describe the expected behavior.
 - [ ] A requirement currently carried by a comment is moved into a type, a test, or the owning document in the same change, and the comment is deleted instead of updated.
-- [ ] Existing explanatory comments in changed program code are removed in the same change; the change does not add new comments, and the only exception is the mandatory SPDX licence header.
+- [ ] I removed existing explanatory comments in changed code and checked that each retained or added directive has a real consumer. Each `// no-trace:` gives a concrete reason for the exemption.
 - [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); they stay until a separate Rust change rewrites or removes them.
 - [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
 
@@ -381,3 +406,22 @@ must not leak, overflow, or corrupt memory.
 - [ ] Unsafe paths have focused tests for valid input, null, unaligned, and out-of-bounds pointers, overflowing lengths, error and panic cleanup, and repeated open and close; any invariant assertion states why it is safe.
 - [ ] The unsafe ratchet counters (`unsafe_blocks`, `unsafe_code_tokens`, `unsafe_attributes`, `unsafe_allowlist_entries`) do not increase without an explained, reviewed need; `cargo clippy` and the unsafe policy test pass.
 - [ ] The PR description lists every unsafe memory call added or changed, its pointer validation, its cleanup path, and the safety invariant it relies on.
+
+## Platform and shared layer checklist
+
+Operating-system interoperation crosses one boundary: the OS shell module loaded
+for the target re-exports the operations callers may use, and no other module
+imports low-level platform dependencies or calls raw OS APIs directly. Reusable
+capabilities and assets follow one shared foundation model: the shared layer
+owns the shared base once, and each feature composes its own specifics on top of
+it, like a class extending a base class, instead of duplicating the capability
+or borrowing it from another feature. [crates.md](crates.md) owns the resource
+and boundary assignments.
+
+- [ ] New or changed OS interoperation calls only the re-exports of the loaded OS shell module for the current target (`host/windows`, `host/macos`, `host/linux`, through `axlauncher_host`); no module outside the shell imports low-level platform dependencies such as `windows-sys`, `objc2-*`, `libc`, `nix`, or `std::os::*` or calls raw OS APIs directly.
+- [ ] A missing OS operation is added to the loaded OS shell module and re-exported as a typed surface; raw handles, OS types, and private shell dependencies do not cross the boundary, and callers do not reach around the shell.
+- [ ] A reusable capability is implemented once in the shared layer (shared crates and modules such as `shared/*`, `frontend/ui`, and the domain or SPI crates) and consumed through its public API; features do not duplicate it and do not borrow another feature's implementation across a feature boundary.
+- [ ] Assets follow the shared foundation model, like a class: the shared layer owns the shared base, loader, registration, and shared visual resources, and each feature adds only its own specifics instead of copying shared assets or importing another feature's assets.
+- [ ] Dependencies point one way from features to the shared layer; the shared layer never depends on a feature, sibling features never depend on each other for reusable behavior or assets, and a new or changed capability records in the PR whether it belongs to the shared layer or the feature and why.
+- [ ] Tests or a boundary check cover both directions: a positive case proves the call reaches the OS operation through the shell re-export or the shared API, and a negative case rejects direct low-level dependency use, duplicate shared implementations, and cross-boundary asset borrowing.
+- [ ] The PR description names every shared-layer or asset ownership change, its callers, and the check or test that proves the boundary; an existing direct low-level call or duplicate implementation moved into the shared layer is called out with its migration.

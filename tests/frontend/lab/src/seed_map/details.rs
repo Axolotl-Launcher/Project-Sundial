@@ -371,9 +371,15 @@ fn preview_uses_the_full_pane_at_both_heights() -> gpui::Result<()> {
         window.simulate_resize(size(px(width), px(height)));
         draw(&mut window);
         draw(&mut window);
-        app.read(|cx| {
+        window.update(|window, cx| {
             let view = panel.read(cx);
             let rect = view.preview.get();
+            let thumb = kit::base::test_support::find(window, &[], &("slider-thumb", 0_u32).into())
+                .expect("height slider at its maximum")
+                .bounds();
+            let clears_scrollbar =
+                rect.right() - thumb.right() >= axlauncher_ui::Scrollbar::width();
+            assert_eq!(clears_scrollbar, view.compact, "{thumb:?} in {rect:?}");
             let viewport_width = f32::from(rect.size.width);
             assert!(
                 viewport_width >= width - 28.,

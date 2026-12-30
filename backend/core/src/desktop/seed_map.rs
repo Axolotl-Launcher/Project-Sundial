@@ -4,14 +4,42 @@ use super::data::DataRoot;
 use discovery::Rect;
 use ores::{OreChunk, OreKind};
 use profile::VersionProfile;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use structure::{Container, Insight, loot::Loot};
 use underground::Volume;
 
 pub use axlauncher_seed_map::{
     Block, Dimension, Feature, InvalidSlice, LANES, Layers, Layout, Marker, Part, QueryError,
-    Region, TILE_SIZE, Tile, WORLD_LIMIT, World, discovery, ores, profile, structure, underground,
-    versions, world_import,
+    Region, TILE_SIZE, Tile, WORLD_LIMIT, World, data_packs::DataPacks, discovery, ores, profile,
+    structure, underground, versions, world_import,
 };
+
+// no-trace: both paths use the seed map owner's single data pack query.
+pub async fn add_data_pack(
+    root: &DataRoot,
+    packs: Option<&DataPacks>,
+    path: PathBuf,
+    version: &str,
+    large: bool,
+) -> Result<Arc<DataPacks>, String> {
+    if let Some(current) = packs.filter(|p| p.matches(version, large)) {
+        current.add(&root.0, path).await
+    } else {
+        axlauncher_seed_map::data_packs::load(&root.0, &[path], version, large).await
+    }
+}
+
+// no-trace: the imported world owns the query across file selection and worker calls.
+pub async fn world_data_packs(
+    root: &DataRoot,
+    folder: &Path,
+    world: &world_import::ImportedWorld,
+) -> Result<Option<Arc<DataPacks>>, String> {
+    world.data_packs(&root.0, folder).await
+}
 
 /// An active worker lane that accepts the desktop session's data root.
 pub struct Renderer(axlauncher_seed_map::Renderer);
@@ -19,6 +47,11 @@ pub struct Renderer(axlauncher_seed_map::Renderer);
 impl Renderer {
     pub fn acquire(lane: usize) -> Result<Self, InvalidSlice> {
         axlauncher_seed_map::Renderer::acquire(lane).map(Self)
+    }
+
+    // no-trace: passes the shared snapshot to the renderer without starting a query.
+    pub fn with_data_packs(self, packs: Option<Arc<DataPacks>>) -> Self {
+        Self(self.0.with_data_packs(packs))
     }
 
     pub async fn render(

@@ -5,9 +5,8 @@
 
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
 use crate::{
-    DataDir, Layers, WORLD_LIMIT, World,
+    DataDir, Layers, Renderer, WORLD_LIMIT, World,
     query::{Query, QueryError},
-    query_markers,
 };
 
 /// Search radii in blocks offered by the nearby structure picker.
@@ -26,38 +25,50 @@ pub struct NearbySearch {
     operation: Option<Query>,
 }
 
-impl NearbySearch {
-    /// Keep one logical search open across regions. Dropping the plan cancels
-    /// the observation even when the view closes between worker calls.
-    pub(super) async fn scan(
-        &mut self,
-        worker: &axlauncher_worker::seed_map::Renderer,
+impl Renderer {
+    pub async fn scan_nearby(
+        &self,
         root: &DataDir,
         world: World,
+        search: &mut NearbySearch,
     ) -> Result<(), QueryError> {
-        let Some(region) = self.next_region() else {
+        let Some((region, kind, query)) = search.begin_region() else {
             return Ok(());
         };
         let mut layers = Layers::default();
-        layers.set(self.kind, true);
+        layers.set(kind, true);
+        let markers = self
+            .query_markers(
+                root,
+                world.with_layers(layers),
+                region,
+                &[kind],
+                &query.scope,
+            )
+            .await
+            .map_err(QueryError::from);
+        search.finish_region(markers)
+    }
+}
+
+impl NearbySearch {
+    fn begin_region(&mut self) -> Option<(Region, Feature, &Query)> {
+        let region = self.next_region()?;
         let query = self
             .operation
             .get_or_insert_with(|| Query::start("seed_map.nearby"));
-        let markers = query_markers(
-            worker,
-            root,
-            world.with_layers(layers),
-            region,
-            Some(&query.scope),
-        )
-        .await;
-        let result = markers
-            .map(|hits| self.accept(&hits))
-            .map_err(QueryError::from);
+        Some((region, self.kind, query))
+    }
+
+    fn finish_region(
+        &mut self,
+        markers: Result<Vec<Marker>, QueryError>,
+    ) -> Result<(), QueryError> {
+        let result = markers.map(|hits| self.accept(&hits));
         if (result.is_err() || self.next_region().is_none())
             && let Some(operation) = self.operation.take()
         {
-            return operation.resolve(result);
+            return operation.record_outcome(result, |&error| error);
         }
         result
     }

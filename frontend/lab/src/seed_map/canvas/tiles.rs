@@ -105,6 +105,7 @@ impl Tiles {
         let key = self.queue.pop_front()?;
         self.active[lane] = Lane::Rendering(world, key);
         Some(Work {
+            packs: None,
             root,
             world,
             key,
@@ -313,6 +314,7 @@ pub(super) enum Update {
 }
 
 pub(super) struct Work {
+    pub(super) packs: super::ActivePacks,
     markers_only: bool,
     root: DataRoot,
     world: World,
@@ -328,7 +330,8 @@ impl Work {
         let renderer = match renderer {
             Some(r) => r,
             None => Renderer::acquire(lane)?,
-        };
+        }
+        .with_data_packs(self.packs);
         if self.markers_only {
             let markers = renderer.markers(&self.root, self.world, self.key).await?;
             return Ok((renderer, Update::Markers(markers)));

@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop orchestration for vanilla and mod-loader installations.
-
 use std::fs::File;
 use std::path::Path;
 
 use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
 use axlauncher_install_runtime::session;
-use axlauncher_observability::operation_span;
+use axlauncher_observability::record_error;
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
@@ -45,7 +43,6 @@ pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
 
-/// What a profile asks to install, independent of the version ID produced by a loader.
 pub struct InstallTarget(session::Target, Option<String>);
 
 impl InstallTarget {
@@ -79,7 +76,6 @@ impl InstallTarget {
         ))
     }
 
-    /// A loader slot follows the requested game, loader kind and selected build.
     pub fn key(&self) -> String {
         if let Some(folder) = &self.1 {
             return format!("minecraft-instance:{folder}");
@@ -100,7 +96,6 @@ impl InstallTarget {
     }
 }
 
-/// A desktop install attempt with the current paths and download policy.
 pub struct InstallRequest {
     data: DataDir,
     target: InstallTarget,
@@ -163,7 +158,6 @@ impl InstallRequest {
         self
     }
 
-    /// Cancels the in-flight install during desktop shutdown.
     pub(super) fn shutdown(&self) {
         self.cancellation.cancel();
     }
@@ -189,8 +183,6 @@ impl InstallRequest {
         self
     }
 
-    /// Installs shared vanilla files or writes the completed loader version to the profile.
-    /// Call off the UI thread.
     pub fn install(self, directory: &Path) -> Result<Option<String>, String> {
         if self.events.services_shutdown().is_cancelled() {
             self.shutdown();
@@ -208,7 +200,6 @@ impl InstallRequest {
         )
     }
 
-    /// Prepares a shared game version for a staged modpack before it can publish.
     pub fn prepare(self, report: impl FnMut(Progress)) -> Result<String, String> {
         self.run(
             InstallPurpose::GamePreparation,
@@ -246,7 +237,7 @@ impl InstallRequest {
             self.instance,
             false,
         );
-        let _span = operation_span("install", observation.trace()).entered();
+        let _span = observation.enter();
         if self.cancellation.is_cancelled() {
             let error = "Installation cancelled.".to_owned();
             observation.finish(InstallOutcome::Canceled, None, Some(error.clone()));
@@ -411,16 +402,43 @@ fn finish_profile(
     installed.map(|_| None)
 }
 
+fn record_profile_failure(error: &profile::ProfileUpdateError) {
+    use profile::{DiscoveryError as Discovery, ProfileUpdateError as Update};
+
+    let kind = match error {
+        Update::Read(Discovery::Parse { .. }) => "install_profile_parse",
+        Update::Read(Discovery::UnsupportedSchema { .. }) => "install_profile_schema",
+        Update::Read(Discovery::InvalidManifest { .. }) => "install_profile_invalid",
+        Update::Read(Discovery::Read { .. }) => "install_profile_read",
+        Update::Write(_) => "install_profile_write",
+        Update::MissingProfile(_) => "install_profile_missing",
+        Update::MissingGame(_) => "install_game_missing",
+        Update::ChangedProfile(_) | Update::ChangedField(_) => "install_profile_changed",
+        Update::PackLockCleanup { .. } => "install_pack_cleanup",
+        Update::Cancelled => return,
+    };
+    record_error(&tracing::Span::current(), kind);
+}
+
 fn persist_loader_result(
     directory: &Path,
     installed: Result<String, String>,
 ) -> Result<String, String> {
     let recorded = installed.and_then(|version| {
-        profile::mark_installed(directory, &version).map_err(|error| error.to_string())?;
+        profile::mark_installed(directory, &version)
+            .inspect_err(record_profile_failure)
+            .map_err(|error| error.to_string())?;
         Ok(version)
     });
-    if recorded.is_err() {
-        let _ = profile::mark_failed(directory);
+    if recorded.is_err()
+        && let Err(error) = profile::mark_failed(directory)
+    {
+        let kind = match error {
+            profile::ProfileUpdateError::MissingProfile(_) => "install_status_missing_profile",
+            profile::ProfileUpdateError::Read(_) => "install_status_read",
+            _ => "install_status_write",
+        };
+        record_error(&tracing::Span::current(), kind);
     }
     recorded
 }

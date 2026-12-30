@@ -4,12 +4,19 @@
 //! Cubiomes uses the same verified image and request lifetime as other workers.
 
 mod scope;
+pub use crate::limits::MAX_SNAPSHOT_BYTES;
 pub use scope::QueryScope;
 
 use crate::{Event, Image, Service, WorkerKind};
 use axlauncher_observability::{Metrics, Outcome, metric};
 use axlauncher_storage::{DataDir, WorkerLibrary};
-use std::{path::PathBuf, sync::OnceLock};
+use std::{
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicI32, Ordering},
+    },
+};
 
 pub(crate) const IMAGE: Image = Image::new(
     WorkerLibrary::SeedMap,
@@ -37,6 +44,20 @@ pub(crate) fn reap() {
     }
 }
 
+pub struct PackSnapshot {
+    key: i32,
+    contents: serde_json::Value,
+}
+
+#[derive(serde::Serialize)]
+struct PackedTile<'a> {
+    #[serde(flatten)]
+    tile: &'a Tile,
+    pack: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot: Option<&'a serde_json::Value>,
+}
+
 #[derive(serde::Serialize)]
 pub struct Tile {
     // JSON numbers in cJSON cannot represent every Java long.
@@ -45,6 +66,8 @@ pub struct Tile {
     pub flags: i32,
     pub feature: u32,
     pub markers_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack_structure: Option<u16>,
     pub version: i32,
     pub dimension: i32,
     pub x: i32,
@@ -136,6 +159,34 @@ impl Renderer {
         }
     }
 
+    pub async fn prepare_pack(
+        &self,
+        data: &DataDir,
+        version: i32,
+        flags: i32,
+        contents: serde_json::Value,
+        parent: &QueryScope,
+    ) -> Result<(PackSnapshot, serde_json::Value), String> {
+        static NEXT: AtomicI32 = AtomicI32::new(1);
+        let key = NEXT
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |i| i.checked_add(1))
+            .map_err(|_| "Exhausted seed map profile IDs")?;
+        let mut command = serde_json::json!({
+            "op": "data_pack", "seed": "0", "dimension": 0,
+            "version": version, "flags": flags, "pack": key
+        });
+        command["snapshot"] = contents;
+        let reply = self.traced(data, &command, parent).await?;
+        let Reply::Result { result } = reply else {
+            return Err("Expected data pack metadata".into());
+        };
+        if let Some(message) = result["error"].as_str() {
+            return Err(message.to_owned());
+        }
+        let contents = command["snapshot"].take();
+        Ok((PackSnapshot { key, contents }, result))
+    }
+
     pub async fn call_traced(
         &self,
         data: &DataDir,
@@ -148,25 +199,47 @@ impl Renderer {
         }
     }
 
+    async fn tile_request(
+        &self,
+        data: &DataDir,
+        command: &PackedTile<'_>,
+        parent: Option<&QueryScope>,
+    ) -> Result<Reply, String> {
+        match parent {
+            Some(parent) => self.traced(data, command, parent).await,
+            None => receive(self.worker.request(data, command)?).await,
+        }
+    }
+
     /// Each tile carries interleaved red, green, blue and biome ID bytes.
     pub async fn render(
         &self,
         data: &DataDir,
         tile: Tile,
+        pack: Option<&PackSnapshot>,
     ) -> Result<(Vec<u8>, Vec<[i32; 4]>), String> {
-        self.render_traced(data, tile, None).await
+        self.render_traced(data, tile, pack, None).await
     }
 
     pub async fn render_traced(
         &self,
         data: &DataDir,
         tile: Tile,
+        pack: Option<&PackSnapshot>,
         parent: Option<&QueryScope>,
     ) -> Result<(Vec<u8>, Vec<[i32; 4]>), String> {
-        let reply = match parent {
-            Some(parent) => self.traced(data, tile, parent).await?,
-            None => receive(self.worker.request(data, tile)?).await?,
+        let mut command = PackedTile {
+            tile: &tile,
+            pack: pack.map_or(0, |p| p.key),
+            snapshot: None,
         };
+        let mut reply = self.tile_request(data, &command, parent).await?;
+        if let Some(pack) = pack
+            && matches!(&reply, Reply::Result { result } if result["need_pack"] == true)
+        {
+            command.snapshot = Some(&pack.contents);
+            reply = self.tile_request(data, &command, parent).await?;
+        }
         let Reply::Tile { pixels, markers } = reply else {
             return Err("Expected a map tile".into());
         };

@@ -3,12 +3,15 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "datapack.h"
+
+enum { AXOLOTL_FEATURE_DATA_PACK = 1 << 27 };
 
 int32_t axolotl_seed_map_java_version(int32_t version);
 int axolotl_seed_map_render(uint64_t seed, int32_t version, int32_t flags,
     int32_t dimension, int32_t x, int32_t z, int32_t scale, int32_t width,
     int32_t height, int32_t elevation, int32_t terrain, int32_t contours,
-    uint8_t *ids, uint8_t *rgb, size_t rgb_len);
+    uint8_t *ids, uint8_t *rgb, size_t rgb_len, const DataPack *pack);
 
 typedef struct AxolotlSeedMapFeature {
     int32_t x;
@@ -29,8 +32,11 @@ size_t axolotl_seed_map_find_features(
     int32_t max_z,
     uint32_t feature_mask,
     AxolotlSeedMapFeature *out,
-    size_t out_len
+    size_t out_len,
+    DataPack *pack
 );
+size_t axl_pack_starts(DataPack *pack, int structure, int left, int top, int right, int bottom,
+                       AxolotlSeedMapFeature *out, size_t capacity);
 int axolotl_seed_map_get_spawn(
     uint64_t seed,
     int32_t minecraft_version,

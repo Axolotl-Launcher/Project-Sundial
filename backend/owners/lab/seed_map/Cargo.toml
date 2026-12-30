@@ -16,10 +16,10 @@ flate2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 xz2 = { workspace = true, features = ["static"] }
+zip = { workspace = true, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true

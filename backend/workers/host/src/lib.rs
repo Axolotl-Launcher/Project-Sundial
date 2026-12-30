@@ -2,6 +2,7 @@
 
 mod bootstrap;
 mod client;
+mod limits;
 mod native;
 mod process;
 mod protocol;

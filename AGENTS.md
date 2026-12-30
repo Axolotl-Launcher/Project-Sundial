@@ -32,6 +32,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   Core independent of UI, and platform entry points thin. Only the owner accesses
   its resource directly. [Boundary changes](.agents/docs/crates.md#proposing-a-boundary-change)
   concern ownership and access rights. Ordinary cross-crate calls need no approval.
+  Call OS operations only through the loaded OS shell module's re-exports, and
+  lift reusable capabilities and shared assets into the shared layer instead of
+  duplicating them or borrowing across features.
 - When changing business behavior, update the
   [CRUD feature inventory](.github/docs/feature-inventory.md) in the same change.
   Keep the affected module's operations, one-sentence descriptions, implementation
@@ -60,8 +63,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   brand isolation and deep links, tests, evidence and mutation verification,
   delivery and review discipline, compatibility branches, hot-path performance,
   UI consistency and Product Copy, cache cleanup, content-addressed
-  verification and disk I/O reuse, and unsafe memory pointer validation, and
-  code comment prohibition with positive and negative behavior tests.
+  verification and disk I/O reuse, unsafe memory pointer validation, OS shell
+  re-exports and shared-layer reuse, shared foundation assets, and code comment
+  prohibition with positive and negative behavior tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
@@ -95,8 +99,11 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
-  [500-line code limit](scripts/check-file-length.ts). Program code must contain
-  no comments; express intent through names, types, and structure, and record
+  [500-line code limit](scripts/check-file-length.ts). Allow only mandatory SPDX
+  headers and machine-readable directives required by the build or a checker.
+  This includes `// no-trace: <reason>` with a concrete reason where the
+  instrumentation checker requires an exemption. Express intent through
+  names, types, and structure, and record
   rationale in commits, PRs, or documentation. Protect behavior with independent
   positive and negative tests instead of comments. This supersedes the earlier
   [comment policy](tests/tests/policy/comment_policy.rs) and the comment guidance

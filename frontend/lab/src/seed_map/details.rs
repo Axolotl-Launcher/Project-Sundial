@@ -128,6 +128,9 @@ impl SeedMap {
         let (Some(root), Some(world)) = (self.root.clone(), self.world) else {
             return;
         };
+        if matches!(marker.kind, super::Feature::DataPack(_)) {
+            return;
+        }
         self.load_items(cx);
         let inputs = self.inspector_inputs(marker, cx);
         let panel = cx.new(|cx| Inspector::new(inputs, marker, area_source, root, world, cx));

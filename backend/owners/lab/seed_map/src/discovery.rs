@@ -39,16 +39,6 @@ pub fn contains([min, max]: Rect, [x, z]: [i32; 2]) -> bool {
 }
 
 impl Renderer {
-    /// Advance the caller's search by a single region.
-    pub async fn scan_nearby(
-        &self,
-        root: &DataDir,
-        world: World,
-        search: &mut NearbySearch,
-    ) -> Result<(), QueryError> {
-        search.scan(&self.0, root, world).await
-    }
-
     /// Starts of `kinds` in one discovery region that fall inside `rect`.
     pub async fn structures_in(
         &self,
@@ -64,8 +54,10 @@ impl Renderer {
         }
         let world = world.with_layers(layers);
         let query = Query::start("seed_map.structures_in");
-        let markers = super::query_markers(&self.0, root, world, region, Some(&query.scope)).await;
-        let mut markers = query.resolve(markers.map_err(QueryError::from))?;
+        let markers = self
+            .query_markers(root, world, region, kinds, &query.scope)
+            .await;
+        let mut markers = query.record_outcome(markers, |error| error.into())?;
         markers.retain(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at));
         Ok(markers)
     }
