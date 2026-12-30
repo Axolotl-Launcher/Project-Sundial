@@ -265,7 +265,7 @@ fn daily_collection_prunes_unreachable_rows() {
     index
         .connection
         .execute(
-            "INSERT INTO project_icon VALUES (?1, 'https://example.invalid/icon', 'png', ?2)",
+            "INSERT INTO project_icon (project_ref, source_url, extension, fetched_at, generation, digest) VALUES (?1, 'https://example.invalid/icon', 'png', ?2, 1, NULL)",
             rusqlite::params![project.as_str(), NOW],
         )
         .unwrap();
