@@ -24,6 +24,7 @@ impl SeedMap {
         at: Point<Pixels>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.stop_measuring();
         let delta = at - start;
         if f32::from(delta.x).hypot(f32::from(delta.y)) <= AREA_THRESHOLD {
             return;
@@ -39,9 +40,7 @@ impl SeedMap {
         };
         let rect = normalized(corners);
         self.area.selected = Some(rect);
-        self.pin = None;
-        self.drafting = false;
-        self.details = None;
+        self.clear_selection();
         if self.analysis_allowed() {
             self.open_analysis(rect, window, cx);
         }

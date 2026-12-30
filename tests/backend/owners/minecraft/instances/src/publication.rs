@@ -29,7 +29,7 @@ fn stage(tree: &GameDir, name: &str, loader: Option<&[u8]>) -> StagedInstance {
     )
     .unwrap();
     if let Some(loader) = loader {
-        fs::write(ManagedFile::MinecraftLoaderInput.path(root), loader).unwrap();
+        fs::write(ManagedFile::MinecraftLoaderVersion.path(root), loader).unwrap();
     }
     staged
 }
@@ -59,60 +59,24 @@ fn publication_keeps_vanilla_bytes_for_an_unchanged_release_name() {
 fn a_named_vanilla_document_changes_only_the_id() {
     let mut expected: Value = serde_json::from_slice(VANILLA).unwrap();
     expected["id"] = json!("Custom");
-    let result = crate::version_document::version_document(VANILLA, None, "Custom", BASE).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let game = tree(&temp);
+    let _lock = game.lock(GameAccess::Install).unwrap();
+    let staged = stage(&game, "Custom", None);
+    let published = staged.publish(BASE).unwrap();
+    let result = fs::read(published.join("Custom.json")).unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&result).unwrap(), expected);
 }
 
 #[test]
-fn a_loader_merge_preserves_custom_fields_and_game_arguments() {
-    let vanilla = br#"{
-        "id":"1.20.1",
-        "time":"vanilla",
-        "releaseTime":"original",
-        "mainClass":"vanilla.Main",
-        "minecraftArguments":"--username player --flag",
-        "arguments":{"game":["vanilla"],"custom":[1]},
-        "extra":{"base":3,"scalar":false},
-        "libraries":[{"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},{"name":"example:base:1"}]
-    }"#;
-    let loader = br#"{
-        "id":"loader",
-        "time":"loader",
-        "releaseTime":"loader",
-        "mainClass":"loader.Main",
-        "minecraftArguments":"--username player --nick player --flag --tweakClass tweak.One --tweakClass tweak.Two",
-        "inheritsFrom":"1.20.1",
-        "jar":"1.20.1",
-        "_comment_":"recipe",
-        "arguments":{"game":["loader"],"custom":[2]},
-        "extra":{"loader":4,"scalar":true},
-        "libraries":[{"name":"org.lwjgl:lwjgl:3.3.0"}]
-    }"#;
-    let bytes =
-        crate::version_document::version_document(vanilla, Some(loader), "Custom", BASE).unwrap();
-    let document: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(document["id"], "Custom");
-    assert_eq!(document["clientVersion"], BASE);
-    assert_eq!(document["time"], "vanilla");
-    assert_eq!(document["releaseTime"], "original");
-    assert_eq!(document["mainClass"], "loader.Main");
-    assert_eq!(
-        document["arguments"],
-        json!({"game":["vanilla","loader"],"custom":[1,2]})
-    );
-    assert_eq!(
-        document["extra"],
-        json!({"base":3,"scalar":true,"loader":4})
-    );
-    assert_eq!(document["libraries"].as_array().unwrap().len(), 2);
-    assert_eq!(document["libraries"][0]["name"], "example:base:1");
-    assert_eq!(
-        document["minecraftArguments"],
-        "--username player --flag --nick player --tweakClass tweak.One --tweakClass tweak.Two"
-    );
-    for absent in ["inheritsFrom", "jar", "_comment_", "processors", "data"] {
-        assert!(document.get(absent).is_none());
-    }
+fn publication_keeps_the_adapter_version_document() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = tree(&temp);
+    let _lock = game.lock(GameAccess::Install).unwrap();
+    let loader = b"{ \"id\": \"Custom\", \"mainClass\": \"loader.Main\", \"custom\": true }\n";
+    let staged = stage(&game, "Custom", Some(loader));
+    let published = staged.publish(BASE).unwrap();
+    assert_eq!(fs::read(published.join("Custom.json")).unwrap(), loader);
 }
 
 #[test]

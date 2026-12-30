@@ -3,11 +3,11 @@
 
 use std::{borrow::Cow, io, rc::Rc};
 
-use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
+use crate::{
+    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, rgba,
+    tokens,
+};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-
-/// Default motion duration for palette transitions.
-const NORMAL_MOTION_DURATION: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,9 +63,13 @@ impl Palette {
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
-            theme.motion.duration_normal = NORMAL_MOTION_DURATION;
+            theme.motion.duration_fast = motion_tokens::HOVER_DURATION;
+            theme.motion.duration_normal = motion_tokens::PAGE_SLIDE;
+            theme.motion.duration_slow = motion_tokens::HORIZONTAL_SLIDE;
             theme.motion.distance_short = crate::rems(0.75);
-            theme.motion.easing_enter = tokens::DECELERATE_MIN;
+            theme.motion.easing_enter = motion_tokens::DECELERATE_MIN;
+            theme.motion.easing_exit = motion_tokens::EASY_EASE;
+            theme.motion.easing_move = motion_tokens::EASE_MOVE;
             theme.notification.width = tokens::TOAST_WIDTH;
             theme.notification.placement = crate::Anchor::BottomRight;
             theme.notification.max_items = 3;
@@ -197,6 +201,24 @@ pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
         ((color >> 8) & 0xff) as u8,
         (color & 0xff) as u8,
     ]
+}
+
+/// Palette roles for a warning notice surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoticeColors {
+    pub foreground: Hsla,
+    pub border: Hsla,
+    pub fill: Hsla,
+}
+
+/// Warning notice roles from the active palette.
+pub fn warning_notice_colors(cx: &App) -> NoticeColors {
+    let colors = Palette::current(cx).colors();
+    NoticeColors {
+        foreground: rgb(colors.amber).into(),
+        border: rgb(colors.amber).into(),
+        fill: rgba(colors.amber_fill).into(),
+    }
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {

@@ -15,8 +15,8 @@ use std::time::Duration;
 use axlauncher_mc_version::MavenTarget;
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{
-    LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    LoaderCapabilities, LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader,
 };
 use serde::Deserialize;
 
@@ -61,6 +61,14 @@ impl<N: Network> ForgeApi<N> {
 impl<N: Network> ModLoader for ForgeApi<N> {
     fn kind(&self) -> LoaderKind {
         LoaderKind::Forge
+    }
+
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
     }
 
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

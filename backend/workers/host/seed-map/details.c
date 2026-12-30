@@ -4,12 +4,9 @@
 #include "renderer.h"
 #include "finders.h"
 #include "features/stronghold.h"
-#include "features/jigsaw.h"
+#include "layouts.h"
 #include "loot/cjson/cJSON.h"
 #include "carver.h"
-
-#include <inttypes.h>
-#include <stdio.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -31,96 +28,21 @@ static int structure_type(uint32_t feature, int dimension) {
     return -1;
 }
 
-static cJSON *position(int x, int y, int z) {
-    cJSON *value = cJSON_CreateObject();
-    cJSON_AddNumberToObject(value, "x", x);
-    cJSON_AddNumberToObject(value, "y", y);
-    cJSON_AddNumberToObject(value, "z", z);
-    return value;
-}
-
 static int supports_pieces(int type, int mc) {
+    if (type == Monument) return mc >= MC_1_8;
+    if (type == Mansion) return mc >= MC_1_11;
     if (mc < MC_1_13) return type == Stronghold && mc >= MC_1_8;
     switch (type) {
-        case Village: return mc >= MC_1_14;
+        case Village: case Outpost: return mc >= MC_1_14;
+        case Trail_Ruins: return mc >= MC_1_20;
         case Bastion: return mc >= MC_1_16_1;
         case Ancient_City: return mc >= MC_1_19_2;
         case Trial_Chambers: return mc >= MC_1_21_1;
-        case Desert_Pyramid: case Igloo: case Jungle_Temple: case Outpost:
+        case Desert_Pyramid: case Igloo: case Jungle_Temple:
         case Shipwreck: case Swamp_Hut: case Fortress:
         case End_City: case Stronghold: case Abandoned_Camp: case Treasure:
         case Ruined_Portal: case Ruined_Portal_N: return 1;
         default: return 0;
-    }
-}
-
-// JSON numbers would round the 64-bit Java loot seed before the next worker request.
-static void add_seed(cJSON *value, uint64_t seed) {
-    char text[21];
-    snprintf(text, sizeof(text), "%" PRIu64, seed);
-    cJSON_AddStringToObject(value, "lootSeed", text);
-}
-
-static const char *const professions[JIGSAW_PROFESSION_COUNT] = {
-    [JIGSAW_ARMORER] = "armorer", [JIGSAW_BUTCHER] = "butcher",
-    [JIGSAW_CARTOGRAPHER] = "cartographer", [JIGSAW_CLERIC] = "cleric",
-    [JIGSAW_FARMER] = "farmer", [JIGSAW_FISHERMAN] = "fisherman",
-    [JIGSAW_FLETCHER] = "fletcher", [JIGSAW_LEATHERWORKER] = "leatherworker",
-    [JIGSAW_LIBRARIAN] = "librarian", [JIGSAW_MASON] = "mason",
-    [JIGSAW_SHEPHERD] = "shepherd", [JIGSAW_TOOLSMITH] = "toolsmith",
-    [JIGSAW_WEAPONSMITH] = "weaponsmith",
-};
-
-static void add_fixed_items(cJSON *value, const JigsawMarker *marker) {
-    cJSON *items = cJSON_AddArrayToObject(value, "fixedItems");
-    for (int i = 0; i < marker->itemCount; i++) {
-        const JigsawItem *stack = &marker->items[i];
-        char name[256];
-        snprintf(name, sizeof(name), "minecraft:%s", stack->name);
-        cJSON *item = cJSON_CreateObject();
-        cJSON_AddStringToObject(item, "id", name);
-        cJSON_AddNumberToObject(item, "count", stack->count);
-        cJSON_AddItemToArray(items, item);
-    }
-}
-
-static void add_jigsaw_markers(cJSON *result, cJSON *containers, const Piece *pieces,
-                               const JigsawOptions *options, int type) {
-    static const char *const kinds[] = {
-        [JIGSAW_CHEST] = "chest", [JIGSAW_BARREL] = "barrel",
-        [JIGSAW_DISPENSER] = "dispenser", [JIGSAW_DECORATED_POT] = "decorated_pot",
-        [JIGSAW_VAULT] = "vault", [JIGSAW_OMINOUS_VAULT] = "ominous_vault",
-        [JIGSAW_TRIAL_SPAWNER] = "trial_spawner", [JIGSAW_SPAWNER] = "spawner",
-    };
-    if (type == Village) {
-        cJSON *counts = cJSON_AddObjectToObject(result, "professions");
-        for (int i = 1; i < JIGSAW_PROFESSION_COUNT; i++) {
-            if (options->professions[i])
-                cJSON_AddNumberToObject(counts, professions[i], options->professions[i]);
-        }
-    }
-    cJSON *markers = cJSON_AddArrayToObject(result, "markers");
-    int id = 0;
-    for (int i = 0; i < options->markerCount && i < options->markerCapacity; i++) {
-        const JigsawMarker *m = &options->markers[i];
-        cJSON *value = position(m->pos.x, m->pos.y, m->pos.z);
-        cJSON_AddNumberToObject(value, "piece", m->pieceIndex);
-        cJSON_AddStringToObject(value, "type", kinds[m->type]);
-        if (m->lootTable) cJSON_AddStringToObject(value, "table", m->lootTable);
-        if (m->mob) cJSON_AddStringToObject(value, "mob", m->mob);
-        // Vault rewards depend on gameplay. Never treat a reward table as a seeded chest.
-        if (m->chestIndex < 0 && !m->itemCount) {
-            cJSON_AddItemToArray(markers, value);
-            continue;
-        }
-        cJSON_AddNumberToObject(value, "id", id++);
-        if (m->chestIndex >= 0) {
-            const Piece *piece = &pieces[m->pieceIndex];
-            add_seed(value, piece->lootSeeds[m->chestIndex]);
-            cJSON_AddBoolToObject(value, "estimated", isJigsawLootSeedEstimated(piece, m->chestIndex));
-        }
-        if (m->itemCount) add_fixed_items(value, m);
-        cJSON_AddItemToArray(containers, value);
     }
 }
 
@@ -168,8 +90,8 @@ char *axolotl_seed_map_structure_details(
         cJSON_AddBoolToObject(value, "basement", variant.basement);
         cJSON_AddBoolToObject(value, "cracked", variant.cracked);
         cJSON_AddNumberToObject(value, "size", variant.size);
-        cJSON_AddItemToObject(value, "offset", position(variant.x, variant.y, variant.z));
-        cJSON_AddItemToObject(value, "size3d", position(variant.sx, variant.sy, variant.sz));
+        cJSON_AddItemToObject(value, "offset", layout_position(variant.x, variant.y, variant.z));
+        cJSON_AddItemToObject(value, "size3d", layout_position(variant.sx, variant.sy, variant.sz));
         cJSON_ReplaceItemInObject(result, "supported", cJSON_CreateBool(1));
     }
     if (!supports_pieces(type, mc)) {
@@ -178,36 +100,43 @@ char *axolotl_seed_map_structure_details(
     }
     StructureSaltConfig salt = {0};
     int has_salt = mc >= MC_1_13 && getStructureSaltConfig(type, mc, has_variant && mc >= MC_1_18 ? variant.biome : biome, &salt);
-    cJSON_ReplaceItemInObject(capabilities, "containers", cJSON_CreateBool(has_salt));
+    cJSON_ReplaceItemInObject(capabilities, "containers", cJSON_CreateBool(type != Monument && (has_salt || type == Mansion)));
     enum { PIECE_LIMIT = 2048, MARKER_LIMIT = 8192 };
-    int jigsaw = type == Village || type == Ancient_City || type == Trial_Chambers || type == Bastion;
+    int jigsaw = type == Village || type == Ancient_City || type == Trial_Chambers ||
+                 type == Bastion || type == Trail_Ruins || type == Outpost;
     if (jigsaw && !has_salt) goto finish;
     JigsawOptions options = {.flags = flags, .markerCapacity = MARKER_LIMIT};
     Piece *list = calloc(PIECE_LIMIT, sizeof(*list));
     if (!list) { cJSON_Delete(result); return NULL; }
     int count;
-    if (jigsaw) {
+    if (jigsaw || type == Mansion) {
         options.markers = calloc(MARKER_LIMIT, sizeof(*options.markers));
         if (!options.markers) {
             free(list);
             cJSON_Delete(result);
             return NULL;
         }
-        count = getJigsawPieces(list, PIECE_LIMIT, type, salt, &variant, mc, seed, x, z, &options);
+        count = type == Mansion
+            ? getMansionPieces(list, PIECE_LIMIT, salt, mc, seed, x, z, &options)
+            : getJigsawPieces(list, PIECE_LIMIT, type, salt, &variant, mc, seed, x, z, &options);
         if (count < 0) {
             free(options.markers);
             free(list);
             cJSON_Delete(result);
             return NULL;
         }
-        add_jigsaw_markers(result, containers, list, &options, type);
+        layout_markers(result, containers, list, &options, type);
         free(options.markers);
+    } else if (type == Monument) {
+        MonumentLayout layout;
+        count = getMonumentPieces(list, PIECE_LIMIT, salt, mc, seed, x, z, &layout);
+        if (count > 0) monument_details(result, list, count, &layout);
     } else if (type == Stronghold && !has_salt) {
         count = getStrongholdPieces(list, PIECE_LIMIT, mc, seed, x >> 4, z >> 4);
     } else {
         count = getStructurePieces(list, PIECE_LIMIT, type, salt, &variant, mc, seed, x, z);
     }
-    if (jigsaw ? options.truncated || options.markerCount > MARKER_LIMIT : count >= PIECE_LIMIT)
+    if (options.truncated || options.markerCount > MARKER_LIMIT || count >= PIECE_LIMIT)
         cJSON_ReplaceItemInObject(result, "truncated", cJSON_CreateBool(1));
     if (count > PIECE_LIMIT) count = PIECE_LIMIT;
     cJSON_ReplaceItemInObject(result, "supported", cJSON_CreateBool(has_variant || count > 0));
@@ -215,14 +144,16 @@ char *axolotl_seed_map_structure_details(
     if (type == Stronghold || type == Fortress || type == End_City) {
         cJSON_AddItemToArray(limits, cJSON_CreateString("relative_height"));
     }
-    if (type == Stronghold || type == Outpost || type == Desert_Pyramid || type == Jungle_Temple || type == Swamp_Hut || type == Treasure || type == Ruined_Portal || type == Ruined_Portal_N || type == Igloo || type == Shipwreck) {
+    if (type == Stronghold || type == Desert_Pyramid || type == Jungle_Temple || type == Swamp_Hut || type == Treasure || type == Ruined_Portal || type == Ruined_Portal_N || type == Igloo || type == Shipwreck) {
         cJSON_AddItemToArray(limits, cJSON_CreateString("height_placeholder"));
     }
     if (type == Ruined_Portal || type == Ruined_Portal_N) cJSON_AddItemToArray(limits, cJSON_CreateString("container_positions_approximate"));
     if (type == Abandoned_Camp) cJSON_AddItemToArray(limits, cJSON_CreateString("piece_positions_unavailable"));
-    if (type == Outpost || type == Ruined_Portal || type == Ruined_Portal_N) {
+    if (type == Ruined_Portal || type == Ruined_Portal_N) {
         cJSON_AddItemToArray(limits, cJSON_CreateString("partial_layout"));
     }
+    if (mc < MC_1_13 && (type == Mansion || type == Monument))
+        cJSON_AddItemToArray(limits, cJSON_CreateString("legacy_decoration"));
     for (int i = 0; i < count; i++) {
         Piece *piece = &list[i];
         if (type == Shipwreck) {
@@ -236,13 +167,14 @@ char *axolotl_seed_map_structure_details(
         cJSON *value = cJSON_CreateObject();
         cJSON_AddNumberToObject(value, "id", i);
         cJSON_AddStringToObject(value, "name", piece->name ? piece->name : "unknown");
+        layout_attributes(value, piece, type);
         cJSON_AddBoolToObject(value, "endPortalRoom", type == Stronghold && piece->type == SH_PORTAL_ROOM);
         cJSON_AddNumberToObject(value, "rotation", (type == Abandoned_Camp || type == Shipwreck || type == Igloo) ? variant.rotation * 90 : piece->rot * 90);
         cJSON_AddBoolToObject(value, "positionKnown", type != Abandoned_Camp);
-        cJSON_AddItemToObject(value, "position", position(piece->pos.x, piece->pos.y, piece->pos.z));
-        if (jigsaw || piece->bb1.x > piece->bb0.x || piece->bb1.z > piece->bb0.z) {
-            cJSON_AddItemToObject(value, "min", position(piece->bb0.x, piece->bb0.y, piece->bb0.z));
-            cJSON_AddItemToObject(value, "max", position(piece->bb1.x, piece->bb1.y, piece->bb1.z));
+        cJSON_AddItemToObject(value, "position", layout_position(piece->pos.x, piece->pos.y, piece->pos.z));
+        if (jigsaw || type == Mansion || piece->bb1.x > piece->bb0.x || piece->bb1.z > piece->bb0.z) {
+            cJSON_AddItemToObject(value, "min", layout_position(piece->bb0.x, piece->bb0.y, piece->bb0.z));
+            cJSON_AddItemToObject(value, "max", layout_position(piece->bb1.x, piece->bb1.y, piece->bb1.z));
         }
         if (type == Stronghold && piece->type == SH_PORTAL_ROOM && has_salt) {
             unsigned int eyes = (unsigned int)piece->additionalData & 4095;
@@ -251,7 +183,7 @@ char *axolotl_seed_map_structure_details(
             cJSON_AddNumberToObject(value, "portalEyes", eye_count);
         }
         cJSON_AddItemToArray(pieces, value);
-        if (jigsaw) continue;
+        if (jigsaw || type == Mansion || type == Monument) continue;
         for (int chest = 0; chest < piece->chestCount && chest < 4; chest++) {
             if (!has_salt || !piece->lootTables[chest]) continue;
             cJSON *value = cJSON_CreateObject();
@@ -260,7 +192,7 @@ char *axolotl_seed_map_structure_details(
             cJSON_AddNumberToObject(value, "x", piece->chestPoses[chest].x);
             cJSON_AddNumberToObject(value, "z", piece->chestPoses[chest].z);
             cJSON_AddStringToObject(value, "table", piece->lootTables[chest]);
-            add_seed(value, piece->lootSeeds[chest]);
+            layout_seed(value, piece->lootSeeds[chest]);
             cJSON_AddItemToArray(containers, value);
         }
     }

@@ -119,7 +119,7 @@ impl RenderOnce for InfoItem {
         let amount = transition(
             "mark-reveal",
             f32::from(hovered.read(cx).expanded),
-            Transition::new(crate::motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN),
+            Transition::new(crate::motion::SWAP_DURATION).easing(crate::motion::DECELERATE_MIN),
             window,
             cx,
         );

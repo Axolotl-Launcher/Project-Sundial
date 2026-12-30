@@ -8,18 +8,11 @@ use super::{Inspector, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, Label, ListAlignment, ListOffset, ListState, Scrollbar,
-    Window, canvas, div, kit::list, px, v_flex,
-};
+use axlauncher_ui::{ActiveTheme, AnyElement, Context, Label, Window, canvas, div, v_flex};
 use std::sync::Arc;
 
 /// Reserve room for the actions, view controls and at least one part.
 const CONTROL_SPACE: f32 = 360.;
-
-pub(super) fn scroll() -> ListState {
-    ListState::new(0, ListAlignment::Top, px(80.))
-}
 
 /// The layout tab explains heights the engine cannot place in the world.
 fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
@@ -42,23 +35,9 @@ fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
 impl Inspector {
     pub(super) fn install_layout(&mut self, layout: Layout, cx: &mut Context<'_, Self>) {
         self.slice = Self::slice_slider(&layout, cx);
-        self.part_order = (0..layout.parts.len()).collect();
-        self.part_order.sort_by_key(|&id| !layout.parts[id].portal);
-        // The caption and expandable details bookend the part rows.
-        self.part_scroll.reset(self.part_order.len() + 2);
         self.layout = Some(Arc::new(layout));
+        self.clear_filter();
         self.reveal_part(self.orbit.focus);
-    }
-
-    pub(super) fn reveal_part(&self, index: Option<usize>) {
-        if self.compact || index.is_none() {
-            self.part_scroll.scroll_to(ListOffset::default());
-        } else if let Some(row) = self.part_order.iter().position(|&id| Some(id) == index) {
-            self.part_scroll.scroll_to(ListOffset {
-                item_ix: row + 1,
-                offset_in_item: px(0.),
-            });
-        }
     }
 
     fn part_caption(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
@@ -67,21 +46,31 @@ impl Inspector {
         } else {
             "seed-map.block-model"
         };
-        let caption = if layout.parts.is_empty() {
+        let total = layout.parts.iter().filter(|part| !part.is_guide()).count();
+        let visible = self.part_order.len();
+        let count = if visible == total {
+            total.to_string()
+        } else {
+            format!("{visible} / {total}")
+        };
+        let caption = if total == 0 {
             tr(cx, "seed-map.no-layout").to_owned()
         } else {
-            format!(
-                "{} · {} {}",
-                tr(cx, kind),
-                layout.parts.len(),
-                tr(cx, "seed-map.parts")
-            )
+            format!("{} · {count} {}", tr(cx, kind), tr(cx, "seed-map.parts"))
         };
         v_flex()
             .gap_2()
             .child(Label::new(caption).text_sm())
             .children(height_note(layout, cx))
             .children(self.template_note(layout, cx))
+            .children(self.room_filters(&layout.insight, cx))
+            .when(total > 0 && self.part_order.is_empty(), |row| {
+                row.child(
+                    Label::new(tr(cx, "seed-map.rooms.empty"))
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
+                )
+            })
             .into_any_element()
     }
 
@@ -95,11 +84,10 @@ impl Inspector {
                 part.eyes.map_or_else(|| "?".into(), |n| n.to_string())
             )
         } else {
-            let variant = self
-                .layout
-                .as_ref()
-                .and_then(|layout| layout.insight.variant());
-            super::labels::piece(self.marker.kind, &part.name, variant.as_ref(), cx)
+            let insight = self.layout.as_ref().map(|layout| &layout.insight);
+            let variant = insight.and_then(|data| data.variant());
+            let label = super::labels::piece(self.marker.kind, &part.name, variant.as_ref(), cx);
+            super::rooms::title(index, label, insight, cx)
         };
         let hover = cx.theme().muted;
         v_flex()
@@ -124,6 +112,14 @@ impl Inspector {
             .into_any_element()
     }
     fn template_note(&self, layout: &Layout, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if self.marker.kind == axlauncher_core::desktop::seed_map::Feature::Monument {
+            return Some(
+                Label::new(tr(cx, "seed-map.monument.model"))
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .into_any_element(),
+            );
+        }
         if layout.blocks.is_empty() || !self.marker.kind.has_jigsaw_layout() {
             return None;
         }
@@ -172,26 +168,10 @@ impl Inspector {
             this.reveal_part(this.orbit.focus);
             cx.notify();
         });
-        let rows = list(
-            self.part_scroll.clone(),
+        let list = crate::seed_map::rows::viewport(
+            &self.part_scroll,
             cx.processor(|this, row, window, cx| this.part_row(row, window, cx)),
-        )
-        .size_full();
-        let list = div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(rows)
-            .child(
-                div()
-                    .absolute()
-                    .right_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(Scrollbar::width())
-                    .child(Scrollbar::vertical(&self.part_scroll).viewport_from_layout()),
-            );
+        );
         v_flex()
             .id("structure-body")
             .relative()

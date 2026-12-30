@@ -8,17 +8,9 @@ use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
 
 pub(crate) mod list;
 
-/// Fluent's gentle deceleration for shared dialog, page and selection transitions.
-pub(super) const DECELERATE_MIN: gpui_kit::base::Easing = gpui_kit::base::Easing::CubicBezier {
-    x1: 0.33,
-    y1: 0.,
-    x2: 0.1,
-    y2: 1.,
-};
-
 pub(super) const CONTROL_RADIUS: Pixels = px(10.);
 pub(super) const CONTROL_HEIGHT: Pixels = px(36.);
-pub(super) const COMPACT_BUTTON_HEIGHT: Pixels = px(34.);
+pub const COMPACT_BUTTON_HEIGHT: Pixels = px(34.);
 pub(super) const SMALL_BUTTON_HEIGHT: Pixels = px(30.);
 pub(super) const SMALL_BUTTON_RADIUS: Pixels = px(9.);
 pub(super) const PLAY_BUTTON_HEIGHT: Pixels = px(56.);
@@ -30,7 +22,7 @@ pub(super) const SELECT_HEIGHT: Pixels = px(32.);
 pub(super) const SELECT_CHEVRON_SIZE: Pixels = px(14.);
 pub(super) const SELECT_GAP: Pixels = px(5.);
 pub(super) const SEGMENT_ICON_SIZE: Pixels = px(15.);
-pub(super) const COMPACT_INLINE_GAP: Pixels = px(6.);
+pub const COMPACT_INLINE_GAP: Pixels = px(6.);
 pub(super) const SWITCH_WIDTH: Pixels = px(34.);
 pub(super) const SWITCH_HEIGHT: Pixels = px(20.);
 pub(super) const SWITCH_THUMB: Pixels = px(16.);
@@ -62,7 +54,7 @@ pub(super) const TAB_BAR_HEIGHT: Pixels = px(42.);
 pub(super) const CONTROL_TEXT: Pixels = px(14.);
 pub(super) const CONTROL_LINE: Pixels = px(20.);
 pub(super) const INPUT_WEIGHT: FontWeight = FontWeight::MEDIUM;
-pub(super) const SELECT_TEXT: Pixels = px(13.);
+pub const SELECT_TEXT: Pixels = px(13.);
 pub(super) const SELECT_LINE: Pixels = px(18.);
 pub(super) const SELECT_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
 pub(super) const ACTION_WEIGHT: FontWeight = FontWeight::EXTRA_BOLD;

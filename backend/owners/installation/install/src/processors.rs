@@ -4,16 +4,12 @@
 //! Installer templates and generated file checks shared by readiness and execution.
 
 use std::{
-    collections::BTreeMap,
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
 };
 
-use axlauncher_launch::{
-    Version, chain,
-    version::{DataEntry, Processor},
-};
+use axlauncher_launch::{Version, chain, version::Processor};
 use axlauncher_spi::{LoaderInstaller, LoaderProfile, ModLoader};
 use axlauncher_storage::{GameDir, VersionPath};
 
@@ -35,6 +31,7 @@ impl<'a> InstallerCache<'a> {
     }
 
     /// Installed Forge and NeoForge outputs verified from the available installer recipe.
+    // no-trace: verifies cached installer outputs; installation owns the operation span.
     pub fn verify(
         &self,
         folder: &str,
@@ -45,12 +42,13 @@ impl<'a> InstallerCache<'a> {
         let Some(profile) = self.load(minecraft, loader, candidates)? else {
             return Ok(());
         };
-        let Some(recipe) = profile.installer_recipe else {
+        if profile.launch.processors.is_empty() {
             return Ok(());
-        };
+        }
         let mut version =
             chain::load_resolved(self.0, folder).map_err(|error| error.to_string())?;
-        apply_recipe(&mut version, &recipe).map_err(|error| error.to_string())?;
+        version.processors = profile.launch.processors;
+        version.data.extend(profile.launch.data);
         verify_outputs(self.0, minecraft, &version).map_err(|error| error.to_string())
     }
 
@@ -86,20 +84,6 @@ fn installer_path(game: &GameDir, file: &Path) -> Result<PathBuf, String> {
         return Ok(game.libraries().join(file));
     }
     Err("Invalid local installer path.".into())
-}
-
-fn apply_recipe(version: &mut Version, recipe: &[u8]) -> serde_json::Result<()> {
-    #[derive(serde::Deserialize)]
-    struct Recipe {
-        #[serde(default)]
-        processors: Vec<Processor>,
-        #[serde(default)]
-        data: BTreeMap<String, DataEntry>,
-    }
-    let recipe: Recipe = serde_json::from_slice(recipe)?;
-    version.processors = recipe.processors;
-    version.data.extend(recipe.data);
-    Ok(())
 }
 
 fn verify_outputs(game: &GameDir, base: &str, version: &Version) -> Result<(), ProcessorError> {

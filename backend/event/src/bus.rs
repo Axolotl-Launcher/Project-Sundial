@@ -20,7 +20,8 @@ use crate::registration::Registration;
 use crate::registry::{RegistrationError, Registry, ScopedRegistration};
 
 mod observe;
-
+mod shutdown;
+const BUS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy)]
 pub struct BusConfig {
     active_scopes: NonZeroUsize,
@@ -400,22 +401,11 @@ impl EventBus {
         self.shared.trace.snapshot()
     }
 
+    // no-trace: event-bus admission gate; lifecycle shutdown owns the trace context.
     /// Stops admission immediately. Admitted events continue draining.
     pub fn close(&self) {
         self.shared.queue().close();
         self.shared.queue_changed();
-    }
-
-    /// Closes admission and waits for every active scope to drain.
-    pub async fn shutdown(&self) {
-        self.close();
-        // Observe notifications before checking the queue for a retired last lane.
-        let mut notified = self.shared.drained.notified();
-        while !self.shared.queue().drained() {
-            notified.await;
-            notified = self.shared.drained.notified();
-        }
-        self.shared.trace.finish_diagnostics();
     }
 }
 

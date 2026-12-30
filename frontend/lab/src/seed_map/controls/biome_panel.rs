@@ -13,8 +13,9 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, CheckboxState, Context, DesignIcon, IconName, Label,
-    QuietSwitch, ScrollableElement, SurfaceLevels, Window, div, h_flex, img, px, quiet_checkbox,
-    quiet_popover_at, secondary_button, text_input, v_flex,
+    QuietSwitch, ScrollableElement, SurfaceLevels, TagKind, Window, div, h_flex, img, motion, px,
+    quiet_checkbox, quiet_popover_at, quiet_tooltip, secondary_button, square_icon_button, tag,
+    text_input, v_flex,
 };
 use std::collections::BTreeSet;
 
@@ -117,13 +118,17 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
-        let switch = QuietSwitch::new(
-            "map-biome-enabled",
-            tr(cx, "seed-map.biome-highlight"),
-            self.highlight.enabled,
-        )
-        .on_change(cx.listener(|this, enabled, _, cx| this.set_highlight(*enabled, cx)));
+        let width = self.camera.bounds.size.width;
+        let label = tr(cx, "seed-map.biome-highlight");
+        let switch = QuietSwitch::new("map-biome-enabled", label, self.highlight.enabled)
+            .on_change(cx.listener(|this, enabled, _, cx| this.set_highlight(*enabled, cx)));
+        let compact = width < px(576.);
+        let switch = if compact { switch.hide_label() } else { switch };
         let pill = h_flex()
+            .id("biome-highlight-toggle")
+            .when(compact, |p| {
+                p.tooltip(move |w, cx| quiet_tooltip(label, w, cx))
+            })
             .h(px(40.))
             .flex_shrink_0()
             .px(px(10.))
@@ -135,11 +140,21 @@ impl SeedMap {
             .font_weight(axlauncher_ui::FontWeight::BOLD)
             .child(div().flex().items_center().child(switch));
         let menu = self.biome_menu(window, cx);
-        let trigger = secondary_button("map-biome-picker", false, cx)
-            .w_full()
-            .h(px(40.))
-            .icon(DesignIcon::Layers)
-            .label(self.picker_title(cx));
+        let trigger = if width < px(440.) {
+            square_icon_button(
+                "map-biome-picker",
+                DesignIcon::Layers,
+                self.picker_title(cx),
+                false,
+                cx,
+            )
+        } else {
+            secondary_button("map-biome-picker", false, cx)
+                .w_full()
+                .h(px(40.))
+                .icon(DesignIcon::Layers)
+                .label(self.picker_title(cx))
+        };
         let picker = quiet_popover_at(
             "map-biome-popover",
             trigger,
@@ -150,7 +165,7 @@ impl SeedMap {
         );
         h_flex()
             .flex_1()
-            .min_w(px(320.))
+            .min_w_0()
             .gap_2()
             .child(pill)
             .child(div().flex_1().min_w_0().child(picker))
@@ -259,17 +274,16 @@ impl SeedMap {
             .filter(|b| self.highlight.selected.contains(&b.id))
             .count();
         let active = category.dimension() == self.dimension;
-        let tag = div()
-            .px_1p5()
-            .rounded_sm()
-            .text_xs()
-            .border_1()
-            .border_color(surfaces.border)
-            .when(active, |tag| {
-                tag.text_color(cx.theme().primary)
-                    .border_color(cx.theme().primary)
-            })
-            .child(dimension_label(category.dimension(), cx));
+        let dimension_tag = tag(
+            ("biome-group-dimension", index),
+            if active {
+                TagKind::Primary
+            } else {
+                TagKind::Neutral
+            },
+            dimension_label(category.dimension(), cx),
+            cx,
+        );
         let header = h_flex()
             .id(("map-biome-group", index))
             .gap_2()
@@ -292,16 +306,21 @@ impl SeedMap {
                     .text_sm()
                     .font_weight(axlauncher_ui::FontWeight::BOLD),
             )
-            .child(tag)
+            .child(dimension_tag)
             .child(div().flex_1())
-            .child(
-                Label::new(format!("{chosen}/{}", members.len()))
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground),
-            );
+            .child(tag(
+                ("biome-group-count", index),
+                TagKind::Count,
+                format!("{chosen}/{}", members.len()),
+                cx,
+            ));
         let mut group = v_flex().id(("map-biome-group-body", index)).child(header);
         if open {
-            group = group.child(self.biome_grid(members, window, cx));
+            group = group.child(motion::unfold_above(
+                div().child(self.biome_grid(members, window, cx)),
+                ("map-biome-group-grid", index),
+                px(8.),
+            ));
         }
         group.into_any_element()
     }
@@ -350,8 +369,9 @@ impl SeedMap {
                     .rounded_sm()
                     .border_1()
                     .border_color(axlauncher_ui::rgb(biome.color))
-                    .overflow_hidden()
-                    .when_some(art, |frame, art| frame.child(img(art).size_full())),
+                    .when_some(art, |frame, art| {
+                        frame.child(img(art).size_full().rounded_sm())
+                    }),
             )
             .child(
                 quiet_checkbox(

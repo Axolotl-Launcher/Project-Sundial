@@ -13,10 +13,32 @@ const fn yes() -> bool {
 }
 
 #[derive(Deserialize)]
+pub(super) struct Monument {
+    pub(super) openings: Vec<u8>,
+    pub(super) rooms: Vec<Room>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Room {
+    pub(super) cell: i8,
+    pub(super) design: u8,
+    pub(super) pillar: u8,
+    #[serde(default)]
+    pub(super) sponges: [u64; 2],
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Enchantment {
+    pub id: String,
+    pub level: u32,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Native {
     #[serde(default = "yes")]
     pub supported: bool,
     pub pieces: Vec<Piece>,
+    pub(super) monument: Option<Monument>,
     #[serde(default)]
     pub variant: Option<Variant>,
     #[serde(default)]
@@ -80,6 +102,12 @@ pub(crate) struct Piece {
     pub name: String,
     pub position: Coord,
     pub rotation: i32,
+    #[serde(default)]
+    pub mirror: u8,
+    pub role: Option<MansionPart>,
+    pub floor: Option<u8>,
+    #[serde(default)]
+    pub overgrowth: Vec<u16>,
     pub min: Option<Coord>,
     pub max: Option<Coord>,
     pub position_known: Option<bool>,
@@ -113,6 +141,19 @@ pub(crate) struct State {
 pub struct FixedItem {
     pub id: String,
     pub count: u32,
+    #[serde(default)]
+    pub enchantments: Vec<Enchantment>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MansionPart {
+    Exterior,
+    Corridor,
+    Partition,
+    Room,
+    Secret,
+    Stairs,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -123,6 +164,8 @@ pub enum ContainerKind {
     Barrel,
     Dispenser,
     DecoratedPot,
+    TrappedChest,
+    SuspiciousGravel,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -134,6 +177,14 @@ pub enum LandmarkKind {
     Spawner,
     Chest,
     Barrel,
+    Mob,
+    DiamondBlock,
+    LapisBlock,
+    Tnt,
+    GoldBlock,
+    ElderGuardian,
+    SpongeRoom,
+    UnseededChest,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -146,6 +197,8 @@ pub struct Landmark {
     pub z: i32,
     pub table: Option<String>,
     pub mob: Option<String>,
+    /// Number of blocks at the location, when determined by the engine.
+    pub amount: Option<u32>,
 }
 
 /// A seeded inventory or fixed template contents, including pots and dispensers.
@@ -167,4 +220,11 @@ pub struct Container {
     /// Keep the worker's unsigned decimal representation across the JSON boundary.
     #[serde(skip_serializing)]
     pub(super) loot_seed: Option<String>,
+}
+
+impl Container {
+    pub fn rare_archaeology(&self) -> bool {
+        self.kind == ContainerKind::SuspiciousGravel
+            && self.table.as_deref() == Some("archaeology/trail_ruins_rare")
+    }
 }

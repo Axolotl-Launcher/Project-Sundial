@@ -85,6 +85,12 @@ rather than adding a second logging, tracing, or metrics vocabulary.
 - [ ] Spans have a registered export and flush path with a bounded flush before exit; changing the log level never silently disables trace export; high-frequency progress events aggregate instead of creating a span per tick; closing collection clears buffered data; log reading handles `\r\n` and UTF-8 split across chunks, and a log-level change takes effect immediately.
 - [ ] I confirmed every item in this checklist; every N/A item has a reason in the PR description, and `pnpm standard:check`, `pnpm lifecycle:check`, `pnpm config:check`, and the relevant tests for the touched code pass.
 
+For cancellable worker futures, use `OperationGuard::cancellable()` only when
+all returned results explicitly finish the guard. Dropping a pending future
+then records cancellation. Use `OperationGuard::record_error` for a bounded
+error kind. Seed map metrics count logical queries, including local loot,
+and track their active count and duration across all dependent worker calls.
+
 ## Residency checklist
 
 Evaluate the business nature of every new or changed module or service before
@@ -117,7 +123,7 @@ destroyed and its memory is released. The timer duration is registered in
 - [ ] Every frontend page that stays resident in memory is registered in the whitelisted URL page registry before it is kept alive; only URL pages in that whitelist may remain resident, and every other page is constructed on demand and released when the UI leaves it.
 - [ ] Each whitelisted resident page carries a destruction timer: when the UI leaves the page, the timer starts; if the UI has not returned before the timeout, the page is destroyed and its memory, subscriptions, and timers are released. Returning before the timeout cancels the timer and keeps the page, and the timer is cleared on page close, cancellation, shutdown, and terminal.
 - [ ] The destruction timer duration is a named parameter registered in `config/parameters.toml`; no resident page uses a hard-coded timeout.
-- [ ] The service is registered honestly in `config/lifecycle.toml`. The current registry schema has no residency field, so record the on-demand/non-resident nature in `status`, `gap`, or explanatory text now, and add the dedicated residency field in a separate follow-up PR rather than hiding it.
+- [ ] The service is registered honestly in `config/lifecycle.toml` with its `residency` field: `resident` for a service that lives for the whole desktop session, `on-demand` for a non-resident capability constructed when called, and `transient` for a one-shot task. An `on-demand` entry declares the shutdown or terminal hook that releases its state and is not started from the desktop startup path; a `transient` entry declares its terminal hook.
 - [ ] The `shutdown` and `terminal` hooks release all state held by an active on-demand instance and confirm that no task, thread, timer, subscription, or cache survives; if the instance is not active, the hooks are still safe and non-blocking.
 - [ ] After idle release or cancellation, no residual task, background loop, subscription, timer, cache, or child process remains, and a later call can construct a fresh instance.
 - [ ] I confirmed every residency item; each N/A item has a reason in the PR description, and the evaluation explains why the module is resident if it must stay in memory.

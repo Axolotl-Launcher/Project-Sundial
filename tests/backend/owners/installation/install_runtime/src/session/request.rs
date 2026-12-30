@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_network::{DnsResolution, MirrorSettings};
 use axlauncher_storage::{DataDir, DataPath, GameAccess, GameDir, GameLayout, RunMode};
 
 use super::*;
@@ -8,8 +9,8 @@ use super::*;
 fn command(version: &str) -> Command {
     Command::new(
         Target::new(version.into(), None),
-        MirrorSettings::default(),
-        DnsResolution::System,
+        ReqwestNetwork::desktop_with_mirrors(MirrorSettings::default(), DnsResolution::System)
+            .unwrap(),
         1,
         JavaPaths::new(Vec::new(), Vec::new()),
     )

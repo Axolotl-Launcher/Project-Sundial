@@ -27,8 +27,20 @@ export const SCOPE_VARIANTS: readonly string[] = [
 ];
 export const PHASES = ["startup", "run", "cancel", "shutdown", "terminal"] as const;
 const STATUSES = ["wired", "partial", "gap"] as const;
+export const RESIDENCIES = ["resident", "on-demand", "transient"] as const;
 const TOP_LEVEL_KEYS = ["version", "service", "excluded", "unbounded_wait"];
-const SERVICE_KEYS = ["name", "modules", "owner", "scope", "events", ...PHASES, "deadline", "status", "gap"];
+const SERVICE_KEYS = [
+  "name",
+  "modules",
+  "owner",
+  "scope",
+  "events",
+  ...PHASES,
+  "deadline",
+  "status",
+  "gap",
+  "residency",
+];
 const EXCLUDED_KEYS = ["name", "modules", "owner", "reason"];
 const WAIT_KEYS = ["name", "service", "owner", "symbol", "wait", "summary"];
 const NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -38,6 +50,7 @@ const NON_EMPTY = /^\S(?:[^\r\n]*\S)?$/;
 type Table = Record<string, unknown>;
 export type Phase = (typeof PHASES)[number];
 export type Status = (typeof STATUSES)[number];
+export type Residency = (typeof RESIDENCIES)[number];
 
 export interface LifecycleService {
   readonly name: string;
@@ -53,6 +66,7 @@ export interface LifecycleService {
   readonly deadline: string[];
   readonly status: Status;
   readonly gap: string | null;
+  readonly residency: Residency;
 }
 
 export interface LifecycleExclusion {
@@ -160,6 +174,15 @@ function parseServiceRow(row: Table, rowLabel: string, problems: string[]): Life
   if (status === null) {
     problems.push(`${REGISTRY_PATH}: ${label} status must be wired, partial, or gap`);
   }
+  const residencyText = asString(row, "residency");
+  const residency = RESIDENCIES.find((value) => value === residencyText) ?? null;
+  if (residency === null) {
+    problems.push(
+      residencyText === null
+        ? `${REGISTRY_PATH}: ${label} needs a residency of resident, on-demand, or transient`
+        : `${REGISTRY_PATH}: ${label} residency must be resident, on-demand, or transient`,
+    );
+  }
   let gap: string | null = null;
   if (Object.hasOwn(row, "gap")) {
     gap = asString(row, "gap");
@@ -170,10 +193,10 @@ function parseServiceRow(row: Table, rowLabel: string, problems: string[]): Life
   if (status !== null && status !== "wired" && gap === null) {
     problems.push(`${REGISTRY_PATH}: ${label} status ${status} needs a gap explanation`);
   }
-  if (owner === null || status === null) {
+  if (owner === null || status === null || residency === null) {
     return null;
   }
-  return { name, modules, owner, scope, events, ...hooks, deadline, status, gap };
+  return { name, modules, owner, scope, events, ...hooks, deadline, status, gap, residency };
 }
 
 function parseExcludedRow(row: Table, rowLabel: string, problems: string[]): LifecycleExclusion | null {

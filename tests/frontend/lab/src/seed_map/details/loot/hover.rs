@@ -65,7 +65,7 @@ fn a_bottom_pin_shows_its_card_inside_the_narrowest_pane() -> gpui::Result<()> {
     };
     window.update(|_, cx| {
         panel.update(cx, |view, cx| {
-            view.remember(&[(7, loot)]);
+            view.loot.remember(&[(7, loot)]);
             view.orbit.pan[2] = -5.;
             view.show_pins(Pins::Containers, cx);
         })
