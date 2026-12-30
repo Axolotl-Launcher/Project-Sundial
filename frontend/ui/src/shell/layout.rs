@@ -90,11 +90,11 @@ impl NavigationLayout {
         matches!(self, Self::TitleBar | Self::SeparateRow)
     }
 
-    pub fn page_corner(self) -> Pixels {
+    pub fn page_top_corners(self) -> (Pixels, Pixels) {
         if self.is_top() {
-            Pixels::ZERO
+            (tokens::TOP_NAV_PAGE_RADIUS, tokens::TOP_NAV_PAGE_RADIUS)
         } else {
-            super::PAGE_RADIUS
+            (super::PAGE_RADIUS, Pixels::ZERO)
         }
     }
 

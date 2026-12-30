@@ -233,8 +233,10 @@ impl Discover {
             .min_w_0()
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
+                let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
                 page.bg(colors.background)
-                    .rounded_tl(axlauncher_ui::NavigationLayout::current(cx).page_corner())
+                    .rounded_tl(left)
+                    .rounded_tr(right)
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))
             })

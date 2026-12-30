@@ -184,11 +184,13 @@ impl RootView {
     pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
         let opacity = page.style().opacity.take().unwrap_or(1.);
         let shade = cx.theme().background.opacity(1. - opacity);
+        let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
         page.child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded_tl(axlauncher_ui::NavigationLayout::current(cx).page_corner())
+                .rounded_tl(left)
+                .rounded_tr(right)
                 .bg(shade),
         )
     }

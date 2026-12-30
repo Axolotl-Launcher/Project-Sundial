@@ -37,6 +37,7 @@ pub(super) const TAG_COUNT_FONT_FAMILY: &str = "JetBrains Mono";
 pub(super) const NAV_WIDTH: Pixels = px(60.);
 pub(super) const NAV_HEIGHT: Pixels = px(50.);
 pub(super) const NAV_RADIUS: Pixels = px(12.);
+pub(super) const TOP_NAV_PAGE_RADIUS: Pixels = px(28.);
 pub(super) const EDGE_TABS_RADIUS: Pixels = px(14.);
 pub(super) const NAV_ICON_SIZE: Pixels = px(20.);
 pub(super) const NAV_GAP: Pixels = px(2.);

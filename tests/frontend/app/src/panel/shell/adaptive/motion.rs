@@ -248,3 +248,50 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         assert!(menu_first);
     })
 }
+
+#[test]
+fn both_top_menus_round_the_page_and_full_width_backgrounds() -> gpui::Result<()> {
+    with_shell(|_, window, view| {
+        position(window, true);
+        check_page_corners(window, view, NavigationLayout::TitleBar);
+        click(window, "navigation-separate");
+        check_page_corners(window, view, NavigationLayout::SeparateRow);
+    })
+}
+
+fn check_page_corners(
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    layout: NavigationLayout,
+) {
+    for page in [Page::Home, Page::Discover, Page::Settings] {
+        view.update(window, |root, cx| {
+            root.page = page;
+            cx.notify();
+        });
+        draw(window);
+        assert_top_corners(window, page, layout);
+    }
+}
+
+fn assert_top_corners(window: &mut VisualTestContext, page: Page, layout: NavigationLayout) {
+    window.update(|w, cx| {
+        assert_eq!(NavigationLayout::current(cx), layout);
+        let scale = w.scale_factor();
+        let top = (TITLE_BAR_HEIGHT + layout.row_height(w)).scale(scale);
+        let width = w.viewport_size().width.scale(scale);
+        let layers = w.painted_quads().into_iter().filter(|quad| {
+            quad.bounds.top() == top
+                && quad.bounds.size.width == width
+                && quad.content_mask.bounds.contains(&quad.bounds.origin)
+        });
+        let mut count = 0;
+        for quad in layers {
+            count += 1;
+            let corners = quad.corner_radii;
+            assert_eq!(corners.top_left, px(28.).scale(scale), "{page:?}");
+            assert_eq!(corners.top_right, corners.top_left, "{page:?}");
+        }
+        assert!(count >= 2, "{page:?}");
+    });
+}

@@ -27,7 +27,7 @@ pub(super) fn reveal(progress: f32) -> f32 {
 
 impl RootView {
     fn pinned_cover(&self, instance: &Instance, cx: &App) -> Div {
-        let corner = NavigationLayout::current(cx).page_corner();
+        let (left, right) = NavigationLayout::current(cx).page_top_corners();
         let image = self.instance_cover(instance);
         let base = cx.theme().background;
         let edge = base.opacity(0.94);
@@ -45,7 +45,8 @@ impl RootView {
                     .max_w_full()
                     .min_h_full()
                     .max_h_full()
-                    .rounded_tl(corner),
+                    .rounded_tl(left)
+                    .rounded_tr(right),
             )
             .child(
                 h_flex().absolute().inset_0().children(
@@ -56,7 +57,8 @@ impl RootView {
                             div()
                                 .flex_1()
                                 .h_full()
-                                .when(index == 0, |v| v.rounded_tl(corner))
+                                .when(index == 0, |v| v.rounded_tl(left))
+                                .when(index == 1, |v| v.rounded_tr(right))
                                 .bg(linear_gradient(
                                     90.,
                                     linear_color_stop(from, 0.),
@@ -77,6 +79,8 @@ impl RootView {
         if shown <= 0. {
             return None;
         }
+        let layout = NavigationLayout::current(cx);
+        let (left, right) = layout.page_top_corners();
         let Some(instance) = self.instances.selected() else {
             return Some(
                 h_flex()
@@ -85,6 +89,7 @@ impl RootView {
                     .left_0()
                     .right_0()
                     .h(HEIGHT)
+                    .rounded_t(right)
                     .bg(cx.theme().background)
                     .px(geometry.inset)
                     .justify_end()
@@ -106,7 +111,8 @@ impl RootView {
                 .right_0()
                 .top(-RISE * (1. - shown))
                 .h(HEIGHT)
-                .rounded_tl(NavigationLayout::current(cx).page_corner())
+                .rounded_tl(left)
+                .rounded_tr(right)
                 .px(geometry.inset)
                 .gap_6()
                 .bg(cx.theme().background)
