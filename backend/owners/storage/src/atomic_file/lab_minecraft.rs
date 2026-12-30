@@ -3,6 +3,7 @@
 
 //! Extracted cache for the shared Lab Minecraft data bundle.
 
+use std::cmp::Reverse;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -237,7 +238,7 @@ fn prune_old_digests(parent: &Path, current: &str) {
             .unwrap_or(UNIX_EPOCH);
         candidates.push((used, path, name));
     }
-    candidates.sort_by(|left, right| right.0.cmp(&left.0));
+    candidates.sort_by_key(|left| Reverse(left.0));
     let keep = MAX_CACHED_DIGESTS.saturating_sub(1);
     for (_, path, name) in candidates.into_iter().skip(keep) {
         if remove_unleased_digest(&path) {
