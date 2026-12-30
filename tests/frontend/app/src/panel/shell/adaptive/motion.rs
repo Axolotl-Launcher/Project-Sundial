@@ -244,6 +244,32 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
     })
 }
 
+fn assert_title_avatar(window: &mut VisualTestContext) {
+    let capsule = bounds(window, "account-capsule");
+    window.update(|w, _| {
+        let scale = w.scale_factor();
+        let avatar = w
+            .painted_quads()
+            .into_iter()
+            .find(|quad| {
+                capsule.scale(scale).contains(&quad.bounds.center())
+                    && quad.bounds.size == size(px(24.), px(24.)).scale(scale)
+                    && quad.content_mask.bounds.contains(&quad.bounds.origin)
+            })
+            .expect("title account portrait");
+        let radii = avatar.corner_radii;
+        assert_eq!(
+            [
+                radii.top_left,
+                radii.top_right,
+                radii.bottom_left,
+                radii.bottom_right
+            ],
+            [px(11.).scale(scale); 4]
+        );
+    });
+}
+
 #[test]
 fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Result<()> {
     with_shell(|app, window, view| {
@@ -254,6 +280,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         });
         resize(window, 1800.);
         let full = bounds(window, "account-capsule").size.width;
+        assert_title_avatar(window);
         assert!(full > px(100.));
         assert!(window.debug_bounds("title-account-name").is_some());
         app.update(|cx| cx.set_reduce_motion(false));
@@ -270,6 +297,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         );
         advance(app, window, 300);
         let compact = bounds(window, "account-capsule");
+        assert_title_avatar(window);
         assert_eq!(compact.size.width, px(34.));
         assert_eq!(partial.right(), compact.right());
         assert!(window.debug_bounds("title-account-name").is_none());

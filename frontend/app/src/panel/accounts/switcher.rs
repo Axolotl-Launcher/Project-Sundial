@@ -23,7 +23,13 @@ pub(in crate::panel) fn account_capsule(
         None,
         cx,
         move |who, open, _| {
-            title_account_capsule(who.avatar(px(0.)), who.name, current, open, frame)
+            title_account_capsule(
+                who.avatar(TitleAccount::AVATAR_RADIUS),
+                who.name,
+                current,
+                open,
+                frame,
+            )
         },
     )
 }
