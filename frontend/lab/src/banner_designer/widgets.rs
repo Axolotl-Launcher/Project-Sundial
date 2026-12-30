@@ -61,13 +61,14 @@ pub(super) fn framed_preview(
 
 pub(super) fn color_swatch(color: DyeColor, size: f32, cx: &App) -> Div {
     let [red, green, blue] = color.rgb();
+    let radius = if size <= 12. { 3. } else { 4. };
     div()
         .flex()
         .items_center()
         .justify_center()
         .flex_shrink_0()
         .size(px(size))
-        .rounded(px(4.))
+        .rounded(px(radius))
         .border_1()
         .border_color(cx.theme().foreground.opacity(0.2))
         .bg(rgb(u32::from_be_bytes([0, red, green, blue])))
@@ -95,43 +96,30 @@ pub(super) fn color_grid(
     on_select: impl Fn(DyeColor, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
-    let surfaces = SurfaceLevels::current(cx);
     let on_select = Rc::new(on_select);
     let mut grid = div().grid().grid_cols(8).gap_2().w_full();
     for color in DyeColor::ALL {
         let pick = Rc::clone(&on_select);
         let active = color == selected;
+        let mut swatch = color_swatch(color, 20., cx);
+        if active {
+            swatch = swatch.child(
+                Icon::new(DesignIcon::Check)
+                    .size(px(12.))
+                    .text_color(rgb(tick_color(color))),
+            );
+        }
         grid = grid.child(
             div()
                 .id((id_prefix, color as usize))
-                .h(px(30.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_md()
-                .border_1()
-                .border_color(if active {
-                    cx.theme().primary
-                } else {
-                    surfaces.border
-                })
-                .bg(if active {
-                    surfaces.accent_soft
-                } else {
-                    surfaces.raised
-                })
                 .cursor_pointer()
-                .hover(|style| style.bg(surfaces.overlay))
+                .hover(|style| style.opacity(0.85))
                 .aria_label(tr(cx, super::names::color_key(color)))
                 .on_click(move |_: &ClickEvent, window, cx| pick(color, window, cx))
-                .child(
-                    color_swatch(color, 20., cx).child(
-                        Icon::new(DesignIcon::Check)
-                            .size(px(12.))
-                            .text_color(rgb(tick_color(color)))
-                            .when(!active, |icon| icon.opacity(0.)),
-                    ),
-                ),
+                .child(swatch),
         );
     }
     grid.into_any_element()
