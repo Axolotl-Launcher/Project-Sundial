@@ -8,6 +8,8 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command};
 
+use crate::platform::checked_u32;
+
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
@@ -33,11 +35,6 @@ pub(super) fn isolate(command: &mut Command) {
         .creation_flags(CREATE_SUSPENDED | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
 }
 
-fn u32_size(bytes: usize) -> io::Result<u32> {
-    u32::try_from(bytes)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Win32 structure exceeds u32"))
-}
-
 impl Tree {
     #[allow(
         unsafe_code,
@@ -46,7 +43,11 @@ impl Tree {
     pub(super) fn new() -> io::Result<Self> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let limits_size = u32_size(size_of_val(&limits))?;
+        let limits_size = checked_u32(
+            size_of_val(&limits),
+            io::ErrorKind::InvalidInput,
+            "Win32 structure exceeds u32",
+        )?;
         let (job, set) = unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if job.is_null() {
@@ -73,7 +74,11 @@ impl Tree {
     )]
     pub(super) fn attach(&mut self, child: &Child) -> io::Result<()> {
         let process = child.id();
-        let entry_size = u32_size(size_of::<THREADENTRY32>())?;
+        let entry_size = checked_u32(
+            size_of::<THREADENTRY32>(),
+            io::ErrorKind::InvalidInput,
+            "Win32 structure exceeds u32",
+        )?;
         let mut entry = THREADENTRY32 {
             dwSize: entry_size,
             ..Default::default()
@@ -131,7 +136,11 @@ impl Tree {
     )]
     pub(super) fn is_empty(&self) -> io::Result<bool> {
         let mut stats = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-        let stats_size = u32_size(size_of_val(&stats))?;
+        let stats_size = checked_u32(
+            size_of_val(&stats),
+            io::ErrorKind::InvalidInput,
+            "Win32 structure exceeds u32",
+        )?;
         let queried = unsafe {
             QueryInformationJobObject(
                 self.job.as_raw_handle(),

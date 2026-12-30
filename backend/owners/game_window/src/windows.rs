@@ -3,6 +3,7 @@
 
 use super::{GameWindow, WindowProbe, game_class};
 use std::io;
+use std::mem::align_of;
 use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,

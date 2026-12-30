@@ -9,6 +9,8 @@ use windows_sys::Win32::System::JobObjects::{
     QueryInformationJobObject, TerminateJobObject,
 };
 
+use crate::platform::{checked_byte_len, checked_u32};
+
 pub(crate) struct Tree {
     job: OwnedHandle,
     attached: bool,
@@ -78,16 +80,21 @@ impl Tree {
 }
 
 fn byte_len(length: usize) -> io::Result<u32> {
-    let bytes = length
-        .checked_mul(size_of::<usize>())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job buffer is too large"))?;
-    u32::try_from(bytes)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "job buffer exceeds u32"))
+    checked_byte_len(length, size_of::<usize>())
 }
 
 fn process_id(value: usize) -> io::Result<u32> {
-    u32::try_from(value)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "job process id exceeds u32"))
+    checked_u32(
+        value,
+        io::ErrorKind::InvalidData,
+        "job process id exceeds u32",
+    )
+}
+
+fn grow_capacity(capacity: usize) -> io::Result<usize> {
+    capacity
+        .checked_mul(2)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job capacity overflow"))
 }
 
 #[allow(
@@ -127,9 +134,7 @@ fn process_ids(tree: &Tree, child: &Child) -> io::Result<Vec<u32>> {
         if error.raw_os_error() != Some(234) || capacity >= 4096 {
             return Err(error);
         }
-        capacity = capacity
-            .checked_mul(2)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job capacity overflow"))?;
+        capacity = grow_capacity(capacity)?;
     }
 }
 
