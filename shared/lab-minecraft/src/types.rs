@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// A Java Edition version identifier with bundled item data; `p` separates point releases.
+///
+/// Each id names a release line whose manifests and data pack format match the
+/// latest release in that line: `V1p16` uses format 6 (1.16.2–1.16.5), `V1p19`
+/// uses format 12 (1.19.4), and `V1p20` uses format 15 (1.20–1.20.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum JavaVersionId {
     V1p12,
@@ -31,11 +35,15 @@ pub enum JavaVersionId {
     V26p3,
 }
 
-/// A datapack format version; later releases split resource and data versions.
+/// A data pack format declared in `pack.mcmeta`.
+///
+/// Before 1.21.9 `pack_format` is a single number. From 1.21.9 the data pack
+/// version is a `major.minor` pair written to `min_format` and `max_format`
+/// as `[major, minor]`; resource packs use a separate version number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackFormatVersion {
     Single(u32),
-    Split(u32, u32),
+    MajorMinor { major: u32, minor: u32 },
 }
 
 /// Per-version datapack metadata used by recipe and command generators.
@@ -121,24 +129,39 @@ impl JavaVersionId {
     const fn pack_format(self) -> Option<PackFormatVersion> {
         match self {
             Self::V1p12 => None,
-            Self::V1p13 | Self::V1p14 => Some(PackFormatVersion::Single(4)),
-            Self::V1p15 => Some(PackFormatVersion::Single(5)),
-            Self::V1p16 => Some(PackFormatVersion::Single(6)),
-            Self::V1p17 => Some(PackFormatVersion::Single(7)),
-            Self::V1p18 => Some(PackFormatVersion::Single(9)),
-            Self::V1p19 => Some(PackFormatVersion::Single(12)),
-            Self::V1p20 => Some(PackFormatVersion::Single(15)),
-            Self::V1p21 => Some(PackFormatVersion::Single(48)),
-            Self::V1p21_2 => Some(PackFormatVersion::Single(57)),
-            Self::V1p21_4 => Some(PackFormatVersion::Single(61)),
-            Self::V1p21_5 => Some(PackFormatVersion::Single(71)),
-            Self::V1p21_6 => Some(PackFormatVersion::Single(80)),
-            Self::V1p21_7 => Some(PackFormatVersion::Single(81)),
-            Self::V1p21_9 => Some(PackFormatVersion::Split(88, 0)),
-            Self::V1p21_11 => Some(PackFormatVersion::Split(94, 1)),
-            Self::V26p1 => Some(PackFormatVersion::Split(101, 1)),
-            Self::V26p2 => Some(PackFormatVersion::Split(107, 1)),
-            Self::V26p3 => Some(PackFormatVersion::Split(121, 0)),
+            Self::V1p13 | Self::V1p14 => Some(PackFormatVersion::Single(4)), // 1.13–1.14.4
+            Self::V1p15 => Some(PackFormatVersion::Single(5)),               // 1.15–1.16.1
+            Self::V1p16 => Some(PackFormatVersion::Single(6)),               // 1.16.2–1.16.5
+            Self::V1p17 => Some(PackFormatVersion::Single(7)),               // 1.17–1.17.1
+            Self::V1p18 => Some(PackFormatVersion::Single(9)),               // 1.18.2
+            Self::V1p19 => Some(PackFormatVersion::Single(12)),              // 1.19.4
+            Self::V1p20 => Some(PackFormatVersion::Single(15)),              // 1.20–1.20.1
+            Self::V1p21 => Some(PackFormatVersion::Single(48)),              // 1.21–1.21.1
+            Self::V1p21_2 => Some(PackFormatVersion::Single(57)),            // 1.21.2–1.21.3
+            Self::V1p21_4 => Some(PackFormatVersion::Single(61)),            // 1.21.4
+            Self::V1p21_5 => Some(PackFormatVersion::Single(71)),            // 1.21.5
+            Self::V1p21_6 => Some(PackFormatVersion::Single(80)),            // 1.21.6
+            Self::V1p21_7 => Some(PackFormatVersion::Single(81)),            // 1.21.7–1.21.8
+            Self::V1p21_9 => Some(PackFormatVersion::MajorMinor {
+                major: 88,
+                minor: 0,
+            }), // 1.21.9–1.21.10
+            Self::V1p21_11 => Some(PackFormatVersion::MajorMinor {
+                major: 94,
+                minor: 1,
+            }), // 1.21.11
+            Self::V26p1 => Some(PackFormatVersion::MajorMinor {
+                major: 101,
+                minor: 1,
+            }), // 26.1–26.1.2
+            Self::V26p2 => Some(PackFormatVersion::MajorMinor {
+                major: 107,
+                minor: 1,
+            }), // 26.2
+            Self::V26p3 => Some(PackFormatVersion::MajorMinor {
+                major: 121,
+                minor: 0,
+            }), // 26.3
         }
     }
 
