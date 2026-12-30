@@ -3,13 +3,13 @@
 
 use super::{
     CONTROL_WIDTH, NavigationFrame, TITLE_BAR_HEIGHT, TITLE_BAR_START, TRAFFIC_LIGHT_INSET,
-    TitleNavigation, brand_mark, breadcrumb, drag_region, macos_fullscreen_controls, title_tools,
-    title_tools::TOOL_HEIGHT, window_controls,
+    TitleNavigation, brand_mark, breadcrumb, caption_buttons, drag_region,
+    macos_fullscreen_controls, title_tools, title_tools::TOOL_HEIGHT, window_controls,
 };
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex,
-    tokens, v_flex,
+    ActiveTheme, AnyElement, App, Decorations, Div, Entity, Pixels, SharedString, Stateful, Window,
+    div, h_flex, tokens, v_flex,
 };
 
 struct Bar {
@@ -176,6 +176,16 @@ pub(super) fn menu_start(detail: bool) -> Pixels {
     title_inset() + tokens::NAV_TITLE_MIN_DRAG + path_width(detail)
 }
 
+pub(super) fn title_bar_width(window: &Window) -> Pixels {
+    let width = window.viewport_size().width;
+    let Decorations::Client { tiling } = window.window_decorations() else {
+        return width;
+    };
+    let padding = gpui_kit::component::window_paddings(window);
+    let borders = f32::from(!tiling.left) + f32::from(!tiling.right);
+    width - padding.left - padding.right - tokens::WINDOW_FRAME_BORDER * borders
+}
+
 fn side() -> Div {
     h_flex().flex_1().min_w_0().h_full()
 }
@@ -185,12 +195,10 @@ fn macos_fullscreen(window: &Window) -> bool {
 }
 
 pub(super) fn title_tools_width(window: &Window) -> Pixels {
-    let controls = if !cfg!(target_os = "macos") {
-        CONTROL_WIDTH * 3.
-    } else if macos_fullscreen(window) {
+    let controls = if macos_fullscreen(window) {
         CONTROL_WIDTH * 2.
     } else {
-        Pixels::ZERO
+        CONTROL_WIDTH * caption_buttons(window).map_or(0, Iterator::count) as f32
     };
     controls + TOOL_HEIGHT + tokens::NAV_TITLE_GUTTER * 2.
 }

@@ -152,8 +152,34 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
             app.update(|cx| crate::i18n::set_language(language, cx));
             check_language(window, language);
         }
+        check_decoration_changes(window);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     })
+}
+
+fn check_decoration_changes(window: &mut VisualTestContext) {
+    let handle = window.update(|w, _| w.window_handle());
+    let client = gpui::Decorations::Client {
+        tiling: gpui::Tiling::default(),
+    };
+    let tiled = gpui::Decorations::Client {
+        tiling: gpui::Tiling {
+            left: true,
+            ..Default::default()
+        },
+    };
+    window.simulate_resize(size(px(800.), px(640.)));
+    for decorations in [client, tiled, gpui::Decorations::Server] {
+        window.simulate_window_decorations_change(handle, decorations);
+        draw(window);
+        check_title_fit(window, 800.);
+        if cfg!(target_os = "linux") {
+            assert_eq!(
+                window.debug_bounds("shell-close").is_some(),
+                decorations != gpui::Decorations::Server
+            );
+        }
+    }
 }
 
 fn check_language(window: &mut VisualTestContext, language: LauncherLanguage) {
@@ -179,7 +205,9 @@ fn check_language_width(window: &mut VisualTestContext, language: LauncherLangua
     check_title_fit(window, width);
     let before = bounds(window, "top-navigation");
     let visible = captions(window);
-    if width == 640. {
+    if width == 640.
+        && (language == LauncherLanguage::English || window.debug_bounds("shell-close").is_some())
+    {
         assert_eq!(visible, vec![Page::Settings], "{language:?} at {width}");
     }
     if visible.len() == 1 {
@@ -207,13 +235,14 @@ fn check_title_fit(window: &mut VisualTestContext, width: f32) {
     let menu = bounds(window, "top-navigation");
     let download = bounds(window, "download-center-trigger");
     let drag = bounds(window, "shell-title-bar-drag");
-    let centered = px(width / 2.);
+    let title = bounds(window, "shell-title-bar");
+    let centered = title.center().x;
     let before_download = download.left() - px(8.) - menu.size.width / 2.;
     assert!(
         (menu.center().x - centered.min(before_download)).abs() <= px(1.),
         "{menu:?} / {download:?} at {width}"
     );
-    assert_eq!(menu.top(), px(0.));
+    assert_eq!(menu.top(), title.top());
     assert_eq!(menu.size.height, TITLE_BAR_HEIGHT);
     assert!(drag.size.width >= px(54.));
     assert!(download.left() >= menu.right(), "{menu:?} / {download:?}");

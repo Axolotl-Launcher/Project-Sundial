@@ -3,7 +3,7 @@
 
 use super::{
     NavigationFrame,
-    title_bar::{menu_start, title_tools_width},
+    title_bar::{menu_start, title_bar_width, title_tools_width},
 };
 use crate::prelude::*;
 use crate::{
@@ -51,6 +51,10 @@ impl Tab {
         self.text + tokens::COMPACT_INLINE_GAP
     }
 
+    fn caption_transition() -> Transition {
+        Transition::new(motion::EXIT_DURATION).easing(motion::DECELERATE_MID)
+    }
+
     fn animate(&mut self, show: bool, hovered: bool, window: &mut Window, cx: &mut App) {
         let slide = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN);
         self.emphasis = transition(
@@ -60,7 +64,7 @@ impl Tab {
             window,
             cx,
         );
-        let fade = Transition::new(motion::EXIT_DURATION).easing(motion::DECELERATE_MID);
+        let fade = Self::caption_transition();
         self.hover = transition(
             (self.id, "hover"),
             f32::from(hovered),
@@ -71,16 +75,19 @@ impl Tab {
         self.reveal = transition((self.id, "caption"), f32::from(show), fade, window, cx);
     }
 
-    fn fit(tabs: &mut [Self], available: Pixels, adaptive: bool) {
+    fn fit(tabs: &mut [Self], available: Pixels, adaptive: bool, labels: f32) {
         let count = tabs.len() as f32;
         let (fixed, weight) = if adaptive {
             let sum = tabs.iter().map(|tab| tab.reveal).sum::<f32>();
-            (tabs.iter().map(Tab::caption_width).max(), sum.max(1.))
+            (
+                tabs.iter().map(Tab::caption_width).max(),
+                sum.max(f32::EPSILON),
+            )
         } else {
             (None, 1.)
         };
         for tab in tabs.iter_mut() {
-            tab.reveal /= weight;
+            tab.reveal = tab.reveal / weight * labels;
             tab.width = fixed.unwrap_or_else(|| tab.caption_width()) * tab.reveal;
         }
         let captions = tabs.iter().map(|tab| tab.width).sum::<Pixels>();
@@ -130,7 +137,7 @@ impl MenuSpace {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let viewport = window.viewport_size().width;
+        let viewport = title_bar_width(window);
         let separate = frame.separate == 1.;
         let start = menu_start(detail);
         let tools = title_tools_width(window);
@@ -207,13 +214,20 @@ impl TopNavigation {
         let expanded = hovered.unwrap_or(selected);
         for tab in &mut menu.tabs {
             tab.animate(
-                labels && (!adaptive || tab.id == expanded),
+                !adaptive || tab.id == expanded,
                 hovered == Some(tab.id),
                 window,
                 cx,
             );
         }
-        Tab::fit(&mut menu.tabs, available, adaptive);
+        let label_reveal = transition(
+            "top-navigation-labels",
+            f32::from(labels),
+            Tab::caption_transition(),
+            window,
+            cx,
+        );
+        Tab::fit(&mut menu.tabs, available, adaptive, label_reveal);
         if adaptive && labels {
             let caption = menu
                 .tabs

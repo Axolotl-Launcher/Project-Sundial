@@ -50,6 +50,7 @@ pub(super) const NAV_TEXT_OFFSET: Pixels = px(2.);
 pub(super) const NAV_DIVIDER: Pixels = px(10.);
 pub(super) const NAV_DIVIDER_HEIGHT: Pixels = px(17.);
 pub(super) const NAV_TITLE_GUTTER: Pixels = px(8.);
+pub(super) const WINDOW_FRAME_BORDER: Pixels = px(1.);
 pub(super) const NAV_TITLE_TOOL_GAP: Pixels = px(6.);
 pub(super) const NAV_TITLE_MIN_DRAG: Pixels = px(54.);
 pub(super) const NAV_COLUMN_MIN: Pixels = px(32.);

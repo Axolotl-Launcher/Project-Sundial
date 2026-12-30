@@ -252,7 +252,7 @@ impl Control {
     }
 }
 
-fn window_controls(window: &Window, cx: &App) -> Option<AnyElement> {
+fn caption_buttons(window: &Window) -> Option<impl Iterator<Item = Control>> {
     if cfg!(target_os = "macos") {
         return None;
     }
@@ -271,16 +271,16 @@ fn window_controls(window: &Window, cx: &App) -> Option<AnyElement> {
         supported.maximize.then_some(maximize),
         Some(Control::Close),
     ];
+    Some(controls.into_iter().flatten())
+}
+
+fn window_controls(window: &Window, cx: &App) -> Option<AnyElement> {
+    let controls = caption_buttons(window)?;
     Some(
         h_flex()
             .h_full()
             .flex_shrink_0()
-            .children(
-                controls
-                    .into_iter()
-                    .flatten()
-                    .map(|control| caption_button(control, cx)),
-            )
+            .children(controls.map(|control| caption_button(control, cx)))
             .into_any_element(),
     )
 }
