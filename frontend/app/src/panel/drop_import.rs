@@ -14,7 +14,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_scheduler::FrontendScheduler;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, ExternalPaths, Placement, Window, WindowExt, px, rems};
+use axlauncher_ui::{Context, ExternalPaths, Window, WindowExt, open_quiet_dialog, px};
 
 use crate::{
     i18n::{interpolate, tr},
@@ -183,30 +183,19 @@ impl RootView {
             form.load_worlds(window, cx);
             form
         });
-        let narrow = window.viewport_size().width < px(920.);
-        let placement = if narrow {
-            Placement::Bottom
-        } else {
-            Placement::Right
-        };
-        window.open_sheet_at(placement, cx, move |sheet, window, cx| {
-            let sheet = if narrow {
-                sheet.size(window.viewport_size().height * 0.8)
-            } else {
-                sheet.size(rems(26.))
-            };
+        open_quiet_dialog(window, cx, move |dialog, window, cx| {
+            let viewport = window.viewport_size();
             let confirm = Self::confirmation(root.clone());
             let (body, footer) = form.update(cx, |form, cx| {
                 (
                     form.body(cx)
-                        .id("tray-drop")
-                        .min_h_full()
+                        .id("import-drop")
                         .on_drop(cx.listener(Review::append_drop)),
                     form.footer(cx, confirm),
                 )
             });
-            sheet
-                .resizable(false)
+            dialog
+                .width(px(600.).min(viewport.width - px(48.)))
                 .title(tr(cx, "drop.title"))
                 .child(body)
                 .footer(footer)

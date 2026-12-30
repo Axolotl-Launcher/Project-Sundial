@@ -74,7 +74,7 @@ impl Review {
         cx: &mut App,
     ) {
         if let Some(selection) = self.selection() {
-            window.close_sheet(cx);
+            window.close_dialog(cx);
             confirm(selection, window, cx);
         }
     }
@@ -241,7 +241,7 @@ impl Review {
     ) -> Div {
         let cancel = secondary_button("drop-cancel", false, cx)
             .label(tr(cx, "modpacks.cancel"))
-            .on_click(|_, window, cx| window.close_sheet(cx));
+            .on_click(|_, window, cx| window.close_dialog(cx));
         let disabled = !self.can_import();
         let submit = primary_button("drop-import", disabled, cx)
             .label(tr(cx, "drop.start"))

@@ -111,7 +111,7 @@ impl Review {
             && self.batch.packs.is_empty()
             && self.batch.skipped.is_empty()
         {
-            window.close_sheet(cx);
+            window.close_dialog(cx);
         }
         cx.refresh_windows();
     }
