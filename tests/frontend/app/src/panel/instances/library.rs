@@ -102,7 +102,7 @@ fn library_resizes_filters_and_opens_the_selected_tile() {
     let cover = window.debug_bounds("tile-cover:Alpha").unwrap();
     window.simulate_click(cover.center(), Modifiers::default());
     app.read(|cx| assert!(matches!(view.read(cx).page, Page::InstanceContent(_))));
-    click(&mut window, "instance-content-back");
+    click(&mut window, "navigate-back");
     wait_for(&mut window, "instance-tile:Alpha");
     assert!(window.debug_bounds("instance-tile:Beta").is_none());
     app.quit();
@@ -232,6 +232,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     window.simulate_resize(size(px(720.), px(620.)));
     let directory = app.read(|cx| {
         view.read(cx)

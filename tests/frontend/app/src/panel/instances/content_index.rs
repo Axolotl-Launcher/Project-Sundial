@@ -61,6 +61,7 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
     })
     .unwrap();
     let mut window = gpui::VisualTestContext::from_window(handle, &app);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     let (panel, origin) = app.read(|cx| (view.read(cx).content_index.clone(), view.read(cx).page));
     let offset = point(px(0.), px(-480.));
     app.update(|cx| {

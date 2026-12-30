@@ -66,6 +66,8 @@ fn bounds(window: &mut VisualTestContext, id: &'static str) -> Bounds<Pixels> {
         .unwrap_or_else(|| panic!("missing {id}"))
 }
 
+const MENU_ITEMS: usize = super::PRIMARY.len() + super::FOOTER.len();
+
 fn captions(window: &mut VisualTestContext) -> Vec<Page> {
     [
         (Page::Home, "navigate-home-caption"),
@@ -75,6 +77,10 @@ fn captions(window: &mut VisualTestContext) -> Vec<Page> {
         (Page::Rooms, "navigate-rooms-caption"),
         (Page::Lab, "navigate-lab-caption"),
         (Page::Settings, "navigate-settings-caption"),
+        #[cfg(feature = "dev-tools")]
+        (Page::Debug, "navigate-debug-caption"),
+        #[cfg(feature = "dev-tools")]
+        (Page::ComponentPreview, "navigate-component-preview-caption"),
     ]
     .into_iter()
     .filter_map(|(p, id)| window.debug_bounds(id).map(|_| p))
@@ -98,6 +104,7 @@ fn assert_underline(window: &mut VisualTestContext, page: Page) {
 fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui::Result<()> {
     with_shell(|_, window, _| {
         position(window, false);
+        check_account_spacing(window, 16.);
         assert!(find_element_bounds(window, "navigation-separate").is_none());
         click(window, "navigation-labels");
         let rail = element_bounds(window, "main-sidebar");
@@ -123,6 +130,13 @@ fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui
     })
 }
 
+fn check_account_spacing(window: &mut VisualTestContext, gap: f32) {
+    if let Some(minimize) = window.debug_bounds("shell-minimize") {
+        let account = bounds(window, "title-account-slot");
+        assert_eq!(minimize.left() - account.right(), px(gap));
+    }
+}
+
 #[test]
 fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -> gpui::Result<()> {
     with_shell(|app, window, view| {
@@ -143,6 +157,17 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
 }
 
 fn check_language(window: &mut VisualTestContext, language: LauncherLanguage) {
+    let initial = window.update(|_, cx| crate::main_window_options(cx).window_bounds.unwrap());
+    let viewport = initial.get_bounds().size;
+    assert_eq!(viewport, size(px(1260.), px(840.)));
+    window.simulate_resize(viewport);
+    draw(window);
+    check_title_fit(window, viewport.width.into());
+    assert_eq!(
+        captions(window).len(),
+        MENU_ITEMS,
+        "{language:?} at startup"
+    );
     for width in [640., 720., 820., 1128., 1600.] {
         check_language_width(window, language, width);
     }
@@ -171,10 +196,10 @@ fn check_language_width(window: &mut VisualTestContext, language: LauncherLangua
         draw(window);
         assert_eq!(captions(window), vec![Page::Settings]);
     } else {
-        assert_eq!(visible.len(), 7, "{language:?} at {width}");
+        assert_eq!(visible.len(), MENU_ITEMS, "{language:?} at {width}");
     }
     if width == 1600. {
-        assert_eq!(visible.len(), 7);
+        assert_eq!(visible.len(), MENU_ITEMS);
     }
 }
 
@@ -264,8 +289,9 @@ fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>
 fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        window.simulate_resize(size(px(720.), px(560.)));
-        for _ in 0..2 {
+        for (separate, gap) in [(false, 8.), (true, 16.)] {
+            check_account_spacing(window, gap);
+            window.simulate_resize(size(px(720.), px(560.)));
             click(window, "navigate-home");
             click(window, "home-empty-primary");
             let submit = element_bounds(window, "new-profile-create");
@@ -274,10 +300,14 @@ fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Re
                 "{submit:?}"
             );
             assert_underline(window, Page::Home);
-            let back = element_bounds(window, "navigate-back");
-            let row = bounds(window, "top-navigation");
-            assert!(back.bottom() <= TITLE_BAR_HEIGHT);
-            assert!(back.bottom() <= row.top() || back.right() <= row.left());
+            check_detail_title(window, separate);
+            let logo = bounds(window, "title-brand-logo");
+            window.simulate_resize(size(px(1600.), px(840.)));
+            draw(window);
+            check_detail_title(window, true);
+            assert_eq!(bounds(window, "title-brand-logo"), logo);
+            window.simulate_resize(size(px(720.), px(560.)));
+            draw(window);
             click(window, "navigate-back");
             app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
             assert!(window.debug_bounds("navigate-back").is_none());
@@ -286,6 +316,29 @@ fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Re
             click(window, "navigation-separate");
         }
     })
+}
+
+fn check_detail_title(window: &mut VisualTestContext, show_name: bool) {
+    let logo = bounds(window, "title-brand-logo");
+    let back = bounds(window, "navigate-back");
+    let path = bounds(window, "page-breadcrumbs");
+    let row = bounds(window, "top-navigation");
+    assert_eq!(window.debug_bounds("title-brand-name").is_some(), show_name);
+    assert!(logo.right() <= back.left() && back.right() <= path.left());
+    assert!(back.bottom() <= TITLE_BAR_HEIGHT && path.size.width > px(0.));
+    assert!(path.bottom() <= row.top() || path.right() <= row.left());
+    window.update(|w, cx| {
+        let nodes = accessibility_snapshots(w);
+        let current = nodes
+            .iter()
+            .find(|node| node.path().last() == Some(&gpui::ElementId::from("current-page")))
+            .unwrap();
+        assert_eq!(current.label(), Some(crate::i18n::tr(cx, "library.new")));
+        assert!(!nodes.iter().any(|node| {
+            node.path()
+                .contains(&gpui::ElementId::from("creation-back"))
+        }));
+    });
 }
 
 #[path = "adaptive/motion.rs"]

@@ -3605,7 +3605,7 @@ summary = "Maximum waiting event subscriptions."
 name = "WINDOW_HEIGHT"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "820."
+value = "840."
 summary = "Initial window height."
 
 [[parameter]]
@@ -3626,7 +3626,7 @@ summary = "Minimum window width."
 name = "WINDOW_WIDTH"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "1080."
+value = "1260."
 summary = "Initial window width."
 
 [[parameter]]

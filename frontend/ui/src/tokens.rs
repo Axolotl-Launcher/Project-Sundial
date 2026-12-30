@@ -54,7 +54,6 @@ pub(super) const NAV_TITLE_TOOL_GAP: Pixels = px(6.);
 pub(super) const NAV_TITLE_MIN_DRAG: Pixels = px(54.);
 pub(super) const NAV_COLUMN_MIN: Pixels = px(32.);
 pub(super) const NAV_CAPTION_SMALL: Pixels = px(12.);
-pub(super) const NAV_TITLE_COMPACT: Pixels = px(800.);
 pub(super) const SETTINGS_ICON_MIN_WIDTH: Pixels = px(600.);
 pub(super) const PAGE_MIN_HEIGHT: Pixels = px(480.);
 pub(super) const SIDEBAR_WIDTH: Pixels = px(72.);

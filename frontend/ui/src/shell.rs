@@ -94,7 +94,7 @@ pub struct TitleNavigation {
     pub trail: Div,
 }
 
-fn title_tools(tools: Vec<AnyElement>, before_controls: bool, cx: &App) -> Div {
+fn title_tools(tools: Vec<AnyElement>) -> Div {
     let has_tools = !tools.is_empty();
     h_flex()
         .h_full()
@@ -102,9 +102,6 @@ fn title_tools(tools: Vec<AnyElement>, before_controls: bool, cx: &App) -> Div {
         .gap(TOOLS_GAP)
         .children(tools)
         .when(has_tools, |row| row.pr(TOOLS_END))
-        .when(has_tools && before_controls, |row| {
-            row.child(div().w(px(1.)).h(px(16.)).bg(cx.theme().border))
-        })
 }
 
 fn macos_fullscreen_controls(
@@ -169,7 +166,26 @@ fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> cr
         })
 }
 
-fn brand_mark(brand: SharedString, show: bool, window: &mut Window, cx: &mut App) -> Div {
+fn brand_mark(
+    brand: SharedString,
+    room: Option<crate::Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let mut style = window.text_style();
+    style.font_weight = crate::FontWeight::BOLD;
+    let text = window.text_system().shape_line(
+        brand.clone(),
+        BRAND_TEXT,
+        &[style.to_run(brand.len())],
+        None,
+    );
+    let needed = TITLE_BAR_START
+        + BRAND_MARK_SIZE
+        + BRAND_GAP
+        + text.width.ceil()
+        + crate::tokens::NAV_TITLE_GUTTER;
+    let show = room.is_none_or(|width| width >= needed);
     let reveal = layout::title_reveal("title-brand", show, window, cx);
     h_flex()
         .min_w_0()
@@ -186,14 +202,6 @@ fn brand_mark(brand: SharedString, show: bool, window: &mut Window, cx: &mut App
                 ),
         )
         .when(reveal > 0., |row| {
-            let mut style = window.text_style();
-            style.font_weight = crate::FontWeight::BOLD;
-            let text = window.text_system().shape_line(
-                brand.clone(),
-                BRAND_TEXT,
-                &[style.to_run(brand.len())],
-                None,
-            );
             row.child(
                 layout::revealing_row(reveal)
                     .debug_selector(|| "title-brand-name".into())

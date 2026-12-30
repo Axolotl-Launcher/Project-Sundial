@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{NavigationFrame, title_bar::title_tools_width};
+use super::{
+    NavigationFrame,
+    title_bar::{menu_start, title_tools_width},
+};
 use crate::prelude::*;
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, Entity, FontWeight, Icon, Pixels, Placement,
@@ -129,14 +132,7 @@ impl MenuSpace {
     ) -> Self {
         let viewport = window.viewport_size().width;
         let separate = frame.separate == 1.;
-        let path = tokens::NAV_TITLE_GUTTER + tokens::CONTROL_HEIGHT + tokens::NAV_ROW_HEIGHT;
-        let start = tokens::NAV_TITLE_MIN_DRAG
-            + path * f32::from(detail)
-            + if cfg!(target_os = "macos") {
-                super::TRAFFIC_LIGHT_INSET
-            } else {
-                Pixels::ZERO
-            };
+        let start = menu_start(detail);
         let tools = title_tools_width(window);
         let minimum = required + tokens::NAV_DIVIDER;
         let room = if separate {

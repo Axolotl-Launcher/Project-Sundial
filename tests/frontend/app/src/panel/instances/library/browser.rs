@@ -58,7 +58,8 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     wait_for(&mut window, "content-index-toolbar");
     assert_eq!(app.read(|cx| view.read(cx).page), page);
     click(&mut window, "content-index-browse");
-    wait_for(&mut window, "instance-origin");
+    wait_for(&mut window, "current-destination");
+    assert!(window.debug_bounds("instance-origin").is_none());
     click(&mut window, "navigate-back");
     wait_for(&mut window, "content-index-toolbar");
     assert_eq!(app.read(|cx| view.read(cx).page), page);

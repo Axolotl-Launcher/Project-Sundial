@@ -240,7 +240,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         for width in (640..=1800).step_by(40) {
             resize(window, width as f32);
             let name = window.debug_bounds("title-account-name").is_some();
-            let all = captions(window).len() == 7;
+            let all = captions(window).len() == MENU_ITEMS;
             assert!(!name || all, "account expanded before tabs at {width}");
             menu_first |= !name && all;
             check_title_fit(window, width as f32);

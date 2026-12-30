@@ -9,7 +9,7 @@ use super::{
 use crate::prelude::*;
 use crate::{
     ActiveTheme, AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex,
-    px, tokens, v_flex,
+    tokens, v_flex,
 };
 
 struct Bar {
@@ -29,12 +29,10 @@ pub fn shell_title_bar(
     cx: &mut App,
 ) -> Div {
     let shared = menu.is_some() && frame.separate < 1.;
-    let show_brand = !shared
-        || (navigation.is_none()
-            && frame.menu_left >= CONTROL_WIDTH * 4.
-            && window.viewport_size().width >= tokens::NAV_TITLE_COMPACT);
+    let brand_width =
+        shared.then(|| frame.menu_left - title_inset() - path_width(navigation.is_some()));
     let bar = Bar {
-        brand: brand_mark(brand.into(), show_brand, window, cx),
+        brand: brand_mark(brand.into(), brand_width, window, cx),
         tools,
         labels,
         dragging: window.use_keyed_state("shell-title-bar-drag", cx, |_, _| false),
@@ -106,7 +104,7 @@ impl Bar {
                     .min_w(tokens::NAV_TITLE_MIN_DRAG)
                     .flex_1(),
             )
-            .child(title_tools(self.tools, controls.is_some(), cx))
+            .child(title_tools(self.tools))
             .children(controls)
     }
 
@@ -118,26 +116,27 @@ impl Bar {
         cx: &App,
     ) -> Stateful<Div> {
         let base = self.base();
-        let start = if cfg!(target_os = "macos") {
-            TRAFFIC_LIGHT_INSET
-        } else {
-            px(0.)
-        };
-        let mut left = h_flex()
+        let left = h_flex()
             .h_full()
             .w(frame.menu_left)
             .flex_shrink_0()
-            .pl(start);
+            .pl(title_inset());
         let drag = drag_region("shell-title-bar-drag", &self.dragging, window)
-            .flex_1()
-            .min_w(tokens::NAV_TITLE_MIN_DRAG);
-        left = if let Some(nav) = navigation {
-            left.pl(start + tokens::NAV_TITLE_GUTTER)
-                .children(nav.back)
-                .child(nav.trail.mt(tokens::NAV_TEXT_OFFSET))
-                .child(drag)
+            .min_w(tokens::NAV_TITLE_MIN_DRAG)
+            .pl(TITLE_BAR_START)
+            .child(self.brand);
+        let left = if let Some(nav) = navigation {
+            let available = frame.menu_left - title_inset() - path_width(true);
+            left.child(
+                drag.pr(tokens::NAV_TITLE_GUTTER)
+                    .flex_shrink_0()
+                    .max_w(available),
+            )
+            .children(nav.back.map(|back| back.flex_shrink_0()))
+            .child(nav.trail.mt(tokens::NAV_TEXT_OFFSET))
+            .child(drag_region("shell-title-bar-path-drag", &self.dragging, window).flex_1())
         } else {
-            left.child(drag.pl(TITLE_BAR_START).child(self.brand))
+            left.child(drag.flex_1())
         };
         let mut right = side().debug_selector(|| "shell-end".into()).justify_end();
         let tools = h_flex()
@@ -159,6 +158,22 @@ impl Bar {
             .child(div().w(frame.menu_width).flex_shrink_0())
             .child(right)
     }
+}
+
+fn title_inset() -> Pixels {
+    if cfg!(target_os = "macos") {
+        TRAFFIC_LIGHT_INSET
+    } else {
+        Pixels::ZERO
+    }
+}
+
+fn path_width(detail: bool) -> Pixels {
+    (tokens::NAV_TITLE_GUTTER + tokens::CONTROL_HEIGHT + tokens::NAV_ROW_HEIGHT) * f32::from(detail)
+}
+
+pub(super) fn menu_start(detail: bool) -> Pixels {
+    title_inset() + tokens::NAV_TITLE_MIN_DRAG + path_width(detail)
 }
 
 fn side() -> Div {

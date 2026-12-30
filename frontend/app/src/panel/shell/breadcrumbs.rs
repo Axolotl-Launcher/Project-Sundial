@@ -46,7 +46,7 @@ impl RootView {
             .debug_selector(|| "navigate-back".into())
             .on_click(cx.listener(|view, _, window, cx| view.go_back(window, cx)))
         });
-        let items = detail.unwrap_or_else(|| {
+        let mut items = detail.unwrap_or_else(|| {
             vec![
                 breadcrumb_item("current-page", self.page.label(cx), true, cx)
                     .debug_selector(|| "current-page".into())
@@ -55,12 +55,7 @@ impl RootView {
             ]
         });
         let trail = if top {
-            let parent = items
-                .into_iter()
-                .rev()
-                .nth(1)
-                .map(|item| item.flex_shrink_1());
-            breadcrumb(parent, cx)
+            breadcrumb(items.pop(), cx)
         } else {
             breadcrumb(items, cx)
         }
@@ -78,7 +73,8 @@ impl RootView {
             Self::library_link(cx),
             self.catalog_parent(Some(id), cx)
                 .debug_selector(|| "instance-origin".into()),
-            breadcrumb_item("current-destination", title, true, cx),
+            breadcrumb_item("current-destination", title, true, cx)
+                .debug_selector(|| "current-destination".into()),
         ])
     }
 
