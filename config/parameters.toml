@@ -3189,6 +3189,13 @@ value = "16 * 1024 * 1024"
 summary = "Maximum font face bytes."
 
 [[parameter]]
+name = "MAX_CACHED_DIGESTS"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "number"
+value = "2"
+summary = "Maximum number of extracted Lab Minecraft bundle versions kept in the machine cache."
+
+[[parameter]]
 name = "STAGING_MAX_AGE"
 owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
 kind = "duration"

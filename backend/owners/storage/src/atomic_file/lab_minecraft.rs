@@ -14,15 +14,19 @@ use crate::{DataDir, DataPath, ScratchSpace, is_real_directory};
 
 const CACHE_DIRECTORY: &str = "lab-minecraft";
 const LOCK_FILE: &str = ".lock";
+const LEASE_FILE: &str = ".lease";
 const STAGING_PREFIX: &str = ".staging-";
 const STAGING_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const MAX_CACHED_DIGESTS: usize = 2;
 
 /// An extracted Lab Minecraft bundle root that stays alive while held.
 ///
 /// The root lives in the verified machine cache when available, otherwise in
-/// a private scratch directory that is removed on drop.
+/// a private scratch directory that is removed on drop. Cached roots hold a
+/// shared lease so eviction skips them while a process still reads from them.
 pub struct LabMinecraft {
     root: PathBuf,
+    _lease: Option<fs::File>,
     _scratch: Option<tempfile::TempDir>,
 }
 
@@ -36,8 +40,9 @@ impl LabMinecraft {
 /// Verified extraction of the embedded Minecraft data bundle, with scratch fallback.
 pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
     match cached(data) {
-        Ok(root) => Ok(LabMinecraft {
+        Ok((root, lease)) => Ok(LabMinecraft {
             root,
+            _lease: Some(lease),
             _scratch: None,
         }),
         Err(error) => {
@@ -49,13 +54,14 @@ pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
             minecraft::unpack_into(scratch.path())?;
             Ok(LabMinecraft {
                 root: scratch.path().to_path_buf(),
+                _lease: None,
                 _scratch: Some(scratch),
             })
         }
     }
 }
 
-fn cached(data: &DataDir) -> io::Result<PathBuf> {
+fn cached(data: &DataDir) -> io::Result<(PathBuf, fs::File)> {
     let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
     ensure_directory(&parent)?;
     let digest = minecraft::archive_digest_hex()?;
@@ -63,16 +69,18 @@ fn cached(data: &DataDir) -> io::Result<PathBuf> {
     let _lock = lock_directory(&parent)?;
     let exists = target_is_real_directory(&target)?;
     if exists && minecraft::verify(&target).is_ok() {
-        prune_stale_staging(&parent);
-        return Ok(target);
+        let lease = open_lease(&target)?;
+        prune(&parent, digest);
+        return Ok((target, lease));
     }
     if exists {
         tracing::debug!("rebuilding the Lab Minecraft data cache");
         fs::remove_dir_all(&target)?;
     }
     publish(&parent, &target)?;
-    prune_stale_staging(&parent);
-    Ok(target)
+    let lease = open_lease(&target)?;
+    prune(&parent, digest);
+    Ok((target, lease))
 }
 
 fn target_is_real_directory(path: &Path) -> io::Result<bool> {
@@ -94,7 +102,36 @@ fn lock_directory(parent: &Path) -> io::Result<fs::File> {
         .create(true)
         .truncate(false)
         .open(parent.join(LOCK_FILE))?;
-    file.lock()?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(io::Error::new(
+            io::ErrorKind::ResourceBusy,
+            "the Lab Minecraft data cache is being updated by another process",
+        )),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+fn open_lease(target: &Path) -> io::Result<fs::File> {
+    let file = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(target.join(LEASE_FILE))?;
+    match file.try_lock_shared() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => {
+            return Err(io::Error::new(
+                io::ErrorKind::ResourceBusy,
+                "the Lab Minecraft data cache is being evicted by another process",
+            ));
+        }
+        Err(std::fs::TryLockError::Error(error)) => return Err(error),
+    }
+    if let Err(error) = file.set_modified(SystemTime::now()) {
+        tracing::debug!(%error, "could not update the Lab Minecraft cache lease timestamp");
+    }
     Ok(file)
 }
 
@@ -122,8 +159,11 @@ fn publish(parent: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
-/// Older digest directories stay on disk: an older launcher process may still
-/// hold a handle to one and read its files lazily after a newer version starts.
+fn prune(parent: &Path, current: &str) {
+    prune_stale_staging(parent);
+    prune_old_digests(parent, current);
+}
+
 fn prune_stale_staging(parent: &Path) {
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,
@@ -163,6 +203,70 @@ fn staging_age_seconds(name: &str) -> Option<u64> {
     let created = timestamp.parse::<u64>().ok()?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     Some(now.saturating_sub(created))
+}
+
+/// Keeps the current digest and the most recently used older digests up to
+/// `MAX_CACHED_DIGESTS`. Older directories are removed only when no running
+/// launcher holds their shared lease, so lazy reads stay valid.
+fn prune_old_digests(parent: &Path, current: &str) {
+    let entries = match fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::debug!(%error, "cannot scan the Lab Minecraft cache for old bundles");
+            return;
+        }
+    };
+    let mut candidates: Vec<(SystemTime, PathBuf, String)> = Vec::new();
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !is_digest_name(&name) || name == current {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !is_real_directory(&metadata) {
+            continue;
+        }
+        let used = fs::metadata(path.join(LEASE_FILE))
+            .and_then(|metadata| metadata.modified())
+            .or_else(|_| metadata.modified())
+            .unwrap_or(UNIX_EPOCH);
+        candidates.push((used, path, name));
+    }
+    candidates.sort_by(|left, right| right.0.cmp(&left.0));
+    let keep = MAX_CACHED_DIGESTS.saturating_sub(1);
+    for (_, path, name) in candidates.into_iter().skip(keep) {
+        if remove_unleased_digest(&path) {
+            tracing::debug!(%name, "removed an old Lab Minecraft cache directory");
+        }
+    }
+}
+
+fn is_digest_name(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn remove_unleased_digest(path: &Path) -> bool {
+    let lease = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.join(LEASE_FILE));
+    let Ok(lease) = lease else {
+        return false;
+    };
+    match lease.try_lock() {
+        Ok(()) => {
+            drop(lease);
+            fs::remove_dir_all(path).is_ok()
+        }
+        Err(_) => false,
+    }
 }
 
 fn ensure_directory(directory: &Path) -> io::Result<()> {
