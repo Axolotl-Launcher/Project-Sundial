@@ -93,6 +93,7 @@ impl RootView {
     }
 
     fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        view.configure_backdrop(window, cx);
         view.apply_navigation_layout(cx);
         view.initialize_events(window, cx);
         Self::bind_back_shortcut(window, cx);
@@ -135,6 +136,7 @@ impl RootView {
             page: shell::Page::Home,
             home: home::HomeState::new(cx),
             navigation: shell::Navigation::default(),
+            backdrop: axlauncher_ui::WindowBackgroundAppearance::Opaque,
             settings_search: Self::new_settings_search(window, cx),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
             download_indicator: Self::new_download_indicator(&downloads, cx),

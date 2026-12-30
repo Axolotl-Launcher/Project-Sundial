@@ -45,7 +45,9 @@ pub fn shell_title_bar(
         .w_full()
         .h(TITLE_BAR_HEIGHT + frame.row_height)
         .flex_shrink_0()
-        .bg(cx.theme().title_bar);
+        .when(!cfg!(any(windows, target_os = "macos")), |header| {
+            header.bg(cx.theme().title_bar)
+        });
     let Some(menu) = menu else {
         return header.child(bar.standard(navigation, window, cx));
     };
