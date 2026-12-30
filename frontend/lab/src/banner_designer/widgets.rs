@@ -3,7 +3,6 @@
 
 //! Shared banner designer widgets: previews, headings and dye swatch grids.
 
-use super::icons::item_icon;
 use super::images::BannerImages;
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::{
@@ -11,8 +10,8 @@ use axlauncher_core::desktop::banner_designer::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, ClickEvent, DesignIcon, Div, Entity, FontWeight, Icon,
-    IntoElement, SurfaceLevels, Window, div, img, px, rgb, v_flex,
+    ActiveTheme, AnyElement, App, ClickEvent, DesignIcon, Div, FontWeight, Icon, IntoElement,
+    SurfaceLevels, Window, div, img, px, rgb, v_flex,
 };
 use std::rc::Rc;
 
@@ -93,8 +92,6 @@ fn tick_color(color: DyeColor) -> u32 {
 pub(super) fn color_grid(
     id_prefix: &'static str,
     selected: DyeColor,
-    items: &Entity<crate::banner_designer::icons::ItemIcons>,
-    banner_items: bool,
     on_select: impl Fn(DyeColor, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
@@ -104,11 +101,6 @@ pub(super) fn color_grid(
     for color in DyeColor::ALL {
         let pick = Rc::clone(&on_select);
         let active = color == selected;
-        let item_id = if banner_items {
-            color.banner_item()
-        } else {
-            color.dye_item()
-        };
         grid = grid.child(
             div()
                 .id((id_prefix, color as usize))
@@ -116,7 +108,6 @@ pub(super) fn color_grid(
                 .flex()
                 .items_center()
                 .justify_center()
-                .gap_1()
                 .rounded_md()
                 .border_1()
                 .border_color(if active {
@@ -140,8 +131,7 @@ pub(super) fn color_grid(
                             .text_color(rgb(tick_color(color)))
                             .when(!active, |icon| icon.opacity(0.)),
                     ),
-                )
-                .child(item_icon(items, &item_id, 16., cx)),
+                ),
         );
     }
     grid.into_any_element()

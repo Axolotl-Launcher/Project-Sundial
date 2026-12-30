@@ -95,8 +95,6 @@ impl BannerDesigner {
                 section("banner-designer.create.base-color", cx).child(color_grid(
                     "banner-create-color",
                     this.create_color,
-                    &this.items,
-                    true,
                     move |color, _, cx| BannerDesigner::set_create_color(&color_view, color, cx),
                     cx,
                 )),

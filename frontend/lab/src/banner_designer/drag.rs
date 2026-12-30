@@ -230,12 +230,14 @@ fn layer_text(
         )
         .child(
             h_flex()
+                .min_w_0()
                 .gap(px(6.))
                 .items_center()
                 .child(color_swatch(layer.color, 12., cx))
                 .child(item_icon(items, &layer.color.dye_item(), 14., cx))
                 .child(
                     div()
+                        .min_w_0()
                         .truncate()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)

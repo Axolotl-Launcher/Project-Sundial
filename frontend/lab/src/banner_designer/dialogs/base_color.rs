@@ -71,8 +71,6 @@ impl BannerDesigner {
             .child(color_grid(
                 "banner-base-color",
                 this.base_color,
-                &this.items,
-                true,
                 move |color, window, cx| BannerDesigner::apply_base_color(&view, color, window, cx),
                 cx,
             ))

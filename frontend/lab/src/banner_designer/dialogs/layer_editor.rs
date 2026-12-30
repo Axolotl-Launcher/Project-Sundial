@@ -171,8 +171,6 @@ impl BannerDesigner {
                 section("banner-designer.layer-editor.dye-color", cx).child(color_grid(
                     "banner-layer-color",
                     this.layer_color,
-                    &this.items,
-                    false,
                     move |color, _, cx| BannerDesigner::pick_layer_color(&color_view, color, cx),
                     cx,
                 )),
