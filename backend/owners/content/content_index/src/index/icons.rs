@@ -74,11 +74,16 @@ impl IndexSession<'_> {
     ) -> Result<BTreeSet<ProjectRef>, IndexError> {
         let mut query = self.connection.prepare_cached(ICON_QUERY)?;
         let mut needed = BTreeSet::new();
+        let mut invalid = Vec::new();
         for (project, url) in projects {
             let cached = icon(&mut query, project)?;
-            let missing = icon_needs(self.icons(), project, url, cached);
-            needed.extend(missing.then(|| project.clone()));
+            let (needed_now, invalid_format) =
+                classify_cached_icon(self.icons(), project, url, cached);
+            needed.extend(needed_now.then(|| project.clone()));
+            invalid.extend(invalid_format.map(|format| (project.clone(), format)));
         }
+        drop(query);
+        self.discard_icons(invalid)?;
         Ok(needed)
     }
 
@@ -87,15 +92,42 @@ impl IndexSession<'_> {
         projects: &[ProjectRef],
     ) -> Result<BTreeMap<ProjectRef, PathBuf>, IndexError> {
         let mut query = self.connection.prepare_cached(ICON_QUERY)?;
-        let mut paths = BTreeMap::new();
-        for project in projects {
-            let path = icon(&mut query, project)?
-                .and_then(|(_, format)| format)
-                .map(|format| icon_path(self.icons(), project, format))
-                .filter(|path| path.is_file());
-            paths.extend(path.map(|path| (project.clone(), path)));
-        }
+        let states = projects
+            .iter()
+            .map(|project| -> rusqlite::Result<_> {
+                let cached = icon(&mut query, project)?;
+                Ok((
+                    project.clone(),
+                    project_icon_state(self.icons(), project, cached),
+                ))
+            })
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let paths: BTreeMap<_, _> = states
+            .iter()
+            .filter_map(|(project, state)| {
+                state
+                    .valid()
+                    .map(|format| (project.clone(), icon_path(self.icons(), project, format)))
+            })
+            .collect();
+        let invalid: Vec<_> = states
+            .into_iter()
+            .filter_map(|(project, state)| state.invalid().map(|format| (project, format)))
+            .collect();
+        drop(query);
+        self.discard_icons(invalid)?;
         Ok(paths)
+    }
+
+    fn discard_icons(&self, invalid: Vec<(ProjectRef, IconFormat)>) -> Result<(), IndexError> {
+        for (project, format) in invalid {
+            remove_icon(icon_path(self.icons(), &project, format))?;
+            self.connection.execute(
+                "DELETE FROM project_icon WHERE project_ref = ?1",
+                [project.as_str()],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn store_icon(
@@ -142,15 +174,63 @@ pub(crate) fn commit(
     Ok(())
 }
 
-fn icon_needs(
+#[derive(Clone, Copy)]
+enum ProjectIcon {
+    Valid(IconFormat),
+    Invalid(IconFormat),
+    Missing,
+}
+
+impl ProjectIcon {
+    fn valid(self) -> Option<IconFormat> {
+        match self {
+            Self::Valid(format) => Some(format),
+            Self::Invalid(_) | Self::Missing => None,
+        }
+    }
+
+    fn invalid(self) -> Option<IconFormat> {
+        match self {
+            Self::Invalid(format) => Some(format),
+            Self::Valid(_) | Self::Missing => None,
+        }
+    }
+}
+
+fn classify_cached_icon(
     root: &Path,
     project: &ProjectRef,
     url: &str,
     cached: Option<(String, Option<IconFormat>)>,
-) -> bool {
-    cached.is_none_or(|(source, extension)| {
-        source != url || extension.is_some_and(|format| !icon_path(root, project, format).is_file())
-    })
+) -> (bool, Option<IconFormat>) {
+    match cached {
+        None => (true, None),
+        Some((source, format)) if source == url => match format {
+            Some(format) if icon_file_valid(root, project, format) => (false, None),
+            Some(format) => (true, Some(format)),
+            None => (false, None),
+        },
+        Some(_) => (true, None),
+    }
+}
+
+fn project_icon_state(
+    root: &Path,
+    project: &ProjectRef,
+    cached: Option<(String, Option<IconFormat>)>,
+) -> ProjectIcon {
+    match cached {
+        Some((_, Some(format))) if icon_file_valid(root, project, format) => {
+            ProjectIcon::Valid(format)
+        }
+        Some((_, Some(format))) => ProjectIcon::Invalid(format),
+        _ => ProjectIcon::Missing,
+    }
+}
+
+fn icon_file_valid(root: &Path, project: &ProjectRef, format: IconFormat) -> bool {
+    std::fs::read(icon_path(root, project, format))
+        .is_ok_and(|bytes| IconFormat::sniff(&bytes) == Some(format))
 }
 
 const ICON_QUERY: &str = "SELECT source_url, extension FROM project_icon WHERE project_ref = ?1";

@@ -108,6 +108,49 @@ fn verify_icon_replacement(
 }
 
 #[test]
+fn corrupt_cached_icons_are_discarded_before_reuse() {
+    let directory = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(directory.path()).unwrap();
+    let index = ContentIndex::new(&data);
+    let index = index.session().unwrap();
+    let project = ProjectRef::new(Platform::Modrinth, "corrupt-icon");
+    let projects = std::slice::from_ref(&project);
+    index
+        .store_icon(&project, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    let path = index
+        .project_icons(projects)
+        .unwrap()
+        .remove(&project)
+        .unwrap();
+    std::fs::write(&path, b"<svg/>").unwrap();
+    assert!(index.project_icons(projects).unwrap().is_empty());
+    assert!(!path.exists());
+    assert!(
+        index
+            .icon_needs(&[(project.clone(), URL.into())])
+            .unwrap()
+            .contains(&project)
+    );
+    index
+        .store_icon(&project, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    let replacement = index
+        .project_icons(projects)
+        .unwrap()
+        .remove(&project)
+        .unwrap();
+    std::fs::write(&replacement, b"\xff\xd8\xffjpeg").unwrap();
+    assert!(
+        index
+            .icon_needs(&[(project.clone(), URL.into())])
+            .unwrap()
+            .contains(&project)
+    );
+    assert!(!replacement.exists());
+}
+
+#[test]
 fn configuration_roots_sharing_a_machine_cache_see_the_same_index() {
     let root = tempfile::tempdir().unwrap();
     let first = DataDir::isolated(root.path().join("first")).unwrap();
