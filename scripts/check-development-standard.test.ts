@@ -396,3 +396,39 @@ void test("requires links from AGENTS.md and the lifecycle guide", () => {
   assert.ok(hasProblem(report, `${AGENTS_PATH}: missing link to ${STANDARD_PATH}`));
   assert.ok(hasProblem(report, `${LIFECYCLE_PATH}: missing link to ${STANDARD_PATH}`));
 });
+
+void test("a repeated checklist cannot reuse the first section and its gate", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC + "\n## Lifecycle checklist\n";
+  const report = check(files);
+  assert.ok(hasProblem(report, "duplicate checklist `Lifecycle`"));
+  assert.ok(hasProblem(report, "`## Lifecycle checklist` needs at least 5"));
+});
+
+void test("ignores example checklists and gates while preserving real CRLF entries", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = `${STANDARD_DOC}\n~~~md\n## Example checklist\n- [x] Done\n~~~`.replaceAll("\n", "\r\n");
+  files[PR_TEMPLATE_PATH] = `${TEMPLATE}\n<!--\n${gate("Example")}\n-->`.replaceAll("\n", "\r\n");
+  const expected = check(baseFiles());
+  assert.deepEqual(check(files), expected);
+});
+
+void test("hidden requirements and example gates cannot satisfy the standard", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("TraceContext", "Context")
+    .replace("- [ ] Confirm the lifecycle checklist.", "<!--\n- [ ] Confirm the lifecycle checklist. TraceContext\n-->");
+  files[PR_TEMPLATE_PATH] = TEMPLATE.replace(gate("Lifecycle"), `~~~md\n${gate("Lifecycle")}\n~~~`);
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing required term `TraceContext`"));
+  assert.ok(hasProblem(report, "`## Lifecycle checklist` needs at least 5"));
+  assert.ok(hasProblem(report, "missing unchecked gate for `Lifecycle` checklist"));
+});
+
+void test("a link in a guide example cannot replace the real standard link", () => {
+  const files = baseFiles();
+  files[AGENTS_PATH] = `~~~md\n${files[AGENTS_PATH] ?? ""}\n~~~`;
+  files[LIFECYCLE_PATH] = `<!--\n${files[LIFECYCLE_PATH] ?? ""}\n-->`;
+  const report = check(files);
+  assert.ok(hasProblem(report, `${AGENTS_PATH}: missing link to ${STANDARD_PATH}`));
+  assert.ok(hasProblem(report, `${LIFECYCLE_PATH}: missing link to ${STANDARD_PATH}`));
+});
