@@ -6,7 +6,7 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
-pub(super) fn home_window(
+pub(in crate::panel) fn home_window(
     app: &TestAppContext,
     startup: crate::Startup,
 ) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {

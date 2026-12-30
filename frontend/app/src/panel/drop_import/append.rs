@@ -3,43 +3,51 @@
 
 use super::{Batch, MAX_DROP_FILES, Review, Row};
 use crate::ui_scheduler::submit_window_reply;
-use axlauncher_core::desktop::modpacks::DroppedFile;
+use axlauncher_core::desktop::modpacks::{DroppedFile, ModpackClient};
 use axlauncher_ui::{Context, ExternalPaths, Window};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 impl Batch {
     pub(super) async fn inspect(
-        paths: Vec<std::path::PathBuf>,
-        inspector: axlauncher_core::desktop::modpacks::ModpackClient,
+        paths: Vec<PathBuf>,
+        inspector: ModpackClient,
     ) -> Result<Self, &'static str> {
         let mut batch = Batch::default();
         let single = paths.len() == 1;
         for path in paths {
-            if batch.contains(&path) {
-                continue;
-            }
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            match inspector.inspect_drop(path.clone()).await {
-                Ok(DroppedFile::Pack(pack)) => batch.packs.push((path, pack)),
-                Ok(DroppedFile::Resource(archive)) => batch.resources.push(Row {
-                    source: path,
-                    name,
-                    kind: archive.unambiguous_kind(),
-                    archive,
-                }),
-                Ok(DroppedFile::Shortcut(server)) if single => return Err(server),
-                _ => batch.skipped.push((path, name)),
-            }
+            batch.inspect_path(path, &inspector, single).await?;
         }
         Ok(batch)
     }
-}
 
-impl Batch {
+    async fn inspect_path(
+        &mut self,
+        path: PathBuf,
+        inspector: &ModpackClient,
+        single: bool,
+    ) -> Result<(), &'static str> {
+        if self.contains(&path) {
+            return Ok(());
+        }
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        match inspector.inspect_drop(path.clone()).await {
+            Ok(DroppedFile::Pack(pack)) => self.packs.push((path, pack)),
+            Ok(DroppedFile::Resource(archive)) => self.resources.push(Row {
+                source: path,
+                name,
+                kind: archive.unambiguous_kind(),
+                archive,
+            }),
+            Ok(DroppedFile::Shortcut(server)) if single => return Err(server),
+            _ => self.skipped.push((path, name)),
+        }
+        Ok(())
+    }
+
     fn contains(&self, path: &Path) -> bool {
         self.resources.iter().any(|row| row.source == path)
             || self.packs.iter().any(|(source, _)| source == path)
@@ -58,35 +66,32 @@ impl Review {
         if self.inspecting {
             return;
         }
-        let used = self.batch.resources.len() + self.batch.packs.len() + self.batch.skipped.len();
-        let mut paths_to_inspect = Vec::new();
-        for path in paths.paths() {
-            if !self.batch.contains(path) && !paths_to_inspect.contains(path) {
-                paths_to_inspect.push(path.clone());
-            }
-            if paths_to_inspect.len() + used > MAX_DROP_FILES {
-                return;
-            }
-        }
-        if paths_to_inspect.is_empty() {
+        let Some(paths_to_inspect) = additional_paths(&self.batch, paths.paths()) else {
             return;
-        }
+        };
         self.inspecting = true;
         cx.refresh_windows();
         submit_window_reply(
             &self.ui,
             "append-drop",
             Batch::inspect(paths_to_inspect, self.inspector.clone()),
-            |form, result, window, cx| {
-                form.inspecting = false;
-                if let Ok(extra) = result {
-                    form.extend(extra, window, cx);
-                }
-                cx.refresh_windows();
-            },
+            Self::finish_append,
             window,
             cx,
         );
+    }
+
+    fn finish_append(
+        &mut self,
+        result: Result<Batch, &'static str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.inspecting = false;
+        if let Ok(extra) = result {
+            self.extend(extra, window, cx);
+        }
+        cx.refresh_windows();
     }
 
     fn extend(&mut self, extra: Batch, window: &Window, cx: &mut Context<'_, Self>) {
@@ -99,3 +104,22 @@ impl Review {
         }
     }
 }
+
+fn additional_paths(batch: &Batch, paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    let used = batch.resources.len() + batch.packs.len() + batch.skipped.len();
+    let mut pending = Vec::new();
+    for path in paths {
+        if batch.contains(path) || pending.contains(path) {
+            continue;
+        }
+        if used + pending.len() >= MAX_DROP_FILES {
+            return None;
+        }
+        pending.push(path.clone());
+    }
+    (!pending.is_empty()).then_some(pending)
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/drop_import/append.rs"]
+mod tests;

@@ -364,3 +364,6 @@ fn section_title(title: &'static str, cx: &axlauncher_ui::App) -> Div {
 #[cfg(test)]
 #[path = "../../../../tests/frontend/app/src/panel/home.rs"]
 mod tests;
+
+#[cfg(all(test, debug_assertions))]
+pub(in crate::panel) use tests::home_window;

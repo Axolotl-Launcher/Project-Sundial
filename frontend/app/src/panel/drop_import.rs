@@ -183,14 +183,7 @@ impl RootView {
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let viewport = window.viewport_size();
             let confirm = Self::confirmation(root.clone());
-            let (body, footer) = form.update(cx, |form, cx| {
-                (
-                    form.body(cx)
-                        .id("import-drop")
-                        .on_drop(cx.listener(Review::append_drop)),
-                    form.footer(cx, confirm),
-                )
-            });
+            let (body, footer) = form.update(cx, |form, cx| form.dialog_parts(cx, confirm));
             dialog
                 .width(px(600.).min(viewport.width - px(48.)))
                 .title(tr(cx, "drop.title"))
@@ -374,3 +367,24 @@ impl Review {
         );
     }
 }
+
+impl Review {
+    fn dialog_parts(
+        &self,
+        cx: &Context<'_, Self>,
+        confirm: impl Fn(Selection<'_>, &mut Window, &mut axlauncher_ui::App) + 'static,
+    ) -> (
+        axlauncher_ui::Stateful<axlauncher_ui::Div>,
+        axlauncher_ui::Div,
+    ) {
+        let body = self
+            .body(cx)
+            .id("import-drop")
+            .on_drop(cx.listener(Self::append_drop));
+        (body, self.footer(cx, confirm))
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+#[path = "../../../../tests/frontend/app/src/panel/drop_import.rs"]
+mod tests;
