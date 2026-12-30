@@ -1,15 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared Minecraft data reused across Lab tools.
-//!
-//! The crate embeds one compressed archive of vanilla item manifests, item
-//! tags, localization, potion lists and the item icon atlas. Storage extracts
-//! and verifies the archive; [`Resources`] reads and caches the decoded
-//! documents from the extracted root. Version primitives, atlas rectangles and
-//! name resolution are pure lookups, so callers need no UI toolkit and no
-//! network access.
-
 mod atlas;
 mod bundle;
 mod item_names;
