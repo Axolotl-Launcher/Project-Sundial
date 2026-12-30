@@ -7,8 +7,11 @@ use std::time::{Duration, Instant};
 use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
-use axlauncher_ui::{ExternalPaths, Palette, px, size};
-use gpui::{TestAppContext, VisualTestContext};
+use axlauncher_ui::kit::base::test_support::ElementSnapshot;
+use axlauncher_ui::{
+    ElementId, ExternalPaths, Palette, Role, WindowExt, accessibility_snapshots, px, size,
+};
+use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 
 use crate::panel::home::home_window;
 
@@ -16,8 +19,7 @@ fn wait_for_review(window: &mut VisualTestContext) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        if window.debug_bounds("drop-import").is_some() {
+        if window.update(|w, cx| w.has_active_dialog(cx)) {
             return;
         }
         assert!(Instant::now() < deadline, "drop review did not open");
@@ -25,12 +27,37 @@ fn wait_for_review(window: &mut VisualTestContext) {
     }
 }
 
-fn check_actions(window: &mut VisualTestContext, width: f32) {
+fn action_bounds(nodes: &[ElementSnapshot], name: &'static str, label: &str) -> Bounds<Pixels> {
+    let id = ElementId::from(name);
+    let button = nodes
+        .iter()
+        .find(|node| node.role() == Some(Role::Button) && node.path().contains(&id))
+        .unwrap_or_else(|| panic!("missing review action {name}"));
+    assert_eq!(button.label(), Some(label), "{name}");
+    assert_ne!(button.disabled(), Some(true), "{name}");
+    button.bounds()
+}
+
+fn check_actions(window: &mut VisualTestContext, language: LauncherLanguage, width: f32) {
     window.simulate_resize(size(px(width), px(640.)));
     window.run_until_parked();
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    let cancel = window.debug_bounds("drop-cancel").unwrap();
-    let import = window.debug_bounds("drop-import").unwrap();
+    let (cancel, import) = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(w.has_active_dialog(cx));
+        let nodes = accessibility_snapshots(w);
+        (
+            action_bounds(
+                &nodes,
+                "drop-cancel",
+                crate::i18n::text(language, "modpacks.cancel"),
+            ),
+            action_bounds(
+                &nodes,
+                "drop-import",
+                crate::i18n::text(language, "drop.start"),
+            ),
+        )
+    });
     assert!(cancel.left() >= px(0.) && cancel.right() <= import.left());
     assert!(import.right() <= px(width));
     for bounds in [cancel, import] {
@@ -65,8 +92,8 @@ fn drop_review_keeps_both_actions_visible_when_resized() -> gpui::Result<()> {
             crate::i18n::set_language(language, cx);
             palette.apply(cx);
         });
-        check_actions(&mut window, 640.);
-        check_actions(&mut window, 1128.);
+        check_actions(&mut window, language, 640.);
+        check_actions(&mut window, language, 1128.);
     }
     app.quit();
     Ok(())
