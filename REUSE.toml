@@ -203,7 +203,7 @@ SPDX-License-Identifier = "GPL-3.0-only"
 
 # JSON cannot carry comments.
 [[annotations]]
-path = [".vscode/settings.json", "package.json", "host/*/package.json", "shared/i18n/locales/*.json", "tsconfig.json"]
+path = [".vscode/settings.json", "package.json", "host/*/package.json", "shared/i18n/locales/*.json", "shared/lab-minecraft/sources.json", "tsconfig.json"]
 SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
@@ -312,9 +312,14 @@ SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
-path = ["backend/owners/lab/seed_map/src/assets/**", "frontend/app/assets/player/**", "frontend/lab/src/workshop/assets/*.json", "frontend/lab/src/workshop/assets/cottage.webp", "frontend/lab/src/workshop/assets/texture-atlas.webp", "frontend/lab/src/workshop/assets/particle-bubble.png"]
+path = ["backend/owners/lab/seed_map/src/assets/**", "frontend/app/assets/player/**", "frontend/lab/src/workshop/assets/*.json", "frontend/lab/src/workshop/assets/cottage.webp", "frontend/lab/src/workshop/assets/texture-atlas.webp", "frontend/lab/src/workshop/assets/particle-bubble.png", "shared/lab-minecraft/assets/minecraft-data.tar.gz"]
 SPDX-FileCopyrightText = "Mojang Studios / Microsoft"
 SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"
+
+[[annotations]]
+path = "shared/lab-minecraft/assets/manifest.json"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
+SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = ["frontend/ui/assets/loaders/quilt.svg"]

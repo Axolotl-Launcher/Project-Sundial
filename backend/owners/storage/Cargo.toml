@@ -12,6 +12,7 @@ license.workspace = true
 
 [dependencies]
 axlauncher_attributes = { workspace = true }
+axlauncher_lab_minecraft = { workspace = true }
 axlauncher_spi = { workspace = true }
 axlauncher_storage_layout = { workspace = true }
 cap-fs-ext = { workspace = true }

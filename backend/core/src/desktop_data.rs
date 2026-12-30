@@ -102,6 +102,11 @@ impl DataRoot {
         self.0.game().root()
     }
 
+    // no-trace: Pure DataRoot path accessor with no business operation.
+    pub fn cache(&self) -> &Path {
+        self.0.path(DataPath::Cache)
+    }
+
     pub fn same_content_scope(&self, other: &Self) -> bool {
         self.identity() == other.identity()
             && self.profiles() == other.profiles()

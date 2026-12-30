@@ -902,6 +902,7 @@ dependencies = [
  "axlauncher_install_runtime",
  "axlauncher_instance_content",
  "axlauncher_java_discovery",
+ "axlauncher_lab_minecraft",
  "axlauncher_launch",
  "axlauncher_loader",
  "axlauncher_log_share",
@@ -1150,6 +1151,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
+ "axlauncher_lab_minecraft",
  "axlauncher_render",
  "axlauncher_storage",
  "axlauncher_ui",
@@ -1157,11 +1159,23 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
- "serde",
  "serde_json",
  "tempfile",
  "tracing",
  "xz2",
+]
+
+[[package]]
+name = "axlauncher_lab_minecraft"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
 ]
 
 [[package]]
@@ -1508,6 +1522,7 @@ version = "0.1.0"
 dependencies = [
  "atomicwrites",
  "axlauncher_attributes",
+ "axlauncher_lab_minecraft",
  "axlauncher_spi",
  "axlauncher_storage_layout",
  "block2 0.6.2",

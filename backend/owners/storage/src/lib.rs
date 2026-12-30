@@ -20,6 +20,9 @@ pub use atomic_file::partial::{
     PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
 };
 pub use fonts::cached_fonts;
+#[path = "atomic_file/lab_minecraft.rs"]
+mod lab_minecraft;
+pub use lab_minecraft::{LabMinecraft, cached_lab_minecraft};
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod account_paths;

@@ -10,6 +10,7 @@ use crate::seed_map::{
     tests::map_button,
 };
 use axlauncher_core::desktop::seed_map::Layout;
+use axlauncher_storage::DataDir;
 use axlauncher_ui::{ElementId, set_interface_locale};
 use gpui::{Modifiers, TestAppContext, px, size};
 use serde_json::json;
@@ -205,7 +206,10 @@ fn opening_loot_before_the_layout_arrives_then_filtering_rare_gravel() -> gpui::
 fn names_effects_and_enchantments_can_be_found_with_localized_text() {
     use axlauncher_core::desktop::seed_map::structure::loot::Enchantment;
     let app = TestAppContext::single();
-    let items = Items::load().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let root: axlauncher_core::desktop::data::DataRoot =
+        DataDir::isolated(directory.path()).unwrap().into();
+    let items = Items::load(&root).unwrap();
     let mut book = sample("minecraft:enchanted_book").items.remove(0);
     book.enchantments.push(Enchantment {
         id: "minecraft:sharpness".into(),

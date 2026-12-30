@@ -3,22 +3,16 @@
 
 //! Item artwork and localized names for the seed map's loot inspector.
 
+use axlauncher_core::desktop::data::DataRoot;
+use axlauncher_core::desktop::lab_minecraft::{self, Bundle};
+use axlauncher_lab_minecraft::{JavaVersionId, NameIndex, ResourceError};
 use axlauncher_ui::{App, RenderImage};
-use image::{RgbaImage, imageops};
-use serde::Deserialize;
+use image::RgbaImage;
 use std::{
     collections::HashMap,
+    fmt,
     sync::{Arc, OnceLock},
 };
-use xz2::read::XzDecoder;
-
-const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
-const LAYOUT: &[u8] = include_bytes!(env!("LAB_ITEMS_TEXTURE_ATLAS"));
-const MANIFEST: &[u8] = include_bytes!(env!("LAB_ITEMS_MANIFEST"));
-// The same 26.4 language keys for each interface locale, plus the variant
-// names of smithing templates and the titles shared by disc tooltips.
-const NAMES: &[u8] = include_bytes!(env!("LAB_ITEMS_NAMES"));
-
 // These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
 // atlas as soon as a future update supplies its own textures.
 const EXTRA_ICONS: &[(&str, &[u8])] = &[
@@ -32,24 +26,6 @@ const EXTRA_ICONS: &[(&str, &[u8])] = &[
     ),
 ];
 
-#[derive(Deserialize)]
-struct Manifest {
-    items: Vec<ManifestItem>,
-}
-
-#[derive(Deserialize)]
-struct ManifestItem {
-    id: String,
-    readable: String,
-    texture: String,
-}
-
-#[derive(Deserialize)]
-struct Names {
-    en_us: HashMap<String, String>,
-    zh_cn: HashMap<String, String>,
-}
-
 struct Icon {
     pixels: RgbaImage,
     display: OnceLock<Arc<RenderImage>>,
@@ -60,64 +36,58 @@ struct Icon {
 pub(super) struct Items {
     art: HashMap<String, Icon>,
     readable: HashMap<String, String>,
-    names: Option<Names>,
+    names: Option<Arc<NameIndex>>,
+    // Keeps a scratch-extracted bundle alive for as long as these names are used.
+    _bundle: Option<Arc<Bundle>>,
 }
 
-/// Errors from decoding the bundled atlas or its JSON indexes.
+/// Errors from loading the shared bundle, decoding icons or reading names.
 #[derive(Debug)]
 pub(super) enum ItemsError {
+    Bundle(String),
+    Data(ResourceError),
     Image(image::ImageError),
-    Json(serde_json::Error),
 }
 
-impl std::fmt::Display for ItemsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for ItemsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Image(error) => error.fmt(f),
-            Self::Json(error) => error.fmt(f),
+            Self::Bundle(message) => formatter.write_str(message),
+            Self::Data(error) => error.fmt(formatter),
+            Self::Image(error) => error.fmt(formatter),
         }
     }
 }
 
-fn crop(atlas: &RgbaImage, [x, y, w, h]: [f64; 4]) -> Option<RgbaImage> {
-    let [x, y, w, h] = [x, y, w, h].map(|v| v.max(0.).round() as u32);
-    let fits = x + w <= atlas.width() && y + h <= atlas.height() && w > 0 && h > 0;
-    fits.then(|| imageops::crop_imm(atlas, x, y, w, h).to_image())
+impl From<ResourceError> for ItemsError {
+    fn from(error: ResourceError) -> Self {
+        Self::Data(error)
+    }
 }
 
 impl Items {
-    /// Blocking decode of the atlas and every item icon; run off the UI thread.
-    pub fn load() -> Result<Self, ItemsError> {
-        let atlas = image::load_from_memory(ATLAS)
-            .map_err(ItemsError::Image)?
-            .into_rgba8();
-        let layout: HashMap<String, [f64; 4]> =
-            serde_json::from_reader(XzDecoder::new(LAYOUT)).map_err(ItemsError::Json)?;
-        let manifest: Manifest =
-            serde_json::from_reader(XzDecoder::new(MANIFEST)).map_err(ItemsError::Json)?;
-        let names: Names =
-            serde_json::from_reader(XzDecoder::new(NAMES)).map_err(ItemsError::Json)?;
-        let mut items = Self {
-            names: Some(names),
-            ..Self::default()
-        };
+    /// Blocking load of the bundle's icons, item manifest and names; run off the UI thread.
+    pub fn load(root: &DataRoot) -> Result<Self, ItemsError> {
+        let bundle = lab_minecraft::bundle(root).map_err(ItemsError::Bundle)?;
+        let resources = bundle.resources();
+        let manifest = resources.items(JavaVersionId::V26p3)?;
+        let names = resources.name_index()?;
+        let icons = resources.item_icons(JavaVersionId::V26p3)?;
+        let mut art: HashMap<String, Icon> = HashMap::new();
         for &(id, bytes) in EXTRA_ICONS {
-            let pixels = image::load_from_memory(bytes).map_err(ItemsError::Image)?;
-            items.add_icon(namespaced(id), Some(pixels.into_rgba8()));
+            let pixels = image::load_from_memory(bytes)
+                .map_err(ItemsError::Image)?
+                .into_rgba8();
+            art.insert(
+                namespaced(id),
+                Icon {
+                    pixels,
+                    display: OnceLock::new(),
+                },
+            );
         }
-        for item in manifest.items {
-            let pixels = layout
-                .get(&item.texture)
-                .and_then(|rect| crop(&atlas, *rect));
-            items.add_icon(item.id.clone(), pixels);
-            items.readable.insert(item.id, item.readable);
-        }
-        Ok(items)
-    }
-
-    fn add_icon(&mut self, id: String, pixels: Option<RgbaImage>) {
-        if let Some(pixels) = pixels {
-            self.art.insert(
+        for (id, pixels) in icons {
+            art.insert(
                 id,
                 Icon {
                     pixels,
@@ -125,6 +95,16 @@ impl Items {
                 },
             );
         }
+        let mut items = Self {
+            art,
+            names: Some(names),
+            _bundle: Some(bundle),
+            ..Self::default()
+        };
+        for item in manifest.iter() {
+            items.readable.insert(item.id.clone(), item.name.clone());
+        }
+        Ok(items)
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -177,12 +157,7 @@ impl Items {
 
     /// A translation key such as `enchantment.minecraft.sharpness`.
     pub fn translate(&self, key: &str, language: &str) -> Option<String> {
-        let names = self.names.as_ref()?;
-        let preferred = match language {
-            "zh-CN" => &names.zh_cn,
-            _ => &names.en_us,
-        };
-        preferred.get(key).or_else(|| names.en_us.get(key)).cloned()
+        self.names.as_ref()?.translate(key, language)
     }
 }
 
