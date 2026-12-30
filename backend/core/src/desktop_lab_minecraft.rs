@@ -33,6 +33,14 @@ static LIVE: Mutex<Vec<((PathBuf, PathBuf), Weak<Bundle>)>> = Mutex::new(Vec::ne
 /// cache root because two data roots can share an identity with separate caches.
 pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
     let key = (root.identity().to_path_buf(), root.cache().to_path_buf());
+    if let Some(existing) = live_bundle(&key) {
+        return Ok(existing);
+    }
+    let storage = cached_lab_minecraft(&root.0).map_err(|error| error.to_string())?;
+    let bundle = Arc::new(Bundle {
+        resources: Resources::open(storage.root()),
+        _storage: storage,
+    });
     let mut live = LIVE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -44,13 +52,18 @@ pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
     {
         return Ok(existing);
     }
-    let storage = cached_lab_minecraft(&root.0).map_err(|error| error.to_string())?;
-    let bundle = Arc::new(Bundle {
-        resources: Resources::open(storage.root()),
-        _storage: storage,
-    });
     live.push((key, Arc::downgrade(&bundle)));
     Ok(bundle)
+}
+
+fn live_bundle(key: &(PathBuf, PathBuf)) -> Option<Arc<Bundle>> {
+    let mut live = LIVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    live.retain(|(_, bundle)| bundle.strong_count() > 0);
+    live.iter()
+        .find(|(scope, _)| scope == key)
+        .and_then(|(_, bundle)| bundle.upgrade())
 }
 
 #[cfg(test)]

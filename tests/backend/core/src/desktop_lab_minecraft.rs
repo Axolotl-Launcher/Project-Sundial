@@ -5,6 +5,7 @@ use super::*;
 use axlauncher_lab_minecraft::LATEST_JAVA_VERSION;
 use axlauncher_storage::{DataDir, RunMode};
 use std::fs;
+use std::thread;
 
 fn data_root(directory: &tempfile::TempDir) -> Result<DataRoot, String> {
     DataDir::isolated(directory.path())
@@ -59,5 +60,25 @@ fn roots_with_the_same_identity_but_different_caches_stay_separate() -> Result<(
     assert!(!Arc::ptr_eq(&first, &second));
     assert!(first.resources().root().starts_with(first_root.cache()));
     assert!(second.resources().root().starts_with(second_root.cache()));
+    Ok(())
+}
+
+#[test]
+fn concurrent_bundle_calls_share_one_instance() -> Result<(), String> {
+    let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let root = Arc::new(data_root(&directory)?);
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let root = Arc::clone(&root);
+            thread::spawn(move || bundle(root.as_ref()))
+        })
+        .collect();
+    let mut bundles = Vec::new();
+    for handle in handles {
+        bundles.push(handle.join().map_err(|_| "thread panicked".to_owned())??);
+    }
+    for bundle in &bundles[1..] {
+        assert!(Arc::ptr_eq(&bundles[0], bundle));
+    }
     Ok(())
 }
