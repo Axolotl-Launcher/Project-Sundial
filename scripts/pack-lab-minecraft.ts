@@ -34,6 +34,14 @@ const SORT_BEFORE = -1;
 const JSON_INDENT = 2;
 const ALLOWED_FILES = new Set(["texture-atlas.json", "texture-atlas.webp"]);
 const ALLOWED_DIRECTORIES = new Set(["items", "tags", "vanilla"]);
+const REQUIRED_FILES = new Set([
+  "texture-atlas.json",
+  "texture-atlas.webp",
+  "vanilla/item-name-index.json",
+  "vanilla/potion-items.json",
+  "vanilla/potions.json",
+]);
+const REQUIRED_DIRECTORIES = ["items", "tags"];
 
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -110,6 +118,19 @@ function archive(entries: readonly Entry[]): Buffer {
   return Buffer.concat(parts);
 }
 
+function validateRequired(entries: readonly Entry[]): void {
+  const paths = new Set(entries.map((entry) => entry.path));
+  for (const required of REQUIRED_FILES) {
+    if (!paths.has(required)) throw new Error(`Missing required asset file: ${required}`);
+  }
+  for (const directory of REQUIRED_DIRECTORIES) {
+    const prefix = `${directory}/`;
+    if (!entries.some((entry) => entry.path.startsWith(prefix))) {
+      throw new Error(`Missing required asset directory: ${directory}`);
+    }
+  }
+}
+
 function main(): number {
   const [sourceArgument, outputArgument] = process.argv.slice(ARGUMENTS_OFFSET);
   if (!sourceArgument) {
@@ -123,7 +144,7 @@ function main(): number {
   entries.sort((left, right) =>
     left.path < right.path ? SORT_BEFORE : left.path > right.path ? 1 : 0,
   );
-  if (entries.length === 0) throw new Error(`No assets found under ${source}`);
+  validateRequired(entries);
 
   const packed = gzipSync(archive(entries), { level: 9 });
   const manifest = {

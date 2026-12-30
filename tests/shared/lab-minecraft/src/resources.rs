@@ -136,6 +136,29 @@ fn names_and_vanilla_lists_come_from_the_bundle() {
 }
 
 #[test]
+fn real_bundle_carries_traditional_chinese_names() {
+    let (_root, resources) = extracted();
+    assert_eq!(
+        resources
+            .resolve_recipe_item_name("minecraft:chiseled_soulshale", "zh-TW", "")
+            .expect("zh-TW item name"),
+        "浮雕靈魂頁岩"
+    );
+    assert_eq!(
+        resources
+            .resolve_recipe_item_name("minecraft:chiseled_soulshale", "zh-CN", "")
+            .expect("zh-CN item name"),
+        "雕纹灵魂页岩"
+    );
+    assert_eq!(
+        resources
+            .translate("item.minecraft.music_disc_flurry", "zh-TW")
+            .as_deref(),
+        Some("唱片")
+    );
+}
+
+#[test]
 fn failed_loads_can_retry_after_the_file_is_restored() {
     let (root, resources) = extracted();
     let potions = root.path().join("vanilla/potions.json");
