@@ -551,6 +551,25 @@ run `git fetch origin main` followed by `git rebase --signoff origin/main`.
 For a fork, use the remote that points to this repository in those two
 commands. Update the pull request with `git push --force-with-lease`.
 
+## Checking a pull request description
+
+Save the filled [PR template](.github/PULL_REQUEST_TEMPLATE.md) as a local
+Markdown file. From the repository root, check the
+[development standard](.agents/docs/development-standard.md), the draft and
+the dependency notes against the target branch.
+
+```bash
+pnpm standard:check
+node scripts/check-pr-standard.ts --body-file /tmp/pr.md
+node scripts/check-dependency-change.ts --base origin/main --body-file /tmp/pr.md
+```
+
+The [PR standard workflow](.github/workflows/pr-standard.yml) runs trusted
+copies of the two PR checkers. When their shared Markdown handling changes,
+update `PR_STANDARD_BLOB` and `DEPENDENCY_CHECKER_BLOB` together in a separate
+trusted commit after both scripts have reached `main`. Compute each value
+with `git hash-object` on the corresponding script from `main`.
+
 ## Release notes
 
 The [Release workflow](.github/workflows/release.yml) uses GitHub to select the

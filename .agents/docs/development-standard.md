@@ -137,6 +137,13 @@ downgrading, replacing, or removing a Cargo crate, npm package, toolchain, or
 external service client. A dependency is not upgraded blindly, and a broken
 upstream refactor must stop at this repository's adapter boundary.
 
+For a manifest or lockfile change, put the evaluation in the PR's
+`## Dependency change` section on a line starting with `Evaluation:`.
+Give reasons for deprecated allowances and patches on their own lines
+starting with `allow(deprecated):` and `patch:` when applicable. Keep these
+entries outside code blocks so reviewers can distinguish decisions from
+examples.
+
 - [ ] I identified every dependency change in this PR (add, upgrade, downgrade, replace, or remove; Cargo crate, npm package, toolchain, or external service client), or marked this checklist `N/A: <reason>` when the PR has no dependency change.
 - [ ] Before changing a dependency, I evaluated the dependency's own changes by reading its changelog, release notes, upgrade guide, or migration documentation and comparing API and behaviour between versions: renames, moves, deprecations, semantic changes, default feature changes, and MSRV or engine requirements.
 - [ ] I recorded the dependency change impact in the PR description: affected callers, feature flags, build and runtime requirements, and the migration path.
@@ -242,6 +249,11 @@ is recorded in P-28 in [review-lessons.md](review-lessons.md).
 
 ## Tests and reproduction checklist
 
+Use a visible `## Testing` heading. Commands can appear inline or in fenced
+blocks. Report the actual result and exit code separately from command options.
+For example, `--no-tests=fail` specifies how to run a test. It gives no evidence
+that a test ran. When skipping a check, explain the reason in the section.
+
 - [ ] A bug fix first adds a failing test that reproduces the bug, then fixes it.
 - [ ] New or changed logic has unit tests, and test names and assertions describe observable behavior rather than implementation details.
 - [ ] Changes crossing a boundary (events, IPC, workers, filesystem, paths, permissions) run the matching `tests/tests/policy/*` or integration tests.
@@ -261,6 +273,11 @@ This checklist covers how a change is reported, reviewed, committed, and
 pushed. Evidence comes before self-report, a review request is read-only, and
 a commit states why the change was made. P-23 to P-25 and P-29 in
 [review-lessons.md](review-lessons.md) record the full rules.
+
+Give each checklist a unique heading and exactly one matching PR template gate.
+HTML comments and fenced examples do not count as headings, requirements or
+gates. End the PR description with one `Release Notes:` section, a blank line
+and one bullet following the [release notes format](../../CONTRIBUTING.md#release-notes).
 
 - [ ] The PR description reports evidence in three parts: executed commands with exit codes, checked `file:line` or `remote SHA`, and `unverified` items with their reason and impact; an unrun command is never listed and attribution separates this change from baseline or another author's work.
 - [ ] Every new guard, test, gate, or check has `mutation verification` evidence, and the self-review answers the five questions: does the diff match the plan, was every gate and exit code read, are there negative cases, is any single source treated as fact, and are unverified items stated.
