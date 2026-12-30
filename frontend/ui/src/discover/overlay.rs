@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's floating preview drawer over the results. It floats above
-//! content that keeps its own layout and scroll position.
-
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
@@ -12,9 +9,7 @@ use crate::{
     project_icon_image, px, rgb, tokens, v_flex,
 };
 
-/// Width of the preview drawer in the reference layout.
 pub const DRAWER_WIDTH: crate::Pixels = px(478.);
-/// Gap between the drawer and the window edges.
 pub const DRAWER_INSET: crate::Pixels = px(18.);
 
 const DRAWER_RADIUS: crate::Pixels = px(21.);
@@ -50,7 +45,6 @@ const FOOTER_ACTION_END: crate::Pixels = px(28.);
 
 pub(crate) fn float_elevation(cx: &App) -> Vec<BoxShadow> {
     let colors = Palette::current(cx).colors();
-    // CSS/Figma blur radii are 2x GPUI's Gaussian sigma.
     vec![tokens::shadow_offset(
         colors.menu_shadow_far,
         px(10.),
@@ -59,7 +53,6 @@ pub(crate) fn float_elevation(cx: &App) -> Vec<BoxShadow> {
     )]
 }
 
-/// Builds the floating drawer; the caller positions it and adds the sections.
 pub fn preview_drawer(cx: &App) -> Div {
     v_flex()
         .absolute()
@@ -76,7 +69,6 @@ pub fn preview_drawer(cx: &App) -> Div {
         .shadow(float_elevation(cx))
 }
 
-/// Builds the drawer's header row for close, expand, the title and paging.
 pub fn drawer_header() -> Div {
     h_flex()
         .w_full()
@@ -86,7 +78,6 @@ pub fn drawer_header() -> Div {
         .px(HEADER_X)
 }
 
-/// Builds a quiet header action such as close, expand or the next project.
 pub fn drawer_icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -105,17 +96,14 @@ pub fn drawer_icon_button(
         .tooltip(label)
 }
 
-/// Builds the short divider between the header actions and the title.
 pub fn drawer_header_rule(cx: &App) -> Div {
     div().w_px().h(HEADER_RULE).mx_2().bg(cx.theme().border)
 }
 
-/// Builds the scrolling column under the header.
 pub fn drawer_body() -> Div {
     v_flex().w_full().px(DRAWER_X).pb_6().gap_4()
 }
 
-/// Builds the drawer's cover well and rounds the image to match it.
 pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
     div()
         .relative()
@@ -133,7 +121,6 @@ pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
         }))
 }
 
-/// Builds the project icon that overlaps the drawer cover's lower edge.
 pub fn drawer_icon(icon: Option<Img>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -150,7 +137,6 @@ pub fn drawer_icon(icon: Option<Img>, cx: &App) -> Div {
         .child(project_icon_image(icon, ICON_RADIUS - ICON_RING, cx))
 }
 
-/// Builds the drawer's project name.
 pub fn drawer_name(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .w_full()
@@ -161,7 +147,6 @@ pub fn drawer_name(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds the drawer's summary paragraph.
 pub fn drawer_summary(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .w_full()
@@ -171,12 +156,10 @@ pub fn drawer_summary(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds a hairline between drawer sections.
 pub fn drawer_rule(cx: &App) -> Div {
     div().w_full().h_px().flex_shrink_0().bg(cx.theme().border)
 }
 
-/// Builds a section heading with an optional trailing note.
 pub fn drawer_section(title: impl Into<SharedString>, note: Option<SharedString>, cx: &App) -> Div {
     h_flex()
         .w_full()
@@ -203,7 +186,6 @@ pub fn drawer_section(title: impl Into<SharedString>, note: Option<SharedString>
         })
 }
 
-/// Builds the release card: a file glyph, the version name and its facts.
 pub fn drawer_release(
     name: impl Into<SharedString>,
     badge: Option<impl IntoElement>,
@@ -261,7 +243,6 @@ pub fn drawer_release(
         )
 }
 
-/// Builds the footer band for the target and the primary action.
 pub fn drawer_footer(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -275,7 +256,6 @@ pub fn drawer_footer(cx: &App) -> Div {
         .border_color(cx.theme().border)
 }
 
-/// Builds the footer's primary action pill.
 pub fn drawer_action(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     crate::primary_button(id, disabled, cx)
         .flex_shrink_0()

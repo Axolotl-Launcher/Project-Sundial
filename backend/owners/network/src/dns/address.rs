@@ -3,6 +3,7 @@
 
 use std::net::IpAddr;
 
+// no-trace: pure IP address classification
 pub(crate) fn is_public(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => {
@@ -19,7 +20,6 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
                         | [198, 18 | 19, ..]
                 )
         }
-        // Only global unicast, excluding protocol assignments, documentation and 6to4.
         IpAddr::V6(v6) => {
             matches!(v6.segments(), [0x2000..=0x3fff, ..])
                 && !matches!(

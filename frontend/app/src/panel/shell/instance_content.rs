@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The content page of one instance: its detail header, then the content tools
-//! and list, with a route into Discover bound to the instance.
-
 use axlauncher_core::desktop::{
     content::ContentClient, events::DesktopEvents, instance_model::Instance,
 };
@@ -108,7 +105,6 @@ impl RootView {
             .child(self.detail_sections(entry, compact, cx))
     }
 
-    /// Opens Discover bound to the page's instance when the content tools ask for it.
     pub(in crate::panel) fn browse_instance_content(
         &mut self,
         _: &Entity<ContentIndexDebug>,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! HTTP transport for authentication requests.
-
 use std::time::{Duration, Instant, SystemTime};
 
 use axlauncher_network_spi::ServiceHost;
@@ -20,7 +18,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BODY_BYTES: usize = 256 * 1024;
 const MAX_KEYED_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// Sends authentication requests over HTTPS without redirecting credentials.
 #[derive(Clone)]
 pub struct AuthHttp {
     client: reqwest::Client,
@@ -47,7 +44,6 @@ impl AuthHttp {
             .map_err(|_| TransportError::Unavailable)
     }
 
-    /// Enables forwarding for the launcher's Minecraft services requests.
     pub fn with_fallen_proxy(mut self, host: Option<ServiceHost>) -> Self {
         self.fallen_proxy = host;
         self

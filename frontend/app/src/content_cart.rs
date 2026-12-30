@@ -60,7 +60,6 @@ pub(crate) fn destination(kind: ResourceKind, world: Option<&str>) -> Option<Con
     })
 }
 
-/// What the install list shows for a project before its plan resolves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CartEntry {
     pub(crate) name: String,
@@ -85,9 +84,7 @@ pub(crate) struct ContentCart(HashMap<CartKey, CartContents>);
 struct CartContents {
     projects: BTreeMap<ProjectRef, CartEntry>,
     analysis: Option<(Analysis, Task<()>)>,
-    /// The resolved plan of the current selection, once its analysis finishes.
     plan: Option<ContentPlan>,
-    /// Advances on every change, so a late analysis cannot replace a newer one.
     revision: u64,
 }
 
@@ -107,7 +104,6 @@ impl ContentCart {
             .flat_map(|cart| cart.projects.iter())
     }
 
-    /// The checked projects, which are the roots of the install plan.
     pub(crate) fn selected(&self, key: &CartKey) -> impl Iterator<Item = &ProjectRef> {
         self.entries(key)
             .filter(|(_, entry)| entry.checked)
@@ -180,7 +176,6 @@ impl ContentCart {
         self.0.get(key)?.plan.as_ref()
     }
 
-    /// Keeps a finished plan only when the list has not changed since it started.
     pub(crate) fn resolve(&mut self, key: &CartKey, revision: u64, plan: ContentPlan) {
         if let Some(cart) = self.0.get_mut(key)
             && cart.revision == revision

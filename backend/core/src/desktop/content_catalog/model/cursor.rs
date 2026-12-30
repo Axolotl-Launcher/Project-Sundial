@@ -38,7 +38,6 @@ impl Pending {
     }
 }
 
-/// A continuation for either a version listing or a discovery search.
 #[derive(Clone)]
 pub struct PageCursor(CursorState);
 
@@ -49,7 +48,6 @@ enum CursorState {
 }
 
 impl PageCursor {
-    /// Continues a search towards the requested page using the current ranking and filters.
     pub fn for_search_page(&self, number: usize) -> Self {
         let mut next = self.clone();
         if let CursorState::Search(cursor) = &mut next.0 {
@@ -180,7 +178,6 @@ pub(in crate::desktop::content_catalog) struct SearchCursor {
     number: usize,
     target: usize,
     skipped: usize,
-    /// Raw ranks are usable only while the streams have full, distinct windows.
     can_skip: bool,
 }
 
@@ -227,8 +224,6 @@ impl SearchCursor {
         };
         let overlap =
             !pairs.is_empty() && active(Provider::Modrinth) && active(Provider::CurseForge);
-        // CurseForge ranks by rating, then each window is sorted by likes.
-        // Only sequential reads can reproduce that order across window boundaries.
         let local_ranking = order == SearchOrder::Follows && active(Provider::CurseForge);
         Ok(Self {
             category_ids: tokio::sync::OnceCell::new(),
@@ -259,7 +254,6 @@ impl SearchCursor {
             .collect()
     }
 
-    /// Count pending matches exactly once, then add each catalog's unread hits.
     fn remaining(&self) -> u64 {
         let mut pending = BTreeSet::new();
         let count = |item: &ProjectSummary| {

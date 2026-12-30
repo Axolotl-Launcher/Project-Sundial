@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Builds the AppImage from the portable tree.
-//
-// Usage: node packaging/linux/package-appimage.ts <portable-tree> <output-dir>
 
 import { execFileSync } from "node:child_process";
 import {
@@ -35,7 +32,6 @@ import {
 } from "./package.ts";
 import { resolveRuntime, runtimeRequest } from "./appimage-runtime.ts";
 
-/// Owner-write, so the read-only store copy becomes editable.
 const WRITABLE = 0o200;
 
 const ELF_MAGIC = Buffer.from("\x7fELF", "latin1");
@@ -47,7 +43,6 @@ const version = workspaceVersion();
 const architecture = binaryArchitecture(join(tree, "libexec/axlauncher"));
 const work = mkdtempSync(join(tmpdir(), "axlauncher-appimage-"));
 
-/// The store copy is read-only and the bundle root still has to take AppRun.
 function makeWritable(path: string): void {
   chmodSync(path, EXECUTABLE);
   for (const entry of readdirSync(path, { withFileTypes: true })) {
@@ -100,9 +95,6 @@ try {
   writeFileSync(image, Buffer.concat([readFileSync(runtime), readFileSync(squashfs)]));
   chmodSync(image, EXECUTABLE);
 
-  // The runtime expects the distribution's loader and runs on the runner, so the
-  // checks read the arrangement instead of the image: an ELF in front, a
-  // squashfs exactly behind it, and a payload with its entry points.
   const bytes = readFileSync(image);
   const offset = statSync(runtime).size;
   requireTrue(bytes.subarray(0, ELF_MAGIC.length).equals(ELF_MAGIC), "the image does not start with an ELF");

@@ -11,7 +11,6 @@ use serde_json::Value;
 
 use crate::cost::{Cost, deserialize_cost};
 
-/// The model types published by models.dev v2.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ModelType {
     Chat,
@@ -109,14 +108,12 @@ impl<'de> Deserialize<'de> for ModelType {
     }
 }
 
-/// The v2 catalog index document.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Index {
     pub version: u32,
     pub providers: BTreeMap<String, ProviderSummary>,
 }
 
-/// One provider entry in the v2 index.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProviderSummary {
     pub id: String,
@@ -133,15 +130,12 @@ pub struct ProviderSummary {
     pub model_count: Option<u64>,
     #[serde(default)]
     pub types: Vec<ModelType>,
-    /// Whether this provider shard is present in the verified local cache.
     #[serde(skip)]
     pub cached: bool,
-    /// Whether the cached shard no longer matches the latest cached index.
     #[serde(skip)]
     pub stale: bool,
 }
 
-/// One provider shard in the v2 API.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProviderDocument {
     pub id: String,
@@ -153,8 +147,6 @@ pub struct ProviderDocument {
     pub models: BTreeMap<String, Model>,
 }
 
-/// A model entry from a provider shard. Unknown fields remain ignored so new
-/// v2 metadata does not break an older launcher.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Model {
     pub id: String,
@@ -177,8 +169,6 @@ pub struct Model {
     pub last_updated: Option<String>,
     #[serde(default)]
     pub status: Option<String>,
-    /// Provider-specific experimental modes; kept as raw JSON so new mode
-    /// shapes remain readable across experimental v2 revisions.
     #[serde(default)]
     pub experimental: Option<Value>,
     #[serde(default)]
@@ -203,7 +193,6 @@ pub struct Modalities {
     pub output: Vec<String>,
 }
 
-/// Normalized capability flags from the nested v2 capability objects.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Capabilities {
     #[serde(default, deserialize_with = "deserialize_support")]
@@ -240,7 +229,6 @@ pub struct Limit {
     pub request_bytes: Option<u64>,
 }
 
-/// One protocol endpoint advertised for a model.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ApiEndpoint {
     pub base_url: String,

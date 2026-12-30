@@ -11,7 +11,6 @@ import { test } from "node:test";
 import { CHECKER, SIGN_OFF, commit, commitMessage, git, withRepository } from "./check-commit-message.fixtures.ts";
 
 const RANGE = ["--co-author-range", "main", "HEAD"];
-// One character beyond the checker's 300-character identity field bound.
 const OVERLONG_NAME_LENGTH = 301;
 const LONG_NAME = "A".repeat(OVERLONG_NAME_LENGTH);
 

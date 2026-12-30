@@ -17,7 +17,6 @@ use crate::{
 const FIELD_GAP: crate::Rems = rems(0.5);
 const VALUE_WIDTH: crate::Rems = rems(9.375);
 
-/// Stacks a caption over one form control at the available panel width.
 pub fn cart_field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {
     v_flex()
         .w_full()
@@ -26,7 +25,6 @@ pub fn cart_field(label: impl Into<SharedString>, control: impl IntoElement, cx:
         .child(div().w_full().child(control))
 }
 
-/// A dropdown trigger with a value, supporting detail and trailing chevron.
 pub fn cart_field_trigger(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
@@ -76,7 +74,6 @@ pub fn cart_field_trigger(
         )
 }
 
-/// Summarizes the selected pack and gives its clear action a separate hit target.
 pub fn cart_pack_summary(
     art: impl IntoElement,
     name: impl Into<SharedString>,
@@ -119,7 +116,6 @@ impl NoteTone {
     }
 }
 
-/// Shows a wrapping note beneath a field, with an optional leading status icon.
 pub fn cart_note(
     text: impl Into<SharedString>,
     tone: NoteTone,
@@ -145,7 +141,6 @@ pub fn cart_note(
         .child(div().min_w_0().child(text.into()))
 }
 
-/// Shows the secondary line of a progress row in the selected status color.
 pub fn cart_row_status(text: impl Into<SharedString>, tone: NoteTone, cx: &App) -> Div {
     div()
         .truncate()
@@ -156,7 +151,6 @@ pub fn cart_row_status(text: impl Into<SharedString>, tone: NoteTone, cx: &App) 
         .child(text.into())
 }
 
-/// Explains what a currently empty panel list will contain.
 pub fn cart_hint(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .p_4()

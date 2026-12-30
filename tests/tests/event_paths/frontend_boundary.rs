@@ -1,5 +1,3 @@
-//! Core exposes only the desktop facade, the brand and the host bootstrap seam.
-
 use std::fs;
 use std::path::Path;
 

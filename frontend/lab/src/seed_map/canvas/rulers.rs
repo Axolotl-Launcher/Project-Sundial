@@ -1,18 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Edge labels give the visible world range without hovering the map.
-
 use super::SeedMap;
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, AnyElement, App, Div, Label, div, h_flex, point, px};
 
-/// Space for a signed coordinate near the world border.
 const LABEL_WIDTH: f32 = 94.;
 const CHUNK: f64 = 16.;
 
-/// Evenly spaced world coordinates; `centered` places them in the middle of each band.
 pub(super) fn ticks(min: f64, span: f64, count: i32, centered: bool) -> Vec<i64> {
     if count == 1 {
         return vec![(min + span * 0.5).round() as i64];
@@ -229,11 +225,9 @@ impl SeedMap {
     }
 }
 
-/// Chunk labels need this much room between grid lines to stay legible.
 const CHUNK_LABEL_ROOM: f64 = 28.;
 
 impl SeedMap {
-    /// Keep chunk numbers on a separate line from the block coordinates.
     pub(super) fn chunk_labels(&self) -> Vec<AnyElement> {
         let camera = self.camera;
         let pitch = CHUNK / camera.scale;

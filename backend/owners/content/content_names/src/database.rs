@@ -39,7 +39,6 @@ pub enum NameIndexError {
     InvalidData,
 }
 
-/// The bundled index is decoded on the first lookup and shared by all data roots.
 pub fn embedded() -> Result<Arc<NameIndex>, NameIndexError> {
     let mut cache = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
     if let Some(cache) = cache.as_mut() {
@@ -95,7 +94,6 @@ pub(super) fn expire(now: Instant) -> Result<bool, NameIndexError> {
 }
 
 impl NameIndex {
-    /// Opens a processed names database with read-only SQLite access.
     pub fn open(path: &Path) -> Result<Self, NameIndexError> {
         let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         Self::from_connection(&connection)
@@ -154,7 +152,6 @@ impl NameIndex {
     }
 }
 
-/// Reads the bundled SQLite image directly into a read-only in-memory connection.
 pub(super) fn load_embedded() -> Result<NameIndex, NameIndexError> {
     let compressed = include_bytes!(env!("CONTENT_NAMES_ARCHIVE"));
     let mut bytes = Vec::new();

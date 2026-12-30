@@ -11,7 +11,6 @@ const {
   PRE_COMMIT_TO_REF: head = "HEAD",
 } = process.env;
 
-// Feature branches use the PR base. A direct push to main checks its own range.
 const base = branch === "refs/heads/main" && previous ? previous : `refs/remotes/${remote}/main`;
 const checker = fileURLToPath(new URL("./check-commit-message.ts", import.meta.url));
 const result = spawnSync(process.execPath, [checker, "--range", base, head], { stdio: "inherit" });

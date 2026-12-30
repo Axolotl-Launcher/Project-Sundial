@@ -14,7 +14,6 @@ pub(crate) fn validate(path: &str) -> Result<(), PackError> {
         .map_err(|_| PackError::Invalid(format!("unsafe destination {path:?}")))
 }
 
-/// Verifies one file tree on case-insensitive and Unicode-normalizing hosts.
 pub(crate) fn check_tree<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<(), PackError> {
     let mut seen = BTreeMap::new();
     for path in paths {

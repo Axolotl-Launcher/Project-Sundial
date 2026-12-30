@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Facade values and typed events for desktop modpack installation.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
@@ -20,7 +18,6 @@ use uuid::Uuid;
 pub(super) mod progress;
 pub(super) mod review;
 
-/// A selectable file in an inspected pack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModpackOptionView {
     pub(super) id: String,
@@ -55,7 +52,6 @@ pub(super) struct ArchiveStamp {
     pub(super) modified: std::time::SystemTime,
 }
 
-/// The read-only preview of one inspected pack.
 #[derive(Clone)]
 pub struct ModpackInspectView {
     pub(super) pack: Arc<Pack>,
@@ -109,7 +105,6 @@ impl ModpackInspectView {
         self.pack.bundled_count()
     }
 
-    /// CurseForge files without a public URL can use the official CDN.
     pub fn has_restricted_downloads(&self) -> bool {
         self.restricted
     }
@@ -158,7 +153,6 @@ pub(super) fn selected_options(
         .collect()
 }
 
-/// A file the user must provide from its official page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManualFilePrompt {
     pub(super) path: String,
@@ -180,7 +174,6 @@ impl ManualFilePrompt {
     }
 }
 
-/// The committed result of one modpack attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModpackTerminalOutcome {
     Installed {
@@ -206,7 +199,6 @@ pub enum ModpackTerminalOutcome {
     Cancelled,
 }
 
-/// The one reliable terminal event for a modpack attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModpackInstallTerminal {
     pub(super) outcome: ModpackTerminalOutcome,
@@ -218,7 +210,6 @@ impl ModpackInstallTerminal {
     }
 }
 
-/// The private result paired with a modpack attempt's delivered terminal.
 pub struct ModpackInstallResult {
     pub(super) terminal: ModpackInstallTerminal,
     pub(super) manual_files: Vec<ManualFilePrompt>,
@@ -228,7 +219,6 @@ pub struct ModpackInstallResult {
     pub(super) resume: Option<ModpackResume>,
 }
 
-/// A private-result token identifying an attempt that can be resumed once.
 #[derive(Clone)]
 pub struct ModpackResume {
     pub(super) key: Uuid,
@@ -282,7 +272,6 @@ impl EventPayload for ModpackInstallTerminal {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// A selected archive could not be read as a supported modpack.
 #[derive(Debug)]
 pub struct ModpackInspectError(pub(super) String);
 
@@ -300,7 +289,6 @@ impl From<SchedulerError> for ModpackInspectError {
     }
 }
 
-/// A modpack attempt's admission or execution error.
 #[derive(Debug, thiserror::Error)]
 pub enum ModpackInstallError {
     #[error(transparent)]
@@ -319,7 +307,6 @@ pub enum ModpackInstallError {
     UpgradeDrift,
 }
 
-/// Cancels one modpack command and identifies its progress subscription.
 pub struct ModpackCancellation {
     pub(super) signal: Cancellation,
     pub(super) submitted: bool,

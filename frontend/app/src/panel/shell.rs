@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The navigation sidebar and scrollable page layout.
-
 use axlauncher_core::desktop::instance_model::InstanceId;
 #[cfg(feature = "dev-tools")]
 use axlauncher_ui::GroupBox;
@@ -108,8 +106,6 @@ impl Page {
     }
 }
 
-// Erase each button before collecting it: a full array of styled buttons
-// exhausts the Windows main-thread stack during an unoptimized first paint.
 fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
     [
         tile(Page::Home),
@@ -204,7 +200,6 @@ impl RootView {
         }
     }
 
-    /// Pages that draw their own toolbar band edge to edge and manage their scrolling.
     fn page_is_full_bleed(&self) -> bool {
         matches!(
             self.page,
@@ -292,8 +287,6 @@ impl Render for RootView {
         self.flush_toasts(window, cx);
         self.collect_artwork(window, cx);
         let navigation = self.page_trail(cx);
-        // A client-decorated Linux window rounds its corners; every fill that
-        // touches one follows the radius.
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
         v_flex()
             .size_full()
@@ -301,8 +294,6 @@ impl Render for RootView {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            // The title bar paints its own chrome fill. The root fill is the
-            // sidebar rail's surface, visible beside and below the page.
             .bg(cx.theme().sidebar)
             .when(navigation.back.is_some(), |root| {
                 root.on_mouse_down(

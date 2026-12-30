@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded views of the selected instance's working directory.
 use super::{DIRECTORY_READ, DesktopEvents, DirectoryRead, Instance, InstanceFolder};
 use super::{DataRoot, InstanceCommandError, InstanceRoot, edit_error, submit};
 use crate::desktop::instance_model::InstanceId;
@@ -72,7 +71,6 @@ impl FolderLocation {
         base.relative_path().join(&self.relative)
     }
 
-    /// Ancestors retain the origin section so a world never escapes into the files root.
     pub fn breadcrumbs(&self, root: &str) -> Vec<(String, Self)> {
         let mut folders = Vec::new();
         let mut cursor = Some(self.clone());

@@ -133,7 +133,6 @@ impl Lab {
         if self.scenario == 10 && (64..72).contains(&i)
             || self.scenario == 11 && i >= 64 && self.start.elapsed() < Duration::from_secs(5)
         {
-            // Fail the submitted origin, outside the loopback client's independent circuit.
             tokio::time::sleep(Duration::from_millis(10)).await;
             self.measurements.resets.fetch_add(1, Relaxed);
             return Err(FetchError::Transport {

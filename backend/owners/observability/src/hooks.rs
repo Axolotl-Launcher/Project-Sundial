@@ -7,10 +7,6 @@ use std::sync::{Arc, RwLock};
 
 use crate::{EventObservation, HookFailure, Metrics, OperationObservation, metric};
 
-/// Observes committed application boundaries without changing their result.
-///
-/// A hook must be fast and must not publish into the event bus from inside a
-/// dispatch callback. A panicking hook is isolated and counted.
 pub trait Hook: Send + Sync + 'static {
     fn name(&self) -> &'static str {
         std::any::type_name::<Self>()
@@ -21,7 +17,6 @@ pub trait Hook: Send + Sync + 'static {
     fn operation(&self, _observation: &OperationObservation) {}
 }
 
-/// A registered hook. Dropping it unregisters the hook.
 #[must_use = "keep the hook handle alive while observations are wanted"]
 pub struct HookHandle {
     id: Option<u64>,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's category, search, filter and result controls.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content_catalog::{Query, SourceStatus};
@@ -123,7 +121,6 @@ impl Discover {
             .on_click(cx.listener(move |view, _, _, cx| view.set_layout(layout, cx)))
     }
 
-    /// The count, filters and lookup tools in the row above the results.
     fn render_results_bar(&self, cx: &Context<'_, Self>) -> Div {
         h_flex()
             .w_full()
@@ -181,7 +178,6 @@ impl Discover {
         Some(count_label(kind, total, estimated, cx))
     }
 
-    /// Sorting and cancellation stay available for both catalog and instance searches.
     fn render_trailing(&self, cx: &Context<'_, Self>) -> AnyElement {
         let cancel = (self.request.is_some() && !self.turning_page()).then(|| {
             secondary_button("catalog-cancel", false, cx)
@@ -237,7 +233,6 @@ impl Discover {
         }
     }
 
-    /// The pill that shows and toggles the instance's version and loader filter.
     fn render_instance_filter(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let (summary, active) = self.instance_filter_summary(cx)?;
         let id = "discover-instance-target-filters";

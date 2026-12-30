@@ -1,9 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# A self-contained tree for distributions without nix: the binary plus the
-# loader, the libraries it links and the keymap data libxkbcommon reads. Fonts,
-# drivers and D-Bus stay on the host.
 
 {
   newest,

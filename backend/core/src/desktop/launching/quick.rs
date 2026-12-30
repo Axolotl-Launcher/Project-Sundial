@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A read-only inventory for the selected instance. World names are not paths.
 use super::{Instance, LaunchFailure, LaunchJob};
 use axlauncher_domain::home::Server;
 pub use axlauncher_launch::plan::quick_play::Destination;

@@ -16,7 +16,6 @@ pub enum CatalogDownloadError {
     Failed(String),
 }
 
-/// A published file and the provider metadata used to verify its download.
 #[derive(Clone)]
 pub struct VersionFile {
     name: String,
@@ -72,12 +71,10 @@ impl VersionFile {
             .is_some()
     }
 
-    /// A provider filename is offered only when it can be used as a single filename.
     pub fn suggested_name(&self) -> Option<&str> {
         axlauncher_domain::is_portable_directory_name(self.name()).then_some(self.name())
     }
 
-    /// Downloads to the user-selected destination through the shared download center.
     pub fn download(
         &self,
         center: &DownloadCenter,

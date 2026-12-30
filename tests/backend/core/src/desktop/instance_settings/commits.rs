@@ -248,7 +248,6 @@ fn an_in_place_rename_patches_only_its_row_and_leaves_external_changes_detectabl
     let events = lifecycle.events();
     let data = DataDir::isolated(root.path()).unwrap();
     let instances = DesktopInstances::new(data.clone(), &events);
-    // Seed the files without queuing creation events for the rename observer.
     let profiles = data.path(DataPath::Profiles);
     let other = profile::create(profiles, "Other", Game::new("1.21.11")).unwrap();
     let directory = profile::create(profiles, "Original", Game::new("1.21.11")).unwrap();

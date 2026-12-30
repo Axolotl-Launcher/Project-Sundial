@@ -27,7 +27,6 @@ fn with_feed(
     view.update(&mut test, |root, cx| {
         super::super::tests::long_feed(root);
         let feed = &mut root.home.news;
-        // Keep the fixture offline by using a URL rejected before any request.
         feed.stories[0].url = "https://www.minecraft.net/en-us/article/".into();
         let mut log = feed.stories[0].clone();
         log.url.push_str("?test");

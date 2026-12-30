@@ -99,16 +99,15 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
-  [500-line code limit](scripts/check-file-length.ts). Allow only mandatory SPDX
-  headers and machine-readable directives required by the build or a checker.
-  This includes `// no-trace: <reason>` with a concrete reason where the
-  instrumentation checker requires an exemption. Express intent through
-  names, types, and structure, and record
-  rationale in commits, PRs, or documentation. Protect behavior with independent
-  positive and negative tests instead of comments. This supersedes the earlier
-  [comment policy](tests/tests/policy/comment_policy.rs) and the comment guidance
-  in `.agents/docs/zed-rules.md`; they remain until a separate Rust change
-  rewrites or removes them. See the Code comments and tests checklist in
+  [500-line code limit](scripts/check-file-length.ts). Program code contains no
+  comments except mandatory SPDX headers and machine-readable directives
+  required by the build or a checker. This includes `// no-trace: <reason>` with
+  a concrete reason where the instrumentation checker requires an exemption.
+  Express intent through names, types, and structure, and record rationale in
+  commits, PRs, or documentation. Protect behavior with independent positive and
+  negative tests instead of comments. The
+  [comment policy test](tests/tests/policy/comment_policy.rs) enforces this
+  rule. See the Code comments and tests checklist in
   `.agents/docs/development-standard.md` and P-22 in `.agents/docs/review-lessons.md`.
 - Write scripts in strippable TypeScript. Prefer `const`, inference and precise
   types over `any`. Catch errors where you can recover or add useful context.

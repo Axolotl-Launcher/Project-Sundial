@@ -25,7 +25,6 @@ impl RunningGame {
     }
 }
 
-/// Reject shared sockets as well as conflicting wildcard and loopback bindings.
 pub fn listener(port: NonZeroU16) -> Option<u32> {
     let mut owners = BTreeSet::new();
     for socket in listeners::get_all().ok()? {

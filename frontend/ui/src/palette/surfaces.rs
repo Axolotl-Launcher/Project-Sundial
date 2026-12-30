@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared work surfaces and anchored menus.
-
 use gpui_kit::base::{POPUP_PRIORITY, Positioner, Presence, Transition, layer_priority};
 
 use crate::{
@@ -54,7 +52,6 @@ impl DiscoverColors {
     }
 }
 
-/// Five elevation steps, from the page floor to floating overlays.
 #[derive(Clone, Copy)]
 pub struct SurfaceLevels {
     pub floor: Hsla,
@@ -82,13 +79,11 @@ impl SurfaceLevels {
         }
     }
 
-    /// The drop shadow under floating map controls.
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
 }
 
-// Spread draws the outline outside the surface without changing its layout.
 fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {
     BoxShadow {
         spread_radius: px(spread),
@@ -96,7 +91,6 @@ fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {
     }
 }
 
-/// Panels resting on the workspace, including settings groups and instance cards.
 pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
@@ -113,7 +107,6 @@ pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
     }
 }
 
-/// Compact controls raised one step above their track or parent.
 pub fn control_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
@@ -157,7 +150,6 @@ pub(crate) fn menu_surface(cx: &App) -> Div {
         .shadow(Palette::current(cx).colors().menu_elevation())
 }
 
-/// Animate the resolved gap so even a flipped popup moves away from its trigger.
 pub(crate) fn anchored_menu(
     id: ElementId,
     positioner: Positioner,

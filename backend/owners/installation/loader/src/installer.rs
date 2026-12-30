@@ -1,23 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reading a loader's installer archive.
-//!
-//! Installation downloads the Forge or NeoForge installer and passes its bytes
-//! to the provider. The archive supplies the files for the version profile:
-//!
-//! - `version.json`: the profile itself, inheriting from the vanilla version;
-//! - `install_profile.json`: the processors that patch the client jar, the
-//!   tools they run, and the data entries their arguments refer to;
-//! - `maven/`: those tools as files, for an installer that expects to find
-//!   them beside itself;
-//! - `data/`: inputs a data entry names by path inside the jar.
-//!
-//! Older Forge installers instead carry `versionInfo` and a universal JAR.
-//! Modern installers supply an unmodified launch document and a separate
-//! recipe. Path-valued recipe entries use the archive files carried with the
-//! profile, addressed under the axlauncher.embedded Maven group.
-
 use std::io::{Cursor, Read};
 use std::path::Path;
 
@@ -28,24 +11,18 @@ use serde_json::{Map, Value};
 
 mod forge_inline;
 
-/// The installation document every modern installer carries.
 const INSTALL_PROFILE: &str = "install_profile.json";
 
-/// Where the version profile lives when the installer does not say.
 const DEFAULT_PROFILE: &str = "/version.json";
 
-/// The archive folder holding the installer's own Maven artifacts.
 const EMBEDDED_MAVEN: &str = "maven/";
 
-/// Where this build places a file it had to lift out of the installer.
 const EMBEDDED_GROUP: &str = "axlauncher.embedded";
 
-/// The side this launcher installs.
 const CLIENT: &str = "client";
 const MAX_INSTALLER_CONTENTS: u64 = 256 * 1024 * 1024;
 const MAX_INSTALLER_ENTRY: u64 = 64 * 1024 * 1024;
 
-/// Reads `bytes` as an installer and returns the profile it describes.
 // no-trace: parses an installer archive into a loader profile; installation owns the operation span.
 pub(crate) fn parse(
     kind: LoaderKind,
@@ -116,13 +93,6 @@ fn read_profile(
     Ok((id, bytes, launch))
 }
 
-/// The version id this build manages for one installer's stated id.
-///
-/// NeoForge's 1.20.1 line still ships installers whose profile calls itself
-/// `1.20.1-forge-<build>` — the same shape Forge publishes — so the id becomes a
-/// directory that an install of the other loader overwrites. Naming the loader
-/// keeps the two apart; every other id is kept as stated, so reinstalling a
-/// build reaches the same directory.
 #[axlauncher_attributes::compat(
     reason = "Forge installers before 1.12.2 build 2851 embed versionInfo and a universal JAR in install_profile.json",
     remove_when = "Forge v1 inline installer support (pre-1.12.2 build 2851) is dropped"
@@ -156,7 +126,6 @@ fn managed_id(kind: LoaderKind, stated: &str) -> String {
     stated.to_string()
 }
 
-/// The embedded client inputs travel beside the recipe as Maven files.
 fn resolve_recipe_data(
     kind: LoaderKind,
     archive: &mut InstallerArchive<'_>,
@@ -177,7 +146,6 @@ fn resolve_recipe_data(
     Ok(files)
 }
 
-/// Rewrites one side of a data entry that names a file inside the installer.
 fn fold_side(
     kind: LoaderKind,
     archive: &mut InstallerArchive<'_>,
@@ -205,7 +173,6 @@ fn fold_side(
     Ok(())
 }
 
-/// Lifts the installer's own Maven artifacts into the game's library tree.
 fn embedded_maven(
     kind: LoaderKind,
     archive: &mut InstallerArchive<'_>,
@@ -228,10 +195,6 @@ fn embedded_maven(
     Ok(files)
 }
 
-/// The coordinate a lifted data file is addressed by.
-///
-/// The version id scopes the artifacts to one installer, and the side keeps a
-/// client input and a server input from colliding when a data entry names both.
 fn embedded_coordinate(version_id: &str, name: &str, side: &str, inner: &str) -> String {
     let extension = Path::new(inner)
         .extension()
@@ -242,7 +205,6 @@ fn embedded_coordinate(version_id: &str, name: &str, side: &str, inner: &str) ->
     format!("{EMBEDDED_GROUP}:loader:{version}:{classifier}@{extension}")
 }
 
-/// Keeps a coordinate component to characters a Maven path can hold.
 fn sanitise(value: &str) -> String {
     value
         .chars()
@@ -256,7 +218,6 @@ fn sanitise(value: &str) -> String {
         .collect()
 }
 
-/// A path as the document spells it, with `/` between segments.
 fn slash_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }

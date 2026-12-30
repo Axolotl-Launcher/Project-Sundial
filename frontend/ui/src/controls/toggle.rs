@@ -22,7 +22,6 @@ pub use gpui_kit::base::CheckboxState;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// A labeled switch with Quiet's track geometry and native switch semantics.
 #[derive(IntoElement)]
 pub struct QuietSwitch {
     id: ElementId,
@@ -36,7 +35,6 @@ pub struct QuietSwitch {
 }
 
 impl QuietSwitch {
-    /// The owner supplies the checked value again after handling a change.
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, checked: bool) -> Self {
         Self {
             id: id.into(),
@@ -50,13 +48,11 @@ impl QuietSwitch {
         }
     }
 
-    /// Stable identifier exposed to assistive technology and UI automation.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
         self
     }
 
-    /// Keeps the label for assistive technology only, for switches inside dense rows.
     pub fn hide_label(mut self) -> Self {
         self.label_visible = false;
         self
@@ -67,7 +63,6 @@ impl QuietSwitch {
         self
     }
 
-    /// Registers a callback for a requested change to the owner's value.
     pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -193,7 +188,6 @@ fn disabled_color(color: Hsla, disabled: bool) -> Hsla {
     if disabled { color.opacity(0.5) } else { color }
 }
 
-/// Builds a Quiet checkbox with checked, unchecked, and indeterminate states.
 pub fn quiet_checkbox(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -209,7 +203,6 @@ pub fn quiet_checkbox(
     checkbox_control(id.into(), label, state, disabled, window, cx).child(caption)
 }
 
-/// Builds a Quiet checkbox whose label is announced but not drawn, for list rows.
 pub fn quiet_row_checkbox(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

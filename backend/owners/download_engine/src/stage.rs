@@ -69,8 +69,8 @@ impl Stage {
         .await
     }
 
+    // no-trace: releases a staged file lock held by the transfer task
     pub(crate) async fn drain(&self) {
-        // A paused range can drop its future while the blocking write still owns the lock.
         drop(self.file.lock().await);
     }
 }

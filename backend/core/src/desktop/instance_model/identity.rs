@@ -8,14 +8,12 @@ use std::{
 
 use uuid::Uuid;
 
-/// The stable identity of an instance within the launcher's settings.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum InstanceKey {
     Profile(Uuid),
     Minecraft { root: Uuid, folder: String },
 }
 
-/// A nonpersistent instance identifier suitable for desktop events.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct InstanceId(u64);
 
@@ -28,7 +26,6 @@ impl InstanceId {
 }
 
 impl InstanceKey {
-    /// Unlike the event id, this key stays stable across launcher sessions.
     pub(in crate::desktop) fn preference_key(&self) -> String {
         match self {
             Self::Profile(id) => format!("profile:{id}"),

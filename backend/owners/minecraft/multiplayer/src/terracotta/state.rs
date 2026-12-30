@@ -32,7 +32,6 @@ pub(super) struct Room {
 }
 
 impl State {
-    // In v0.4.2 profile updates increment both counters. Changing rooms resets only profile_index.
     fn generation(&self) -> Result<u32, Failure> {
         self.index
             .checked_sub(self.profile_index.ok_or(Failure::Protocol)?)

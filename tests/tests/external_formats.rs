@@ -1,15 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Guards the compatibility boundaries in AGENTS.md for foreign launcher data
-//! and tracked compatibility branches.
-//!
-//! Converting another launcher's installed data belongs to a separate tool, so a module
-//! or file named for compatibility, legacy data, migration, importing or
-//! conversion is a signal the rule was broken. Where a compatibility branch is
-//! legitimately retained inside a crate, it must carry
-//! `#[compat(reason = "...", remove_when = "...")]`.
-
 #[path = "../shared/attributes/auditor.rs"]
 mod auditor;
 #[path = "../shared/attributes/rules.rs"]
@@ -31,8 +22,6 @@ const SOURCE_ROOTS: [&str; 6] = [
 ];
 const PRODUCTION_ROOTS: [&str; 5] = ["backend", "frontend", "host", "shared", "tools"];
 
-/// Name fragments that appear only when a foreign format is read or converted
-/// inside this codebase.
 const FORBIDDEN_STEMS: [&str; 5] = ["compat", "legacy", "migrat", "importer", "converter"];
 
 #[test]
@@ -182,8 +171,6 @@ fn attribute_macros_expand_on_items_fields_variants_and_match_arms() {
     assert_eq!(evaluate(SmokeChoice::Current { alternate: 7 }), 7);
 }
 
-/// Files under `directory` and the ones whose name suggests a compatibility
-/// layer.
 fn scan(directory: &Path, root: &Path) -> (usize, Vec<String>) {
     let paths = entries(directory);
     let offenders = paths

@@ -16,7 +16,6 @@ use super::{
     identity::PairMap, lookup_summary, model::SourceWindow,
 };
 
-/// Modrinth project page origin.
 const PROJECT_ORIGIN: &str = "https://modrinth.com/";
 
 const ALIAS_CHECK_CONCURRENCY: usize = 8;
@@ -241,7 +240,6 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
     }
 }
 
-/// The featured gallery image, or the first one when none is featured.
 pub(in crate::desktop) fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
     gallery
         .iter()

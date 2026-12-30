@@ -9,14 +9,11 @@ use axlauncher_ui::{
 use std::collections::HashSet;
 
 const COMPLETED_FILL: u32 = 0x1BD96A;
-/// The original map enlarges POI icons by half when closer than 4 blocks per pixel.
 pub(super) fn icon_scale(scale: f64) -> f32 {
     if scale < 4. { 1.5 } else { 1. }
 }
 
 impl SeedMap {
-    /// Positions are exact at every resolution. During a zoom, reuse known
-    /// starts only until their target tile supplies its own (possibly empty) list.
     pub(super) fn cached_markers(&self, margin: Pixels) -> impl Iterator<Item = Marker> + '_ {
         let level = self.camera.level();
         let pending = self.motion.is_some() || self.tiles.loading();
@@ -44,7 +41,6 @@ impl SeedMap {
             .map(|(_, marker)| marker)
     }
 
-    /// Keep a selected start visible during tile changes and at coarser zoom levels.
     pub(super) fn markers(&self) -> Vec<Marker> {
         let selected = self.selected_marker();
         let margin = px(28.);
@@ -81,7 +77,6 @@ pub(super) fn ring(window: &mut Window, center: Point<Pixels>, radius: f32) {
     );
 }
 
-/// The visited badge: a green disc with a dark rim and a white check.
 pub(super) fn completion_badge(window: &mut Window, center: Point<Pixels>) {
     disc(window, center, 8., rgba(0x0F1214E6));
     disc(window, center, 7., rgb(COMPLETED_FILL));

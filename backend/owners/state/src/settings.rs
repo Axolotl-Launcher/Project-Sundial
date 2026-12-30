@@ -1,18 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The settings document.
-//!
-//! The file is an envelope: `{"schema_version": 1, "data": {...}}`. A version
-//! this build does not write is read as defaults and left alone, never
-//! converted.
-//!
-//! Raising the schema: a change that only adds an optional field with a
-//! `serde(default)` does not need a bump, because an older build ignores the
-//! unknown field and a newer build fills the default. Renaming, removing or
-//! changing the meaning of a field does, because the two builds would disagree
-//! about what the file means.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,7 +23,6 @@ mod error;
 pub use super::minecraft_root::MinecraftRoot;
 pub use error::SettingsError;
 
-/// The only settings schema this build writes.
 pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,16 +31,11 @@ struct SettingsDocument {
     data: SettingsData,
 }
 
-/// Where the settings in use came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsOrigin {
-    /// There was no file; defaults were written so the next run has one.
     Created,
-    /// The file was readable and current.
     Stored,
-    /// The file could not be parsed; it was moved aside and defaults applied.
     Quarantined { path: PathBuf },
-    /// The file belongs to another schema and was left untouched.
     ReadOnlyOtherSchema { found: u32 },
 }
 
@@ -63,13 +45,6 @@ pub struct LoadedSettings {
     pub origin: SettingsOrigin,
 }
 
-/// Reads the settings for the active data directory, creating the file with defaults when none
-/// exists.
-///
-/// A document that does not parse is moved to `settings.json.invalid`, with
-/// a numbered suffix if a backup already exists. Defaults are written in its
-/// place. A document from another schema is read as defaults and left as it is
-/// so that the build that wrote it can still read it.
 pub fn load_settings(paths: &DataDir) -> Result<LoadedSettings, SettingsError> {
     let _guard = lock_settings(paths)?;
     let path = paths.document(Document::Settings);

@@ -79,8 +79,6 @@ fn sponge_fixture(version: i32) -> NbtCompound {
     root
 }
 
-/// 2x1x1 Sponge schematic holding one chest at the origin, one minecart
-/// entity on top of it, and a non-default `Offset`.
 fn sponge_container_fixture(version: i32) -> NbtCompound {
     let mut palette = NbtCompound::new();
     palette.put("minecraft:air", 0i32);
@@ -100,8 +98,6 @@ fn sponge_container_fixture(version: i32) -> NbtCompound {
     for value in [90.0f32, 0.0] {
         rotation.push_tag(value);
     }
-    // Version 3 nests the payload under `Data`; version 2 keeps it flat
-    // next to `Pos` and `Id`, so the fixture exercises both shapes.
     if version == 3 {
         let mut block_data = NbtCompound::new();
         block_data.put("Items", items);
@@ -169,9 +165,6 @@ fn assert_diamond_stack(list: &NbtList) {
     assert_eq!(item.int("count").unwrap(), 64);
 }
 
-/// A 2x1x2 version 3 schematic with one distinct biome index per cell and a
-/// chest in the first cell, so the exported arrays show whether the biomes
-/// followed the blocks.
 fn sponge_biome_fixture() -> NbtCompound {
     let mut palette = NbtCompound::new();
     palette.put("minecraft:air", 0i32);
@@ -218,8 +211,6 @@ fn biome_indices(biomes: &NbtCompound) -> Vec<u32> {
     varint_indices(biomes, "Data")
 }
 
-/// A version 2 schematic whose entity payload carries a compound named
-/// `Data`, which the version 3 wrapper also uses for the payload itself.
 fn sponge_v2_fixture_with_data_payload() -> NbtCompound {
     let mut root = sponge_container_fixture(2);
     let entities = root.list_mut("Entities").unwrap();
@@ -237,8 +228,6 @@ fn container_litematic_fixture() -> NbtCompound {
     for name in ["minecraft:chest", "minecraft:stone", "minecraft:cave_air"] {
         palette.push_tag(palette_entry(name));
     }
-    // "Storage" spans 3x1x2 blocks with a negative X size, so the stored
-    // Position is the far corner instead of the minimum corner.
     let packed = pack_litematic_values(&[0, 1, 1, 1, 1, 2], 2);
 
     let mut item = NbtCompound::new();
@@ -308,9 +297,6 @@ fn container_session() -> PreviewSession {
     .unwrap()
 }
 
-/// The parts of a sign block entity that the preview never models, using
-/// both the modern `front_text`/`back_text` layout and the pre-1.20
-/// `Text1`..`Text4` fields so a lossy conversion shows up either way.
 #[path = "lib/fixtures.rs"]
 mod fixtures;
 use fixtures::*;

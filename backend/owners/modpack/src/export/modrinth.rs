@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Modrinth pack manifest and its override tree.
-
 use std::collections::BTreeMap;
 
 use serde::Serialize;

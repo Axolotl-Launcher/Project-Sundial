@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Refreshes the instance's content once, then reads the export snapshot.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content::{
@@ -24,7 +22,6 @@ use super::{ExportPage, selection::ExportDraft};
 use crate::event_subscriptions::{LatestSubscription, subscribe_event, subscribe_latest};
 use crate::i18n::{interpolate, tr};
 
-/// How far the page is from a usable snapshot.
 #[derive(Default)]
 pub(super) enum Load {
     #[default]
@@ -107,7 +104,6 @@ impl ExportPage {
         let scope = self.services.content.scope(content);
         let samples =
             subscribe_latest::<ContentRefreshEvent>(events, scope, "instance-export-samples");
-        // The refresh may have settled before the subscription was registered.
         if self.services.content.running(content) != Some(ticket) {
             let terminal = terminals
                 .try_recv()
@@ -238,7 +234,6 @@ impl ExportPage {
         (label, state)
     }
 
-    /// Forwards refresh samples until the refresh's terminal arrives.
     async fn follow_refresh(
         view: &WeakEntity<Self>,
         ticket: RefreshTicket,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Receives a browser authorization code at a registered loopback address.
-
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -18,7 +16,6 @@ use tokio::time::timeout;
 const TIMEOUT: Duration = Duration::from_secs(600);
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Why a browser authorization callback did not yield a code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallbackError {
     Unavailable,
@@ -26,7 +23,6 @@ pub enum CallbackError {
     Denied,
 }
 
-/// A one-use listener bound exclusively to IPv4 loopback.
 pub struct BrowserCallback {
     listener: TcpListener,
     path: String,

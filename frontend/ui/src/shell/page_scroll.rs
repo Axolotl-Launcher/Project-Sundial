@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page viewports smooth line-wheel input and apply precise gestures directly.
-
 use std::time::{Duration, Instant};
 
 use crate::prelude::*;
@@ -23,7 +21,6 @@ pub struct PageScroll {
     horizontal: bool,
 }
 
-/// Fill the space below a fixed header and keep the scrollbar at the viewport edge.
 pub fn page_scroll(id: impl Into<ElementId>, content: Div) -> PageScroll {
     PageScroll {
         id: id.into(),
@@ -103,7 +100,6 @@ impl Glide {
             return;
         }
         motion.update(cx, |glide, cx| {
-            // Accumulate consecutive ticks, but reverse from the visible position.
             let base = glide
                 .as_ref()
                 .filter(|g| g.last == start && (g.target > start) == (delta > Pixels::ZERO))
@@ -122,7 +118,6 @@ impl Glide {
 
     fn advance(mut self, handle: &ScrollHandle, window: &Window, cx: &App) -> Option<Self> {
         let mut offset = handle.offset();
-        // A scrollbar drag, page reset or layout clamp supersedes the wheel.
         let (position, max) = if self.horizontal {
             (&mut offset.x, handle.max_offset().x)
         } else {

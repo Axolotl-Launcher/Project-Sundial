@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The engine's structure details reply and the bundled template packs, as deserialized.
-
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -79,7 +77,6 @@ pub struct Variant {
     pub offset: Coord,
 }
 
-/// Accepts both `{x, y, z}` objects and `[x, y, z]` arrays, as the engine emits both.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Coord {
@@ -197,11 +194,9 @@ pub struct Landmark {
     pub z: i32,
     pub table: Option<String>,
     pub mob: Option<String>,
-    /// Number of blocks at the location, when determined by the engine.
     pub amount: Option<u32>,
 }
 
-/// A seeded inventory or fixed template contents, including pots and dispensers.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Container {
@@ -217,7 +212,6 @@ pub struct Container {
     pub estimated: bool,
     #[serde(default, rename = "fixedItems")]
     pub fixed: Vec<FixedItem>,
-    /// Keep the worker's unsigned decimal representation across the JSON boundary.
     #[serde(skip_serializing)]
     pub(super) loot_seed: Option<String>,
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Separates the single task owner from cloneable handles for concurrent work.
-
 use std::sync::Arc;
 
 use axlauncher_download_spi::PackOrigins;

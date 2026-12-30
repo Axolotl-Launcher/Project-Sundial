@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page layout surrounding the upgrade steps.
 use super::{
     Phase, UpgradeEditor,
     overview::{notice, target_label},

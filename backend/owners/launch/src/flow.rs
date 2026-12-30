@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One call that carries a version document on disk to a started game.
-//!
-//! The steps are fixed and nothing else happens here: no download, no login,
-//! no update. Each step reports its own failure, so a caller can tell a missing
-//! document from a missing Java or a missing client jar.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_spi::game::{LaunchCommand, LaunchError, Launcher};
@@ -23,10 +17,8 @@ use crate::rules::Target;
 use crate::version::{self, Version, VersionError};
 mod skin_pack;
 
-/// The launcher name the game is told about.
 const LAUNCHER_NAME: &str = "Axolotl-2.0";
 
-/// The launcher version the game is told about.
 const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[axlauncher_attributes::compat(
     reason = "Pre-1.17 manifests omit javaVersion and pre-1.13 manifests with flat minecraftArguments expect Java 8",
@@ -34,38 +26,25 @@ const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
 )]
 const LEGACY_JAVA: u32 = 8;
 
-/// Everything a launch needs from its caller.
 #[derive(Debug, Clone)]
 pub struct LaunchRequest {
-    /// The directory holding `versions/`, `libraries/` and `assets/`.
     pub game_root: GameDir,
-    /// The instance's own directory, which the game writes its files into.
     pub instance_directory: PathBuf,
-    /// The version to launch, as its directory under `versions/` names it.
     pub version_id: String,
-    /// The user's Java executable, when they configured one.
     pub java_preference: Option<PathBuf>,
-    /// Who the game will think is playing.
     pub player_name: String,
-    /// The initial language and the original Minecraft version it applies to.
     pub game_language: Option<GameLanguage>,
-    /// Heap defaults for this request, when the caller supplies a policy.
     pub heap: Option<HeapPolicy>,
-    /// The memory-only identity of an actual launch attempt.
     pub game_marker: Option<axlauncher_storage::GameMarker>,
 }
 
-/// What a completed launch produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchOutcome {
-    /// The command the launcher was given, with account tokens redacted.
     pub command: LaunchCommand,
-    /// How many native files were unpacked.
     pub natives: usize,
     pub run: axlauncher_spi::game::GameRun,
 }
 
-/// A resolved version with the parent declared by its source and matching Java.
 pub struct VersionInspection {
     version: Version,
     parent: Option<String>,
@@ -86,52 +65,37 @@ impl VersionInspection {
     }
 }
 
-/// Why a launch stopped before the game was running.
 #[derive(Debug)]
 pub enum FlowError {
-    /// The version document could not be read or parsed.
     VersionDocument {
-        /// The read or parse failure, which names the document.
         source: VersionError,
     },
-    /// The version inherits from something that cannot be resolved.
     Chain {
-        /// The cycle or depth failure behind it.
         source: ChainError,
     },
-    /// No Java runtime was found.
     NoJava,
-    /// No runtime of the major version the game needs was found.
     NoMatchingJava {
-        /// The major version the version document names.
         required: u32,
     },
-    /// The caller could not read the configured Java selection.
-    JavaConfiguration { source: std::io::Error },
-    /// The native extraction location is unusable.
-    NativesPath { source: std::io::Error },
-    /// The native jars could not be unpacked.
+    JavaConfiguration {
+        source: std::io::Error,
+    },
+    NativesPath {
+        source: std::io::Error,
+    },
     Natives {
-        /// The directory the natives were to be written into.
         directory: PathBuf,
-        /// The jar or filesystem failure behind it.
         source: NativeError,
     },
-    /// The launch command could not be assembled.
     Plan {
-        /// The plan failure, which names the file it needed.
         source: PlanError,
     },
-    /// The instance options could not be prepared before launch.
     GameOptions {
         path: PathBuf,
         source: std::io::Error,
     },
-    /// The launcher could not start the game.
     Launch {
-        /// The executable that was to be started.
         program: PathBuf,
-        /// What the launcher reported.
         source: LaunchError,
     },
 }
@@ -191,10 +155,6 @@ impl std::error::Error for FlowError {
     }
 }
 
-/// Takes a version document on disk to a game the launcher has started.
-///
-/// The steps run in a fixed order: the host target, the version document, the
-/// Java executable, the natives, the command, and finally the launcher port.
 // no-trace: delegates to the observed launch flow; desktop launching owns the operation span.
 pub async fn launch(
     java: &dyn Java,
@@ -205,7 +165,6 @@ pub async fn launch(
     launch_with_session(java, launcher, request, &session).await
 }
 
-/// Starts Minecraft with a session already resolved by the caller.
 // no-trace: delegates to the observed launch flow; desktop launching owns the operation span.
 pub async fn launch_with_session(
     java: &dyn Java,
@@ -285,14 +244,12 @@ fn prepare_game_language(request: &LaunchRequest, version: &Version) -> Result<(
         .map_err(|source| FlowError::GameOptions { path, source })
 }
 
-/// Builds the command without extracting natives or launching the game.
 // no-trace: delegates to the preview flow; desktop launching owns the operation span.
 pub fn preview(java: &dyn Java, request: &LaunchRequest) -> Result<LaunchCommand, FlowError> {
     let session = Session::offline(request.player_name.clone());
     preview_with_session(java, request, &session)
 }
 
-/// Builds a diagnostic command with any Minecraft access token redacted.
 // no-trace: delegates to the preview flow; desktop launching owns the operation span.
 pub fn preview_with_session(
     java: &dyn Java,
@@ -312,7 +269,6 @@ pub fn preview_with_session(
     )
 }
 
-/// Inspects the local version even when its matching Java runtime is unavailable.
 // no-trace: reads and resolves a local version; desktop launching owns the operation span.
 pub fn inspect_version(
     java: &dyn Java,
@@ -327,11 +283,6 @@ pub fn inspect_version(
     })
 }
 
-/// Loads and resolves the local version document for this request.
-///
-/// A loader profile is resolved against the version it inherits from first: on
-/// its own it names no asset index, no client jar and no vanilla libraries, so
-/// launching it unresolved would start the game with nothing to run.
 fn load_version(request: &LaunchRequest) -> Result<(Version, Option<String>), FlowError> {
     let document = version::load(&request.game_root, &request.version_id)
         .map_err(|source| FlowError::VersionDocument { source })?;
@@ -344,12 +295,6 @@ fn load_version(request: &LaunchRequest) -> Result<(Version, Option<String>), Fl
     Ok((version, parent))
 }
 
-/// The Java executable the game runs on, if this system offers one.
-///
-/// The version document states the major version its classes were built for. A
-/// document with flat arguments and no Java requirement prefers Java 8 when it
-/// is installed. An available explicit choice takes precedence regardless of
-/// the manifest's requirement.
 fn java_executable(
     java: &dyn Java,
     version: &Version,
@@ -382,7 +327,6 @@ fn legacy_java_runtime(java: &dyn Java, version: &Version) -> Option<PathBuf> {
         .and_then(|_| java.executable_for(LEGACY_JAVA, JavaMode::Windowed))
 }
 
-/// The shared directory for this version's unpacked natives.
 fn natives_directory(request: &LaunchRequest) -> Result<PathBuf, FlowError> {
     request
         .game_root
@@ -390,7 +334,6 @@ fn natives_directory(request: &LaunchRequest) -> Result<PathBuf, FlowError> {
         .map_err(|source| FlowError::NativesPath { source })
 }
 
-/// The number of native files unpacked into the instance's natives directory.
 fn unpack_natives(
     request: &LaunchRequest,
     version: &Version,
@@ -409,7 +352,6 @@ fn unpack_natives(
     }
 }
 
-/// The command that runs `version` on `executable`, as `request` describes it.
 fn assemble(
     executable: &Path,
     version: &Version,

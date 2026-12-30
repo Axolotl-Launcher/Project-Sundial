@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 
 use axlauncher_launch::JavaRuntime;
 
-/// A display projection of a validated Java installation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaRuntimeView {
     executable: PathBuf,

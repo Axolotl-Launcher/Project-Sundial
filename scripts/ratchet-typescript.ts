@@ -10,7 +10,6 @@ const TS_FILE = /\.(?:[cm]?ts|tsx)$/;
 const JS_FILE = /\.(?:[cm]?js|jsx)$/;
 const ESLINT_DISABLE = /^\/[/*]\s*eslint-disable(?:-next-line|-line)?(?=\s|\*\/|$)/;
 const ESLINT_RULE_OVERRIDE = /^\/\*\s*eslint\s+\S/;
-// TypeScript also accepts a directive name followed immediately by other text.
 const TS_LINE_DIRECTIVE = /^\/\/\/?\s*@ts-(expect-error|ignore)/;
 const TS_BLOCK_DIRECTIVE = /^[/*]*\s*@ts-(expect-error|ignore)/;
 const LAST_COMMENT_LINE = /[^\r\n\u2028\u2029]*$/;
@@ -57,7 +56,6 @@ function countDirective(
   if (ESLINT_DISABLE.test(comment) || ESLINT_RULE_OVERRIDE.test(comment)) {
     addLocation(locations, "ts_eslint_disable", source, range.pos);
   }
-  // TypeScript recognizes directives on the final line of a block comment.
   const lastLine = LAST_COMMENT_LINE.exec(comment)?.[0] ?? comment;
   const pattern = range.kind === ts.SyntaxKind.SingleLineCommentTrivia
     ? TS_LINE_DIRECTIVE
@@ -72,7 +70,6 @@ function countDirective(
 function scanComments(source: ts.SourceFile, locations: Locations): void {
   const seen = new Set<number>();
   function visit(node: ts.Node): void {
-    // JSX text and template tokens can contain comment-like text of their own.
     if (node.kind === ts.SyntaxKind.JsxText || node.kind === ts.SyntaxKind.JSDoc) {
       return;
     }

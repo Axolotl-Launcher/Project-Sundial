@@ -109,7 +109,6 @@ fn match_rule(
     }
 }
 
-/// Extracts bounded evidence from each run-local source before matching.
 fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
     let mut evidence = report_evidence(report);
     if let Some(frame) = JvmFatalError::parse(input.hs_err.unwrap_or_default()).problematic_frame {

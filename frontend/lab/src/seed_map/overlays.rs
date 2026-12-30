@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Controls floating over the map: zoom and tool stacks, status chips, settings and the bottom bar.
-
 use super::{
     SeedMap,
     camera::{MAX_SCALE, MIN_SCALE},
@@ -17,12 +15,9 @@ use axlauncher_ui::{
     h_flex, px, secondary_button, square_icon_button, tonal_button,
 };
 
-/// Stacks start below the coordinate ruler, matching the original 2.5rem inset.
 const STACK_TOP: f32 = 40.;
-/// Bottom-bar actions share one width so the bar reads as a single toolbar.
 const ACTION_WIDTH: f32 = 116.;
 
-/// Centers a status chip horizontally at the top of the map, like `translateX(-50%)`.
 pub(super) fn top_center(chip: Div) -> AnyElement {
     div()
         .absolute()

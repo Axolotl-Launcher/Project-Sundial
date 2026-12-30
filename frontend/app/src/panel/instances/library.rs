@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance library, grouped by registered game directory.
 use super::{RootView, filters, instance_row};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;

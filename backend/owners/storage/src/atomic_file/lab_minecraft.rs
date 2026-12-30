@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Extracted cache for the shared Lab Minecraft data bundle.
-
 use std::cmp::Reverse;
 use std::fs;
 use std::io;
@@ -20,11 +18,6 @@ const STAGING_PREFIX: &str = ".staging-";
 const STAGING_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CACHED_DIGESTS: usize = 2;
 
-/// An extracted Lab Minecraft bundle root that stays alive while held.
-///
-/// The root lives in the verified machine cache when available, otherwise in
-/// a private scratch directory that is removed on drop. Cached roots hold a
-/// shared lease so eviction skips them while a process still reads from them.
 pub struct LabMinecraft {
     root: PathBuf,
     _lease: Option<fs::File>,
@@ -32,14 +25,12 @@ pub struct LabMinecraft {
 }
 
 impl LabMinecraft {
-    /// The directory holding `items/`, `tags/`, `vanilla/` and the atlas files.
     // no-trace: Pure accessor for the extracted bundle root.
     pub fn root(&self) -> &Path {
         &self.root
     }
 }
 
-/// Verified extraction of the embedded Minecraft data bundle, with scratch fallback.
 // no-trace: On-demand cache extraction with bounded diagnostics, not a business command.
 pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
     match cached(data) {
@@ -208,9 +199,6 @@ fn staging_age_seconds(name: &str) -> Option<u64> {
     Some(now.saturating_sub(created))
 }
 
-/// Keeps the current digest and the most recently used older digests up to
-/// `MAX_CACHED_DIGESTS`. Older directories are removed only when no running
-/// launcher holds their shared lease, so lazy reads stay valid.
 fn prune_old_digests(parent: &Path, current: &str) {
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,

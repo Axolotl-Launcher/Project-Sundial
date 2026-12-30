@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The rule table that sorts instance files into export categories.
-
 mod pattern;
 
-/// A rule-defined category of instance files, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExportCategory {
     GameSettings,
@@ -31,12 +28,10 @@ pub enum ExportCategory {
 }
 
 impl ExportCategory {
-    /// Packs and worlds in this category are chosen one by one.
     pub fn splits_by_entry(self) -> bool {
         matches!(self, Self::ResourcePacks | Self::ShaderPacks | Self::Worlds)
     }
 
-    /// A new export starts with this category selected.
     pub fn selected_by_default(self) -> bool {
         RULES
             .iter()
@@ -49,9 +44,7 @@ struct Rule {
     category: ExportCategory,
     selected: bool,
     paths: &'static [&'static str],
-    /// Paths below the rule that selecting its category leaves out.
     held_back: &'static [&'static str],
-    /// Exceptions to `held_back`.
     kept: &'static [&'static str],
 }
 
@@ -81,7 +74,6 @@ impl Rule {
 
 use ExportCategory as C;
 
-/// The first rule whose paths match a file decides its category.
 const RULES: &[Rule] = &[
     Rule::new(
         C::GameSettings,
@@ -214,8 +206,6 @@ const IMPORTANT_DATA_HELD_BACK: &[&str] = &[
     "template*/stats/",
 ];
 
-/// Paths no pack may carry: launcher state, game runtime, logs and credentials.
-/// Each pattern also covers everything below a matching directory.
 const PROTECTED: &[&str] = &[
     ".axlprofile",
     ".axlpack",
@@ -260,14 +250,12 @@ const PROTECTED: &[&str] = &[
     "launcher_profiles.json",
 ];
 
-/// Whether a path must stay out of every pack.
 pub(super) fn protected(path: &str) -> bool {
     PROTECTED
         .iter()
         .any(|pattern| pattern::covers(pattern, path))
 }
 
-/// The category of one file and whether selecting the category selects it.
 pub(super) fn classify(path: &str) -> (ExportCategory, bool) {
     let Some(rule) = RULES.iter().find(|rule| matches_any(rule.paths, path)) else {
         return (ExportCategory::Other, true);
@@ -276,7 +264,6 @@ pub(super) fn classify(path: &str) -> (ExportCategory, bool) {
     (rule.category, follows)
 }
 
-/// The pack or world folder that holds a file of a category chosen per entry.
 pub(super) fn entry(category: ExportCategory, path: &str) -> Option<String> {
     if !category.splits_by_entry() {
         return None;

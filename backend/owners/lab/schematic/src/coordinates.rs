@@ -44,9 +44,6 @@ pub(super) fn transform_position(
     ])
 }
 
-/// Litematic stores block entities, entities and scheduled ticks in the same
-/// region-local space as the block array, so a transform permutes their
-/// coordinates exactly like the block indices.
 pub(super) fn transform_local_position(
     position: [i32; 3],
     size: [u32; 3],
@@ -76,10 +73,6 @@ pub(super) fn transform_local_point(
         point[2] - f64::from(cell[2]),
     ];
     let moved = transform_local_position(cell, size, transform);
-    // A transform that reverses an axis also reverses the offset inside the
-    // cell, so the fraction is complemented on every reversed axis. Rotating
-    // clockwise maps X onto Z and therefore reverses X; counter clockwise
-    // reverses Z.
     let fraction = match transform {
         PreviewTransform::RotateClockwise => [fraction[2], fraction[1], 1.0 - fraction[0]],
         PreviewTransform::RotateCounterClockwise => [1.0 - fraction[2], fraction[1], fraction[0]],

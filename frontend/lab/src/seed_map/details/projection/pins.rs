@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The preview, pointer hit testing and keyboard navigation use the same pins.
-
 use super::{HEIGHT, Orbit, Projection, WIDTH};
 use axlauncher_core::desktop::seed_map::{
     Layout,
@@ -28,7 +26,6 @@ pub(in crate::seed_map::details) enum Target {
 pub(in crate::seed_map::details) struct PinHit {
     pub target: Target,
     pub color: u32,
-    /// Centre of the painted pixel in preview coordinates.
     pub center: [f32; 2],
     pub selected: bool,
 }
@@ -120,7 +117,6 @@ fn container_pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
             })
         })
         .collect();
-    // Keep the requested block on top even if rare gravel shares its column.
     points.sort_by_key(|point| (point.selected, point.color == RARE_COLOR));
     points
 }
@@ -131,8 +127,6 @@ impl Projection {
     }
 }
 
-/// Move the pivot to the block under the pin in both projections. Leave
-/// compatible slices, room isolation and the user's view settings alone.
 pub(in crate::seed_map::details) fn locate_container(
     layout: &Layout,
     mut orbit: Orbit,
@@ -191,7 +185,6 @@ fn screen(projection: &Projection, pin: Pin) -> [f32; 2] {
 
 const REACH: f32 = 11.;
 
-/// Use the exact positions from the displayed frame while a newer view renders.
 pub(in crate::seed_map::details) fn pin_at(hits: &[PinHit], at: [f32; 2]) -> Option<PinHit> {
     let distance = |hit: &PinHit| {
         let [x, y] = hit.center;

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public-client OAuth. The verifier and tokens never cross the account boundary.
 use crate::external::{AttemptId, Authorization, Failure, REDIRECT, Reply, parse};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request};
 use axlauncher_storage::protocol::{self, Inbox};
@@ -13,7 +12,6 @@ use tokio::sync::mpsc;
 use url::Url;
 use uuid::Uuid;
 
-/// Timeout for Shimu account requests.
 const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(15);
 
 const CLIENT: &str = "axolotl";

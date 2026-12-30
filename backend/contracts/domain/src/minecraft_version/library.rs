@@ -21,11 +21,8 @@ pub struct Library {
     pub natives: Option<std::collections::BTreeMap<String, String>>,
     #[serde(default)]
     pub rules: Option<Vec<Rule>>,
-    /// A Maven repository a loader names instead of listing a download.
     #[serde(default)]
     pub url: Option<String>,
-    /// Whether the library belongs on the game's classpath. A loader sets this
-    /// to false for a tool it runs itself.
     #[serde(default = "default_true")]
     pub include_in_classpath: bool,
 }
@@ -35,22 +32,14 @@ fn default_true() -> bool {
 }
 
 impl Library {
-    /// The path this library's jar occupies under a Maven layout.
-    ///
-    /// A coordinate is `group:artifact:version[:classifier][@extension]`, and
-    /// the layout nests it as `group/as/path/artifact/version/artifact-version
-    /// [-classifier].extension`. Loaders such as Fabric name their Maven root
-    /// in `url` and rely on this derivation instead of `downloads`.
     pub fn maven_path(&self) -> Option<PathBuf> {
         maven_path(&self.name)
     }
 
-    /// The repository a derived download comes from.
     pub fn maven_root(&self) -> Option<&str> {
         self.url.as_deref().filter(|url| !url.is_empty())
     }
 
-    /// The download the document states, or the one its coordinate implies.
     pub fn download(&self) -> Option<Artifact> {
         if self.is_native_only() {
             return None;
@@ -108,10 +97,6 @@ impl Library {
         Some(artifact)
     }
 
-    /// Whether this library declares natives rather than Java classes.
-    ///
-    /// A legacy `natives` map selects a platform archive in place of the
-    /// ordinary artifact. Java libraries are listed separately.
     #[axlauncher_attributes::compat(
         reason = "Pre-1.19 manifests declare native-only library entries via library.natives or classifier-only downloads",
         remove_when = "Minecraft versions prior to 1.19 and loaders using legacy natives maps are dropped"
@@ -126,27 +111,20 @@ impl Library {
                 .is_some_and(|classifiers| classifiers.keys().any(|key| key.starts_with("native")))
     }
 
-    /// Whether a four-part coordinate marks this as a native archive.
     pub fn is_classified_native(&self) -> bool {
         classifier(&self.name).is_some_and(|classifier| classifier.starts_with("natives-"))
     }
 
-    /// The classifier part of the coordinate, when it has one.
     pub fn classifier(&self) -> Option<&str> {
         classifier(&self.name)
     }
 }
 
-/// The classifier in a `group:artifact:version[:classifier][@ext]` coordinate.
 fn classifier(name: &str) -> Option<&str> {
     let without_extension = name.split('@').next().unwrap_or(name);
     without_extension.split(':').nth(3)
 }
 
-/// The Maven path a coordinate maps onto.
-///
-/// The rule is shared with the loader providers, which address their own
-/// artifacts the same way, so it lives in the domain crate.
 // no-trace: pure coordinate-to-path projection; no I/O or span context.
 pub fn maven_path(coordinate: &str) -> Option<PathBuf> {
     crate::maven::path(coordinate)

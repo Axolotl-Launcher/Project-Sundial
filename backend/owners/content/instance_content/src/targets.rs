@@ -17,7 +17,6 @@ pub const OPTIFINE: &str = "optifine";
 const RESOURCE_PACK_LOADER: &str = "minecraft";
 const DATA_PACK_LOADER: &str = "datapack";
 
-/// Catalog compatibility for a downloadable instance resource.
 pub fn for_kind(game: &GameTarget, kind: ResourceKind, shaders: &[&str]) -> Option<Target> {
     let loaders = match kind {
         ResourceKind::Mod => return target(game),
@@ -95,12 +94,10 @@ pub fn loader_name(loader: ModLoaderType) -> &'static str {
     }
 }
 
-/// Loader names carried as tags in CurseForge file metadata.
 pub fn loader_tags(tags: &[String]) -> Vec<String> {
     project_loaders(tags, &[])
 }
 
-/// Project indexes can name loaders missing from the tags on the latest files.
 pub fn project_loaders(
     tags: &[String],
     indexes: &[axlauncher_spi::curseforge::FileIndex],
@@ -127,7 +124,6 @@ pub fn project_loaders(
     .collect()
 }
 
-/// A filtered CurseForge result can establish loader support without a loader tag.
 pub(crate) fn matches_target(
     record: &VersionRecord,
     target: &Target,
@@ -145,7 +141,6 @@ pub(crate) fn matches_target(
     )
 }
 
-/// Tests catalog release metadata against the same instance rules used during installation.
 pub fn matches_release(
     platform: Platform,
     game_versions: &[String],

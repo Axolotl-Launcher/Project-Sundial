@@ -5,9 +5,7 @@ use crate::external::Failure;
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Request};
 use std::time::Duration;
 
-/// Timeout for SakuraFrp profile requests.
 const PROFILE_TIMEOUT: std::time::Duration = Duration::from_secs(15);
-/// Endpoint for SakuraFrp user information.
 const USER_INFO_URL: &str = "https://api.natfrp.com/v4/user/info";
 
 pub(super) fn valid_key(value: &str) -> Result<ApiKey, Failure> {

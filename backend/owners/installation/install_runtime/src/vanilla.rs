@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Acquisition and preparation of official Minecraft client versions.
-
 use std::io;
 
 use axlauncher_download_spi::FileDownloader;
@@ -18,9 +16,6 @@ use axlauncher_storage::{GameDir, VersionPath, write_atomic};
 
 use crate::prepare::{Placement, prepare_reporting};
 
-/// Installation uses the shared game root and reuses files already in place.
-///
-/// The caller must hold the game tree's install lock for the complete operation.
 pub async fn install(
     network: &impl Network,
     downloader: &impl FileDownloader,

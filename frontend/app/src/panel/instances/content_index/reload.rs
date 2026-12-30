@@ -13,7 +13,6 @@ use std::time::Duration;
 
 use super::{ContentIndexDebug, PanelError, TerminalWatch};
 
-/// Delay before retrying a failed content index reload.
 const RETRY_DELAY: std::time::Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -44,7 +43,6 @@ impl Revision {
             return Some(self.generation);
         }
         let pending = self.pending.unwrap_or(requested);
-        // Zero keeps an unconditional reload queued, even after a matching result.
         self.pending = Some(if pending == 0 || requested == 0 {
             0
         } else {

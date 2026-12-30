@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop file access and application defaults for the schematic workshop.
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 

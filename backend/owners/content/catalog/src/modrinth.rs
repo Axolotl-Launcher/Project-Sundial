@@ -1,5 +1,3 @@
-//! Anonymous lookups against the public Modrinth API.
-
 use std::sync::OnceLock;
 
 use axlauncher_network::metadata::{MetadataError, MetadataHttp};
@@ -22,13 +20,11 @@ pub(crate) fn v2_search_url(origin: &Url, search: Search) -> Result<Url, Catalog
     }
 }
 
-/// Uses a bounded, credential-free HTTP client for typed catalog lookups.
 pub struct Catalog {
     origin: Url,
     http: OnceLock<Result<MetadataHttp, MetadataError>>,
 }
 
-/// A lookup result and the server's cooldown hint for later requests.
 pub struct CatalogResponse {
     cooldown_seconds: Option<u32>,
     result: Result<Payload, CatalogError>,
@@ -41,7 +37,6 @@ impl CatalogResponse {
 }
 
 impl Catalog {
-    /// The official API client initializes its HTTP transport on the first valid lookup.
     pub fn public() -> Self {
         Self {
             origin: Url::parse(API_ORIGIN).expect("Modrinth catalog origin"),
@@ -49,7 +44,6 @@ impl Catalog {
         }
     }
 
-    /// Runs a public lookup and reports any cooldown the caller should honor.
     pub async fn lookup(&self, operation: Operation) -> CatalogResponse {
         self.fetch(&operation)
             .await

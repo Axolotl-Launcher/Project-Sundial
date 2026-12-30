@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Verified staging shared by mod version switches and upgrade workflows.
-
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -68,7 +66,6 @@ pub(super) async fn stage_in_selection_order<T, R, F: Future<Output = R>>(
     staged.into_iter().map(|(_, result)| result).collect()
 }
 
-/// Prepares the selected files in staging. Errors leave the source intact.
 pub(in crate::desktop) async fn apply_upgrade_mods(
     data: &DataDir,
     staged: &StagedProfile,

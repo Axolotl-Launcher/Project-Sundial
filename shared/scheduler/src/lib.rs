@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Frontend-facing scheduling.
-//!
-//! This package is the common half of the scheduler library family. It owns
-//! the asynchronous reply type, UI admission and the frontend role instance.
-//! Backend queues, handlers and pipelines live in
-//! `axlauncher_scheduler_backend` so a frontend build cannot name them.
-
 mod error;
 mod frontend;
 mod reply;

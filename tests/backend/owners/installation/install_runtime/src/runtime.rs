@@ -86,10 +86,6 @@ fn temp() -> PathBuf {
     path
 }
 
-/// The index, manifest, and objects a minimal runtime is made of.
-///
-/// The manifest's names are relative to the component directory, as Mojang's
-/// are: a macOS runtime is a bundle, so its names carry the bundle's home.
 fn fixture(platform: &str) -> (Vec<u8>, BTreeMap<String, Vec<u8>>) {
     let manifest_url = "https://example.test/manifest.json";
     let raw_url = "https://example.test/java";
@@ -134,9 +130,6 @@ fn fixture(platform: &str) -> (Vec<u8>, BTreeMap<String, Vec<u8>>) {
     (Vec::new(), responses)
 }
 
-/// The fixture writes manifest names, and the installer resolves a runtime's
-/// home from the component directory. On macOS those two disagree unless the
-/// names carry the bundle, which only a macOS run would otherwise reveal.
 #[test]
 fn the_fixture_names_its_files_where_the_platform_puts_the_home() {
     for platform in ["windows-x64", "linux", "mac-os-arm64"] {
@@ -198,7 +191,6 @@ fn a_runtime_lands_with_verified_files_and_an_executable_java() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Installs once, so later assertions start from a tree this launcher made.
 fn install_once(platform: &str, root: &Path) -> (PathBuf, BTreeMap<String, Vec<u8>>) {
     let (_, responses) = fixture(platform);
     block_on(install(
@@ -213,7 +205,6 @@ fn install_once(platform: &str, root: &Path) -> (PathBuf, BTreeMap<String, Vec<u
     (root.join("java-runtime-delta"), responses)
 }
 
-/// The index alone: a second manifest or object fetch fails the call.
 fn index_only(responses: &BTreeMap<String, Vec<u8>>) -> FakeNetwork {
     FakeNetwork {
         responses: BTreeMap::from([(
@@ -223,8 +214,6 @@ fn index_only(responses: &BTreeMap<String, Vec<u8>>) -> FakeNetwork {
     }
 }
 
-/// A killed install leaves no record, so a tree that looks finished is rebuilt
-/// rather than trusted.
 #[test]
 fn a_runtime_without_the_record_is_downloaded_again() {
     let Some(platform) = platform() else {
@@ -258,8 +247,6 @@ fn a_complete_runtime_is_reused_without_a_network_round_trip() {
     let root = temp();
     let (directory, responses) = install_once(platform, &root);
 
-    // Every fetch but the index fails, so a reuse that needs the manifest would
-    // error instead of returning.
     let installed = block_on(install(&index_only(&responses), &root, 21, |_| {})).expect("reuse");
 
     assert_eq!(
@@ -272,8 +259,6 @@ fn a_complete_runtime_is_reused_without_a_network_round_trip() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// A file that was there when the record was written and is gone now makes the
-/// runtime unusable, so it is rebuilt rather than reported as installed.
 #[test]
 fn a_runtime_that_lost_a_file_is_downloaded_again() {
     let Some(platform) = platform() else {
@@ -295,8 +280,6 @@ fn a_runtime_that_lost_a_file_is_downloaded_again() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// The record names a digest per file, so a file altered in place is not the
-/// one that was installed.
 #[test]
 fn a_runtime_whose_file_changed_is_downloaded_again() {
     let Some(platform) = platform() else {

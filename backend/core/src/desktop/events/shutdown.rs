@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use super::DesktopEvents;
 
-/// Keeps one shutdown hook registered until every holder is dropped.
 #[derive(Clone)]
 pub(in crate::desktop) struct ShutdownHook {
     _inner: Arc<ShutdownHookInner>,
@@ -35,8 +34,6 @@ fn run_shutdown_hook(hook: impl FnOnce()) {
 }
 
 impl DesktopEvents {
-    /// Registers a non-blocking service cancellation hook run at shutdown.
-    /// Dropping the returned guard removes the hook before shutdown.
     pub(in crate::desktop) fn register_shutdown(
         &self,
         hook: impl Fn() + Send + Sync + 'static,
@@ -54,7 +51,6 @@ impl DesktopEvents {
         }
     }
 
-    /// Signals registered service hooks without waiting for them to settle.
     pub(super) fn run_shutdown_hooks(&self) {
         let hooks: Vec<_> = self
             .shutdown_hooks

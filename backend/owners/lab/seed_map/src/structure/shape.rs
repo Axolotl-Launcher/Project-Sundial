@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Schematic block geometry. Connected sides are ordered north, east, south, west.
-
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq)]
@@ -17,7 +15,6 @@ pub enum BlockShape {
     Fence(u8),
     Pane(u8),
     Bars(u8),
-    /// Each set bit fills one high quarter, clockwise from the north-east.
     Stairs {
         corners: u8,
         inverted: bool,
@@ -47,7 +44,6 @@ fn turn_sides(bits: u8, corners: bool, mirror: u8, rotation: i32) -> u8 {
         if bits & (1 << i) == 0 {
             continue;
         }
-        // Mirror across Z or X before rotating around the template origin.
         let mirrored = match mirror {
             1 => 2 - i - i32::from(corners),
             2 => -i - i32::from(corners),

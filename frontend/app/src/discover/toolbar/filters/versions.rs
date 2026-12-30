@@ -69,7 +69,6 @@ impl VersionMenu {
             return;
         }
         self.options = options;
-        // Dropping a pending load prevents a previous source from replacing the new list.
         self.catalog = Catalog::Idle;
         self.matches.clear();
         self.highlight = None;

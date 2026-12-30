@@ -10,7 +10,6 @@ use axlauncher_mc_version::{forge_identity, neoforge_game};
 use axlauncher_storage::{GameDir, VersionPath};
 use serde::Deserialize;
 
-/// The known parts of an installed game's identity.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Game {
     minecraft: Option<String>,

@@ -11,7 +11,6 @@ mod forge_inline;
 const TOOL_JAR: &[u8] = b"tool";
 const BINPATCH: &[u8] = b"patch";
 
-/// An installer with the parts every modern one carries.
 fn installer(game_version: &str) -> Vec<u8> {
     let install = format!(
         r#"{{
@@ -97,9 +96,6 @@ fn a_modern_installer_keeps_its_launch_document_and_recipe_separate() {
 
 #[test]
 fn a_neoforge_legacy_installer_gets_its_own_version_id() {
-    // NeoForge's 1.20.1 builds ship a profile that calls itself
-    // `1.20.1-forge-<build>`, the same id Forge publishes. Written under that
-    // id, one loader's install would overwrite the other's.
     let bytes = installer("1.20.1");
 
     let profile = parse(LoaderKind::NeoForge, &bytes, "1.20.1").expect("profile");

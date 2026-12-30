@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One profile texture feeds the navigation portrait and the independent fitting room.
 mod armor;
 mod capes;
 mod center;

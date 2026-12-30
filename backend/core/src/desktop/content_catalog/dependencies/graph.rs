@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Walk the required release graph in batches, preserving the catalog's order.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::{DependencyRelease, Provider, RequiredDependency, ResolvedDependency, VersionSummary};
 
-/// Match the instance installation planner's bound on remote expansion.
 const MAX_REQUIREMENTS: usize = 256;
 
 type Cache = BTreeMap<RequiredDependency, ResolvedDependency>;
@@ -25,14 +22,9 @@ pub(super) async fn resolve(
 ) -> Result<Vec<ResolvedDependency>, String> {
     let mut cache = Cache::new();
     let mut selected = Vec::new();
-    // A later pin can replace an unpinned release. Rewalk from the root so dependencies
-    // of the superseded release disappear, without repeating any catalog lookups.
-    // Allow a final selection and stability check after the deepest possible lookup.
     for _ in 0..MAX_REQUIREMENTS + 2 {
         let pass = walk(provider, root, &selected, &cache)?;
         if pass.missing.is_empty() && selected == pass.selected {
-            // Only the stable graph can reject a pin. Earlier passes still visit
-            // dependencies of releases that another branch of the graph replaces.
             pass.pins?;
             return Ok(selected
                 .iter()

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Coordinates upgrade planning and prepares the selected mods in private staging.
-
 use std::collections::HashSet;
 use std::io;
 
@@ -29,7 +27,6 @@ impl DesktopContent {
         instance.workspace_profile()
     }
 
-    /// Holds source files against launcher mutations and game launches.
     pub(in crate::desktop) fn hold_upgrade_source(
         &self,
         instance: &ContentInstance,
@@ -80,7 +77,6 @@ impl DesktopContent {
     }
 }
 
-/// A changed mod invalidates an upgrade preview before any replacements are applied.
 pub(in crate::desktop) fn verify_upgrade_mods(
     staged: &StagedProfile,
     mods: &[InstanceUpgradeMod],

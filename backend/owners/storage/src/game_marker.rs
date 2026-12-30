@@ -8,7 +8,6 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 use crate::{DataDir, DataPath};
 
-/// Identifies one game attempt without exposing its launcher data path.
 #[derive(Debug, Clone)]
 pub struct GameMarker {
     root: String,
@@ -23,13 +22,11 @@ impl GameMarker {
         }
     }
 
-    /// The opaque property carried by the game JVM command line.
     pub fn jvm_argument(&self) -> String {
         format!("{}{}", self.root, self.attempt.simple())
     }
 }
 
-/// A new process with a recycled PID must also match the attempt marker and start time.
 pub fn process_start(pid: u32, marker: &GameMarker) -> Option<u64> {
     let mut system = System::new().ok()?;
     let id = sysinfo::Pid::from_u32(pid);
@@ -62,7 +59,6 @@ pub fn helper_parent(pid: u32, executable: &std::path::Path) -> Option<u32> {
     Some(process.parent()?.as_u32())
 }
 
-/// Games remain discoverable after their launching desktop session ends.
 pub fn workspace_games_running(data: &DataDir) -> io::Result<bool> {
     let prefix = root_prefix(data);
     let mut system = System::new().map_err(io::Error::other)?;

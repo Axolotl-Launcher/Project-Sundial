@@ -8,7 +8,6 @@ use axlauncher_ui::Context;
 use super::super::RootView;
 
 impl RootView {
-    /// Hands Discover the instances its install list can target.
     pub(in crate::panel) fn sync_content_destinations(&mut self, cx: &mut Context<'_, Self>) {
         self.sync_modpack_context(cx);
         let choices = self
@@ -26,7 +25,6 @@ impl RootView {
     }
 }
 
-/// An instance can take catalog content once it has a content folder and a game version.
 fn content_choice(entry: &Instance) -> Option<InstanceChoice> {
     let instance = entry.content_instance()?;
     let version = entry.game()?.base()?.to_string();

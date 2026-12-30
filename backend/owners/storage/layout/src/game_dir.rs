@@ -1,5 +1,3 @@
-//! Game tree paths and locks shared by install and launch.
-
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +8,6 @@ use crate::minecraft::{self, NATIVE_ARCHIVE_CACHE};
 
 const SHA1_HEX_LENGTH: usize = 40;
 
-/// The access to protect with a launcher-managed game lock.
 #[derive(Clone, Copy)]
 pub enum GameAccess<'id> {
     Install,
@@ -23,7 +20,6 @@ pub enum GameAccess<'id> {
     ExtractNatives(&'id str),
 }
 
-/// A game version's document, jar, extracted natives or logging configuration.
 #[derive(Clone, Copy)]
 pub enum VersionPath {
     Document,
@@ -33,7 +29,6 @@ pub enum VersionPath {
     ProcessorIncomplete,
 }
 
-/// Positions named by an asset index.
 #[axlauncher_attributes::compat_scope]
 #[derive(Clone, Copy)]
 pub enum AssetPath<'id> {
@@ -50,7 +45,6 @@ pub enum AssetPath<'id> {
     Resources(&'id Path),
 }
 
-/// An installed game tree, with a native archive cache only for shared installs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameDir {
     root: PathBuf,
@@ -77,7 +71,6 @@ impl GameDir {
         )
     }
 
-    /// A caller-supplied game root with an explicit filesystem layout.
     pub fn new(root: impl Into<PathBuf>, layout: GameLayout) -> Self {
         let root = root.into();
         Self {
@@ -170,7 +163,6 @@ impl GameDir {
         }
     }
 
-    /// Install and launch try the whole tree; extraction waits for its version.
     pub fn lock(&self, access: GameAccess<'_>) -> Result<File, LockError> {
         let (path, mode) = match access {
             GameAccess::PlayContent(directory) => {
@@ -230,10 +222,6 @@ impl GameDir {
         }
     }
 
-    /// The single location of an archive from a manifest's native-classifier map.
-    ///
-    /// A shared tree caches it by SHA-1 when the hash is usable. Other trees
-    /// and classifiers without a usable hash use the manifest's Maven layout.
     pub fn native_classifier_archive(&self, maven_relative: &Path, sha1: Option<&str>) -> PathBuf {
         if let (
             GameLayout::AxolotlShared {

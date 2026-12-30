@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Covers the AppImage runtime download policy: transient failures retry,
-// permanent failures do not, the hash is mandatory, and a verified local copy
-// avoids the network.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

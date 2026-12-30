@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The configuration card: edition, version, seed tools, dimension, coordinates and depth.
-
 use super::{SeedMap, pickers::dimension_label};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
@@ -13,11 +11,9 @@ use axlauncher_ui::{
     secondary_button, square_icon_button, text_input, v_flex,
 };
 
-/// The original grid splits the first row 0.8 : 0.45 : 1.75.
 const EDITION_SHARE: f32 = 0.8 / 3.;
 const VERSION_SHARE: f32 = 0.45 / 3.;
 const DIMENSIONS: [Dimension; 3] = [Dimension::Overworld, Dimension::Nether, Dimension::End];
-/// Dimensions the selected release cannot generate stay visible but inert.
 const UNSUPPORTED_OPACITY: f32 = 0.45;
 const ROW_HEIGHT: f32 = 36.;
 const LABELS_WIDTH: f32 = 840.;

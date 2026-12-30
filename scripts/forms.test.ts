@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Keeps the issue forms and the label mapping in step.
-//
-// A dropdown option with no entry in the mapping is silently ignored: the
-// issue opens, nobody notices, and the label is simply absent. These tests
-// read the forms and fail when the two disagree.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

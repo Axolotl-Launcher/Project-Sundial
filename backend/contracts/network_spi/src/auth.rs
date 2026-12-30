@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Transport for credential-bearing HTTP requests.
-
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
@@ -16,12 +14,10 @@ pub enum Method {
     Delete,
 }
 
-/// Sends requests whose status and response body the caller must interpret.
 pub trait AuthNetwork {
     fn send(&self, request: Request<'_>) -> impl Future<Output = Result<Response, TransportError>>;
 }
 
-/// A validated header secret. Only the transport should expose its value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ApiKey(Arc<str>);
 
@@ -42,7 +38,6 @@ impl fmt::Debug for ApiKey {
     }
 }
 
-/// The shared request fields for token exchanges and authenticated reads.
 #[non_exhaustive]
 pub struct Request<'a> {
     pub url: &'a str,
@@ -123,7 +118,6 @@ impl<'a> Request<'a> {
         self.response_limit
     }
 
-    /// A keyed request carries its credential exclusively in an HTTP header.
     pub fn keyed(url: &'a str, user_agent: &'a str, key: &'a ApiKey) -> Self {
         Self {
             api_key: Some(key),
@@ -135,7 +129,6 @@ impl<'a> Request<'a> {
         self.api_key
     }
 
-    /// Marks an official Minecraft services request as eligible for forwarding.
     pub fn with_minecraft_service(mut self) -> Self {
         self.minecraft_service = true;
         self
@@ -151,7 +144,6 @@ impl<'a> Request<'a> {
     }
 }
 
-/// An encoded request body for the supported authentication content types.
 pub enum Body {
     Form(String),
     Json(String),
@@ -159,7 +151,6 @@ pub enum Body {
     Skin { png: Vec<u8>, slim: bool },
 }
 
-/// A bounded response whose body may contain credentials.
 pub struct Response {
     pub status: u16,
     pub body: Vec<u8>,
@@ -176,7 +167,6 @@ impl Response {
     }
 }
 
-/// A transport failure with no secret-bearing request or response details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportError {
     Unavailable,

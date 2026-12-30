@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! NeoForge: a Maven metadata document and an installer jar.
-//!
-//! Minecraft version conventions select the repository and interpret its
-//! listing. The provider locates the installer and parses the downloaded archive.
-
 use axlauncher_network_spi::Network;
 use axlauncher_spi::{
     LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
@@ -14,7 +9,6 @@ use axlauncher_spi::{
 
 use crate::{installer, maven_metadata};
 
-/// NeoForge's published loader versions.
 #[derive(Debug, Clone)]
 pub struct NeoForgeApi<N: Network> {
     network: N,

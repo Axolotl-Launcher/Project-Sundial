@@ -7,7 +7,6 @@ use axlauncher_modpack::upgrade::Resolution;
 use axlauncher_state::profile::Game;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Visible categories in the upgrade review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackReviewGroup {
     Conflict,
@@ -55,7 +54,6 @@ impl PackGameChange {
     }
 }
 
-/// The changes calculated for the selected target release and optional files.
 #[derive(Clone)]
 pub struct PackUpgradeReview {
     pub(in crate::desktop::modpacks) rows: Vec<PackReviewRow>,
@@ -86,7 +84,6 @@ impl PackUpgradeReview {
     }
 }
 
-/// User decisions captured for one reviewed upgrade.
 #[derive(Clone)]
 pub struct ReviewDecision {
     use_pack: BTreeSet<String>,

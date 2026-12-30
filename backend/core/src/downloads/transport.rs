@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop file transfers through the session's in-process download engine.
-
 use std::convert::Infallible;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::sync::Arc;
@@ -25,13 +23,11 @@ use super::download_progress::TransferProgress;
 #[path = "transport/engine_thread.rs"]
 mod engine_thread;
 
-/// A cancelled preparation must release its locks even if an engine task stops reporting.
 #[cfg(not(test))]
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(test)]
 const DRAIN_TIMEOUT: Duration = Duration::from_millis(50);
 
-/// The origins and mirror policy one transfer may use.
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::desktop) enum Route {
     Mirrors(MirrorSettings),
@@ -98,7 +94,6 @@ impl Route {
         result.map_err(|error| error.to_string())
     }
 
-    /// The cached network for this route and the current name resolution.
     fn network(&self, drivers: &DesktopDrivers) -> Result<ReqwestNetwork, String> {
         let dns = drivers.dns();
         let defaults = MirrorSettings::default();
@@ -110,7 +105,6 @@ impl Route {
         drivers.cached_network(route, settings, dns, || self.build(dns))
     }
 
-    /// The job's sources plus the alternate CDNs a CurseForge file is served from.
     fn sources(&self, job: &DownloadJob<'_>) -> Vec<String> {
         let mut sources: Vec<String> = job
             .sources
@@ -134,7 +128,6 @@ impl Route {
     }
 }
 
-/// Applies the settings' connection and bandwidth limits to every transfer.
 pub(in crate::desktop) fn configure_limits(
     drivers: &DesktopDrivers,
     connections: NonZeroU32,
@@ -150,7 +143,6 @@ pub(in crate::desktop) fn configure_limits(
     engine.set_speed_limit(speed);
 }
 
-/// The engine's live transfer counters, mirrored into metrics.
 pub(in crate::desktop) fn stats(engine: &DownloadEngine) -> TransferStats {
     let stats = engine.stats();
     let metrics = Metrics::global();
@@ -166,7 +158,6 @@ pub(in crate::desktop) fn stats(engine: &DownloadEngine) -> TransferStats {
     stats
 }
 
-/// A route-bound downloader with optional stage progress and cancellation.
 #[derive(Clone)]
 pub(in crate::desktop) struct Downloads {
     drivers: DesktopDrivers,
@@ -190,7 +181,6 @@ impl Downloads {
         self
     }
 
-    /// Stops new and running transfers when `cancel` fires, before they commit.
     pub(in crate::desktop) fn with_cancellation(mut self, cancel: Cancellation) -> Self {
         self.cancel = Some(cancel);
         self
@@ -256,11 +246,6 @@ impl TransferReply {
 
 impl Drop for TransferReply {
     fn drop(&mut self) {
-        // The independent engine thread can drain while this caller still
-        // holds its file locks, even if the async download future is dropped.
-        // Abandoning a preparation closes the commit gate permanently, so its
-        // wait can be bounded; a commit that already began keeps the caller
-        // until the engine drains so install locks cannot outlive the write.
         self.result.close();
         let abandoned = self.gate.abandon();
         if abandoned || !self.gate.is_committing() {
@@ -275,7 +260,6 @@ const GATE_OPEN: u8 = 0;
 const GATE_COMMITTING: u8 = 1;
 const GATE_ABANDONED: u8 = 2;
 
-/// Coordinates abandoning a transfer's preparation with beginning its commit.
 pub(super) struct CommitGate(AtomicU8);
 
 impl CommitGate {

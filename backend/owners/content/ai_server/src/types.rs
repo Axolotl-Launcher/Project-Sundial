@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use crate::model::{Model, ModelType};
 
-/// Result of one catalog refresh attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshOutcome {
     Refreshed,
@@ -78,7 +77,6 @@ pub struct ServerStatus {
     pub cache_error: Option<String>,
 }
 
-/// Search and capability filters over cached model metadata.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelFilter {
     pub provider: Option<String>,

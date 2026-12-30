@@ -201,8 +201,6 @@ impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
         if budget.unsplit() {
             return startup::opening(&self.profile, total, count);
         }
-        // Only the first source owns the extra split credits. On a
-        // new source, keep two ordinary requests for recovery.
         let slots = budget.split_slots(transfer.source).max(1);
         Schedule::stripes(total, count.min(slots))
     }
@@ -222,8 +220,6 @@ impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
         }
         let parallel = self.parallel_start(total);
         let mut work = if parallel {
-            // Confirm range support with the first stripe. Even an origin
-            // advertising Accept-Ranges can return a whole response.
             transfer.signal.ranged.store(true, Ordering::Relaxed);
             self.initial_ranges(total)
         } else {
@@ -240,8 +236,6 @@ impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
             .open_first_range(interval, recovery, parallel)
             .await?;
         let Some(range) = connection.response.range else {
-            // A full body needs unbounded temporary storage. Hand it back
-            // before the first write can enter a fixed-size resume journal.
             return Ok(Some(connection));
         };
         let validator = if parallel {

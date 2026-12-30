@@ -7,7 +7,6 @@ use std::time::Duration;
 
 pub fn serve_http2(listener: TcpListener, body: [u8; 2]) {
     let mut stream = respond(listener, body);
-    // Let the client finish reading before the server closes the connection.
     let mut bytes = [0; 24];
     let _ = stream.read(&mut bytes);
 }
@@ -31,7 +30,6 @@ fn respond(listener: TcpListener, body: [u8; 2]) -> std::net::TcpStream {
 
     while read_frame(&mut stream) != 1 {}
 
-    // HEADERS carries HPACK's static :status 200 entry. DATA ends stream 1.
     stream
         .write_all(&[
             0, 0, 1, 1, 4, 0, 0, 0, 1, 0x88, 0, 0, 2, 0, 1, 0, 0, 0, 1, body[0], body[1],

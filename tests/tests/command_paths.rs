@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The command path keeps backend scheduling inside Core and settings
-//! finalization in its one owner module.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 

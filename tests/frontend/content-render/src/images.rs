@@ -192,7 +192,6 @@ fn svg_ignores_embedded_and_local_image_resources() {
 
 const SVG_BADGE: &str = "\u{feff}<?xml version='1.0'?><!-- badge --><svg xmlns='http://www.w3.org/2000/svg' width='3' height='2'><rect width='3' height='2' fill='#0a141e'/></svg>";
 
-/// Wraps RGBA pixels in the BGRA render image GPUI expects.
 fn backdrop_input(mut pixels: RgbaImage) -> RenderImage {
     for pixel in pixels.pixels_mut() {
         pixel.0.swap(0, 2);
@@ -200,7 +199,6 @@ fn backdrop_input(mut pixels: RgbaImage) -> RenderImage {
     RenderImage::new(vec![Frame::new(pixels)])
 }
 
-/// Reads one RGBA pixel from the padded raster, including its hidden gutter.
 fn padded_backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
     let bytes = image.as_bytes(0).expect("one backdrop frame");
     let stride = BACKDROP_WIDTH + 2 * BACKDROP_GUTTER;
@@ -213,7 +211,6 @@ fn padded_backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
     ]
 }
 
-/// Reads one RGBA pixel from the visible interior of a generated backdrop.
 fn backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
     padded_backdrop_pixel(image, x + BACKDROP_GUTTER, y + BACKDROP_GUTTER)
 }
@@ -272,8 +269,6 @@ fn blurred_icon_backdrop_is_small_opaque_and_dimmed() {
         backdrop.size(0).height.0,
         (BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as i32
     );
-    // Fixed values, not derived from the gain implementation: an accidental
-    // change to the requested dimming must fail this test.
     let expected = [148, 74, 37, 255];
     for (x, y) in [(0, 0), (BACKDROP_WIDTH / 2, BACKDROP_HEIGHT / 2), (95, 63)] {
         let pixel = backdrop_pixel(&backdrop, x, y);
@@ -389,7 +384,6 @@ fn animated_gif() -> Vec<u8> {
     buffer
 }
 
-// Two 1x1 lossless WebP frames generated with Pillow, with delays of 80 and 170 ms.
 const ANIMATED_WEBP: &[u8] = b"RIFF\x88\0\0\0WEBPVP8X\x0a\0\0\0\x12\0\0\0\0\0\0\0\0\0\
     ANIM\x06\0\0\0\0\0\0\0\0\0\
     ANMF\x2a\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x50\0\0\x02\

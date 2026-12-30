@@ -1,6 +1,5 @@
 use axlauncher_spi::mc_version::{JavaVersion, JavaVersionKind, JavaVersionParser};
 
-/// Classifies a Mojang catalog entry without changing its ID.
 pub fn classify_java<'input>(
     id: &'input str,
     manifest_type: Option<&str>,
@@ -29,7 +28,6 @@ fn historical_catalog_kind(manifest_type: &str) -> Option<JavaVersionKind> {
     .find_map(|(tag, kind)| (tag == manifest_type).then_some(kind))
 }
 
-/// The same built-in classifier when a caller explicitly composes SPI parsers.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BuiltinJavaVersionParser;
 

@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop task and view state for a Minecraft process.
-//!
-//! The module starts the launch and hands the view what it observes. Presenting
-//! the result belongs to the panel that owns the row.
-
 use crate::i18n::text;
 
 use std::path::PathBuf;
@@ -121,7 +116,6 @@ pub(crate) fn start(
     })
 }
 
-/// A running launch: where it was started, what it reports, and its outcome.
 pub(crate) struct LaunchTask {
     pub(crate) control: axlauncher_core::desktop::launching::LaunchControl,
     pub(crate) directory: PathBuf,

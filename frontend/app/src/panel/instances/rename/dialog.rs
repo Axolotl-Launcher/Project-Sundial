@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The instance rename form and its save feedback.
-
 use std::cell::Cell;
 
 use axlauncher_core::desktop::instance_settings::validate_folder_name;

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A bounded cache whose image requests and textures belong to one document.
-
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
@@ -30,7 +28,6 @@ static IMAGE_DECODES: Semaphore = Semaphore::new(MAX_IMAGE_DECODES);
 type ImageDownload = Pin<Box<dyn Future<Output = Result<Vec<u8>, ImageFetchError>> + Send>>;
 pub(super) type ImageFetcher = Arc<dyn Fn(String) -> ImageDownload + Send + Sync>;
 
-/// An image transport failure with an optional minimum delay before a manual retry.
 #[derive(Debug)]
 pub struct ImageFetchError {
     detail: String,
@@ -38,7 +35,6 @@ pub struct ImageFetchError {
 }
 
 impl ImageFetchError {
-    /// Records a transport error that may be retried after `delay`.
     pub fn retryable(detail: impl Into<String>, delay: Duration) -> Self {
         Self {
             detail: detail.into(),
@@ -46,7 +42,6 @@ impl ImageFetchError {
         }
     }
 
-    /// Records a transport error that is ineligible for manual retry.
     pub fn permanent(detail: impl Into<String>) -> Self {
         Self {
             detail: detail.into(),
@@ -151,8 +146,6 @@ impl ImageCache {
         Some(request)
     }
 
-    /// Remembers a backdrop requested through this document so the window asset
-    /// cache does not outlive the `ContentImages` handle that created it.
     pub(super) fn track_backdrop(&mut self, request: BackdropRequest) {
         let already_tracked = self.backdrops.iter().any(|tracked| {
             tracked.image.id == request.image.id && tracked.background == request.background
@@ -234,7 +227,6 @@ async fn load(
     executor: BackgroundExecutor,
 ) -> Result<Arc<RenderImage>, ImageFailure> {
     let uri = request.uri.as_ref();
-    // Hold the load slot through decode so downloaded responses cannot pile up.
     let _loading = IMAGE_LOADS.acquire().await;
     let bytes = (request.fetch)(uri.to_owned())
         .await

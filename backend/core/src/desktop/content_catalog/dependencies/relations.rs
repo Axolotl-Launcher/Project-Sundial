@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Read-only project relationships. Never add optional links to a download plan.
-
 use super::super::{
     ProjectKind, ProjectSummary, Provider, Relation, SearchOrder, SearchTarget, VersionSummary,
     curseforge, dependencies, modrinth,

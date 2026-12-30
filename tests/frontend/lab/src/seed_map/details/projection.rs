@@ -267,7 +267,6 @@ fn off_center_drag_keeps_the_visible_surface_at_the_view_center() -> gpui::Resul
     layout.parts.truncate(1);
     layout.parts[0].min = [-10, -5, -20];
     layout.parts[0].max = [10, 5, 20];
-    // Both blocks project to the middle after panning. Only the near face is visible.
     layout.blocks[0].at = [2, 0, 15];
     layout.blocks.push(Block {
         at: [2, 0, -10],

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The launch button's states, shared by the first section and the pinned bar.
-
 use crate::event_subscriptions::subscribe_event;
 use axlauncher_core::desktop::{
     installation::{InstallOutcome, InstallRequest, InstallTarget, InstallTerminal},
@@ -23,12 +21,10 @@ use crate::panel::instances::{InstanceOperation, LaunchBlock};
 
 use super::RootView;
 
-/// What the launch button offers for the current instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
     Ready,
     MissingVersion,
-    /// The instance's files are being changed by another operation.
     Busy,
     Install,
     RetryInstall,
@@ -36,7 +32,6 @@ pub(super) enum Phase {
     Starting,
     Running,
     Stopping,
-    /// The last attempt failed; the button starts another.
     Retry,
 }
 
@@ -111,7 +106,6 @@ impl Phase {
     }
 }
 
-/// The button's size in the first section and in the pinned bar.
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
     pub(super) id: &'static str,
@@ -149,7 +143,6 @@ impl RootView {
         }
     }
 
-    /// Builds the launch button for `instance` in the given shape.
     pub(super) fn home_launch_button(
         &self,
         instance: &Instance,
@@ -174,7 +167,6 @@ impl RootView {
     }
 }
 
-/// The primary action offered when no instance can be launched.
 pub(super) fn empty_action(id: &'static str, label: &'static str, cx: &App) -> Button {
     super::dock_button(primary_button(id, false, cx))
         .min_w(px(152.))

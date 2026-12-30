@@ -720,12 +720,10 @@ the code is supposed to do.
   a type, a test, or the owning document.
 
 This rule supersedes the earlier guidance that comments explain only non-obvious
-reasons in [AGENTS.md](../../AGENTS.md), the comment guidance in
-[zed-rules.md](zed-rules.md), and the policy in
-[comment_policy.rs](../../tests/tests/policy/comment_policy.rs). Those references
-remain until a separate Rust change rewrites or removes them; this rule and the
-Code comments and tests checklist in [development-standard.md](development-standard.md)
-take precedence.
+reasons in [AGENTS.md](../../AGENTS.md) and the comment guidance in
+[zed-rules.md](zed-rules.md). [comment_policy.rs](../../tests/tests/policy/comment_policy.rs)
+enforces this rule and the Code comments and tests checklist in
+[development-standard.md](development-standard.md).
 
 Recorded in #258. Owning documents: the Code comments and tests checklist in
 [development-standard.md](development-standard.md) and [AGENTS.md](../../AGENTS.md).

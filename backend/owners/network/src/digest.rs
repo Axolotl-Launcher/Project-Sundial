@@ -5,17 +5,14 @@ use std::io::{self, Read};
 
 use aws_lc_rs::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, digest};
 
-/// Whether `bytes` hashes to `expected_sha1`, compared without regard to hex case.
 pub fn verify(bytes: &[u8], expected_sha1: &str) -> bool {
     hex::encode(digest(&SHA1_FOR_LEGACY_USE_ONLY, bytes)).eq_ignore_ascii_case(expected_sha1)
 }
 
-/// Verifies a stream of bytes without retaining it in memory.
 pub fn verify_reader(source: impl Read, expected_sha1: &str) -> io::Result<bool> {
     verify_reader_any(source, Some(expected_sha1), &[])
 }
 
-/// A stream matches if its digest equals any digest approved by the manifest.
 pub fn verify_reader_any(
     mut source: impl Read,
     primary: Option<&str>,

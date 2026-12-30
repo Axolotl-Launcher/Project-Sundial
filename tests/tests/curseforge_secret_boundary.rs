@@ -1,5 +1,3 @@
-//! Prevents credential loading in workers and propagation through the UI.
-
 use std::fs;
 use std::path::Path;
 

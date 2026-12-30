@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java controls and their corresponding desktop service operations.
-
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_core::desktop::java;
 use axlauncher_ui::Context;

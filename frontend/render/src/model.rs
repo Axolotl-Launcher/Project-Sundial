@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A retained articulated mesh. Only joint matrices change between frames.
 use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
 use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
@@ -13,13 +12,11 @@ pub struct Quad {
     pub origin: [f32; 3],
     pub across: [f32; 3],
     pub down: [f32; 3],
-    /// Atlas origin and signed extent in texels.
     pub uv: [f32; 4],
     pub joint: u32,
 }
 
 pub const MAX_JOINTS: usize = 32;
-/// Column-major transforms from model space to view space.
 pub type Pose = [[[f32; 4]; 4]; MAX_JOINTS];
 
 #[repr(C)]
@@ -37,8 +34,6 @@ pub struct Model {
 }
 
 impl Model {
-    /// Upload on a worker. Atlas alpha uses cutout coverage: values below 26 are discarded,
-    /// and surviving texels are opaque before multisample resolve.
     pub fn upload(quads: &[Quad], atlas_width: u32, rgba: &[u8]) -> Option<Self> {
         let gpu = active_gpu()?;
         if let Some(face) = quads.iter().find(|face| face.joint as usize >= MAX_JOINTS) {
@@ -60,7 +55,6 @@ impl Model {
         })
     }
 
-    /// Blocks for GPU readback on the rendering worker. GPUI expects tightly packed BGRA with straight alpha.
     pub fn draw(
         &mut self,
         viewport: &mut Viewport,
@@ -96,7 +90,6 @@ impl Model {
 }
 
 fn straighten_alpha(pixels: &mut [u8]) {
-    // The multisample resolve averages RGB with the transparent clear color.
     for [blue, green, red, alpha] in pixels.as_chunks_mut::<4>().0 {
         if *alpha == 0 || *alpha == 255 {
             continue;

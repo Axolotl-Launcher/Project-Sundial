@@ -66,7 +66,6 @@ fn retire_provider_flight(
     }
 }
 
-/// Runtime catalog cache backed by models.dev v2 and an injected network.
 pub struct AiServer<N> {
     store: CacheStore,
     network: N,
@@ -88,7 +87,6 @@ impl<N> AiServer<N> {
         }
     }
 
-    /// Current cache state. Missing cache data is reported without failing.
     pub fn status(&self) -> ServerStatus {
         let mut status = self.empty_status();
         let _read = match self.cache_access(CacheMode::Read) {
@@ -249,7 +247,6 @@ impl<N> AiServer<N> {
 }
 
 impl<N: Network + Sync> AiServer<N> {
-    /// Lists index providers, marking those with a valid cached shard.
     pub fn providers(&self) -> Result<Vec<ProviderSummary>, AiError> {
         let _read = self.cache_access(CacheMode::Read)?;
         let (mut index, manifest) = self.store.read_index()?;

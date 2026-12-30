@@ -122,7 +122,6 @@ async fn a_full_queue_rejects_new_work_and_a_stopped_thread_reloads_saved_accoun
         .unwrap();
     runtime.shutdown().unwrap().join().unwrap();
 
-    // Hold the only slot, then simulate a service exit before the queued request is handled.
     let (sender, receiver) = mpsc::channel(1);
     let (release, wait) = std::sync::mpsc::channel::<()>();
     let thread = std::thread::spawn(move || {

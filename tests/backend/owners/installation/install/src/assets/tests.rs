@@ -12,7 +12,6 @@ use crate::test_tempfile as tempfile;
 #[path = "library_formats.rs"]
 mod library_formats;
 
-/// SHA-1 of `abc`, as `sha1sum` reports it.
 const ABC_SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 const ABC: &[u8] = b"abc";
 
@@ -210,8 +209,6 @@ fn missing_libraries_reports_a_wrong_size() {
 
 #[test]
 fn a_library_the_processors_produce_is_not_scheduled_for_download() {
-    // A loader's patched client jar declares its path and hash but no URL: its
-    // processors write it, and planning a fetch for it fails every install.
     let root = tempfile::tempdir().unwrap();
     let mut produced = artifact("net/minecraftforge/forge/patch-client.jar");
     produced.url = Some(String::new());

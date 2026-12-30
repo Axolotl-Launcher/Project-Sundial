@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! User-visible download tasks and stage-scoped transfers.
-
 use std::num::NonZeroU16;
 use std::time::Instant;
 
@@ -249,7 +247,6 @@ impl StageSnapshot {
 #[error("Downloads are shutting down.")]
 pub struct DownloadsClosed;
 
-/// A revision of the in-memory task list and stage structure.
 #[derive(Clone, Copy)]
 pub struct DownloadTasksChanged(u64);
 

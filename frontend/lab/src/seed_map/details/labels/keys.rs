@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Translation keys for engine piece codes, End city parts, shipwrecks and loot tables.
-
 pub(super) fn piece_key(id: &str) -> Option<&'static str> {
     Some(match id {
         "TeDP" => "seed-map.names.desert-pyramid",

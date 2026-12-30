@@ -9,7 +9,6 @@ const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
 const DAY: u64 = 24 * HOUR;
 
-/// How long ago something happened, in the largest unit that fits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ago {
     Never,
@@ -47,7 +46,6 @@ impl Ago {
         }
     }
 
-    /// The same span as a large figure and the unit that follows it.
     pub(crate) fn figure(self, cx: &App) -> (String, &'static str) {
         match self {
             Self::Never => ("—".to_owned(), ""),

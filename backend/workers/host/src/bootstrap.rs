@@ -7,14 +7,12 @@ use std::process::ExitCode;
 #[derive(Clone, Copy)]
 pub struct Images;
 impl Images {
-    /// Registers bundled images without starting workers.
     pub fn configure(self) {
         let executable = launcher_executable()
             .map_err(|error| format!("Could not locate the launcher: {error}"));
         self.configure_services(executable);
     }
 
-    /// Registers images when the launcher is invoked through a specific executable.
     pub fn configure_for_executable(self, executable: PathBuf) {
         self.configure_services(Ok(executable));
     }
@@ -23,13 +21,11 @@ impl Images {
         crate::seed_map::configure(executable);
     }
 
-    /// Stops intake for every embedded worker without waiting for reaping.
     pub fn begin_shutdown() -> WorkerShutdown {
         crate::seed_map::close();
         WorkerShutdown
     }
 
-    /// Recognizes worker mode before opening a GUI or reading user settings.
     pub fn dispatch(self) -> Option<ExitCode> {
         let mut arguments = std::env::args_os().skip(1);
         if arguments.next().as_deref() != Some(OsStr::new(WORKER_ARGUMENT)) {
@@ -56,7 +52,6 @@ impl Images {
     }
 }
 
-/// Intake already stopped; waits for every process and its scratch files.
 pub struct WorkerShutdown;
 impl WorkerShutdown {
     pub fn reap(self) {

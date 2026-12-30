@@ -21,7 +21,6 @@ fn all_weights_cover_the_ui_and_have_distinct_latin_and_chinese_outlines() {
     let faces = decode().expect("bundled faces must decompress");
     assert_eq!(faces.len(), DIGESTS.len());
     for (weight, data) in [400., 500., 600., 700., 800.].into_iter().zip(faces) {
-        // An intact sfnt, including checkSumAdjustment, has this OpenType checksum.
         let (words, tail) = data.as_chunks::<4>();
         assert!(tail.is_empty());
         let checksum = words
@@ -53,8 +52,6 @@ fn all_weights_cover_the_ui_and_have_distinct_latin_and_chinese_outlines() {
     }
 }
 
-// macOS requires the process main thread to construct its platform. Windows
-// uses a no-op text system in headless mode, even when DirectWrite is present.
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 #[test]
 fn native_layout_keeps_mixed_text_in_one_face_per_weight() -> crate::kit::Result<()> {

@@ -31,7 +31,6 @@ impl From<ResolveError> for RemoteCoverage {
     }
 }
 
-/// Independent provider results let available catalogs finish during an outage.
 pub async fn identify_archives(
     index: &ContentIndex,
     locals: Vec<LocalHash>,
@@ -76,7 +75,6 @@ pub async fn identify_archives(
     )
 }
 
-/// Resolves an inventory stream against the configured catalogs.
 pub async fn resolve(
     index: ContentIndex,
     mut hashes: mpsc::UnboundedReceiver<LocalHash>,
@@ -94,7 +92,6 @@ pub async fn resolve(
     }
 }
 
-/// A completed stage in one batch of shared catalog work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolveProgress {
     LookupsProcessed(usize),

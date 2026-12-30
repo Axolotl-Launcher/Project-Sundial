@@ -14,8 +14,6 @@ const MAX_MODEL_ID_BYTES: usize = 256;
 const DIGEST_HEX_BYTES: usize = 64;
 const SUPPORTED_INDEX_VERSION: u32 = 1;
 
-/// Provider identifiers become cache file names and request paths, so only a
-/// conservative ASCII identifier set is accepted.
 pub fn is_valid_provider_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     !bytes.is_empty()

@@ -14,7 +14,6 @@ use super::{
     archive::{Archive, Entry},
 };
 
-/// The common input to installation, backed by the inspected archive.
 pub struct InstallPlan {
     pub(super) name: String,
     pub(super) game: GameRequirements,
@@ -38,7 +37,6 @@ impl BundledFiles {
 }
 
 impl InstallPlan {
-    /// Records a catalog identity for each verified manifest hash it recognizes.
     pub fn identify_downloads(
         &mut self,
         identify: impl Fn(&str) -> Option<(ProjectRef, VersionRef)>,
@@ -53,7 +51,6 @@ impl InstallPlan {
         }
     }
 
-    /// Keeps only the files an upgrade needs to acquire or extract.
     pub fn retain(&mut self, mut include: impl FnMut(&str) -> bool) {
         self.downloads.files.retain(|file| include(file.path()));
         self.bundled.entries = self
@@ -81,7 +78,6 @@ impl InstallPlan {
         self.bundled.entries.iter().map(|(path, _)| path.as_str())
     }
 
-    /// Data packs stored at the game root may still need to be enabled in a world.
     pub fn has_root_data_packs(&self) -> bool {
         self.downloads
             .files
@@ -94,12 +90,10 @@ impl InstallPlan {
                 .any(|(path, _)| path.starts_with("datapacks/"))
     }
 
-    /// A transport can apply the reader's redirect policy without inspecting the source.
     pub fn download_origins(&self) -> PackOrigins {
         self.downloads.origins
     }
 
-    /// Bundled payloads stream through a host-supplied writer at their final relative paths.
     pub fn write_bundled_files(
         &self,
         mut write: impl FnMut(&str, &mut dyn Read) -> io::Result<()>,

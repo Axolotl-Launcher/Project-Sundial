@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Whole files race one backup. Independent, verified ranges share a bounded rescue budget.
 mod range;
 pub(crate) mod slow;
 
@@ -135,8 +134,6 @@ impl<Net: Network> Transfer<'_, Net> {
     }
     fn can_duplicate_whole(&self, host: &Quota) -> bool {
         let job = self.plan.job;
-        // A slow queue of small files often shares one HTTP/2 connection.
-        // Keep the available slots for distinct objects while peers are still busy.
         let busy = crate::profile::batch(job.purpose)
             && crate::profile::tiny(job.size)
             && (host.active() > 1 || self.signal.queued.load(Relaxed));
@@ -216,8 +213,6 @@ impl<Net: Network> Transfer<'_, Net> {
                         Err(_) => Err(error),
                     },
                 },
-                // Poll the primary first. Once it starts verified ranges, release
-                // the whole-file request unless it already downloaded half the file.
                 result = std::future::poll_fn(|cx| {
                     if self.signal.ranged.load(Relaxed) && self.plan.trusted
                         && self.plan.job.size.is_some_and(|size| progress.load(Relaxed) < size / 2)

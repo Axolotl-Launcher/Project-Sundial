@@ -31,7 +31,6 @@ pub use wallpaper::{WallpaperCover, download_wallpaper, save_wallpaper};
 mod browser;
 pub use browser::{BrowseError, BrowserItem, FolderLocation};
 
-/// Timeout for reading an instance directory.
 const DIRECTORY_READ_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
 #[path = "screenshots.rs"]

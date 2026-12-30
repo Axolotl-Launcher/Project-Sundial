@@ -7,8 +7,6 @@ use axlauncher_core::desktop::discovery::{LookupError, lookup};
 use axlauncher_core::desktop::events::DesktopEvents;
 use futures::FutureExt as _;
 
-/// Merging providers can exhaust a whole batch on duplicates. Bound the work
-/// per click even if a provider repeatedly sends an empty batch with a cursor.
 const MAX_EMPTY_SKIPS: usize = 2;
 
 pub(super) async fn lookup_page(

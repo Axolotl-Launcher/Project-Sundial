@@ -6,10 +6,6 @@ use std::path::{Path, PathBuf};
 
 use super::{Game, Profile, ProfileWriteError, save};
 
-/// A new managed profile under its UUID, independent of its display name.
-///
-/// The directory is reserved before writing so concurrent creations cannot
-/// replace an existing profile. Invalid input never creates a directory.
 pub fn create(instances: &Path, name: &str, mut game: Game) -> Result<PathBuf, ProfileWriteError> {
     game.minecraft = game.minecraft.trim().to_owned();
     let profile = Profile::new(name.trim(), Some(game));

@@ -55,8 +55,6 @@ export function checkPullRequest(root: string, base: string, candidate: string, 
     verifyEvidence({ base, candidate, before, after, oldMetrics, newMetrics }, change.closures);
     publish(change.closures.map(({ id, evidence }) => `- ${id} verified at ${evidence}`));
   }
-  // Merged closures were verified against their original base and candidate.
-  // The immutable ledger retains the proof without pinning current source lines.
   report(change.result);
   if (change.exemption) {
     publish([`PR #${String(pr.number)} has a ${change.exemption.label} exemption for ${pr.currentWeek}.`]);

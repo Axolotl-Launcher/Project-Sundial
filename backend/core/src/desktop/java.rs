@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop policy for choosing and registering Java.
-
 use super::instances::CommitSelection;
 use std::collections::BTreeSet;
 use std::fmt;
@@ -36,7 +34,6 @@ use discovery::{discover, startup};
 pub(super) use portable::relocate_portable;
 pub use runtime_view::JavaRuntimeView;
 
-/// A recorded runtime outranks the newest discovered runtime for its major.
 #[cfg(test)]
 fn managed(data: &DataDir) -> SystemJava {
     provider(data, &preferences(data))
@@ -53,7 +50,6 @@ fn snapshot(javas: &Javas) -> JavaPaths {
     )
 }
 
-/// Only a complete, verified managed executable can be acknowledged to the installer.
 pub(super) fn register_provisioned(
     data: &DataDir,
     path: &Path,
@@ -99,7 +95,6 @@ fn chosen(javas: &Javas) -> Vec<(u32, PathBuf)> {
         .collect()
 }
 
-/// The available installations and the preferences saved on this machine.
 #[derive(PartialEq, Eq)]
 pub struct JavaCatalog {
     available: Vec<JavaRuntimeView>,
@@ -111,7 +106,6 @@ impl JavaCatalog {
         &self.available
     }
 
-    /// Includes registrations whose files are currently unavailable.
     pub fn paths(&self) -> impl Iterator<Item = &Path> {
         self.saved.paths()
     }
@@ -204,7 +198,6 @@ impl From<JavasError> for JavaCatalogError {
     }
 }
 
-/// Reads the saved list and checks its executable paths.
 pub fn list(data: &DataDir) -> Result<JavaCatalog, JavaCatalogError> {
     Ok(catalog(data, javas::load(data)?))
 }
@@ -250,7 +243,6 @@ fn decide_preferred(saved: &mut Javas, major: u32, candidates: &[JavaRuntime]) {
     saved.set_preferred(major, selected);
 }
 
-/// Registers a Java executable after checking its installation.
 pub fn add(data: &DataDir, path: &Path) -> Result<JavaRuntime, JavaCatalogError> {
     let runtime = validate(data, path, None)?;
     javas::update(data, |javas| {
@@ -259,7 +251,6 @@ pub fn add(data: &DataDir, path: &Path) -> Result<JavaRuntime, JavaCatalogError>
     Ok(runtime)
 }
 
-/// Removes a listed Java and replaces any per-major preference that pointed to it.
 pub fn remove(
     data: &DataDir,
     events: &DesktopEvents,
@@ -289,7 +280,6 @@ pub fn remove(
     Ok(removed)
 }
 
-/// Pins a listed runtime for a Java major.
 pub fn set_preferred(data: &DataDir, major: u32, path: &Path) -> Result<(), JavaCatalogError> {
     let path = validate(data, path, Some(major))?.path().to_owned();
     javas::update(data, |saved| {
@@ -299,7 +289,6 @@ pub fn set_preferred(data: &DataDir, major: u32, path: &Path) -> Result<(), Java
     })?
 }
 
-/// Pins a runtime for a local instance, or restores its automatic selection.
 pub fn set_profile_preference(
     data: &DataDir,
     events: &DesktopEvents,
@@ -327,7 +316,6 @@ pub fn set_profile_preference(
     Ok(())
 }
 
-/// Saves a Java preference for a registered Minecraft version.
 pub fn set_minecraft_preference(
     data: &DataDir,
     events: &DesktopEvents,

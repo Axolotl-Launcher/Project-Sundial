@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The version files a Modrinth record keeps for pack export.
-
 use super::*;
 
 #[test]

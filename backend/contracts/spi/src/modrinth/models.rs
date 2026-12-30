@@ -85,7 +85,6 @@ pub enum DependencyType {
     Embedded,
 }
 
-/// Public profile fields only; emails, account settings and payout data are not modeled.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct User {
     pub id: String,

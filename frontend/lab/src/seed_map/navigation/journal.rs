@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed history, custom markers and visited structures persist per seed.
-
 use super::SeedMap;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -15,7 +13,6 @@ use axlauncher_ui::{
 };
 use std::collections::VecDeque;
 
-/// Colours offered for custom markers, matching the old seed map's swatches.
 pub(super) const MARKER_COLORS: [u32; 6] =
     [0x22C55E, 0x3B82F6, 0xEAB308, 0xEF4444, 0xA855F7, 0xF97316];
 
@@ -81,7 +78,6 @@ impl SeedMap {
         })
     }
 
-    /// Copies `/tp` to the block; without a known height the player keeps their own Y.
     pub(super) fn copy_teleport(
         &self,
         [x, z]: [i32; 2],
@@ -107,7 +103,6 @@ impl SeedMap {
         self.enqueue_history(None, cx);
     }
 
-    /// Applies an edit locally at once and publishes it through the State owner.
     pub(super) fn edit_history(
         &mut self,
         edit: impl Fn(&mut SeedHistory) + Send + 'static,
@@ -140,7 +135,6 @@ impl SeedMap {
         .detach();
     }
 
-    /// A reply older than the latest local edit would roll that edit back, so it only reports errors.
     fn history_saved(
         &mut self,
         root: &DataRoot,
@@ -166,7 +160,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// Records the generated seed at the front of the history.
     pub(super) fn record_generated_seed(
         &mut self,
         world_changed: bool,
@@ -306,7 +299,6 @@ impl SeedMap {
         );
     }
 
-    /// Custom markers of the current seed in the visible dimension, with their list index.
     pub(super) fn custom_markers(&self) -> Vec<(usize, SavedMarker)> {
         let dimension = self.dimension as i8;
         self.current_entry()

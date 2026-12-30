@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Applying a settings snapshot to the panels that render it.
-
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::events::EventView;
 use axlauncher_core::desktop::settings::{SettingsClient, SettingsCommitted, SettingsSnapshot};

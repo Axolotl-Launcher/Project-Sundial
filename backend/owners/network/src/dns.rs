@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! DNS routing for direct HTTP connections.
-
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -17,11 +15,8 @@ use hickory_proto::rr::{Name, RData, RecordType};
 use reqwest::dns::{Addrs, Name as HttpName, Resolve, Resolving};
 use reqwest::{Client, Url};
 
-/// DNS-over-HTTPS endpoint of the public resolver.
 const DOH_PUB: &str = "https://doh.pub/dns-query";
-/// DNS-over-HTTPS endpoint of Pysio DNS.
 const DOH_PYSIO: &str = "https://doh.pysio.online/dns-query";
-/// DNS-over-HTTPS endpoint of Cloudflare.
 const DOH_CLOUDFLARE: &str = "https://cloudflare-dns.com/dns-query";
 
 pub(super) mod address;
@@ -32,30 +27,23 @@ const MAX_DNS_MESSAGE: usize = u16::MAX as usize;
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(4);
 const DOH_TIMEOUT: Duration = Duration::from_secs(10);
 const PARALLEL_UPSTREAMS: usize = 2;
-// CDN answers can carry TTLs of a few seconds. Browsers keep host entries for
-// about a minute, which avoids a lookup per new connection during a transfer burst.
 const MIN_CACHE_TTL: Duration = Duration::from_secs(60);
 
-/// How direct connections resolve public host names.
 #[derive(
     Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub enum DnsResolution {
-    /// DNS over HTTPS, falling back to the operating system when no upstream answers.
     #[default]
     Doh,
-    /// The operating system resolver for every name.
     System,
 }
 
-/// An encrypted resolver and its optional bootstrap address.
 #[derive(Debug, Clone)]
 pub struct DohUpstream {
     pub endpoint: Url,
     pub bootstrap: Option<IpAddr>,
 }
 
-/// DNS upstreams for public domains and suffixes handled by the OS resolver.
 #[derive(Debug, Clone)]
 pub struct DohConfig {
     pub upstreams: Vec<DohUpstream>,
@@ -63,7 +51,6 @@ pub struct DohConfig {
 }
 
 impl DohConfig {
-    /// The upstreams that implement a resolution choice; none means the system resolver.
     pub fn for_resolution(resolution: DnsResolution) -> Self {
         match resolution {
             DnsResolution::Doh => Self::default(),
@@ -100,7 +87,6 @@ struct Resolver {
     lookups: Mutex<HashMap<String, Arc<Flight>>>,
 }
 
-/// One DoH lookup shared by every caller that asks for the same name meanwhile.
 type Flight = tokio::sync::OnceCell<Option<Answer>>;
 
 struct Upstream {
@@ -165,7 +151,6 @@ impl Resolver {
         system_addresses(name).await
     }
 
-    /// Joins a lookup in flight for the host or starts one and caches its answer.
     async fn shared_lookup<Lookup: Future<Output = Option<Answer>>>(
         &self,
         host: &str,
@@ -178,7 +163,6 @@ impl Resolver {
                 .entry(host.to_owned())
                 .or_default(),
         );
-        // A cancelled initializer hands the lookup to the next waiter.
         let answer = flight.get_or_init(lookup).await.clone();
         if self.finish(host, &flight)
             && let Some(answer) = &answer
@@ -188,7 +172,6 @@ impl Resolver {
         answer
     }
 
-    /// Retires a completed lookup once; later callers read the cache instead.
     fn finish(&self, host: &str, flight: &Arc<Flight>) -> bool {
         let mut lookups = self.lookups.lock().expect("DNS lookup lock");
         let current = lookups
@@ -214,7 +197,6 @@ impl Resolver {
     async fn doh_addresses(&self, name: &Name) -> Option<Answer> {
         let ipv4 = self.race(name, RecordType::A);
         let ipv6 = self.race(name, RecordType::AAAA);
-        // Finish each family separately so a slow AAAA lookup cannot discard a good A answer.
         let (ipv4, ipv6) = futures::join!(
             tokio::time::timeout(DOH_TIMEOUT, ipv4),
             tokio::time::timeout(DOH_TIMEOUT, ipv6),
@@ -290,7 +272,6 @@ impl Upstream {
         let Some(host) = endpoint.host_str().filter(|_| endpoint.scheme() == "https") else {
             return Err(FetchError::Fatal("DNS upstream must use HTTPS".into()));
         };
-        // The bootstrap connection must resolve independently of this resolver.
         let mut builder = crate::tls::doh_upstream(UPSTREAM_TIMEOUT)?;
         if let Some(address) = config.bootstrap {
             builder = builder.resolve(host, SocketAddr::new(address, 0));
@@ -317,7 +298,6 @@ impl Upstream {
 
     async fn query(&self, name: &Name, kind: RecordType) -> Option<Answer> {
         let question = Query::query(name.clone(), kind);
-        // RFC 8484 recommends ID zero because HTTP correlates the request and reply.
         let mut message = Message::new(0, MessageType::Query, OpCode::Query);
         message.metadata.recursion_desired = true;
         message.add_query(question.clone());

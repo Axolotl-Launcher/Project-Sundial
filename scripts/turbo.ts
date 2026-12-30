@@ -11,8 +11,6 @@ const PLATFORM_PACKAGES: Partial<Record<NodeJS.Platform, string>> = {
   darwin: "@axlauncher/platform-macos",
 };
 
-/// `node <script>` puts the interpreter and the script path ahead of the
-/// arguments meant for this program.
 const NODE_ARGUMENT_OFFSET = 2;
 const NO_ISOLATED_DATA = "--no-isolated-data";
 const ARGUMENT_SEPARATOR = "--";
@@ -23,10 +21,6 @@ export interface TaskInvocation {
   env: NodeJS.ProcessEnv;
 }
 
-/// Resolves the environment for a workspace task. Development shells point
-/// `AXLAUNCHER_DATA_DIR` at an ignored repository directory when the shell
-/// does not already export it, unless the caller passes `--no-isolated-data`
-/// to use the machine's installed roots.
 export function prepareTask(
   task: string,
   args: readonly string[],

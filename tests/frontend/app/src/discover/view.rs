@@ -9,7 +9,6 @@ use axlauncher_core::desktop::content_catalog::SkipReason;
 use axlauncher_core::desktop::events::DesktopLifecycle;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-// Count submissions without polling a live catalog request.
 struct CatalogSubmissions(Rc<Cell<usize>>);
 
 impl futures::task::LocalSpawn for CatalogSubmissions {
@@ -299,7 +298,6 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
         assert!(kind.right() <= window.viewport_size().width - PageLayout::new(window).inset());
         assert!(kind.bottom() <= target.top());
     }
-    // Without an instance there is nothing to install, so no capsule.
     assert!(bound("content-cart-review-pending").is_none());
     assert!(bound("modpack-panel-install").is_none());
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Catalog links and lock-file ownership checks for modpack operations.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use super::{PackPath, valid_segment};
 use crate::content::{ProjectRef, VersionRef};
 
-/// The catalog release and optional files used to install an instance.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackLink {
     pub project: ProjectRef,
@@ -37,7 +34,6 @@ impl PackLink {
     }
 }
 
-/// Files recorded at installation, keyed by their enabled paths.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PackLock {
     pub files: BTreeMap<PackPath, LockedFile>,
@@ -51,7 +47,6 @@ impl PackLock {
     }
 }
 
-/// The installed bytes, provider origin and optional-file choice for one path.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LockedFile {
     pub sha1: String,

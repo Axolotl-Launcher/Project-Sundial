@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rejects added tracing fields and arguments that pass a raw URL, token,
-// password, cookie, authorization header, or secret without redaction.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -72,7 +70,6 @@ interface CallRange {
   readonly end: number;
 }
 
-/// Finds the tracing call that encloses `index`, as 0-based line indexes.
 function callRange(lines: readonly string[], index: number): CallRange | null {
   let start = -1;
   for (let cursor = index; cursor >= 0 && index - cursor <= MAX_CALL_LINES; cursor -= 1) {
@@ -96,7 +93,6 @@ function callRange(lines: readonly string[], index: number): CallRange | null {
   return { start, end };
 }
 
-/// Lists the raw sensitive names a tracing line passes directly.
 export function offendingNames(line: string): string[] {
   const masked = maskStrings(line);
   const found: string[] = [];
@@ -175,7 +171,6 @@ function scanRange(
   return checked;
 }
 
-/// Checks the added lines of one Rust file.
 export function checkRedactionFile(
   file: string,
   source: string,
@@ -210,8 +205,6 @@ export function checkRedactionFile(
   return { problems, checked };
 }
 
-/// True for a Rust file the redaction gate scans: production code outside the
-/// observability crate that implements the redaction helpers.
 export function isGatedFile(file: string): boolean {
   return (
     file.endsWith(".rs") &&
@@ -220,7 +213,6 @@ export function isGatedFile(file: string): boolean {
   );
 }
 
-/// Checks the added Rust lines of the working tree or the pull request diff.
 export function checkChanges(root: string, base: string | undefined): RedactionReport {
   const { summary } = collectPullRequestDiff(root, base);
   const problems: RedactionProblem[] = [];

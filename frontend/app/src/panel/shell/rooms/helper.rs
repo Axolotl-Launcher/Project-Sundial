@@ -4,9 +4,7 @@
 use super::*;
 use axlauncher_ui::QuietMenuItem;
 
-/// Download URL of the Terracotta release.
 const TERRACOTTA_RELEASE_URL: &str = "https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2";
-/// Download URL of the SakuraFrp helper.
 const SAKURA_DOWNLOAD_URL: &str = "https://www.natfrp.com/user/download";
 
 impl RoomsPanel {

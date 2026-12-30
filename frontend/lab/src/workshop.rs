@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Native editor for Sponge and Litematica structures.
 mod assets;
 mod camera;
 mod catalog;

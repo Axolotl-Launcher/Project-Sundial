@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Applies the label vocabulary to this repository.
-//
-// Issue forms can only carry the static labels in their front matter, and pull
-// requests cannot label themselves at all, so the vocabulary is declared here
-// and applied by `triage.yml`. Run this after changing LABELS: it creates what
-// is missing and updates colours and descriptions in place.
 
 import { execFileSync } from "node:child_process";
 

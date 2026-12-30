@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Selection is a draft. Only a settled account change updates the portrait.
 use super::{AccountsPanel, Skin, texture};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{

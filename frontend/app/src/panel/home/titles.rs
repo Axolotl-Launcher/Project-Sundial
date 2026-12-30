@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The selected instance stays aligned with its icon as the library scrolls.
-
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
 use axlauncher_core::desktop::instance_model::Instance;
@@ -15,9 +13,7 @@ use axlauncher_ui::{
 
 use super::{Geometry, RootView, TITLE_GUTTER, TITLE_WIDTH_EM};
 
-/// Spring duration for revealing panel titles.
 const TITLE_REVEAL_SPRING: std::time::Duration = Duration::from_millis(320);
-/// Spring duration for moving panel titles.
 const TITLE_POSITION_SPRING: std::time::Duration = Duration::from_millis(300);
 
 const TAIL_GROUP: &str = "home-title-tail";
@@ -263,7 +259,6 @@ fn place_titles(
     approach: Pixels,
     choices: impl Iterator<Item = (bool, axlauncher_ui::AnyElement)>,
 ) -> axlauncher_ui::Stateful<Div> {
-    // Clear both soft labels as the pointer reaches the row above them, including the gaps.
     let mut tail_area = div()
         .group(TAIL_GROUP)
         .debug_selector(|| TAIL_GROUP.into())
@@ -319,7 +314,6 @@ impl Frame {
     }
 }
 
-/// The blur stays anchored to the viewport, even when the library ends above it.
 struct TitleViewport {
     bottom: f32,
 }
@@ -352,7 +346,6 @@ impl TitleViewport {
     }
 }
 
-/// Approximate defocus by sampling a disc, with denser coverage at its centre.
 fn title_text(name: &str, size: Pixels, blur: f32, soft: bool) -> Div {
     let name = axlauncher_ui::SharedString::from(name.to_owned());
     let label = || {

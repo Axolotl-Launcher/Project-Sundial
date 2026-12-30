@@ -36,6 +36,7 @@ impl Client {
         }
     }
 
+    // no-trace: forwards a discard request to the existing account runtime span
     pub fn discard_choice(&self, choice: ChoiceId) {
         let (sender, _receiver) = tokio::sync::mpsc::channel(1);
         if self
@@ -48,9 +49,7 @@ impl Client {
                 reply: Responder::new(sender, None),
             })
             .is_err()
-        {
-            // The in-memory choice also expires on its own.
-        }
+        {}
     }
     pub async fn room_access(&self) -> Result<crate::rooms::Access, crate::rooms::Error> {
         match self.exchange(Action::SakuraRoom, None, None, |_| {}).await {

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Named worker operations beyond map tiles: version profiles, ores, loot and underground slices.
 
 #include "ops.h"
 #include "renderer.h"
@@ -68,7 +67,6 @@ static int ores(AxlRequest request, const cJSON *command, uint64_t seed, int mc,
     int count = cJSON_GetArraySize(kinds);
     if (!cJSON_IsArray(kinds) || count < 1 || count > ORE_KINDS || cx < -1875000 || cx > 1875000
         || cz < -1875000 || cz > 1875000) return 0;
-    /* Map scans share 4096 results; underground volumes ask for a per-kind budget. */
     int per_kind = number(command, "per_kind");
     size_t capacity = per_kind > 0 && per_kind <= ORE_CAPACITY ? (size_t)per_kind : (size_t)(4096 / count);
     if (capacity < 1) capacity = 1;
@@ -134,7 +132,6 @@ static int32_t never_canceled(uint64_t request) {
     return 0;
 }
 
-/* One full-height column block with a one-block halo, plus surface heights. */
 static int chunk(AxlRequest request, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
     int x = number(command, "x"), z = number(command, "z"), height = number(command, "height");
     if (height < 8 || height > 384) return 0;

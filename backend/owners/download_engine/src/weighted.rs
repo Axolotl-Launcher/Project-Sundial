@@ -95,7 +95,6 @@ impl State {
             admitted += file.target;
             candidates.extend(file.priority(id, self.min_split));
         }
-        // Highest averages with one slot reserved for each admitted file.
         let mut slots = admitted..self.limit;
         while let Some((_, std::cmp::Reverse(id))) = slots.next().and_then(|_| candidates.pop()) {
             let file = self.files.get_mut(&id).expect("allocated file");
@@ -133,7 +132,6 @@ impl FileDemand {
     fn priority(&self, id: u64, min_split: u64) -> Option<(u128, std::cmp::Reverse<u64>)> {
         (self.target > 0 && self.target < self.cap(min_split)).then(|| {
             let weight = u128::from(self.remaining.unwrap_or(1));
-            // A fixed-point quotient keeps ties deterministic for small files.
             let priority = (weight << 32) / (self.target as u128 + 1);
             (priority, std::cmp::Reverse(id))
         })

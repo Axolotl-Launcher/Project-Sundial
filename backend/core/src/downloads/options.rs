@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop transfer routes and metadata network configuration.
-
 use axlauncher_network::{MirrorHosts, MirrorPreference, MirrorSettings, ReqwestNetwork};
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_state::SourcePreference;
@@ -11,7 +9,6 @@ use axlauncher_network::health::{ALIYUN, BMCLAPI, MCIM};
 
 use super::composition::DesktopDrivers;
 
-/// Provider routes used by desktop downloads and metadata.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DownloadOptions {
     mirrors: MirrorSettings,

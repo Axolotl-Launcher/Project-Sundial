@@ -18,9 +18,7 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Interval of the world guard scan.
 const GUARD_SCAN_INTERVAL: std::time::Duration = Duration::from_millis(500);
-/// Timeout for LAN world discovery.
 const DISCOVERY_TIMEOUT: std::time::Duration = Duration::from_secs(2);
 
 const LAN_WINDOW: Duration = Duration::from_millis(1600);
@@ -132,7 +130,6 @@ impl Worlds {
             .get(&candidate.attempt)
             .cloned()
             .ok_or(Failure::NoWorld)?;
-        // A late log can confirm a manually entered or advertised port. Never follow a switch back.
         let confirmed = game.revision == candidate.revision.wrapping_add(1)
             && game.reported == Some(candidate.port);
         if game.revision != candidate.revision && !confirmed {
@@ -176,7 +173,6 @@ impl Worlds {
                 announcements = &mut check => self.check_scan(world, &announcements)?,
                 result = &mut opening => {
                     let opened = result?;
-                    // Finish the current scan so a simultaneous announcement cannot go unseen.
                     self.check_scan(world, &check.await)?;
                     return Ok(opened);
                 }
@@ -246,7 +242,6 @@ async fn check_worlds(
     previous: Option<&World>,
 ) -> Result<World, Failure> {
     if candidates.is_empty() {
-        // A missed announcement may still have a live listener. Never rediscover it by port alone.
         let world = previous.ok_or(Failure::NoWorld)?;
         let (_, status) = worlds.revalidate(world).await?;
         return Ok(World {

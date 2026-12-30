@@ -29,13 +29,11 @@ struct ThrottleEntry {
     last_timestamp: ZonedDateTime,
 }
 
-/// Records and summaries produced by one admission decision.
 pub(super) struct Admission {
     pub summaries: Vec<LogRecord>,
     pub record: Option<LogRecord>,
 }
 
-/// A bounded one-second deduplicator for identical events.
 pub(super) struct Throttle {
     entries: HashMap<ThrottleKey, ThrottleEntry>,
 }
@@ -87,7 +85,6 @@ impl Throttle {
         }
     }
 
-    /// Takes one summary for every window that suppressed at least one record.
     pub fn pending_summaries(&mut self) -> Vec<LogRecord> {
         let summaries: Vec<_> = self
             .entries

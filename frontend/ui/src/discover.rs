@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's header vocabulary from the Figma page "发现 / 模组预览与安装":
-//! the kind tabs, the search field and the install target.
-//! The caller fills the slots and owns every interaction.
-
 use crate::page::SEARCH_HEIGHT;
 use gpui_kit::base::{ElementExt as _, LogicalStyledExt};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -36,7 +32,6 @@ const TARGET_ART_RADIUS: crate::Pixels = px(11.);
 const TARGET_TITLE: crate::Pixels = px(15.);
 const TARGET_SUBTITLE: crate::Pixels = px(12.);
 
-/// The active surface follows the selected kind, including wrapped rows and the overflow trigger.
 pub fn kind_tabs(
     id: &'static str,
     tabs: impl IntoIterator<Item = (bool, AnyElement)>,
@@ -65,7 +60,6 @@ pub fn kind_tabs(
         .into_any_element()
 }
 
-/// Builds a resource kind tab above the shared selection surface.
 pub fn kind_tab(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -99,7 +93,6 @@ pub fn kind_tab(
         .label(label)
 }
 
-/// One surface holds the source menu, query and shortcut hint.
 pub fn search_field(focused: bool, cx: &App) -> Div {
     let theme = cx.theme();
     h_flex()
@@ -119,7 +112,6 @@ pub fn search_field(focused: bool, cx: &App) -> Div {
         })
 }
 
-/// Builds the query editor inside [`search_field`], without a field of its own.
 pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> crate::Input {
     crate::Input::new(state)
         .appearance(false)
@@ -133,7 +125,6 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
         )
 }
 
-/// Builds the keyboard hint at the end of the search field.
 pub fn shortcut_hint(key: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -150,8 +141,6 @@ pub fn shortcut_hint(key: impl Into<SharedString>, cx: &App) -> Div {
         .child(key.into())
 }
 
-/// Builds the install target trigger at the end of the search row. The
-/// target grows with its name up to the reference width, then truncates.
 pub fn target_selector(
     id: impl Into<ElementId>,
     art: impl IntoElement,
@@ -185,8 +174,6 @@ pub fn target_selector(
         .font_weight(FontWeight::BOLD)
         .text_color(cx.theme().foreground)
         .child(title.into());
-    // A bound target leads with "install to" above the instance name; the
-    // empty target leads with its state and explains it underneath.
     let lines = v_flex().min_w_0().flex_1().items_start();
     let lines = if bound {
         lines.child(caption).child(name)
@@ -219,7 +206,6 @@ pub fn target_selector(
         )
 }
 
-/// Builds a section rule with its caption centred, as in the download dialog.
 pub fn captioned_rule(caption: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     let line = || div().flex_1().h_px().bg(cx.theme().border);
@@ -238,8 +224,6 @@ pub fn captioned_rule(caption: impl Into<SharedString>, cx: &App) -> Div {
         .child(line())
 }
 
-/// Builds a full-width choice trigger with a leading icon, such as the game
-/// version or loader in the download dialog.
 pub fn choice_trigger(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -279,7 +263,6 @@ pub fn choice_trigger(
         )
 }
 
-/// Builds a square action that saves one file.
 pub fn file_action(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
     let label = label.into();
     crate::secondary_button(id, false, cx)

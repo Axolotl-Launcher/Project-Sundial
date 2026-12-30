@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rust comment and string blanking for code-only debt counts.
-//
-// A debt pattern is only debt when it appears in code. Comments and string
-// literals are replaced with spaces before counting, while newlines are
-// preserved so match offsets still map to the original source line.
 
 const QUOTE = '"';
 const APOSTROPHE = "'";
@@ -37,10 +32,6 @@ function blank(output: string[], from: number, to: number): void {
   }
 }
 
-/// The end offset of a raw string starting at `start`, or `null`.
-///
-/// Handles `r"..."`, `r#"..."#`, `br#"..."#` and `cr#"..."#`. The prefix must
-/// not continue an identifier so `error` is not mistaken for `err` + `or`.
 function rawStringEnd(text: string, start: number): number | null {
   if (isIdentifierChar(charAt(text, start - NEXT_CHARACTER))) {
     return null;
@@ -111,10 +102,6 @@ function blockCommentEnd(text: string, start: number): number {
   return text.length;
 }
 
-/// The end offset of a character literal, or `null` for a lifetime.
-///
-/// Lifetimes and char literals both start with an apostrophe. Only a literal
-/// has a closing apostrophe after exactly one character or escape.
 function charLiteralEnd(text: string, start: number): number | null {
   let cursor = start + OPENING_QUOTE;
   if (cursor >= text.length) {
@@ -144,7 +131,6 @@ function charLiteralEnd(text: string, start: number): number | null {
   return charAt(text, cursor) === APOSTROPHE ? cursor + OPENING_QUOTE : null;
 }
 
-/// Blank comments and string/char literal contents while preserving offsets.
 export function stripRust(text: string): string {
   const output = text.split(EMPTY);
   let cursor = 0;
@@ -189,7 +175,6 @@ export function stripRust(text: string): string {
   return output.join(EMPTY);
 }
 
-/// The 1-based line containing `index`.
 export function lineAt(text: string, index: number): number {
   let line = 1;
   for (let cursor = 0; cursor < index; cursor += 1) {
@@ -200,7 +185,6 @@ export function lineAt(text: string, index: number): number {
   return line;
 }
 
-/// The line numbers of every match of `source` in `text`.
 export function findLines(text: string, source: string): number[] {
   const pattern = new RegExp(source, "g");
   const lines: number[] = [];

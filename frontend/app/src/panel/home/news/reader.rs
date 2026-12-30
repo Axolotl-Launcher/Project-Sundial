@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The article owns its request and scroll area. The feed keeps its place underneath.
-
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentType, ImageState};
 use axlauncher_core::desktop::{
     DesktopRuntime,

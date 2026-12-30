@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Offline asset preparation only. Desktop builds read the checked-in faces.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,8 +36,6 @@ function prepareCjk(dir: string): Set<string> {
   const latin = codepoints(dir, join(assets, "Onest.ttf"));
   const noto = join(assets, "NotoSansSC.ttf");
   const cjk = [...codepoints(dir, noto)].filter(point => !latin.has(point));
-  // Otherwise the merger creates a Chinese 'locl' substitution that replaces
-  // the Latin glyphs with Noto's when the operating system locale is zh-CN.
   writeFileSync(join(dir, "cjk.txt"), cjk.join("\n"));
   fonttools(dir, "subset", noto, "--unicodes-file=cjk.txt", "--layout-features=*",
     "--name-IDs=*", "--no-hinting", "--output-file=CJK.ttf");

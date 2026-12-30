@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl-2.0 desktop views and window wiring.
-//!
-//! This crate owns the root view platform shells open, and is the only crate
-//! that combines `axlauncher_core` with `axlauncher_ui`. State lives here in
-//! GPUI entities; components stay stateless recipes.
-
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
@@ -42,7 +36,6 @@ mod workspace_relocation;
 
 use panel::RootView;
 
-// Cargo Shear scans imports inside the crate but misses the mirrored tests.
 #[cfg(test)]
 use tempfile as test_tempfile;
 #[cfg(test)]
@@ -92,15 +85,12 @@ impl Startup {
 
 type FontFaces = std::io::Result<Vec<Vec<u8>>>;
 
-/// Prepared on the main thread before the host hands off its lifecycle.
 pub struct PreparedDesktop {
     app: kit::Application,
     snapshot: StartupSnapshot,
     faces: FontFaces,
 }
 
-/// Run the host's bootstrap and font preparation alongside platform creation.
-/// GPUI stays on the calling thread and no window opens until both are ready.
 pub fn prepare(
     start: impl FnOnce() -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> + Send,
 ) -> io::Result<(PreparedDesktop, DesktopLifecycle)> {
@@ -134,7 +124,6 @@ fn prepare_ui<T, S: Send>(
     load: impl FnOnce() -> io::Result<S> + Send,
     create: impl FnOnce() -> T,
 ) -> io::Result<(T, S)> {
-    // Borrow the job so a failure to spawn leaves it available for synchronous startup.
     let mut job = Some(load);
     let (app, result) = std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
@@ -154,7 +143,6 @@ fn prepare_ui<T, S: Send>(
     Ok((app, loaded))
 }
 
-/// Opens the Axolotl-2.0 window and runs the GPUI event loop.
 pub fn run(
     desktop: PreparedDesktop,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
@@ -211,7 +199,6 @@ fn open_links(links: Vec<String>) {
     }
 }
 
-/// AppKit may exit without returning from the event loop. Hide the UI before its final wait.
 fn stop_workers(
     cx: &kit::App,
     lifecycle: &RefCell<DesktopLifecycle>,
@@ -325,7 +312,6 @@ pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {
     }
 }
 
-/// Text for the one settings outcome a user needs to know about at startup.
 pub(crate) fn settings_notice(origin: &SettingsOriginView, cx: &kit::App) -> Option<String> {
     match origin {
         SettingsOriginView::Created | SettingsOriginView::Stored => None,

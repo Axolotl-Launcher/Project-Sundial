@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the operation identity private to the worker host. The owner can
-//! group several calls, including local results, under one cancellation scope.
-
 use axlauncher_observability::{Metrics, OperationGuard, Outcome, TraceContext, metric};
 
-/// One logical query, which may include multiple native requests.
 pub struct QueryScope {
     trace: TraceContext,
     guard: Option<OperationGuard>,
@@ -29,7 +25,6 @@ impl QueryScope {
         }
     }
 
-    /// Native calls share the logical query's trace but finish independently.
     pub(super) fn begin_request(&self) -> (TraceContext, OperationGuard) {
         let child = self.trace.child();
         let guard = OperationGuard::new("seed_map.worker", child).cancellable();

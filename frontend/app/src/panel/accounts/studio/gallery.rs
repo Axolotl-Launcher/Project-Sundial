@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The selected skin stays on the stage while the gallery scrolls.
 use super::{AccountsPanel, collection::Choice, texture, view::title};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
@@ -98,7 +97,6 @@ impl AccountsPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.preview(Some(choice), None, cx)))
     }
 
-    /// The retry line shown while the account's current skin could not be loaded.
     pub(super) fn skin_notice(&self, inset: Pixels, cx: &Context<'_, Self>) -> Option<Div> {
         self.selected()?;
         self.appearance
@@ -106,7 +104,6 @@ impl AccountsPanel {
             .then(|| self.retry_skin(cx).pr(inset).pb_3().flex_shrink_0())
     }
 
-    /// Save, reset and import, offered only while an account is selected.
     pub(super) fn skin_tools(&self, cx: &Context<'_, Self>) -> Option<Div> {
         self.selected()?;
         Some(self.toolbar(cx))

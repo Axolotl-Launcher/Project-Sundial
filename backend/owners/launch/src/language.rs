@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Initializes the language that Minecraft loads from the instance options.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -23,7 +21,6 @@ const FIRST_LANGUAGE_SELECTION: &str = "2011-11-18";
 )]
 const LOWERCASE_REGIONS: &str = "2016-08-10";
 
-/// The preferred language and the base version that determines its spelling.
 #[derive(Debug, Clone)]
 pub struct GameLanguage {
     minecraft: String,
@@ -42,12 +39,12 @@ impl GameLanguage {
         &self.minecraft
     }
 
+    // no-trace: writes launch language options under the launch preparation span
     pub(crate) fn apply(&self, release_time: Option<&str>, path: &Path) -> io::Result<()> {
         let Some(date) = release_time.and_then(|time| time.split_once('T').map(|(date, _)| date))
         else {
             return Ok(());
         };
-        // Mojang's timestamps start with an ISO calendar date in UTC.
         if predates_language_selection(date) {
             return Ok(());
         }

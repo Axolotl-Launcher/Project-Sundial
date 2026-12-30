@@ -4,7 +4,6 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// A slash-separated relative path within an instance.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContentPath(String);
 
@@ -31,7 +30,6 @@ fn invalid_component(component: &str) -> bool {
         || (cfg!(windows) && (component.contains(['\\', ':']) || component.ends_with(['.', ' '])))
 }
 
-/// A complete file's SHA-1 in lowercase hexadecimal.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Sha1(String);
 

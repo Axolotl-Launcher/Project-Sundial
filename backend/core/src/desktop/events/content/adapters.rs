@@ -34,10 +34,8 @@ use crate::desktop::{
 
 use super::{ContentError, RefreshMode, RemoteCoverage};
 
-/// Timeout for content identification requests.
 const IDENTIFY_TIMEOUT: std::time::Duration = Duration::from_secs(5);
 
-// Keep bounded catalog work within the five-second preview budget.
 const BOUNDED_CATALOG_BUDGET: Duration = Duration::from_millis(4400);
 
 pub(super) struct ModrinthPort<'a>(pub &'a DesktopModrinth);
@@ -175,8 +173,6 @@ pub(super) fn spawn_remote<R: Send + 'static, F: Future<Output = R>>(
             return outcome;
         }
     };
-    // Catalog port futures are not `Send`, so a dedicated thread drives them on
-    // the caller's long-lived runtime, where their connections stay pooled.
     if let Err(error) = std::thread::Builder::new()
         .name("axlauncher-content-remote".into())
         .spawn(move || run_remote(&runtime, finish, work))

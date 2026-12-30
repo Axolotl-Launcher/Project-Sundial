@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Each page owns its cover until the last frame using it is gone.
 use axlauncher_ui::{
     App, AppContext, Context, Entity, IntoElement, Render, RenderImage, Task, Window,
     defer_drop_image, div, img, prelude::*,

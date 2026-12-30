@@ -145,7 +145,6 @@ impl RootView {
         self.set_creation_directory_editing(false, cx);
         let root = match result {
             Ok(commit) => {
-                // The settings owner appends the new registration under the locations lock.
                 let root = commit
                     .as_ref()
                     .and_then(|event| event.payload().snapshot().minecraft_roots().last())

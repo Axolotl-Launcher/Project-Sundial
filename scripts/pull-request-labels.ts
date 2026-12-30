@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Maps changed paths to `module:` labels.
-//
-// A pull request cannot describe itself in a machine-readable way: its template
-// is markdown, not a form. The paths it touches are the reliable signal, so
-// this table mirrors the crate layout.
-//
-// Each path uses its first matching route; more specific crate paths go first.
 
 export interface ModuleRoute {
   readonly prefix: string;
@@ -46,7 +39,6 @@ export const MODULE_ROUTES: readonly ModuleRoute[] = [
   { prefix: "packaging/", module: "repository" },
 ];
 
-/// Repository files that are not owned by a module.
 const REPOSITORY_ROOT_FILES: readonly string[] = [
   "Cargo.toml",
   "Cargo.lock",
@@ -64,7 +56,6 @@ const REPOSITORY_ROOT_FILES: readonly string[] = [
   "_typos.toml",
 ];
 
-/// Modules touched by a set of changed paths, deduplicated and sorted.
 export function modulesForPaths(paths: readonly string[]): string[] {
   const found = new Set<string>();
 

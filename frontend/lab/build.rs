@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compress the bundled Lab JSON indexes before embedding them in the binary.
 use std::{env, fs, io::Write, path::PathBuf};
 use xz2::write::XzEncoder;
 

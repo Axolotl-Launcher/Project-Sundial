@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Account view data and private account requests, without credential-store references.
-
 use axlauncher_network_spi::ServiceHost;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -33,7 +31,6 @@ impl AccountId {
     }
 }
 
-/// A stable local record plus the provider-qualified identity passed to Minecraft.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AccountKey {
     record: Uuid,
@@ -225,7 +222,6 @@ pub enum Change {
     },
 }
 
-/// A credential-free mutation that the account service committed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommittedChange {
     ConnectionChanged(crate::external::Provider),
@@ -237,11 +233,9 @@ pub enum CommittedChange {
     SkinChanged(AccountKey),
 }
 
-/// The selection changed by an account commit, without names or credentials.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SelectionChange(pub Option<AccountKey>);
 
-/// A mutation receipt emitted before the service reads the next snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountCommit {
     change: CommittedChange,

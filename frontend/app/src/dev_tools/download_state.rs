@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Download debug wiring and activity projection for the root view.
-
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::settings::{DownloadOptions, SettingsSnapshot};
 use axlauncher_ui::{AppContext, Context, Entity, Window};

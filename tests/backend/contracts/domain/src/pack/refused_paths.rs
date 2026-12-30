@@ -66,7 +66,6 @@ spec fn seq_mods_con_nbsp_jar() -> Seq<char> {
     seq!['m', 'o', 'd', 's', '/', 'C', 'O', 'N', '\u{a0}', '.', 'j', 'a', 'r']
 }
 
-/// Contract test: empty, absolute, trailing-separator, traversal and trailing-space paths are refused.
 #[test]
 fn refuses_empty_absolute_traversal_and_trailing_space_paths() {
     proof {
@@ -121,7 +120,6 @@ fn refuses_empty_absolute_traversal_and_trailing_space_paths() {
     }
 }
 
-/// Contract test: launcher-reserved roots are refused regardless of ASCII case.
 #[test]
 fn refuses_reserved_first_segment_ignoring_ascii_case() {
     proof {
@@ -136,7 +134,6 @@ fn refuses_reserved_first_segment_ignoring_ascii_case() {
     }
 }
 
-/// Contract test: forbidden portable characters and Unicode control characters are refused.
 #[test]
 fn refuses_forbidden_and_control_characters() {
     proof {
@@ -191,7 +188,6 @@ fn refuses_forbidden_and_control_characters() {
     }
 }
 
-/// Contract test: Windows device names, superscript-numbered devices and pack-reserved stems are refused.
 #[test]
 fn refuses_windows_device_and_reserved_pack_device_names() {
     proof {
@@ -236,4 +232,4 @@ fn refuses_windows_device_and_reserved_pack_device_names() {
     }
 }
 
-} // verus!
+}

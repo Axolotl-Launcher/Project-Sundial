@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page and directory paths with a compact menu for intermediate folders.
 use super::TitleNavigation;
 use crate::prelude::*;
 use crate::{
@@ -30,7 +29,6 @@ pub(super) fn title_path(nav: TitleNavigation, window: &mut Window, cx: &mut App
                 .flex_shrink_0(),
         )
         .children(progress.map(|p| back_slot(nav.back, p, cx)))
-        // Centering the top margin lowers the smaller glyphs by one logical pixel.
         .child(nav.trail.mt(px(2.)))
 }
 
@@ -47,7 +45,6 @@ fn back_slot(back: Option<Button>, progress: f32, cx: &App) -> Div {
     let content = h_flex().pl(px(4.));
     match back {
         Some(button) => slot.child(content.child(button.flex_shrink_0().mr_1())),
-        // Keep only the glyph during exit so the old action cannot receive focus or clicks.
         None => slot.child(
             content.child(
                 h_flex()
@@ -119,7 +116,6 @@ fn trail(items: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
     row
 }
 
-/// Each destination comes from the caller's navigation model, including menu items.
 pub fn folder_trail<T: 'static>(
     id: &'static str,
     folders: Vec<(String, T)>,

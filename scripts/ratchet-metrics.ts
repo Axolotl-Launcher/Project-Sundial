@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The ratchet metric catalogue.
-//
-// Every metric is defined once here, together with the rule a developer sees
-// from `ratchet:check --explain`. Counting primitives live in ratchet-counters.
 
 import { MAX_LINES } from "./check-file-length.ts";
 import {
@@ -375,7 +371,6 @@ export const COVERAGE_METRICS = [
   "coverage_ui",
 ] as const;
 
-/// Whether a metric is a floor that must not shrink.
 export function isFloorMetric(name: string): boolean {
   return METRIC_DEFINITIONS.some(
     (definition) => definition.name === name && definition.direction === "floor",
@@ -385,7 +380,6 @@ export function isFloorMetric(name: string): boolean {
 export const COVERAGE_RULE =
   "Line-coverage floor; reported as unmeasured until the coverage workflow supplies a report.";
 
-/// Computed values for every non-coverage metric.
 export function computeMetrics(
   snapshot: RepositorySnapshot,
 ): ReadonlyMap<string, MetricValue> {

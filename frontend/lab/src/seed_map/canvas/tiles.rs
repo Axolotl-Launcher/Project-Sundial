@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Center-first tile streaming. Camera changes replace pending work, not the picture.
-
 use super::{camera::Camera, highlight::Tint};
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -49,7 +47,6 @@ impl Raster {
         self.ids.len() * 9 + self.markers.len() * size_of::<Marker>()
     }
 
-    /// Replaces the displayed image and returns the old one for the GPU cache to drop.
     fn retint(&mut self, tint: Option<Tint>) -> Arc<RenderImage> {
         let image = match tint {
             Some(tint) => atlas_image(&tint.apply(&self.base, &self.ids)),
@@ -60,7 +57,6 @@ impl Raster {
 }
 
 fn atlas_image(pixels: &RgbaImage) -> Arc<RenderImage> {
-    // A duplicated texel border keeps linear filtering inside this atlas tile.
     Arc::new(RenderImage::new(vec![Frame::new(pad_edges(pixels))]))
 }
 
@@ -122,7 +118,6 @@ impl Tiles {
 
     pub fn clear(&mut self, cx: &mut App) {
         self.stop();
-        // Keep each worker reserved until its old result arrives, even on a same-world reopen.
         self.active = self.active.map(|lane| match lane {
             Lane::Idle => Lane::Idle,
             Lane::Rendering(..) | Lane::Draining => Lane::Draining,
@@ -143,7 +138,6 @@ impl Tiles {
         }
     }
 
-    /// The colours currently shown for a tile, before atlas padding.
     pub fn shown_pixels(&self, key: Region) -> Option<RgbaImage> {
         let tile = self.cache.get(&key)?;
         Some(match self.tint {

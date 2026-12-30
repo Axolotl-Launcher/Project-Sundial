@@ -26,7 +26,6 @@ fn a_preview_matches_its_project_and_confirmed_equivalents_only() {
     };
     assert!(sodium(origin(Provider::Modrinth, "AANobbMI")));
     assert!(sodium(origin(Provider::CurseForge, "394468")));
-    // The same identifier on another source is a different project.
     assert!(!sodium(origin(Provider::CurseForge, "AANobbMI")));
     assert!(!sodium(origin(Provider::Modrinth, "394468")));
     assert!(!origin(Provider::CurseForge, "394468").identifies(

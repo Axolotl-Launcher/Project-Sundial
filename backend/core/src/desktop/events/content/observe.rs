@@ -20,7 +20,6 @@ pub enum ContentStage {
     Finishing,
 }
 
-/// A sample scoped to the instance directory and correlated to its terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContentRefreshEvent {
     pub terminal: EventId,
@@ -31,11 +30,9 @@ pub struct ContentRefreshEvent {
     pub revision: u64,
 }
 
-/// Prompts open instance views to reread metadata after a maintenance batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContentMaintenanceCompleted(pub(super) u64);
 
-/// Invalidates destination reads after a content operation changes local files.
 #[derive(Clone, Copy)]
 pub struct ContentInventoryChanged;
 
@@ -74,7 +71,6 @@ pub enum RefreshKind {
     Project,
 }
 
-/// One reliable terminal in the system lane for an admitted content refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContentRefreshTerminal {
     pub subject: EventScope,
@@ -99,7 +95,6 @@ pub enum OperationOutcome {
     Failed(ContentFailure),
 }
 
-/// One reliable terminal for a batch of content mutations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContentOperationTerminal {
     pub subject: EventScope,

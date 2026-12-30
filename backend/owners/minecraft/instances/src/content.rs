@@ -14,7 +14,6 @@ use axlauncher_storage::{
 
 use crate::{FolderEdits, Game, Settings, check_writable_tree, sidecar, upgrade};
 
-/// A native version reviewed for copying into a new workspace profile.
 #[derive(Clone, PartialEq, Eq)]
 pub struct NativeUpgradeSource {
     location: ContentLocation,
@@ -36,6 +35,7 @@ impl NativeUpgradeSource {
         self.settings.memory()
     }
 
+    // no-trace: instance copy under the enclosing instance operation span
     pub fn copy_to(&self, staging: &Path) -> io::Result<()> {
         let location = &self.location;
         let _edits = FolderEdits::new(&location.tree, &location.folder)?;
@@ -48,7 +48,6 @@ impl NativeUpgradeSource {
                 "The Minecraft instance changed. Preview the upgrade again.",
             ));
         }
-        // Shared game directories also contain other versions and launcher account data.
         let files = [
             ManagedFile::InstanceMods,
             ManagedFile::InstanceResourcePacks,
@@ -76,7 +75,6 @@ impl NativeUpgradeSource {
     }
 }
 
-/// The physical game directory and its launcher-managed content locations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentLocation {
     tree: GameDir,
@@ -135,7 +133,6 @@ impl ContentLocation {
         })
     }
 
-    /// Captures the current layout and sidecar of a linked, isolated version.
     pub fn pack_source(&self) -> io::Result<crate::NativePackSource> {
         self.validate()?;
         let directory = self.tree.versions().join(&self.folder);

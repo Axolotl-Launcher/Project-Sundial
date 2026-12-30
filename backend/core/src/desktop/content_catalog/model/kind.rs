@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Content types supported by the desktop catalog.
-
 use crate::desktop::content_catalog::{Provider, SearchScope};
 use axlauncher_domain::ResourceKind;
 
-/// A kind of downloadable Minecraft project in a content catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectKind {
     Mod,
@@ -43,7 +40,6 @@ impl ProjectKind {
         })
     }
 
-    /// The sources that offer this type of project, in search tie-break order.
     pub fn providers(self) -> &'static [Provider] {
         use Provider::{BbsMc, CurseForge, Modrinth};
         match self {
@@ -55,7 +51,6 @@ impl ProjectKind {
         }
     }
 
-    /// The project types available in the selected search scope.
     pub fn for_scope(scope: SearchScope) -> impl Iterator<Item = Self> {
         KINDS.into_iter().filter(move |kind| {
             kind.providers()

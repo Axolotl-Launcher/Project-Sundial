@@ -6,8 +6,6 @@ use std::collections::BTreeMap;
 use super::*;
 use axlauncher_network_spi::{FetchError, Network};
 
-/// The listing Fabric returns for a supported version, trimmed to the fields
-/// this provider reads. The shape is copied from a real response.
 const FABRIC_LISTING: &str = r#"[
   {
     "loader": {
@@ -31,7 +29,6 @@ const FABRIC_LISTING: &str = r#"[
   }
 ]"#;
 
-/// The listing Quilt returns: the same shape without a `stable` field.
 const QUILT_LISTING: &str = r#"[
   {
     "loader": {
@@ -44,9 +41,6 @@ const QUILT_LISTING: &str = r#"[
   }
 ]"#;
 
-/// The profile Fabric returns for 0.20.1, trimmed to the fields the port
-/// validates. A real one also carries libraries and arguments, which travel
-/// through untouched.
 const FABRIC_PROFILE: &str = r#"{
   "id": "fabric-loader-0.20.1-1.21.11",
   "inheritsFrom": "1.21.11",
@@ -63,7 +57,6 @@ const FABRIC_PROFILE_URL: &str =
     "https://meta.fabricmc.net/v2/versions/loader/1.21.11/0.20.1/profile/json";
 const QUILT_VERSIONS_URL: &str = "https://meta.quiltmc.org/v3/versions/loader/1.21.11";
 
-/// Answers a fixed body per URL, and records what was asked for.
 #[derive(Default)]
 struct FakeNetwork {
     responses: BTreeMap<String, Result<Vec<u8>, FetchError>>,
@@ -143,7 +136,6 @@ fn a_loader_that_does_not_state_stability_reports_it_as_unknown() {
 
 #[test]
 fn an_unsupported_game_version_is_no_versions_rather_than_a_failure() {
-    // Fabric answers 400 with an empty list for a version it has no builds for.
     let network = FakeNetwork::default().failing(
         "https://meta.fabricmc.net/v2/versions/loader/1.5.2",
         FetchError::Rejected {
@@ -219,7 +211,6 @@ fn without_a_named_version_the_recommended_one_is_used() {
 
     let profile = expect_profile(block_on(api.resolve(request(None))).expect("profile"));
 
-    // 0.20.1 is the stable entry; the beta listed after it is not chosen.
     assert_eq!(profile.version_id, "1.21.11-0.20.1");
 }
 

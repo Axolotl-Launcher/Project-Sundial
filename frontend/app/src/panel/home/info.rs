@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home's second section: cards about the player's instances.
-
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::ButtonVariants;
 use axlauncher_ui::prelude::*;
@@ -65,7 +63,6 @@ impl RootView {
         }
     }
 
-    /// The instances marked as favorites, each with its cover and a launch control.
     pub(super) fn pinned_instances(&self, width: Pixels, cx: &mut Context<'_, Self>) -> Div {
         let pinned: Vec<_> = self
             .instances
@@ -207,7 +204,6 @@ fn cover_strip(row: Div, scroll: ScrollHandle, overflow: bool, cx: &App) -> Div 
         .child(viewport)
 }
 
-/// Name, version and last session, drawn over the tile's cover.
 fn tile_caption(instance: &Instance, time: u64, list: bool, cx: &App) -> Div {
     let version = version_text(instance, cx);
     let ago = elapsed(instance.play_history().1, time, cx);
@@ -228,7 +224,6 @@ fn tile_caption(instance: &Instance, time: u64, list: bool, cx: &App) -> Div {
         .when(!list, |v| v.child(div().text_xs().truncate().child(ago)))
 }
 
-/// Marks the tile of the instance Home currently shows.
 fn current_badge(cx: &App) -> Div {
     div()
         .flex_shrink_0()
@@ -241,7 +236,6 @@ fn current_badge(cx: &App) -> Div {
         .child(tr(cx, "home.pinned.current"))
 }
 
-/// A card on the information section's grid.
 pub(super) fn card(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     v_flex()
@@ -254,7 +248,6 @@ pub(super) fn card(cx: &App) -> Div {
 
 const FOOTER_HEIGHT: Pixels = px(66.);
 
-/// Extend the footer through the card padding without moving its controls.
 pub(super) fn footer(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     v_flex()
@@ -290,7 +283,6 @@ pub(super) fn action_footer(action: axlauncher_ui::Button, cx: &App) -> Div {
     )
 }
 
-/// A card's title beside its accent icon, with a trailing control.
 pub(super) fn card_heading(
     icon: DesignIcon,
     title: &'static str,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Constructs and connects the root view and its child panels.
-
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;

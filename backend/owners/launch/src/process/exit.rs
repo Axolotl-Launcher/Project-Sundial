@@ -122,7 +122,6 @@ impl ExitFacts {
     }
 
     pub(super) fn observe_window(&mut self, visible_since: Instant, observer: &GameObserver) {
-        // Require a quiet period after observed resource work as well as window visibility.
         if let Some(loading_at) = self.loading_at
             && visible_since.max(loading_at).elapsed() >= WINDOW_SETTLE
         {

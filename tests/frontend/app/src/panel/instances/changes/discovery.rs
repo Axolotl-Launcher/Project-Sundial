@@ -37,7 +37,6 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.run_until_parked();
-        // Discovery starts two artwork queries. A late reply can wake GPUI during quit.
         if cx.read(|cx| {
             let root = view.read(cx);
             root.instances

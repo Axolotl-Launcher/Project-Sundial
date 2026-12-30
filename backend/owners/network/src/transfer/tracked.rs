@@ -24,7 +24,6 @@ impl<B: axlauncher_network_spi::DownloadBody> axlauncher_network_spi::DownloadBo
 {
     async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
         let result = self.body.next_chunk().await;
-        // A cancelled hedge drops its permit without recording a success.
         if !matches!(result, Ok(Some(_)))
             && let Some(permit) = self.permit.take()
         {
@@ -36,7 +35,6 @@ impl<B: axlauncher_network_spi::DownloadBody> axlauncher_network_spi::DownloadBo
 
 use axlauncher_network_spi::{DownloadBody, DownloadResponse};
 impl crate::ReqwestNetwork {
-    /// Apply the same origin admission and feedback to an alternate file transport.
     pub async fn open_tracked<T: DownloadBody>(
         &self,
         url: &str,

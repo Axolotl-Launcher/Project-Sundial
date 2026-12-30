@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Floating menu surface and option rows for [`super::SelectState`].
-
 use gpui_kit::{
     accesskit::Toggled,
     base::TestSupportExt as _,
@@ -92,7 +90,6 @@ where
         .h(tokens::MENU_ITEM_HEIGHT * count as f32)
         .max_h(self.presentation.menu_max_h);
 
-        // Pin the rail to the list's own box; in flow it would paint past the menu.
         div()
             .relative()
             .w_full()

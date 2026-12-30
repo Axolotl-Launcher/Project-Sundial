@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Per-release engine capabilities that hide layers, biomes, ores and dimensions it lacks.
-
 use super::{ActivePacks, Feature, SeedMap};
 use axlauncher_core::desktop::seed_map::{
     Dimension, Renderer, ores::OreKind, profile::VersionProfile,
@@ -16,11 +14,9 @@ pub(super) struct PackState {
     pub(super) loading: Option<Task<()>>,
 }
 
-/// Releases whose profile is loaded (`Some`) or being requested (`None`).
 #[derive(Default)]
 pub(super) struct Profiles(HashMap<&'static str, Option<VersionProfile>>);
 
-/// The Nether and End generate biomes from these Cubiomes version codes.
 const NETHER_MIN: &str = "1.16";
 const END_MIN: &str = "1.9";
 
@@ -34,7 +30,6 @@ impl SeedMap {
         self.profiles.0.get(version)?.as_ref()
     }
 
-    /// Requests the selected release's profile once; the map works without it meanwhile.
     pub(super) fn load_profile(&mut self, cx: &mut Context<'_, Self>) {
         let (Some(version), Some(root)) = (self.version_label(cx), self.root.clone()) else {
             return;
@@ -75,7 +70,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// Whether the selected release generates `feature` in the current dimension.
     pub(super) fn feature_supported(&self, feature: Feature, cx: &App) -> bool {
         if feature == Feature::Spawn {
             return self.dimension == Dimension::Overworld;
@@ -99,7 +93,6 @@ impl SeedMap {
             .is_none_or(|profile| profile.ores.contains(&kind.index()))
     }
 
-    /// Underground layer bits available in the current dimension.
     pub(super) fn underground_layers(&self, cx: &App) -> u8 {
         let index = VersionProfile::dimension_index(self.dimension);
         self.profile(cx)
@@ -107,7 +100,6 @@ impl SeedMap {
             .unwrap_or(0)
     }
 
-    /// Falls back to the Overworld when the selected release lacks the current dimension.
     pub(super) fn fit_dimension(&mut self, cx: &App) {
         if !self.dimension_supported(self.dimension, cx) {
             self.dimension = Dimension::Overworld;

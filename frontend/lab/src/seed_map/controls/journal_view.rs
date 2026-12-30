@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed history popover, the saved-marker list and custom marker pins on the map.
-
 use super::{Camera, Pick, SeedMap};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_history::{SavedMarker, SeedEntry, SeedSource};
@@ -13,7 +11,6 @@ use axlauncher_ui::{
     square_icon_button, tag, v_flex,
 };
 
-/// The pin glyph is drawn this large; its tip marks the position.
 const PIN_SIZE: f32 = 28.;
 
 fn source_key(entry: &SeedEntry) -> &'static str {
@@ -261,7 +258,6 @@ impl SeedMap {
             .into_any_element()
     }
 
-    /// Custom markers drawn as elements so their names render with the UI font.
     pub(super) fn custom_pins(&self, cx: &App) -> Vec<AnyElement> {
         let selected = match self.pick {
             Pick::Custom(index) => Some(index),

@@ -69,7 +69,6 @@ impl LocalHash {
         self.kind == ResourceKind::Mod
     }
 
-    // A mod with the same hash as an earlier pack still needs its compatibility check.
     pub(super) fn mark_seen(&self, seen: &mut BTreeMap<Sha1, bool>) -> bool {
         let is_mod = self.is_mod();
         if seen
@@ -161,7 +160,6 @@ async fn read<T: Send + 'static>(
 
 type HashResult = (ContentPath, Option<HashedFile>);
 
-/// The bounded hash work for one instance inventory.
 pub struct HashQueue<'a> {
     waiting: std::vec::IntoIter<ContentPath>,
     pending: JoinSet<HashResult>,

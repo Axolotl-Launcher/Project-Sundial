@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Concurrent file downloads with digest verification and atomic writes.
-
 use std::future::pending;
 
 use axlauncher_download_spi::{DownloadFailure, ExtraDigest, FileDownloader};
@@ -26,8 +24,6 @@ mod weighted;
 pub use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadJob, TransferStats};
 pub use axlauncher_network_spi::DownloadProtocol;
 pub use engine::{DownloadEngine, DownloadPolicy, DownloadWorkers};
-/// Named numeric constants of the download protocol, re-exported once so the
-/// protocol document and the unit tests read from a single list.
 #[cfg(test)]
 mod protocol {
     pub(crate) use crate::connections::window::{
@@ -54,11 +50,9 @@ mod protocol {
     pub(crate) use crate::watch::{MIN_SAMPLES, TICK, WINDOW};
 }
 
-// Cargo Shear scans imports inside the crate but misses the mirrored tests.
 #[cfg(test)]
 use tempfile as test_tempfile;
 
-/// In-process connection of a transfer engine and a network provider.
 pub struct Direct<'a, Transport>(pub &'a Transport);
 
 impl<Transport: Network> FileDownloader for Direct<'_, Transport> {

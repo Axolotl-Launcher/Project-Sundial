@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Camera coordinates stay in double precision even at the world border.
-
 use super::SeedMap;
 use axlauncher_core::desktop::seed_map::{Region, TILE_SIZE, WORLD_LIMIT};
 use axlauncher_ui::{

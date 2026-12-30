@@ -1,5 +1,3 @@
-//! The desktop data scope for seed map queries.
-
 use super::data::DataRoot;
 use discovery::Rect;
 use ores::{OreChunk, OreKind};
@@ -41,7 +39,6 @@ pub async fn world_data_packs(
     world.data_packs(&root.0, folder).await
 }
 
-/// An active worker lane that accepts the desktop session's data root.
 pub struct Renderer(axlauncher_seed_map::Renderer);
 
 impl Renderer {

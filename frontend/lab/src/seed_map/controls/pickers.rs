@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The configuration card's edition, version and depth pickers.
-
 use super::{SeedMap, features};
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
@@ -101,7 +99,6 @@ impl SeedMap {
         }
     }
 
-    /// Whether the edition picker selects Large Biomes.
     pub(super) fn large_biomes(&self, cx: &App) -> bool {
         self.edition.read(cx).selected_value() == Some(&Edition::LargeBiomes)
     }

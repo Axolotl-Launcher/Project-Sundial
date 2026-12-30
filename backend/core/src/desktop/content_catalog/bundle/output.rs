@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Moves downloaded scratch files into the chosen folder or archive.
-
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +14,6 @@ use super::{
     CatalogDownloadError, Fetched, SaveOutcome, SaveReport, SaveTarget, SavedFile, VersionFile,
 };
 
-/// Publishes the fetched files in request order; `fetched` holds one entry per file.
 pub(in crate::desktop::content_catalog) fn publish(
     files: &[VersionFile],
     fetched: Vec<Fetched>,
@@ -86,12 +83,10 @@ fn save_into(
     Ok(destination)
 }
 
-/// A path whose existence cannot be confirmed either way is treated as taken.
 fn occupied(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
 }
 
-/// The scratch copy may sit on another volume, so the bytes are copied rather than renamed.
 fn copy_new(source: &Path, destination: &Path) -> io::Result<()> {
     let mut staged = AtomicFile::new(destination)?;
     io::copy(&mut open_for_read(source)?, staged.file())?;
@@ -156,7 +151,6 @@ fn abandoned(files: &[VersionFile], fetched: Vec<Fetched>) -> SaveReport {
     }
 }
 
-/// Mod archives are already compressed, so entries are stored as-is.
 fn write_archive(
     path: &Path,
     entries: &[(String, &Path)],

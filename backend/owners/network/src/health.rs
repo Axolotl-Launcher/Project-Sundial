@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Health belongs to the submitted origin, including redirected transfers.
 use axlauncher_network_spi::{DownloadObservation as Observation, Estimate, FetchError, Gate};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -12,17 +11,11 @@ use url::{Origin, Url};
 mod sources;
 pub use sources::{ALIYUN, BMCLAPI, HostSample, MCIM, SourceName, recent_sources};
 
-/// Default time-to-first-byte estimate.
 const DEFAULT_TTFB: std::time::Duration = Duration::from_millis(250);
-/// Window before a silent source is considered unresponsive.
 const UNRESPONSIVE_WINDOW: std::time::Duration = Duration::from_secs(15);
-/// Window for recent loss statistics.
 const RECENT_LOSS_WINDOW: std::time::Duration = Duration::from_secs(15);
-/// Window before a degraded source recovers.
 const DEGRADED_WINDOW: std::time::Duration = Duration::from_secs(30);
-/// Minimum active window before health re-evaluation.
 const MIN_ACTIVE_WINDOW: std::time::Duration = Duration::from_secs(1);
-/// Window for transfer integrity checks.
 const INTEGRITY_LIMIT: std::time::Duration = Duration::from_secs(600);
 
 pub(super) fn shared() -> Arc<Book> {
@@ -156,7 +149,6 @@ impl Entry {
     fn update_reliability(&mut self, now: Instant) {
         let fail = self.ratio();
         self.degraded = self.degraded(now);
-        // A single error after a long idle period can dominate the decayed ratio.
         if self.samples >= 10 && self.failures > 2.0 && fail >= 0.3 {
             self.degraded = true;
             self.recovering = None;
@@ -222,7 +214,6 @@ impl Entry {
     }
     fn trip(&mut self, now: Instant) {
         self.generation += 1;
-        // Correlated stream failures on a warm CDN need independent confirmation.
         if self.assets && self.until.is_none() && self.srtt.is_some() {
             self.degraded = true;
             self.until = Some(now);

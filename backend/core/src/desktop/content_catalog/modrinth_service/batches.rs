@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Splits oversized Modrinth lookups into the API's batch limit.
-
 use std::collections::BTreeMap;
 
 use axlauncher_spi::modrinth::{
@@ -24,7 +22,6 @@ impl DesktopModrinth {
         collect_batches(keys, async |batch| self.get_organizations(batch).await).await
     }
 
-    /// Project details for an arbitrarily sized list of IDs or slugs.
     pub async fn get_projects_batched(
         &self,
         keys: &[ProjectKey],
@@ -32,7 +29,6 @@ impl DesktopModrinth {
         collect_batches(keys, async |batch| self.get_projects(batch).await).await
     }
 
-    /// Version details for an arbitrarily sized list of IDs.
     pub async fn get_versions_batched(
         &self,
         ids: &[VersionId],
@@ -40,7 +36,6 @@ impl DesktopModrinth {
         collect_batches(ids, async |batch| self.get_versions(batch).await).await
     }
 
-    /// Published versions keyed by the matched file hashes.
     pub async fn versions_by_hash_batched(
         &self,
         algorithm: HashAlgorithm,
@@ -52,7 +47,6 @@ impl DesktopModrinth {
         .await
     }
 
-    /// All compatible versions under the same filters for every requested hash.
     pub async fn all_matching_updates_batched(
         &self,
         algorithm: HashAlgorithm,

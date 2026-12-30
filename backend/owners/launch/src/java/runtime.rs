@@ -11,7 +11,6 @@ use crate::platform::{excluded_from_discovery, name, sibling};
 
 use super::{application, release::JavaRelease};
 
-/// A locally inspected Java installation identified by its executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaRuntime {
     executable: PathBuf,
@@ -22,7 +21,6 @@ pub struct JavaRuntime {
 }
 
 impl JavaRuntime {
-    /// Validates an automatic candidate before and after resolving its path.
     pub fn inspect_automatic(path: &Path) -> Option<Self> {
         if excluded_from_discovery(path) {
             return None;
@@ -31,7 +29,6 @@ impl JavaRuntime {
         (!excluded_from_discovery(runtime.path())).then_some(runtime)
     }
 
-    /// Reads installation metadata without starting an executable.
     pub fn inspect(path: &Path) -> Option<Self> {
         let target = dunce::canonicalize(path).ok()?;
         let file = target.file_name()?.to_str()?;
@@ -91,9 +88,8 @@ impl JavaRuntime {
         })
     }
 
-    /// Ranks a new per-major preference by host architecture, then application ownership and release.
+    // no-trace: pure candidate selection over discovered Java runtimes
     pub fn preferred_candidate(major: u32, runtimes: &[Self]) -> Option<&Self> {
-        // Keep the original candidate order when all ranking keys tie.
         runtimes
             .iter()
             .rev()

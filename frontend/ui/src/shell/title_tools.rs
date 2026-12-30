@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The title bar's trailing tools: the download center trigger and the account capsule.
-
 use gpui_kit::component::{Sizable as _, spinner::Spinner};
 use gpui_kit::prelude::FluentBuilder;
 
@@ -33,7 +31,6 @@ const CAPSULE_AVATAR_RADIUS: Pixels = px(6.);
 const CAPSULE_NAME_MAX: Pixels = px(140.);
 const CAPSULE_CHEVRON: Pixels = px(14.);
 
-/// The bare download glyph shown while nothing is transferring.
 pub fn title_download_idle(open: bool, cx: &App) -> Div {
     let highlight = cx.theme().primary;
     h_flex()
@@ -49,9 +46,6 @@ pub fn title_download_idle(open: bool, cx: &App) -> Div {
         .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
 }
 
-/// The download trigger while tasks run: its background fills with `progress` percent.
-///
-/// An unmeasured task passes no progress and shows the base surface alone.
 pub fn title_download_active(
     name: impl Into<SharedString>,
     speed: Option<SharedString>,
@@ -64,7 +58,6 @@ pub fn title_download_active(
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
-                // Clip a full-size rounded fill so only the moving edge is straight.
                 let mut mask = ContentMask { bounds };
                 mask.bounds.size.width *= (percent / 100.).clamp(0., 1.);
                 let highlight = fill(bounds, rgb(colors.progress_fill)).corner_radii(PILL_RADIUS);
@@ -116,7 +109,6 @@ pub fn title_download_active(
         .child(content)
 }
 
-/// The number of running tasks on the success color, capped at 99.
 pub fn title_count_badge(count: usize, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -133,7 +125,6 @@ pub fn title_count_badge(count: usize, cx: &App) -> Div {
         .child(count.min(COUNT_LIMIT).to_string())
 }
 
-/// The account capsule: avatar, name and a chevron. `current` outlines it in the accent.
 pub fn title_account_capsule(
     avatar: impl IntoElement,
     name: impl Into<SharedString>,

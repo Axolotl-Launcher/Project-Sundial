@@ -70,7 +70,6 @@ fn observe_line(
 const CHUNK_SIZE: usize = 8192;
 const REDACTED: &[u8] = b"[redacted]";
 
-/// Streams redacted bytes to the log, keeping possible token prefixes between reads.
 pub(super) fn copy(
     mut stream: impl Read,
     sink: &Mutex<impl Write>,

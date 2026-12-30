@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home's launch dock and the current instance's version block.
-
 use std::sync::{Arc, LazyLock};
 
 use crate::prelude::FluentBuilder;
@@ -67,8 +65,6 @@ fn home_artwork(artwork: Option<Img>, empty_library: bool) -> Option<(Img, &'sta
     }
 }
 
-/// A horizontal wash protects the text while the far edge retains the artwork.
-/// The lower fade gives the launch controls an almost opaque background.
 pub fn home_backdrop(
     artwork: Option<Img>,
     previous: Option<(Img, f32)>,
@@ -173,7 +169,6 @@ const LOADER_TEXT: crate::Pixels = px(22.);
 const LOADER_LINE: crate::Pixels = px(28.);
 const LOADER_GAP: crate::Pixels = px(8.);
 
-/// Builds the launch dock with slots for its leading and trailing groups.
 pub fn home_dock(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     h_flex()
@@ -188,7 +183,6 @@ pub fn home_dock(cx: &App) -> Div {
         .border_color(surfaces.border)
 }
 
-/// Builds the dock's statistics group with dividers between the statistics.
 pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
     let divider = cx.theme().border;
     let mut group = h_flex().gap(DOCK_STAT_GAP);
@@ -201,12 +195,10 @@ pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
     group
 }
 
-/// Builds the dock's end group that holds the account and the play action.
 pub fn home_dock_actions() -> Div {
     h_flex().items_center().gap(DOCK_ACTIONS_GAP)
 }
 
-/// Builds the dock's account block: the avatar well beside the name and sign-in provider.
 pub fn home_account(
     avatar: impl IntoElement,
     name: impl Into<SharedString>,
@@ -241,7 +233,6 @@ pub fn home_account(
         )
 }
 
-/// Builds one statistic: a large value, its unit and a caption below.
 pub fn home_stat(
     value: impl Into<SharedString>,
     unit: impl Into<SharedString>,
@@ -284,7 +275,6 @@ fn caption_text(text: impl Into<SharedString>, color: crate::Hsla) -> Div {
         .child(text.into())
 }
 
-/// Builds the loader line under the large version; append it to the version block.
 pub fn home_version_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
     let mark =
         crate::LoaderMark::for_kind(kind).map(|mark| crate::loader_mark(mark, LOADER_MARK, cx));
@@ -298,7 +288,6 @@ pub fn home_version_loader(kind: &str, name: impl Into<SharedString>, cx: &App) 
     )
 }
 
-/// Builds the version block: the current instance's header above its large version.
 pub fn home_version_block(
     art: impl IntoElement,
     name: impl Into<SharedString>,

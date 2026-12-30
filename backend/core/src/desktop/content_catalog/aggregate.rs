@@ -20,7 +20,6 @@ mod local;
 
 const WINDOW: usize = PAGE_SIZE as usize;
 const MAX_WINDOWS_PER_PAGE: usize = 2;
-/// A long jump yields a resumable cursor between pages.
 const MAX_PAGES_PER_LOOKUP: usize = 8;
 
 trait SourceFetch {

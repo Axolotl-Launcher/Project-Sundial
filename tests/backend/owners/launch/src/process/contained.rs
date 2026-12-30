@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-/// A shell that starts a long-running grandchild and then waits itself.
 fn tree_command() -> Command {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("cmd");

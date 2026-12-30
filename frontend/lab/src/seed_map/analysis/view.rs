@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The area pane: bounds, tabs, the run controls, progress and results.
-
 use super::{
     AreaPanel, AreaTab, Status, chunk_count,
     results::{note, small},
@@ -243,8 +241,6 @@ impl AreaPanel {
         parts
     }
 
-    /// The search task appends confirmed matches. Preserve the top visible result
-    /// when new batches arrive or the inspector gives this panel back its viewport.
     fn results(&self, cx: &Context<'_, Self>) -> AnyElement {
         let count = 1 + self.match_count();
         let old = self.scroll.item_count();

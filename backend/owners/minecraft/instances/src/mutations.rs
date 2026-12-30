@@ -16,7 +16,6 @@ use crate::{SettingChange, SidecarError, check_writable_tree, sidecar};
 
 pub(super) mod rename;
 
-/// A registered version reserved against installation, launch and conflicting writes.
 pub struct FolderEdits<'a> {
     game: &'a GameDir,
     folder: &'a str,
@@ -80,7 +79,6 @@ impl<'a> FolderEdits<'a> {
     }
 }
 
-/// The session total is updated without holding the whole tree's install lock.
 pub fn record_playtime(game: &GameDir, folder: &str, duration: Duration) -> io::Result<()> {
     record_session(game, folder, duration, None)
 }

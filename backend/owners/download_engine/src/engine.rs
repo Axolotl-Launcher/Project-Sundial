@@ -37,7 +37,6 @@ use candidates::Candidates;
 use source::{Source, SourcePriority};
 pub use workers::DownloadWorkers;
 
-/// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {
     storage: std::sync::RwLock<Option<axlauncher_storage::DataDir>>,
     policy: DownloadPolicy,
@@ -55,7 +54,6 @@ impl Default for DownloadEngine {
 }
 
 impl DownloadEngine {
-    /// A policy instance whose jobs share connection, buffer and bandwidth quotas.
     pub fn new(policy: DownloadPolicy) -> Self {
         Self {
             storage: std::sync::RwLock::default(),
@@ -74,13 +72,11 @@ impl DownloadEngine {
         }
     }
 
-    /// The shared scheduler every desktop and converter transfer runs through.
     pub fn shared() -> &'static Self {
         static SHARED_ENGINE: LazyLock<DownloadEngine> = LazyLock::new(DownloadEngine::default);
         &SHARED_ENGINE
     }
 
-    /// Installs the launcher storage scope used by resumable file transfers.
     pub fn initialize_storage(&self, data: axlauncher_storage::DataDir) {
         *self
             .storage
@@ -88,7 +84,6 @@ impl DownloadEngine {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
     }
 
-    /// Changes global connection admission immediately for queued jobs.
     pub fn set_connection_limit(&self, limit: NonZeroUsize) {
         self.resources.set_connection_limit(limit);
         for lane in &self.connection_shares {
@@ -96,12 +91,10 @@ impl DownloadEngine {
         }
     }
 
-    /// `None` removes the shared bandwidth cap immediately.
     pub fn set_speed_limit(&self, limit: Option<NonZeroU64>) {
         self.resources.set_speed_limit(limit);
     }
 
-    /// Takes a snapshot of active connections and received bytes.
     pub fn stats(&self) -> TransferStats {
         let (active_connections, connection_limit, window) = self.resources.connection_usage();
         let (hedges_active, hedges_won) = self.resources.hedges.counts();
@@ -118,9 +111,6 @@ impl DownloadEngine {
         }
     }
 
-    /// Reuses a verified file or tries its sources and promotes a verified transfer.
-    ///
-    /// Retry delays require a Tokio time driver.
     pub async fn download(
         &self,
         network: &impl Network,
@@ -131,9 +121,6 @@ impl DownloadEngine {
             .map_err(|error| error.to_string())
     }
 
-    /// Applies additional integrity checks to cached files and each source before promotion.
-    ///
-    /// The verifier starts at byte zero and signals a mismatch with `InvalidData`.
     pub async fn download_verified(
         &self,
         network: &impl Network,
@@ -153,10 +140,6 @@ impl DownloadEngine {
         .map_err(|error| error.to_string())
     }
 
-    /// Downloads one job, checking `digest` too, until `cancelled` resolves.
-    ///
-    /// `begin_commit` decides at the last moment whether the staged file may
-    /// replace its destination, and `written` counts the bytes received.
     pub async fn download_cancellable(
         &self,
         network: &impl Network,

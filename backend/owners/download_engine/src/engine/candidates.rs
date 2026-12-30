@@ -47,8 +47,6 @@ impl<'a> Candidates<'a> {
         let active = lane.enter();
         let job = self.job;
         let primary = self.initial_order(resources, network).await;
-        // A single-stream GET can use the first multiplexed shard directly.
-        // A HEAD on that shard would serialize it behind another round trip.
         let warm = futures::future::OptionFuture::from(
             primary
                 .as_deref()
@@ -91,7 +89,6 @@ impl<'a> Candidates<'a> {
         }
         let urls = ready_primaries(&ranked).map(|c| c.url.as_str());
         let winner = engine.race_connections(job, urls, network).await?;
-        // A different transfer may have opened a circuit or established a rate while we waited.
         let mut current = network.download_candidates(job.sources, self.trusted, job.size);
         if engine.can_compare()
             && cold_start(network, &current, job.size)
@@ -105,7 +102,6 @@ impl<'a> Candidates<'a> {
         None
     }
     fn rescuable(&self, result: &Result<Staged, DownloadFailure>) -> bool {
-        // A missing replica must not stop another CDN from resuming a pack file.
         let pack = self.job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile;
         result.is_err()
             && self
@@ -197,7 +193,6 @@ async fn wait_for_capacity(
         if !set.blocked || !priority.delay.is_zero() {
             return Some((index, priority));
         }
-        // Only the FIFO head watches capacity and the earliest circuit deadline.
         set.cold = None;
         if head.is_none() {
             head = Some(engine.queue_asset().await);
@@ -276,7 +271,6 @@ fn ready_primary(candidate: &DownloadCandidate) -> bool {
 }
 fn cold_start(network: &impl Network, candidates: &[DownloadCandidate], size: Option<u64>) -> bool {
     let mut ready = ready_primaries(candidates);
-    // Keep explicit mirror preference and circuit probes ahead of speculative work.
     ready
         .next()
         .is_some_and(|c| c.role == axlauncher_network_spi::Role::Original)
@@ -303,7 +297,6 @@ fn preference(
     assets: bool,
 ) -> Preference {
     let estimate = compare.then(|| network.download_estimate(&candidate.url));
-    // After a cold race a single independent request distinguishes a slow handshake from a dead origin.
     let sample = candidate.role == axlauncher_network_spi::Role::Original
         && estimate.is_some_and(|e| e.cold_loss && !e.unresponsive);
     if candidate.gate == Gate::Probe || assets && sample {

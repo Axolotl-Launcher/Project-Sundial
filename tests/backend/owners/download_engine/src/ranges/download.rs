@@ -75,7 +75,6 @@ impl Network for Throttled {
         if let Some((last, barrier)) = wave
             && *last == index
         {
-            // Hold the rejection until every sibling has committed its prefix.
             barrier.wait().await;
             return Err(FetchError::HttpRetryable {
                 status: 429,
@@ -83,7 +82,6 @@ impl Network for Throttled {
             });
         }
         let end = if wave.is_some() {
-            // Each sibling must still have an unfinished suffix to resume.
             assert!(interval.end - interval.start > PREFIX, "{interval:?}");
             interval.start + PREFIX
         } else {

@@ -5,7 +5,6 @@ use axlauncher_storage::{DataDir, DataPath, canonical_game_path};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-/// The physical registration path when it is separate from every other root.
 pub fn validate_root<'root>(
     candidate: &Path,
     data: &DataDir,
@@ -24,7 +23,6 @@ pub fn validate_root<'root>(
     Ok(candidate)
 }
 
-/// A workspace may be created later, and it must stay outside each Minecraft tree.
 pub fn validate_workspace<'root>(
     data: &DataDir,
     custom: bool,
@@ -42,7 +40,6 @@ fn require_separate_roots<'root>(
     registered: impl IntoIterator<Item = &'root Path>,
 ) -> io::Result<()> {
     for existing in registered {
-        // Registrations keep their physical absolute paths when a drive is disconnected.
         let existing = resolve_ancestors(existing).or_else(|_| std::path::absolute(existing))?;
         require_disjoint(candidate, &existing)?;
     }

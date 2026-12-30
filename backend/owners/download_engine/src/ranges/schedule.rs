@@ -105,8 +105,6 @@ impl Schedule {
         self.pending.extend(stripes.pending);
     }
 
-    // Only redivide a single continuous run of untouched work. In-flight
-    // ranges, resume gaps, backoff and failed intervals retain their bounds.
     pub(super) fn combine_fresh(&mut self, count: usize) {
         if count == 0
             || self.pending.len() <= count
@@ -131,11 +129,7 @@ impl Schedule {
         self.add_stripes(ByteRange { start, end }, count);
     }
 
-    // Charge one recovery for a wave. Cancelled siblings can spend the
-    // interrupted range allowance, just like gaps in a persistent stage.
     pub(super) fn resume_siblings(&mut self, slots: usize) {
-        // A request at offset zero always spends a recovery. Otherwise
-        // keep the smallest gap intact so we can redistribute longer gaps.
         let Some(charged) = self
             .pending
             .iter()
@@ -153,16 +147,11 @@ impl Schedule {
         {
             sibling.work.failure = None;
         }
-        // A small origin window can leave many adjacent requests waiting
-        // for admission. Join them to restored siblings before distributing
-        // the work. Keep charged recoveries and delayed requests separate.
         self.pending.sort_unstable_by_key(|p| p.work.interval.start);
         self.pending
             .dedup_by(|next, previous| previous.join_ready(next));
     }
 
-    // Split fresh gaps before reopening connections after a throttle. Cutting
-    // an active range can leave it sending bytes while the next request opens.
     pub(super) fn balance_gaps(&mut self, slots: usize, width: usize, minimum: u64) {
         let lanes = width.min(slots).max(1);
         let target = self.unwritten().div_ceil(lanes as u64).max(minimum);
@@ -170,8 +159,6 @@ impl Schedule {
         let sole = self.pending.len() == 1;
         let mut gaps = std::mem::take(&mut self.pending);
         gaps.sort_unstable_by_key(Pending::length);
-        // With one gap per lane, let the largest fill the exact deficits
-        // left by the others. Each top-up must fit the split floor.
         if gaps.len() == lanes
             && slots >= lanes * 2 - 1
             && !gaps[lanes - 1].work.is_recovery()
@@ -184,19 +171,13 @@ impl Schedule {
         while let Some(load) = loads.iter_mut().min()
             && let Some(mut gap) = gaps.pop()
         {
-            // The least loaded connection is expected to become free first.
-            // Fill its remaining share even when the next gap is smaller
-            // than a full share. Each cut consumes one more request.
             let room = target.saturating_sub(*load);
             let spare = self.pending.len() + gaps.len() + 1 < slots;
-            // A throttle can merge all the work into one recovery. Charge
-            // its prefix once and spend restored credits on the suffix.
             let ready = !gap.work.is_recovery() || sole && gap.suspended();
             gap.fill(room, minimum, spare && ready, &mut gaps);
             *load += gap.length();
             self.pending.push(gap);
         }
-        // next() swaps the last item into position zero after each dispatch.
         if let Some((_, rest)) = self.pending.split_first_mut() {
             rest.reverse();
         }

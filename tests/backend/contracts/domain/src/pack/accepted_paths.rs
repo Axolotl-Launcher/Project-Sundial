@@ -58,7 +58,6 @@ spec fn seq_axlpackx_file() -> Seq<char> {
     seq!['.', 'a', 'x', 'l', 'p', 'a', 'c', 'k', 'X', '/', 'f', 'i', 'l', 'e']
 }
 
-/// Contract test: portable nested paths are accepted and keep their exact text.
 #[test]
 fn accepts_portable_relative_paths() {
     proof {
@@ -113,7 +112,6 @@ fn accepts_portable_relative_paths() {
     }
 }
 
-/// Contract test: reserved-root-like later segments, non-device prefixes and non-control text are accepted.
 #[test]
 fn accepts_segments_that_only_resemble_reserved_names() {
     proof {
@@ -158,7 +156,6 @@ fn accepts_segments_that_only_resemble_reserved_names() {
     }
 }
 
-/// Contract test: near-device names, non-device prefixes and non-reserved root spellings are accepted.
 #[test]
 fn accepts_near_device_and_non_reserved_names() {
     proof {
@@ -203,4 +200,4 @@ fn accepts_near_device_and_non_reserved_names() {
     }
 }
 
-} // verus!
+}

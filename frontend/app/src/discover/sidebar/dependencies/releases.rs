@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Choose an instance match first, then offer the other releases loaded by the catalog.
-
 use axlauncher_core::desktop::content_catalog::{
     ProjectDetails, Relation, SearchTarget, VersionSummary, dependency_target,
 };

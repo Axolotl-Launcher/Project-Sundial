@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Prefer a free side of the pin. On narrow maps use the larger vertical space instead.
-
 use axlauncher_ui::{ElementId, Pixels, Point, kit::Size};
 
-/// Inset in logical pixels between the map popup and the viewport edge.
 const MARGIN: f32 = 10.;
 const GAP: f32 = 18.;
 const CARD_WIDTH: f32 = 272.;
-/// The bottom toolbar is 58 px high, with an inset and a gap above it.
 const TOOLBAR: f32 = 80.;
 
 pub(super) struct Placement {

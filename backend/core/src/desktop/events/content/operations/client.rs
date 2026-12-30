@@ -14,7 +14,6 @@ use super::{
     finalize::ContentFinalizer,
 };
 
-/// Binds desktop content operations to the current launcher data root.
 #[derive(Clone)]
 pub struct ContentClient {
     bus: EventBus,
