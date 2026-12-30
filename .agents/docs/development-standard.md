@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 18 checklists. All of them
+an observability file. This document currently has 19 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -30,7 +30,9 @@ The Settings and schema checklist records the layered settings document model
 and the entry points every new setting must touch. The Delivery and review
 checklist records evidence, mutation verification, review boundaries, and commit
 and push discipline; Product Copy and the deep-link security model live in the
-UI consistency and Security boundary checklists.
+UI consistency and Security boundary checklists. The Platform and shared layer
+checklist records the loaded OS shell module re-export boundary and the shared
+foundation used by reusable capabilities and assets.
 
 ## Lifecycle checklist
 
@@ -381,3 +383,22 @@ must not leak, overflow, or corrupt memory.
 - [ ] Unsafe paths have focused tests for valid input, null, unaligned, and out-of-bounds pointers, overflowing lengths, error and panic cleanup, and repeated open and close; any invariant assertion states why it is safe.
 - [ ] The unsafe ratchet counters (`unsafe_blocks`, `unsafe_code_tokens`, `unsafe_attributes`, `unsafe_allowlist_entries`) do not increase without an explained, reviewed need; `cargo clippy` and the unsafe policy test pass.
 - [ ] The PR description lists every unsafe memory call added or changed, its pointer validation, its cleanup path, and the safety invariant it relies on.
+
+## Platform and shared layer checklist
+
+Operating-system interoperation crosses one boundary: the OS shell module loaded
+for the target re-exports the operations callers may use, and no other module
+imports low-level platform dependencies or calls raw OS APIs directly. Reusable
+capabilities and assets follow one shared foundation model: the shared layer
+owns the shared base once, and each feature composes its own specifics on top of
+it, like a class extending a base class, instead of duplicating the capability
+or borrowing it from another feature. [crates.md](crates.md) owns the resource
+and boundary assignments.
+
+- [ ] New or changed OS interoperation calls only the re-exports of the loaded OS shell module for the current target (`host/windows`, `host/macos`, `host/linux`, through `axlauncher_host`); no module outside the shell imports low-level platform dependencies such as `windows-sys`, `objc2-*`, `libc`, `nix`, or `std::os::*` or calls raw OS APIs directly.
+- [ ] A missing OS operation is added to the loaded OS shell module and re-exported as a typed surface; raw handles, OS types, and private shell dependencies do not cross the boundary, and callers do not reach around the shell.
+- [ ] A reusable capability is implemented once in the shared layer (shared crates and modules such as `shared/*`, `frontend/ui`, and the domain or SPI crates) and consumed through its public API; features do not duplicate it and do not borrow another feature's implementation across a feature boundary.
+- [ ] Assets follow the shared foundation model, like a class: the shared layer owns the shared base, loader, registration, and shared visual resources, and each feature adds only its own specifics instead of copying shared assets or importing another feature's assets.
+- [ ] Dependencies point one way from features to the shared layer; the shared layer never depends on a feature, sibling features never depend on each other for reusable behavior or assets, and a new or changed capability records in the PR whether it belongs to the shared layer or the feature and why.
+- [ ] Tests or a boundary check cover both directions: a positive case proves the call reaches the OS operation through the shell re-export or the shared API, and a negative case rejects direct low-level dependency use, duplicate shared implementations, and cross-boundary asset borrowing.
+- [ ] The PR description names every shared-layer or asset ownership change, its callers, and the check or test that proves the boundary; an existing direct low-level call or duplicate implementation moved into the shared layer is called out with its migration.

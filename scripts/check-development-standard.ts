@@ -100,6 +100,13 @@ const REQUIRED_TERMS = [
   "content-addressed",
   "blocking task",
   "fail closed",
+  "loaded OS shell module",
+  "re-exports",
+  "low-level platform dependencies",
+  "shared layer",
+  "shared foundation",
+  "shared base",
+  "like a class",
 ] as const;
 
 export interface StandardReport {
