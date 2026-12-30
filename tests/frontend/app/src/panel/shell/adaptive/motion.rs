@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn advance(app: &TestAppContext, window: &mut VisualTestContext, ms: u64) {
+pub(super) fn advance(app: &TestAppContext, window: &mut VisualTestContext, ms: u64) {
     app.executor().advance_clock(Duration::from_millis(ms));
     draw(window);
 }
