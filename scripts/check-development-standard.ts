@@ -1,7 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
-// Enforces the repository-wide development standard document, its PR template
-// gates, and the links that make the standard discoverable.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -65,6 +63,43 @@ const REQUIRED_TERMS = [
   "path traversal",
   "remove_when",
   "hot path",
+  "cache cleanup",
+  "disk I/O",
+  "reusability",
+  "reusable",
+  "unsafe memory",
+  "pointer",
+  "memory leak",
+  "overflow",
+  "destructive",
+  "whitelisted URL page",
+  "destruction timer",
+  "no comments",
+  "program code",
+  "positive and negative tests",
+  "comment_policy.rs",
+  "superseded",
+  "unverified",
+  "mutation verification",
+  "seven items",
+  "applied migrations",
+  "migration test matrix",
+  "skip_all",
+  "attribute keys",
+  "schema_version",
+  "settings entry points",
+  "remote SHA",
+  "brand gate",
+  "CJK",
+  "Product Copy",
+  "deep link",
+  "never-open key",
+  "parity test",
+  "row record",
+  "companion files",
+  "content-addressed",
+  "blocking task",
+  "fail closed",
 ] as const;
 
 export interface StandardReport {
