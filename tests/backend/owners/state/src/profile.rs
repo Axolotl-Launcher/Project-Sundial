@@ -385,3 +385,13 @@ fn a_profile_that_breaks_the_document_rules_is_refused() {
     assert!(matches!(error, ProfileWriteError::Invalid { .. }));
     assert!(!directory.join(".axlprofile").exists());
 }
+
+#[test]
+fn marking_an_absent_profile_failed_neither_succeeds_nor_creates_it() {
+    let temp = TempRoot::new();
+    let path = temp.path().join("removed");
+    assert!(
+        matches!(mark_failed(&path), Err(ProfileUpdateError::MissingProfile(missing)) if missing == path)
+    );
+    assert!(!path.exists());
+}

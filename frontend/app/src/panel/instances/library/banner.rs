@@ -57,7 +57,7 @@ impl RootView {
         let amount = transition(
             key,
             f32::from(loaded),
-            Transition::new(std::time::Duration::from_millis(220)),
+            Transition::new(axlauncher_ui::motion::ENTER_DURATION),
             window,
             cx,
         );

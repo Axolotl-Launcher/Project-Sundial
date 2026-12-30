@@ -128,7 +128,7 @@ pub(crate) struct Transfer<'a, Net> {
 }
 
 mod error;
-mod opening;
+pub(crate) mod opening;
 pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,

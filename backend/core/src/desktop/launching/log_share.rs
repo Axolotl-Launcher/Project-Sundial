@@ -75,7 +75,7 @@ impl UploadPreview {
 }
 
 fn client() -> Result<Arc<LogShare<AuthHttp>>, LogShareError> {
-    let dns = axlauncher_worker::dns_resolution();
+    let dns = crate::desktop::name_resolution::current();
     let cache = match dns {
         DnsResolution::Doh => &DOH,
         DnsResolution::System => &SYSTEM,
@@ -289,13 +289,13 @@ async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights,
 }
 
 pub fn prepare(runtime: &DesktopRuntime, report: &RunReport) -> Result<UploadPreview, String> {
-    runtime.block_on(prepare_request(report))
+    runtime.drive_owner_work(prepare_request(report))
 }
 pub fn upload(runtime: &DesktopRuntime, preview: UploadPreview) -> Result<UploadRecord, String> {
-    runtime.block_on(upload_request(preview))
+    runtime.drive_owner_work(upload_request(preview))
 }
 pub fn delete(runtime: &DesktopRuntime, ids: &[LogId]) -> Result<(), String> {
-    runtime.block_on(delete_request(ids))
+    runtime.drive_owner_work(delete_request(ids))
 }
 pub fn insights(
     runtime: &DesktopRuntime,

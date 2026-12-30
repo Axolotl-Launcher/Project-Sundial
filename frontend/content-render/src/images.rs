@@ -18,6 +18,9 @@ use image::{
 };
 use url::Url;
 
+/// Concurrent backdrop image requests.
+const BACKDROP_CONCURRENCY: usize = 1;
+
 mod svg;
 
 const MAX_IMAGE_EDGE: u32 = 4096;
@@ -227,7 +230,7 @@ const BACKDROP_HIGHLIGHT_START: f32 = 40.0;
 const BACKDROP_HIGHLIGHT_END: f32 = 150.0;
 const BACKDROP_HIGHLIGHT_REDUCTION: f32 = 0.48;
 // Leave background workers available for downloads and real covers during a grid refresh.
-static BACKDROP_JOBS: Semaphore = Semaphore::new(1);
+static BACKDROP_JOBS: Semaphore = Semaphore::new(BACKDROP_CONCURRENCY);
 
 #[derive(Clone)]
 pub(super) struct BackdropRequest {

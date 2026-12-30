@@ -10,6 +10,9 @@ use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use super::{DataDir, DesktopEvents, Instance, JavaCatalog, JavaCatalogError};
 use crate::desktop::data::DataRoot;
 
+/// Timeout for desktop Java command lane tasks.
+const JAVA_LANE_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 /// Desktop operations on the per-root Java catalog.
 #[derive(Clone)]
 pub enum JavaOperation {
@@ -46,18 +49,22 @@ pub enum JavaOperationError {
 pub struct JavaRequestSettled;
 
 impl EventPayload for JavaRequestSettled {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Completed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
 impl EventPayload for JavaOperation {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, Duration::from_secs(30));
+const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, JAVA_LANE_TIMEOUT);
 
 /// Reads or edits the Java catalog without running owner code on the view executor.
 ///
@@ -92,8 +99,12 @@ impl JavaOperation {
     ) -> Result<JavaCatalog, JavaOperationError> {
         match self {
             Self::Refresh => return super::list(data).map_err(Into::into),
-            Self::Startup => return super::startup(data).map_err(Into::into),
-            Self::Discover => return super::discover(data).map_err(Into::into),
+            Self::Startup => {
+                return super::startup(data, &events.session_drivers()).map_err(Into::into);
+            }
+            Self::Discover => {
+                return super::discover(data, &events.session_drivers()).map_err(Into::into);
+            }
             Self::Add(path) => super::add(data, &path).map(|_| ()),
             Self::Remove(path) => super::remove(data, events, &path).map(|_| ()),
             Self::Prefer { major, path } => super::set_preferred(data, major, &path),

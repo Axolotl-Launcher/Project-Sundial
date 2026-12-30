@@ -11,9 +11,12 @@ use axlauncher_multiplayer::{Failure, Invite, Node, Probe, Probes, World, Worlds
 use std::{
     num::NonZeroU16,
     sync::{Arc, Condvar, Mutex, MutexGuard},
+    time::{Duration, Instant},
 };
 use tokio::sync::watch;
 use uuid::Uuid;
+
+const ROOM_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -79,6 +82,8 @@ pub struct Changed {
     pub failure: Option<Failure>,
 }
 impl EventPayload for Changed {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -121,13 +126,20 @@ impl Registry {
         self.cancel();
     }
     pub(super) fn drain(&self) {
+        let deadline = Instant::now() + ROOM_DRAIN_TIMEOUT;
         let guard = self.lock();
-        drop(
-            self.state
-                .1
-                .wait_while(guard, |s| s.stop.is_some())
-                .unwrap_or_else(|e| e.into_inner()),
-        );
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let (guard, _) = self
+            .state
+            .1
+            .wait_timeout_while(guard, remaining, |state| state.stop.is_some())
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.stop.is_some() {
+            tracing::warn!(
+                timeout = ?ROOM_DRAIN_TIMEOUT,
+                "room attempt did not stop within the shutdown budget"
+            );
+        }
     }
 }
 

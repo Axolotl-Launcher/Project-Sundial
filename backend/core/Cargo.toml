@@ -30,6 +30,7 @@ axlauncher_install = { workspace = true }
 axlauncher_install_runtime = { workspace = true }
 axlauncher_instance_content = { workspace = true }
 axlauncher_java_discovery = { workspace = true }
+axlauncher_lab_minecraft = { workspace = true }
 axlauncher_launch = { workspace = true }
 axlauncher_loader = { workspace = true }
 axlauncher_log_share = { workspace = true }

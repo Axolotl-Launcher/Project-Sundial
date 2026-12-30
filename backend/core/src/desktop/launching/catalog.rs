@@ -19,15 +19,19 @@ use axlauncher_spi::{LoaderError, ModLoader};
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::desktop::composition::DesktopDrivers;
 use crate::desktop::events::DesktopEvents;
 use crate::desktop::settings::DownloadOptions;
 
-pub use axlauncher_loader::supported_kinds as supported_loaders;
+pub use crate::desktop::loader_support::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
+
+/// Timeout for launch catalog queries.
+const CATALOG_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(20);
 
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const CATALOG_QUERY: CallbackOptions =
-    CallbackOptions::new("version-catalog", 0, Duration::from_secs(20));
+    CallbackOptions::new("version-catalog", 0, CATALOG_QUERY_TIMEOUT);
 
 /// The selectable game versions in Mojang's published order.
 pub struct MinecraftCatalog {
@@ -108,6 +112,8 @@ impl LoaderBuild {
 struct CatalogQuery<T>(T);
 
 impl<T: Send + Sync + 'static> EventPayload for CatalogQuery<T> {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -123,18 +129,23 @@ impl From<SchedulerError> for CatalogQueryError {
     }
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn minecraft_versions(
     events: &DesktopEvents,
     options: DownloadOptions,
 ) -> Reply<MinecraftCatalog, CatalogQueryError> {
     let query = catalog_envelope(CatalogQuery(options));
-    events.query(query, CATALOG_QUERY, |query| {
-        blocking_catalog(move || read_minecraft_versions(query.0))
+    let drivers = events.session_drivers();
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_minecraft_versions(query.0, drivers))
     })
 }
 
-async fn read_minecraft_versions(options: DownloadOptions) -> Result<MinecraftCatalog, String> {
-    let network = options.network()?;
+async fn read_minecraft_versions(
+    options: DownloadOptions,
+    drivers: DesktopDrivers,
+) -> Result<MinecraftCatalog, String> {
+    let network = options.network(&drivers)?;
     let catalog = vanilla::versions(&network).await?;
     Ok(MinecraftCatalog::new(
         catalog.latest_release().to_owned(),
@@ -144,6 +155,7 @@ async fn read_minecraft_versions(options: DownloadOptions) -> Result<MinecraftCa
     ))
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn loader_versions(
     events: &DesktopEvents,
     options: DownloadOptions,
@@ -151,16 +163,19 @@ pub fn loader_versions(
     game_version: String,
 ) -> Reply<Vec<LoaderBuild>, CatalogQueryError> {
     let query = catalog_envelope(CatalogQuery((options, kind, game_version)));
-    events.query(query, CATALOG_QUERY, |query| {
-        blocking_catalog(move || read_loader_builds(query.0))
+    let drivers = events.session_drivers();
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_loader_builds(query.0, drivers))
     })
 }
 
 async fn read_loader_builds(
     (options, kind, game_version): (DownloadOptions, LoaderKind, String),
+    drivers: DesktopDrivers,
 ) -> Result<Vec<LoaderBuild>, String> {
-    let provider =
-        axlauncher_loader::provider(options.network()?, kind).map_err(|error| error.to_string())?;
+    crate::desktop::loader_support::supports(kind).map_err(|error| error.to_string())?;
+    let provider = axlauncher_loader::provider(options.network(&drivers)?, kind)
+        .map_err(|error| error.to_string())?;
     match provider.versions(&game_version).await {
         Ok(versions) => Ok(versions
             .into_iter()

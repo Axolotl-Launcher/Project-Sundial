@@ -6,30 +6,13 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::{self, Receiver, Sender, error::TrySendError};
 
-use crate::contract::EventMetadata;
+use crate::contract::{DispatchOutcome, EventMetadata};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CallbackStage {
     Pre,
     Handler,
     Post,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventDecision {
-    Allowed,
-    Vetoed,
-    Cancelled,
-}
-
-/// Result available to every post-hook for the same event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DispatchOutcome {
-    pub decision: EventDecision,
-    pub stopped_by: Option<&'static str>,
-    pub successful_handlers: usize,
-    pub failed_handlers: usize,
-    pub failed_pre_hooks: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

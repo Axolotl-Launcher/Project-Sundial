@@ -105,6 +105,7 @@ impl Tiles {
         let key = self.queue.pop_front()?;
         self.active[lane] = Lane::Rendering(world, key);
         Some(Work {
+            packs: None,
             root,
             world,
             key,
@@ -283,17 +284,26 @@ impl Tiles {
         true
     }
 
-    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+    fn covering(world: [i32; 2], level: i32) -> Region {
         let span = level * axlauncher_core::desktop::seed_map::TILE_SIZE;
         let [x, z] = world.map(|v| v.div_euclid(span) * span);
-        let key = Region {
+        Region {
             x,
             z,
             scale: level,
             preview: false,
-        };
+        }
+    }
+
+    pub(super) fn markers_ready(&self, world: [i32; 2], level: i32) -> bool {
+        self.get(&Self::covering(world, level))
+            .is_some_and(|tile| !tile.stale)
+    }
+
+    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+        let key = Self::covering(world, level);
         let tile = self.cache.get(&key)?;
-        let pixel = (world[1] - z) / level * key.side() + (world[0] - x) / level;
+        let pixel = (world[1] - key.z) / level * key.side() + (world[0] - key.x) / level;
         tile.ids.get(pixel as usize).copied()
     }
 }
@@ -304,6 +314,7 @@ pub(super) enum Update {
 }
 
 pub(super) struct Work {
+    pub(super) packs: super::ActivePacks,
     markers_only: bool,
     root: DataRoot,
     world: World,
@@ -319,7 +330,8 @@ impl Work {
         let renderer = match renderer {
             Some(r) => r,
             None => Renderer::acquire(lane)?,
-        };
+        }
+        .with_data_packs(self.packs);
         if self.markers_only {
             let markers = renderer.markers(&self.root, self.world, self.key).await?;
             return Ok((renderer, Update::Markers(markers)));

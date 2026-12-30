@@ -82,13 +82,6 @@ pub fn supports_ores(world: World) -> bool {
     world.version_code() >= ORE_MIN_VERSION && world.dimension() != Dimension::End
 }
 
-impl World {
-    /// Worlds with the same seed, version, dimension and world type generate the same ores.
-    pub fn same_ores(self, other: Self) -> bool {
-        self.same_seed(other) && self.dimension == other.dimension && self.flags() == other.flags()
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OreHit {
     pub kind: OreKind,

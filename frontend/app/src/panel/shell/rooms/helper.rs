@@ -4,6 +4,11 @@
 use super::*;
 use axlauncher_ui::QuietMenuItem;
 
+/// Download URL of the Terracotta release.
+const TERRACOTTA_RELEASE_URL: &str = "https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2";
+/// Download URL of the SakuraFrp helper.
+const SAKURA_DOWNLOAD_URL: &str = "https://www.natfrp.com/user/download";
+
 impl RoomsPanel {
     pub(super) fn room_file(&self, provider: Provider, cx: &Context<'_, Self>) -> AnyElement {
         if !cfg!(all(windows, target_arch = "x86_64")) {
@@ -14,13 +19,13 @@ impl RoomsPanel {
                 "rooms.terra-file",
                 "rooms.auto-terra",
                 &self.terra,
-                "https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2",
+                TERRACOTTA_RELEASE_URL,
             ),
             Provider::Sakura => (
                 "rooms.frpc-file",
                 "rooms.auto-frpc",
                 &self.frpc,
-                "https://www.natfrp.com/user/download",
+                SAKURA_DOWNLOAD_URL,
             ),
         };
         let name = path.as_deref().and_then(|p| p.file_name());

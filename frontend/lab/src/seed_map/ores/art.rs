@@ -121,11 +121,14 @@ impl SeedMap {
 
     /// Decodes the item atlas and the ore artwork off the UI thread.
     pub(in crate::seed_map) fn load_items(&mut self, cx: &mut Context<'_, Self>) {
-        if self.root.is_none() || self.items.read(cx).is_loaded() || self.items_loading.is_some() {
+        if self.items.read(cx).is_loaded() || self.items_loading.is_some() {
             return;
         }
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         let job = cx.background_spawn(async move {
-            let items = Items::load()?;
+            let items = Items::load(&root)?;
             let art = OreArt::build(&items);
             Ok::<_, crate::seed_map::items::ItemsError>((items, art))
         });
@@ -144,8 +147,7 @@ impl SeedMap {
         self.items_loading = None;
         match loaded {
             Ok((items, art)) => {
-                self.items
-                    .update(cx, |catalog, _| *catalog = Arc::new(items));
+                self.items.write(cx, Arc::new(items));
                 self.ore_art = art;
                 self.refresh_ores(cx);
             }

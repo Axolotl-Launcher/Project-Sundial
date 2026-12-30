@@ -4,7 +4,6 @@ mod forge;
 mod neoforge;
 mod order;
 
-/// The Maven artifact that publishes a classified loader line.
 #[axlauncher_attributes::compat_scope]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MavenArtifact {
@@ -17,7 +16,6 @@ pub enum MavenArtifact {
     NeoForge1201,
 }
 
-/// The game release and build encoded by a Forge Maven artifact version.
 pub fn forge_identity(coordinate: &str) -> Option<(&str, &str)> {
     let (game, _) = coordinate.split_once('-')?;
     if !is_path_safe_version(coordinate) || !game.split('.').all(crate::java::is_number) {
@@ -27,7 +25,6 @@ pub fn forge_identity(coordinate: &str) -> Option<(&str, &str)> {
     Some((game, build))
 }
 
-/// The Minecraft release or development version encoded by a NeoForge Maven build.
 pub fn neoforge_game(build: &str) -> Option<String> {
     if !is_path_safe_version(build) {
         return None;
@@ -35,7 +32,6 @@ pub fn neoforge_game(build: &str) -> Option<String> {
     neoforge::game_for_build(build)
 }
 
-/// The build convention selected before inspecting a loader's Maven listing.
 #[derive(Debug)]
 pub struct MavenTarget<'game> {
     game: &'game str,
@@ -49,7 +45,6 @@ enum Convention<'game> {
 }
 
 impl<'game> MavenTarget<'game> {
-    /// Chooses the parser for a specific game and Maven-backed loader.
     pub fn classify(loader: LoaderKind, game: &'game str) -> Option<Self> {
         let convention = match loader {
             LoaderKind::Forge => Convention::Forge(forge::Target::new(game)),
@@ -77,8 +72,6 @@ impl<'game> MavenTarget<'game> {
         }
     }
 
-    /// A named Forge build's primary coordinate and, for historical builds,
-    /// the equivalent spelling to try if its installer is not published.
     pub fn forge_coordinates(&self, requested: &str) -> Option<(String, Option<String>)> {
         let Convention::Forge(target) = &self.convention else {
             return None;
@@ -89,7 +82,6 @@ impl<'game> MavenTarget<'game> {
         target.coordinates(requested)
     }
 
-    /// Maps a pinned NeoForge version to a coordinate in this game series.
     pub fn neoforge_coordinate(&self, requested: &str) -> Option<String> {
         let Convention::NeoForge(target) = &self.convention else {
             return None;
@@ -100,9 +92,7 @@ impl<'game> MavenTarget<'game> {
         target.coordinate(requested)
     }
 
-    /// Filters by game version and orders the published builds together with
-    /// the exact artifact versions needed to download them. For two Forge
-    /// coordinates for the same build, the repeated-game form comes first.
+    // no-trace: Pure filtering and sorting of supplied coordinates.
     pub fn builds(&self, versions: Vec<String>) -> MavenBuilds {
         let mut builds: Vec<_> = versions
             .into_iter()
@@ -113,7 +103,10 @@ impl<'game> MavenTarget<'game> {
                 .then_with(|| left.offer.version.cmp(&right.offer.version))
                 .then_with(|| right.coordinate.cmp(&left.coordinate))
         });
-        MavenBuilds(builds)
+        MavenBuilds {
+            artifact: self.artifact(),
+            builds,
+        }
     }
 
     fn parse(&self, coordinate: String) -> Option<MavenBuild> {
@@ -128,28 +121,15 @@ impl<'game> MavenTarget<'game> {
             version: details.version.to_owned(),
             stable: details.stable,
         };
-        let alias = details.alias.map(str::to_owned);
-        Some(MavenBuild {
-            coordinate,
-            offer,
-            alias,
-        })
+        Some(MavenBuild { coordinate, offer })
     }
 }
 
-#[axlauncher_attributes::compat_scope]
 struct BuildDetails<'version> {
     version: &'version str,
     stable: Option<bool>,
-    #[compat(
-        reason = "NeoForge 1.20.1 uses 1.20.1-47.1.x Maven coordinates while modpacks also reference bare 47.1.x builds",
-        remove_when = "Minecraft 1.20.1 NeoForge support is dropped"
-    )]
-    alias: Option<&'version str>,
 }
 
-/// A version is safe to use as one URL path segment if it is non-empty,
-/// contains only ASCII alphanumerics or `.+-_`, and does not end with a dot.
 pub fn is_path_safe_version(version: &str) -> bool {
     !version.is_empty()
         && !version.ends_with('.')
@@ -158,53 +138,53 @@ pub fn is_path_safe_version(version: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b".+-_".contains(&byte))
 }
 
-/// Matching published builds, ordered newest first.
 #[derive(Debug)]
-pub struct MavenBuilds(Vec<MavenBuild>);
+pub struct MavenBuilds {
+    artifact: MavenArtifact,
+    builds: Vec<MavenBuild>,
+}
 
 impl MavenBuilds {
+    // no-trace: In-memory collection query.
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.builds.is_empty()
     }
 
-    /// Chooses the newest stable build when known, otherwise the newest build.
+    // no-trace: In-memory version selection.
     pub fn preferred(&self) -> Option<&MavenBuild> {
-        self.0
+        self.builds
             .iter()
             .find(|build| build.offer.stable == Some(true))
-            .or_else(|| self.0.first())
+            .or_else(|| self.builds.first())
     }
 
-    /// Accepts a published coordinate, a listed build, or a known ecosystem alias.
+    // no-trace: Pure lookup in validated coordinates.
     pub fn find(&self, requested: &str) -> Option<&MavenBuild> {
-        if let Some(exact) = self.0.iter().find(|build| build.coordinate == requested) {
+        if let Some(exact) = self
+            .builds
+            .iter()
+            .find(|build| build.coordinate == requested)
+        {
             return Some(exact);
         }
-        self.0.iter().find(|build| {
-            build.offer.version == requested || build.alias.as_deref() == Some(requested)
+        self.builds.iter().find(|build| {
+            build.offer.version == requested
+                || neoforge::matches_alias(self.artifact, &build.coordinate, requested)
         })
     }
 
-    /// Lists each selectable build once without discarding exact coordinates
-    /// from the underlying resolution API.
+    // no-trace: In-memory projection of loader builds.
     pub fn into_offers(self) -> Vec<LoaderVersion> {
-        let mut offers: Vec<_> = self.0.into_iter().map(|build| build.offer).collect();
+        let mut offers: Vec<_> = self.builds.into_iter().map(|build| build.offer).collect();
         offers.dedup_by(|left, right| left.version == right.version);
         offers
     }
 }
 
-/// One selectable build and the Maven version that actually publishes it.
-#[axlauncher_attributes::compat_scope]
 #[derive(Debug)]
 pub struct MavenBuild {
     coordinate: String,
     offer: LoaderVersion,
-    #[compat(
-        reason = "NeoForge 1.20.1 uses 1.20.1-47.1.x Maven coordinates while modpacks also reference bare 47.1.x builds",
-        remove_when = "Minecraft 1.20.1 NeoForge support is dropped"
-    )]
-    alias: Option<String>,
 }
 
 impl MavenBuild {

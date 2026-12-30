@@ -29,6 +29,7 @@ in `state` for Java preferences.
 | Content project icons | An index-specific directory under `content-icon` in the machine cache | `DataDir::path(DataPath::ContentIcons)` |
 | Launcher cache | `AXLauncher` under the platform cache | `DataDir::path(DataPath::Cache)` |
 | Desktop UI fonts | `fonts/<slot>.ttf` under the machine cache, verified against the embedded font pack | `StartupState::load_fonts` via `axlauncher_storage::cached_fonts` |
+| Shared Lab Minecraft data | `lab-minecraft/<archive digest>/` under the machine cache, verified against the embedded bundle manifest; the current digest and one most recently used older digest are kept, and unleased older digests are evicted | `axlauncher_storage::cached_lab_minecraft` via `core::desktop::lab_minecraft` |
 | Launcher logs | `logs` under the configuration root | `DataDir::path(DataPath::Logs)` |
 | Axolotl workspace | `.axolotl` under configuration, or the portable root | `DataDir::path(DataPath::Workspace)` |
 | Axolotl instances | `profiles` under the workspace | `DataDir::path(DataPath::Profiles)` |
@@ -39,6 +40,9 @@ in `state` for Java preferences.
 | SakuraFrp client | `AXLauncher/.axolotl/multiplayer/sakurafrp` under the user base | `rooms::HelperCache::sakura`, `rooms::Lease::stage` |
 | Launcher temporary directory | A private `AXLauncher-*` directory per operation in system temporary storage | `DataDir::scratch(ScratchSpace::Task)` |
 | Worker library temporary directory | A private `AXLauncher-*` directory per worker under machine cache `workers` | `DataDir::scratch(ScratchSpace::Worker)` |
+| Default workspace | `.axolotl` under the configuration root, or the portable root | `DataDir::path(DataPath::DefaultWorkspace)` |
+| Temporary root | Platform temporary storage (Installed and Portable) or `<isolated>/tmp` | `DataDir::path(DataPath::Temp)` |
+| Download debug probe file | `download-debug.bin` under the machine cache | `DataDir::path(DataPath::DownloadProbe)` |
 
 `DataDir::startup()` selects Installed or Isolated mode, and Portable mode on
 Windows. Installed configuration documents live in `%LOCALAPPDATA%\AXLauncher\settings`.
@@ -50,7 +54,10 @@ configuration and the workspace. Machine cache and scratch remain on their
 platform locations. A nonempty `AXLAUNCHER_DATA_DIR` selects Isolated mode and
 places configuration, cache, workspace and scratch under that root. Tests and
 standalone tools can use `DataDir::isolated()` without reading the environment.
-Missing platform directories and unusable portable roots are errors.
+Missing platform directories and unusable portable roots are errors. Portable
+mode has a fixed workspace and never falls back to Installed mode. A relocation
+that fails before publication leaves the current workspace active; cleanup of
+the old workspace after publication retries on the next start.
 
 The settings service records an installed workspace override in
 `settings/locations.json` alongside Minecraft-root registrations. A selection
@@ -106,6 +113,97 @@ Close older launchers before upgrading. The in-place schema upgrade preserves
 place. Importing an older file manually requires signing in again. For offline
 rollback, close all writers, preserve the new document and its credentials, then
 restore the matching original file and credential set together.
+
+## Documents and directory documents
+
+`Document` variants are JSON documents with a sibling `.lock` writer lock in
+the configuration `settings` directory. `DirectoryDocument` variants live
+inside a particular instance or runtime directory and carry their own lock.
+
+| Variant | File | Lock |
+| --- | --- | --- |
+| `Document::Settings` | `settings/settings.json` | `settings/settings.lock` |
+| `Document::Locations` | `settings/locations.json` | `settings/locations.lock` |
+| `Document::JavaCatalog` | `settings/javas.json` | `settings/javas.lock` |
+| `Document::SeedMap` | `settings/seed-map.json` | `settings/seed-map.lock` |
+| `Document::Schematics` | `settings/schematics.json` | `settings/schematics.lock` |
+| `Document::PartialDownloads` | `<cache>/partial-downloads.json` | `partial-downloads.lock` beside it |
+| `DirectoryDocument::Profile` | `.axlprofile` in the instance directory | `.profile-lock-*` beside the instance |
+| `DirectoryDocument::RuntimeReceipt` | `.axlauncher-complete` in the runtime directory | `.axlauncher-install.lock` beside it |
+| `InstanceArt::Icon` | `AXLauncher/icon.png` in the instance; `AXLauncher/pack-icon.png` in a pack | none |
+| `InstanceArt::Cover` | `AXLauncher/cover.png` in the instance; `AXLauncher/pack-cover.png` in a pack | none |
+
+## Managed file variants
+
+`ManagedFile` resolves a fixed path relative to the directory owned by the
+workflow. Instance and world variants are relative to the instance or world
+folder; Minecraft variants are relative to the root of a native Minecraft tree.
+
+| Variant | Relative path | Notes |
+| --- | --- | --- |
+| `ManagedFile::PartialDownload` | `<destination>.axl-part` | beside the destination |
+| `ManagedFile::PartialDownloadJournal` | `<destination>.axl-part.json` | beside the destination |
+| `ManagedFile::SettingsQuarantine` | `settings.json.invalid` or `settings.json.invalid.<n>` | in the settings directory |
+| `ManagedFile::InstanceContentCache` | `.axlcache` | instance directory |
+| `ManagedFile::InstanceContentStaging` | `.axl-staging` | instance directory |
+| `ManagedFile::InstancePackLock` | `.axlpack` | workspace profile |
+| `ManagedFile::InstancePackBackup` | `.axl-pack-backup` | upgraded instance |
+| `ManagedFile::ContentChangeJournal` | `changes.json` | content root |
+| `ManagedFile::InstanceRuntime` | `.axl-runtime` | portable instance tree |
+| `ManagedFile::StagedInstance` | `instance` | inside a staging directory |
+| `ManagedFile::MinecraftPrivate` | `AXLauncher` | native Minecraft tree |
+| `ManagedFile::MinecraftInstallLock` | `AXLauncher/install.lock` | native Minecraft tree |
+| `ManagedFile::MinecraftLocks` | `AXLauncher/locks` | native Minecraft tree |
+| `ManagedFile::MinecraftStaging` | `AXLauncher/staging` | native Minecraft tree |
+| `ManagedFile::MinecraftStagedFolder` | `AXLauncher/staging/instance/<name>` | native Minecraft tree |
+| `ManagedFile::MinecraftStagedVersion` | `AXLauncher/staging/instance/<name>/<name>.json` | native Minecraft tree |
+| `ManagedFile::MinecraftStagedClient` | `AXLauncher/staging/instance/<name>/<name>.jar` | native Minecraft tree |
+| `ManagedFile::MinecraftStagedInputs` | `AXLauncher/staging/inputs` | native Minecraft tree |
+| `ManagedFile::MinecraftUpgradePayload` | `pack-payload` | private native version stage |
+| `ManagedFile::MinecraftVanillaInput` | `AXLauncher/staging/inputs/vanilla.json` | native Minecraft tree |
+| `ManagedFile::MinecraftLoaderVersion` | `AXLauncher/staging/inputs/loader.json` | native Minecraft tree, assembled loader version awaiting publication |
+| `ManagedFile::MinecraftInstanceSettings` | `AXLauncher/instance.json` | native Minecraft tree |
+| `ManagedFile::MinecraftPackLock` | `AXLauncher/pack-lock.json` | isolated Minecraft version |
+| `ManagedFile::MinecraftProcessorIncomplete` | `AXLauncher/processors-incomplete` | native Minecraft tree |
+| `ManagedFile::MinecraftContentCache` | `AXLauncher/content-cache` | native Minecraft tree |
+| `ManagedFile::MinecraftContentStaging` | `AXLauncher/content-staging` | native Minecraft tree |
+| `ManagedFile::ReplacedContent` | `<old name>.axl-old` | beside the old mod |
+| `ManagedFile::ContentIconIndex` | `<digest>` | in the index-specific `content-icon` directory |
+| `ManagedFile::ContentIcon` | `<digest>.<extension>` | in the index-specific `content-icon` directory |
+| `ManagedFile::InstanceOptions` | `options.txt` | instance directory |
+| `ManagedFile::WorldLevelData` | `level.dat` | world folder |
+| `ManagedFile::WorldGenSettings` | `data/minecraft/world_gen_settings.dat` | world folder |
+| `ManagedFile::InstanceCrashReports` | `crash-reports` | instance directory |
+| `ManagedFile::InstanceLatestLog` | `logs/latest.log` | instance directory |
+| `ManagedFile::InstanceDebugLog` | `logs/debug.log` | instance directory |
+| `ManagedFile::JvmFatalErrorLog` | `hs_err_pid<pid>.log` | instance directory |
+| `ManagedFile::InstanceMods` | `mods` | instance directory |
+| `ManagedFile::InstanceResourcePacks` | `resourcepacks` | instance directory |
+| `ManagedFile::OfflineSkinPack` | `resourcepacks/Axolotl-Offline-Skin.zip` | instance directory |
+| `ManagedFile::InstanceShaderPacks` | `shaderpacks` | instance directory |
+| `ManagedFile::InstanceScreenshots` | `screenshots` | instance directory |
+| `ManagedFile::InstanceLogs` | `logs` | instance directory |
+| `ManagedFile::InstanceSaves` | `saves` | instance directory |
+| `ManagedFile::InstanceServers` | `servers.dat` | instance directory |
+| `ManagedFile::WorldSession` | `session.lock` | world folder |
+| `ManagedFile::WorldDataPacks` | `datapacks` | world folder |
+| `ManagedFile::WorldMarker` | `level.dat` | world folder marker |
+| `ManagedFile::WorldIcon` | `icon.png` | world folder |
+| `ManagedFile::ContentNamesSource` | `data/names.sqlite3` | content-names directory |
+| `ManagedFile::ContentNamesArchive` | `content-names.sqlite3.xz` | content-names directory |
+| `ManagedFile::AiServerManifest` | `manifest.json` | `<cache>/ai-server` |
+| `ManagedFile::AiServerIndex` | `index-<digest>.json` | `<cache>/ai-server` |
+| `ManagedFile::AiServerProvider` | `providers/<id>-<digest>.json` | `<cache>/ai-server` |
+| `ManagedFile::AiServerProviders` | `providers` | `<cache>/ai-server` |
+| `ManagedFile::AiServerLock` | `cache.lock` | `<cache>/ai-server` |
+| `ManagedFile::DownloadBatchOutput` | `<line>.bin` | download batch output directory |
+| `ManagedFile::RuntimeStaging` | `.axlauncher-staging` | runtime directory |
+| `ManagedFile::RuntimePackedObject` | `.axlauncher-staging/<name>.lzma` | runtime directory |
+
+Every variant of `DataPath`, `ManagedFile`, `Document`, `DirectoryDocument` and
+`InstanceArt` must appear in this document. `tests/tests/policy/path_inventory.rs`
+reads these enums from the storage layout sources and fails when a variant is
+missing.
 
 ## Partial downloads
 

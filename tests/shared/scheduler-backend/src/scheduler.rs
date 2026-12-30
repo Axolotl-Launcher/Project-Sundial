@@ -16,6 +16,8 @@ use uuid::Uuid;
 struct Marker;
 
 impl EventPayload for Marker {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;
@@ -106,14 +108,17 @@ async fn an_admitted_commit_keeps_its_lane_and_drains_after_its_reply_is_dropped
             .is_err()
     );
     assert!(
-        tokio::time::timeout(past_query_deadline, backend.drained())
-            .await
-            .is_err()
+        tokio::time::timeout(
+            past_query_deadline,
+            backend.drained(Duration::from_secs(300))
+        )
+        .await
+        .is_err()
     );
     release.send(()).unwrap();
     delivered.await.unwrap();
     assert_eq!(next.await, Ok(7));
-    backend.drained().await;
+    backend.drained(Duration::from_secs(1)).await;
 }
 
 #[tokio::test]
@@ -153,9 +158,12 @@ async fn one_scope_runs_in_submission_order_and_other_scopes_run_concurrently() 
     let _ = release.send(());
     assert_eq!(events.recv().await, Some(2));
     backend.close();
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("lanes drain");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("lanes drain");
 }
 
 #[tokio::test]
@@ -176,14 +184,20 @@ async fn close_rejects_new_commands_and_drained_waits_for_admitted_ones() {
         Err(SchedulerError::Closed)
     );
     assert!(
-        tokio::time::timeout(Duration::from_millis(25), backend.drained())
-            .await
-            .is_err()
+        tokio::time::timeout(
+            Duration::from_millis(25),
+            backend.drained(Duration::from_secs(1))
+        )
+        .await
+        .is_err()
     );
     let _ = release.send(());
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("admitted command drains");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("admitted command drains");
 }
 
 #[tokio::test]
@@ -206,9 +220,12 @@ async fn admission_limits_reject_full_lanes_and_active_scope_overflow() {
     );
     let _ = release.send(());
     backend.close();
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("lane drains");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("lane drains");
 
     let limits = Limits::new(
         NonZeroUsize::new(2).unwrap(),
@@ -233,9 +250,12 @@ async fn admission_limits_reject_full_lanes_and_active_scope_overflow() {
     );
     let _ = release.send(());
     backend.close();
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("scope drains");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("scope drains");
 }
 
 #[tokio::test]
@@ -259,9 +279,12 @@ async fn a_duplicate_event_id_is_rejected_while_pending_and_after_completion() {
         Err(SchedulerError::Duplicate)
     );
     backend.close();
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("lane drains");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("lane drains");
 }
 
 #[tokio::test]
@@ -280,7 +303,10 @@ async fn a_panicking_job_retires_its_lane_and_keeps_later_jobs_running() {
         .unwrap();
     started_rx.await.unwrap();
     backend.close();
-    tokio::time::timeout(Duration::from_secs(1), backend.drained())
-        .await
-        .expect("lane drains after a panic");
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        backend.drained(Duration::from_secs(1)),
+    )
+    .await
+    .expect("lane drains after a panic");
 }

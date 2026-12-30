@@ -5,13 +5,16 @@
 
 mod cutaway;
 mod pins;
+mod shapes;
 mod voxels;
 
 use axlauncher_core::desktop::seed_map::{Feature, Layout, Part};
 use axlauncher_ui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
 use pins::pins;
-pub(super) use pins::{CONTAINER_COLOR, PIN_BORDER, PinHit, Pins, Target, landmarks, pin_at};
+pub(super) use pins::{
+    PIN_BORDER, PinHit, Pins, Target, landmarks, locate_container, pin_at, visible,
+};
 use std::sync::Arc;
 
 /// The preview renders at this size, in the original's 4:3 frame.
@@ -42,11 +45,20 @@ pub(super) struct Orbit {
     pub pan: [f64; 3],
     pub mode: Mode,
     pub pins: Pins,
+    pub tracked: Option<u32>,
 }
 
 impl Orbit {
     pub fn for_structure(kind: Feature) -> Self {
-        if kind == Feature::TrialChambers {
+        if matches!(
+            kind,
+            Feature::Monument | Feature::Mansion | Feature::TrailRuins
+        ) {
+            Self {
+                pins: Pins::Off,
+                ..Self::facing(0.60, 0.57)
+            }
+        } else if kind == Feature::TrialChambers {
             Self {
                 mode: Mode::Cutaway,
                 pins: Pins::Off,
@@ -69,6 +81,7 @@ impl Orbit {
             pan: [0.; 3],
             mode: Mode::Blocks,
             pins: Pins::Containers,
+            tracked: None,
         }
     }
 }
@@ -98,12 +111,12 @@ fn projected_interval(part: &Part, origin: [i32; 3], axes: &[Vec3; 3], i: usize)
 }
 
 fn projected_bounds(parts: &[Part], origin: [i32; 3], axes: &[Vec3; 3]) -> ([f64; 3], [f64; 3]) {
-    if parts.is_empty() {
+    if parts.iter().all(Part::is_guide) {
         return ([0.; 3], [1.; 3]);
     }
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
-    for part in parts {
+    for part in parts.iter().filter(|part| !part.is_guide()) {
         for i in 0..3 {
             let (near, far) = projected_interval(part, origin, axes, i);
             min[i] = min[i].min(near);
@@ -113,13 +126,17 @@ fn projected_bounds(parts: &[Part], origin: [i32; 3], axes: &[Vec3; 3]) -> ([f64
     (min, max)
 }
 
-fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
+pub(super) fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
     let (s, c) = yaw.sin_cos();
     let (p, q) = pitch.sin_cos();
     [[c, s * p, s * q], [0., -q, p], [-s, c * p, c * q]]
 }
 
 impl Projection {
+    fn looking_down(&self) -> bool {
+        self.axes[1][2] > 0.
+    }
+
     fn new(layout: &Layout, orbit: Orbit) -> Self {
         let (frame, view) = if orbit.plan {
             let plan = [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]];
@@ -190,21 +207,42 @@ pub(super) fn panned(layout: &Layout, orbit: Orbit, delta: [f32; 2]) -> [f64; 3]
 }
 
 pub(super) struct Preview {
+    pub orbit: Orbit,
     pub image: Arc<RenderImage>,
     pub rotation_pan: [f64; 3],
+    pub hits: Vec<PinHit>,
 }
 
 struct Surface {
     projection: Projection,
     pixels: RgbaImage,
     depth: Vec<f32>,
+    reversed: bool,
 }
 
 impl Surface {
+    /// Draw the nearer layers first. Reversing the entire stream, including
+    /// small boxes and faces, keeps equal-depth fragments in their original
+    /// priority order when paired with the strict depth test in Scan.
+    fn draw_order<T>(&self, items: &mut [T]) {
+        if self.reversed {
+            items.reverse();
+        }
+    }
+
     fn cuboid(&mut self, min: [i32; 3], max: [i32; 3], color: [u8; 3], outline: bool) {
         let origin = self.projection.project_offset(min, 0.);
         let edges = self.projection.edges(min, max);
-        for (normal, u, v, shade) in [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)] {
+        self.paint_box(origin, edges, color, outline);
+    }
+
+    fn paint_box(&mut self, origin: Vec3, edges: [Vec3; 3], color: [u8; 3], outline: bool) {
+        let mut faces = [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)];
+        self.draw_order(&mut faces);
+        for (normal, u, v, shade) in faces
+            .into_iter()
+            .filter(|&(n, _, _, _)| edges[n][2].abs() >= 0.0001)
+        {
             let dir = edges[normal];
             let start = face_origin(origin, dir);
             let ink = color.map(|c| (f32::from(c) * shade) as u8);
@@ -233,16 +271,17 @@ impl Scan {
         let dx = x as f32 + 0.5 - self.origin[0];
         let along = (dx * self.down[1] - dy * self.down[0]) / self.det;
         let vertical = (dy * self.across[0] - dx * self.across[1]) / self.det;
-        let distance = along.min(1. - along).min(vertical.min(1. - vertical));
-        if distance < -0.0003 {
+        let outside = |t: f32| t < -0.0003 || 1. - t < -0.0003;
+        if outside(along) || outside(vertical) {
             return;
         }
         let z = self.origin[2] + self.across[2] * along + self.down[2] * vertical;
         let depth = &mut surface.depth[(y * WIDTH + x) as usize];
-        if z < *depth {
+        if z < *depth || (surface.reversed && z == *depth) {
             return;
         }
         *depth = z;
+        let distance = along.min(1. - along).min(vertical.min(1. - vertical));
         let pixel = if self.edge > 0. && distance < self.edge {
             Rgba([38, 30, 25, 255])
         } else if let Some([nw, ne, sw, se]) = self.corners {
@@ -251,7 +290,7 @@ impl Scan {
             let seam = 0.86 + (distance * 3.5).clamp(0., 0.14);
             let light = (top + (bottom - top) * vertical) * seam;
             let [blue, green, red, _] = self.ink.0;
-            let lit = |component| (f32::from(component) * light).round() as u8;
+            let lit = |component| (f32::from(component) * light + 0.5) as u8;
             Rgba([lit(blue), lit(green), lit(red), 255])
         } else {
             self.ink
@@ -279,18 +318,22 @@ fn face(
     };
     let [red, green, blue] = color;
     let edge = if outline { 0.04 } else { 0. };
+    let span = range(0);
+    if span.is_empty() {
+        return;
+    }
+    let row = Scan {
+        origin,
+        across,
+        down,
+        det,
+        edge,
+        corners,
+        ink: Rgba([blue, green, red, 255]),
+    };
     for y in range(1) {
         let dy = y as f32 + 0.5 - origin[1];
-        let row = Scan {
-            origin,
-            across,
-            down,
-            det,
-            edge,
-            corners,
-            ink: Rgba([blue, green, red, 255]),
-        };
-        for x in range(0) {
+        for x in span.clone() {
             row.paint(surface, x, y, dy);
         }
     }
@@ -300,6 +343,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
         projection: Projection::new(layout, orbit),
         pixels: RgbaImage::new(WIDTH, HEIGHT),
         depth: vec![f32::NEG_INFINITY; (WIDTH * HEIGHT) as usize],
+        reversed: false,
     };
     let cut = orbit.cut.unwrap_or(i32::MAX);
     let empty_focus = orbit
@@ -307,7 +351,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
         .is_some_and(|id| !layout.blocks.iter().any(|block| block.part == id));
     let frames = layout.blocks.is_empty() || orbit.mode == Mode::Frames || empty_focus;
     for (i, part) in layout.parts.iter().enumerate().filter(|_| frames) {
-        if part.min[1] > cut || orbit.focus.is_some_and(|f| f != i) {
+        if part.is_guide() || part.min[1] > cut || orbit.focus.is_some_and(|f| f != i) {
             continue;
         }
         let mut top = part.max;
@@ -322,7 +366,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
     let ceilings = (orbit.mode == Mode::Cutaway && orbit.focus.is_none())
         .then(|| cutaway::ceilings(&layout.parts));
     if !frames {
-        let blocks = layout
+        let mut blocks = layout
             .blocks
             .iter()
             .filter(|block| {
@@ -333,13 +377,18 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
                         .is_none_or(|tops| block.at[1] <= tops[block.part])
             })
             .collect::<Vec<_>>();
-        voxels::paint(&mut surface, &blocks);
+        // Layout cells arrive in ascending world Y. Looking down, visit the roof first.
+        surface.reversed = surface.projection.looking_down();
+        voxels::paint(&mut surface, &mut blocks);
     }
-    for pin in pins(layout, orbit) {
-        pins::paint(&mut surface.pixels, &surface.projection, pin);
-    }
+    let hits = pins(layout, orbit)
+        .into_iter()
+        .map(|pin| pins::paint(&mut surface.pixels, &surface.projection, pin))
+        .collect();
     let center_depth = surface.depth[((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize];
     Preview {
+        orbit,
+        hits,
         rotation_pan: surface.projection.rotation_pan(orbit.pan, center_depth),
         image: Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)])),
     }

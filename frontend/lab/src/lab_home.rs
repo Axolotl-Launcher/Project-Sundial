@@ -21,6 +21,7 @@ const COVER: &[u8] = include_bytes!("seed_map/icons/seed-map-cover.webp");
 const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
+const SEARCH_MIN_WIDTH: f32 = 224.;
 
 use crate::workshop::Workshop;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

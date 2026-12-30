@@ -3,10 +3,7 @@
 
 //! Shared work surfaces and anchored menus.
 
-use gpui_kit::{
-    base::{POPUP_PRIORITY, Positioner, Presence, Transition, layer_priority},
-    component::Colorize as _,
-};
+use gpui_kit::base::{POPUP_PRIORITY, Positioner, Presence, Transition, layer_priority};
 
 use crate::{
     ActiveTheme, AnyElement, App, BoxShadow, Div, ElementId, Hsla, IntoElement, Palette,
@@ -193,7 +190,7 @@ pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> O
     if checked {
         let fill = Hsla::from(rgb(colors.menu_selected_bg));
         return Some(if highlighted {
-            cx.theme().popover_foreground.mix_oklab(fill, 0.04)
+            rgb(colors.menu_selected_hover).into()
         } else {
             fill
         });

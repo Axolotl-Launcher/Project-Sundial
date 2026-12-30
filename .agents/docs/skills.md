@@ -37,9 +37,19 @@ and the surrounding labels. Keep the existing layout unless the text no longer f
   Reuse [existing terms](../../shared/i18n/locales/en-US.json) in each locale.
 - Inspect layout at normal and narrow widths with a long name or translation.
   [List tests](../../tests/frontend/app/src/panel/component_preview/lists.rs) show
-  how to compare column edges at 640 and 1128 px. For interaction changes, check
+  how to compare column edges at 640 and 1128 px; a new screen records both
+  checks in its pull request. For interaction changes, check
   focus, feedback and dismissal. Inspect the rendered result when available.
   If visual inspection is unavailable, run applicable tests and report the gap.
+- Keep style consistent across screens: use theme and palette roles and shared
+  controls instead of inline colours, spacing or one-off variants. Hover,
+  pressed and selected states must be mutually exclusive in both light and
+  dark themes, and peers must share baselines, control heights and gutters.
+- Treat motion as part of the state contract: use the shared duration and easing
+  tokens in [motion](../../frontend/ui/src/motion.rs), define entry and exit for
+  each animated state, and settle or interrupt cleanly when an action supersedes
+  it. Do not let animation hide required feedback or leave a control in a
+  half-open state; verify the final state in tests or rendered inspection.
 
 ## GPUI implementation
 

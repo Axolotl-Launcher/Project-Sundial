@@ -3,12 +3,20 @@
 
 //! Converts Forge's inline installer profile to a version with explicit downloads.
 
+use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{InstallerArchive, malformed, read_entry};
 use crate::library;
+
+/// Plain HTTP Maven repository for Forge files.
+const FORGE_FILES_MAVEN_HTTP: &str = "http://files.minecraftforge.net/maven";
+/// HTTPS Maven repository for Forge files.
+const FORGE_FILES_MAVEN: &str = "https://files.minecraftforge.net/maven";
+/// Insecure HTTP Forge Maven repository host.
+const FORGE_MAVEN_INSECURE: &str = "http://maven.minecraftforge.net";
 
 const FORGE: LoaderKind = LoaderKind::Forge;
 const FORGE_MAVEN: &str = "https://maven.minecraftforge.net";
@@ -71,10 +79,11 @@ pub(super) fn parse(
     normalise_libraries(&mut version, &install.path, embedded)?;
     let document = serde_json::to_vec(&version)
         .map_err(|error| malformed(FORGE, format!("an invalid version profile: {error}")))?;
+    let launch = crate::profile::launch(FORGE, &document)?;
     Ok(LoaderProfile {
-        installer_recipe: None,
         version_id,
-        document,
+        document: VersionDocument::new(document),
+        launch,
         files: vec![LoaderFile {
             path: format!("libraries/{path}"),
             bytes,
@@ -210,11 +219,7 @@ fn repository<'a>(name: &str, stated: Option<&'a str>) -> &'a str {
     }
     match stated.map(|url| url.trim_end_matches('/')) {
         None | Some("") => MOJANG_MAVEN,
-        Some(
-            "http://files.minecraftforge.net/maven"
-            | "https://files.minecraftforge.net/maven"
-            | "http://maven.minecraftforge.net",
-        ) => FORGE_MAVEN,
+        Some(FORGE_FILES_MAVEN_HTTP | FORGE_FILES_MAVEN | FORGE_MAVEN_INSECURE) => FORGE_MAVEN,
         Some(url) => url,
     }
 }

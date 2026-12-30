@@ -34,6 +34,9 @@ use crate::desktop::{
 
 use super::{ContentError, RefreshMode, RemoteCoverage};
 
+/// Timeout for content identification requests.
+const IDENTIFY_TIMEOUT: std::time::Duration = Duration::from_secs(5);
+
 // Keep bounded catalog work within the five-second preview budget.
 const BOUNDED_CATALOG_BUDGET: Duration = Duration::from_millis(4400);
 
@@ -249,7 +252,7 @@ pub(super) async fn identify_archives(
         hashes,
         modern,
         forge,
-        Duration::from_secs(5),
+        IDENTIFY_TIMEOUT,
     )
     .await;
     tracing::debug!(?modern, ?forge, "installed archive lookup finished");

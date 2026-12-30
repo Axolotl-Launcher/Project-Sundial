@@ -9,14 +9,23 @@ use super::{Profile, schedule::Schedule, segments::Segments};
 use crate::transfer::SegmentActivity;
 use axlauncher_network_spi::ByteRange;
 
-mod delayed;
+/// Sampling window at the start of a range download.
+const EARLY_SAMPLE_WINDOW: std::time::Duration = Duration::from_millis(600);
+/// Classification window for early range samples.
+const EARLY_CLASSIFY_WINDOW: std::time::Duration = Duration::from_millis(900);
+/// Late sampling window for range throughput.
+const LATE_WINDOW: std::time::Duration = Duration::from_secs(2);
+/// Window tolerated with missing range samples.
+const MISSING_WINDOW: std::time::Duration = Duration::from_millis(1500);
 
-const GROUP: usize = 5;
-const QUICK: usize = 8;
-const KIB: u64 = 1024;
-const PAIR_MIN: u64 = 48 * KIB;
-const BURST: u64 = 320 * KIB;
-const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
+pub(crate) mod delayed;
+
+pub(crate) const GROUP: usize = 5;
+pub(crate) const QUICK: usize = 8;
+pub(crate) const KIB: u64 = 1024;
+pub(crate) const PAIR_MIN: u64 = 48 * KIB;
+pub(crate) const BURST: u64 = 320 * KIB;
+pub(crate) const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {
@@ -191,7 +200,7 @@ impl Opening {
 
     fn early(self, elapsed: Duration, head: u64, warm: u64, cold: u64) -> Decision {
         // Once a cold peer delivers data, compare the peers launched together.
-        if cold != 0 || elapsed < Duration::from_millis(600) {
+        if cold != 0 || elapsed < EARLY_SAMPLE_WINDOW {
             return Decision::Sample;
         }
         let fastest = head.max(warm);
@@ -258,7 +267,7 @@ impl Opening {
     fn classify(self, [head, warm, a, b, c]: [u64; GROUP], elapsed: Duration) -> Decision {
         let fastest = head.max(warm);
         let high = a.max(b).max(c);
-        if elapsed < Duration::from_millis(900) {
+        if elapsed < EARLY_CLASSIFY_WINDOW {
             return self.early(elapsed, head, warm, high);
         }
         let low = a.min(b).min(c);
@@ -273,7 +282,7 @@ impl Opening {
         let slow = fastest < 384 * KIB && self.leading_pair(elapsed, fastest);
         let close = head.min(warm) >= (fastest / 2).saturating_sub(KIB)
             && (fast || slow || low >= fastest / 3);
-        let late = elapsed >= Duration::from_secs(2);
+        let late = elapsed >= LATE_WINDOW;
         let caught_up = fastest < 128 * KIB && low >= fastest / 4;
         if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
             return self.expand(fastest, fast);
@@ -282,7 +291,7 @@ impl Opening {
         // both leaders and two comparable cold streams before discounting it.
         // A moving outlier may already be racing a backup. Give that
         // request the full window before admitting the next group.
-        let missing = low == 0 && elapsed >= Duration::from_millis(1500);
+        let missing = low == 0 && elapsed >= MISSING_WINDOW;
         let middle = a + b + c - high - low;
         if (late || missing) && late_peers([fastest, head.min(warm)], [low, middle, high], late) {
             return self.expand(fastest, false);

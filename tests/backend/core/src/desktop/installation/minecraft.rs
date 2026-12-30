@@ -107,7 +107,7 @@ fn native_install_rejection_delivers_the_reserved_terminal() {
     .unwrap();
     let (send, receive) = mpsc::channel();
     let _subscription = events
-        .subscribe_terminal::<InstallTerminal>(
+        .register_terminal_hook::<InstallTerminal>(
             request.terminal_id(),
             "rejected-install",
             move |event| match send.send(event.payload().outcome()) {

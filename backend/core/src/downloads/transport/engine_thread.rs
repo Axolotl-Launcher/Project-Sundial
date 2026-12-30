@@ -1,24 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hand owned requests to local executors. Both use the process-wide engine and shared route providers.
+//! Hand owned requests and their session drivers to local executors.
 
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, OnceLock, mpsc as sync_mpsc};
 
-use axlauncher_download_engine::{DownloadEngine, DownloadWorkers};
+use axlauncher_download_engine::DownloadWorkers;
 use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest};
 use axlauncher_worker::Cancellation;
 use tokio::sync::oneshot;
 
 use super::{CommitGate, Route};
+use crate::desktop::composition::DesktopDrivers;
 
 static WORKERS: OnceLock<Result<DownloadWorkers<Request>, String>> = OnceLock::new();
 
 /// One transfer with everything it needs, independent of the caller's borrows.
 pub(super) struct Request {
+    pub(super) drivers: DesktopDrivers,
     pub(super) route: Route,
     pub(super) job: OwnedJob,
     pub(super) digest: Option<ExtraDigest>,
@@ -62,6 +64,7 @@ pub(super) fn submit(request: Request) -> Result<(), DownloadFailure> {
 /// Runs one transfer until it settles, its caller cancels or the caller leaves.
 async fn run(request: Request) {
     let Request {
+        drivers,
         route,
         job,
         digest,
@@ -72,7 +75,7 @@ async fn run(request: Request) {
         gate,
     } = request;
     let result = async {
-        let network = route.network()?;
+        let network = route.network(&drivers)?;
         let sources: Vec<&str> = job.sources.iter().map(String::as_str).collect();
         let job = DownloadJob {
             sources: &sources,
@@ -90,7 +93,8 @@ async fn run(request: Request) {
         };
         // The engine commits this file once it passes the gate. The task owns
         // the separate transition that makes its final publication irreversible.
-        DownloadEngine::shared()
+        drivers
+            .downloads()
             .download_cancellable(
                 &network,
                 job,

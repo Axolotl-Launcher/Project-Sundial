@@ -1,20 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Identity and checkpoint policy for persistent download staging.
-
 use std::io;
 use std::time::{Duration, Instant};
 
 use axlauncher_storage::{PartialIdentity, ResumableStage};
 
-use crate::{DownloadJob, blocking::blocking, profile::LARGE};
+use crate::{
+    DownloadJob,
+    blocking::{blocking, cleanup},
+    profile::LARGE,
+};
 
 use axlauncher_storage::DataDir;
 use std::fs::File;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-const CHECKPOINT_BYTES: u64 = 4 * 1024 * 1024;
-const CHECKPOINT_TIME: Duration = Duration::from_secs(2);
+pub(crate) const CHECKPOINT_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const CHECKPOINT_TIME: Duration = Duration::from_secs(2);
 
 pub(crate) fn identity(size: u64, sha1: &str) -> io::Result<Option<PartialIdentity>> {
     if size < LARGE {
@@ -55,7 +57,6 @@ impl Checkpoint {
     }
 }
 
-// A file job keeps the lock even when cancellation drops the range futures.
 #[derive(Default, Clone)]
 pub(crate) struct Resume(Arc<Mutex<Option<Journal>>>);
 struct Journal {
@@ -159,9 +160,10 @@ impl Resume {
     pub(crate) fn take(&self) -> io::Result<ResumableStage> {
         self.lock().take().map(|j| j.stage).ok_or_else(missing)
     }
+    // no-trace: The transfer owns the outcome of deleting its rejected staging file.
     pub(crate) async fn discard(&self) -> io::Result<()> {
         let resume = self.clone();
-        blocking(move || {
+        cleanup(move || {
             resume
                 .lock()
                 .take()
@@ -171,6 +173,7 @@ impl Resume {
         })
         .await
     }
+    // no-trace: The checkpoint timer runs inside a transfer without a separate operation.
     pub(crate) async fn checkpoint_during<T>(
         &self,
         work: impl Future<Output = io::Result<T>>,
@@ -185,8 +188,6 @@ impl Resume {
                 result = &mut work => return result,
                 () = tokio::time::sleep(CHECKPOINT_TIME) => {}
             }
-            // The scoped disk mutex is FIFO. A writer ahead of this
-            // checkpoint needs its future polled to accept the permit.
             let mut flush = std::pin::pin!(self.flush());
             tokio::select! {
                 biased;

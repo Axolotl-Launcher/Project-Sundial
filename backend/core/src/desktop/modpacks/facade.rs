@@ -19,13 +19,18 @@ use super::{
 use crate::desktop::content::ContentClient;
 use crate::desktop::events::DesktopEvents;
 
+/// Lifetime of a modpack install handler.
+const INSTALL_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
+/// Timeout for modpack inspection queries.
+const INSPECT_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 pub type ModpackInspectReply = Reply<ModpackInspectView, ModpackInspectError>;
 pub type ModpackInstallReply = Reply<ModpackInstallResult, ModpackInstallError>;
 
 const INSTALL_HANDLER: CallbackOptions =
-    CallbackOptions::new("modpack-install", 0, Duration::from_hours(24));
+    CallbackOptions::new("modpack-install", 0, INSTALL_HANDLER_TIMEOUT);
 const INSPECT_QUERY: CallbackOptions =
-    CallbackOptions::new("modpack-inspect", 0, Duration::from_secs(30));
+    CallbackOptions::new("modpack-inspect", 0, INSPECT_QUERY_TIMEOUT);
 
 /// The modpack commands and queries installed by desktop bootstrap.
 #[derive(Clone)]
@@ -43,6 +48,7 @@ impl ModpackClient {
         super::catalog::has_archive(provider, version)
     }
 
+    // no-trace: constructs the modpack client and its shutdown hook; operations trace in the pipeline.
     pub(crate) fn new(events: &DesktopEvents) -> Self {
         let suspended = Suspended::default();
         let pipeline = events.command_pipeline(
@@ -119,6 +125,8 @@ impl ModpackClient {
 struct Inspect(PathBuf);
 
 impl EventPayload for Inspect {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

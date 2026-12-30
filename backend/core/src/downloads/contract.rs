@@ -22,19 +22,21 @@ pub mod debug;
 
 pub use super::download_sources::{SourceName, SourceState, SourceStatus, source_status};
 
-/// Total received bytes for the Downloads page's throughput sample.
-pub fn bytes_received() -> u64 {
-    super::download_transport::stats().bytes_received
+pub(super) fn minecraft(
+    options: &DownloadOptions,
+    drivers: super::composition::DesktopDrivers,
+) -> super::download_transport::Downloads {
+    super::download_transport::Downloads::new(
+        super::download_transport::Route::Mirrors(options.mirrors()),
+        drivers,
+    )
 }
 
-pub(super) fn minecraft(options: &DownloadOptions) -> super::download_transport::Downloads {
-    super::download_transport::Downloads::new(super::download_transport::Route::Mirrors(
-        options.mirrors(),
-    ))
-}
-
-pub(super) fn untracked(options: &DownloadOptions) -> impl axlauncher_download_spi::FileDownloader {
-    minecraft(options)
+pub(super) fn untracked(
+    options: &DownloadOptions,
+    drivers: super::composition::DesktopDrivers,
+) -> impl axlauncher_download_spi::FileDownloader {
+    minecraft(options, drivers)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -261,6 +263,8 @@ impl DownloadTasksChanged {
 }
 
 impl EventPayload for DownloadTasksChanged {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

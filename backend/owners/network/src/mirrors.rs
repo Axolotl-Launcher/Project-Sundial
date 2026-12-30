@@ -6,6 +6,9 @@ use std::num::NonZeroUsize;
 use tokio::sync::Semaphore;
 use url::Url;
 
+/// Scheme prefix for mirror download URLs.
+const MIRROR_SCHEME: &str = "https://";
+
 const BMCLAPI_CONNECTIONS: usize = 16;
 const MCIM_CONNECTIONS: usize = 4;
 const ALIYUN_CONNECTIONS: usize = 16;
@@ -144,7 +147,7 @@ impl Mirrors {
             return None;
         }
         let preferred = preference == MirrorPreference::MirrorPreferred;
-        let mut url = Url::parse(&format!("https://{host}{path}")).ok()?;
+        let mut url = Url::parse(&format!("{MIRROR_SCHEME}{host}{path}")).ok()?;
         url.set_query(original.query());
         Some(Alternate {
             url: url.into(),

@@ -3,19 +3,98 @@
 
 //! Bridges the dependency-free event bus to metrics and lifecycle hooks.
 
+use std::collections::HashSet;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use axlauncher_event::{
-    BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver, CallbackStage,
-    DispatchReport, EventCategory, EventMetadata, EventPayload, FailureKind, LifecyclePhase,
-    PublishRejection, QueueStats,
+    BusConfig, BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver,
+    CallbackStage, Diagnostics, DispatchReport, EventBus, EventCategory, EventEnvelope,
+    EventMetadata, EventOrigin, EventPayload, EventScope, FailureKind, LifecyclePhase,
+    PublishRejection, QueueStats, StartError,
 };
 use axlauncher_observability::{
     Counter, EventObservation, Gauge, Histogram, HookFailure, HookRegistry, Metrics,
     OperationObservation, Outcome, TraceContext, metric,
 };
-use tokio::sync::mpsc::Sender;
+use axlauncher_spi::{Event, Telemetry};
+use tokio::sync::mpsc::{self, Sender};
+
+pub(super) fn start_bus(
+    instrumentation: Arc<Instrumentation>,
+) -> Result<(EventBus, Diagnostics), StartError> {
+    let observer: Arc<dyn BusObserver> = instrumentation.clone();
+    let callback_observer: Arc<dyn CallbackObserver> = instrumentation;
+    EventBus::with_diagnostics_and_observer(
+        BusConfig::default(),
+        Some(observer),
+        Some(callback_observer),
+    )
+}
+
+/// Stops new service work when the Shutdown notification is published.
+pub(super) fn cancel(events: &super::DesktopEvents) {
+    events.cancel_services();
+}
+
+/// Keeps diagnostics bounded while the shutdown drain releases service work.
+pub(super) fn shutdown(events: &super::DesktopEvents) {
+    events.cancel_services();
+}
+
+struct LoggingTelemetry;
+
+impl Telemetry for LoggingTelemetry {
+    fn record(&self, event: Event) {
+        tracing::info!(target: "axlauncher::telemetry", event = %event.name, "telemetry");
+    }
+}
+
+pub(super) async fn report_diagnostics(mut diagnostics: Diagnostics) {
+    while let Some(record) = diagnostics.recv().await {
+        let _ = tokio::task::spawn_blocking(move || {
+            LoggingTelemetry.record(Event {
+                name: format!(
+                    "Event dispatch {}: {:?}",
+                    record.event.kind.payload_type, record.outcome
+                ),
+            });
+        })
+        .await;
+    }
+    let missed = diagnostics.missed();
+    if missed != 0 {
+        Metrics::global()
+            .counter(metric::DIAGNOSTICS_DROPPED)
+            .add(missed as u64);
+        tracing::warn!(missed, "event diagnostics queue omitted failure records");
+        LoggingTelemetry.record(Event {
+            name: format!("Event diagnostics queue omitted {missed} failure records"),
+        });
+    }
+}
+
+pub(super) async fn report_instrumentation(
+    mut signals: mpsc::Receiver<DiagnosticSignal>,
+    events: super::DesktopEvents,
+) {
+    let mut reported = HashSet::new();
+    while let Some(signal) = signals.recv().await {
+        if !reported.insert((signal.kind, signal.subject)) {
+            continue;
+        }
+        let event = EventEnvelope::new(
+            EventScope::System,
+            EventOrigin::System,
+            InstrumentationEvent {
+                kind: signal.kind,
+                subject: signal.subject,
+                count: signal.count,
+            },
+        );
+        let _ = events.publish(event);
+    }
+}
 
 /// A diagnostic fact worth surfacing as a typed event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -32,6 +111,8 @@ pub struct InstrumentationEvent {
 }
 
 impl EventPayload for InstrumentationEvent {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

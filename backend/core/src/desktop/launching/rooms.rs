@@ -91,7 +91,7 @@ pub fn start(
     let mut attempt = Attempt::begin(events, matches!(request, Request::Probe))?;
     let runtime = events.runtime();
     let task = move || {
-        let result = runtime.block_on(attempt.run(request, accounts.as_deref()));
+        let result = runtime.drive_owner_work(attempt.run(request, accounts.as_deref()));
         attempt.finish(result);
     };
     drop(events.runtime().spawn_blocking(task));
@@ -208,7 +208,7 @@ impl Attempt {
     ) -> Result<Option<Connection>, Failure> {
         match request {
             Request::Probe => {
-                let dns = axlauncher_worker::dns_resolution();
+                let dns = crate::desktop::name_resolution::current();
                 self.registry.probes.refresh(dns, |p| self.probed(p)).await;
             }
             Request::Nodes => {
@@ -291,7 +291,7 @@ impl Attempt {
         node: Option<Node>,
     ) -> Result<Connection, Failure> {
         self.update(|s| s.phase = Phase::Opening);
-        let dns = axlauncher_worker::dns_resolution();
+        let dns = crate::desktop::name_resolution::current();
         let opened = Terracotta::host(
             &paths(accounts)?,
             source,
@@ -320,7 +320,7 @@ impl Attempt {
         player: &str,
         source: Option<&RoomClient>,
     ) -> Result<Connection, Failure> {
-        let dns = axlauncher_worker::dns_resolution();
+        let dns = crate::desktop::name_resolution::current();
         if let Invite::Sakura { .. } = invite {
             let guest = join_sakura(invite, dns).await?;
             self.activate(Active::Guest {

@@ -13,6 +13,9 @@ use tokio::sync::mpsc;
 use url::Url;
 use uuid::Uuid;
 
+/// Timeout for Shimu account requests.
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(15);
+
 const CLIENT: &str = "axolotl";
 const TOKEN: &str = "https://www.mcimg.com/shimu/api/oauth/token";
 const PROFILE: &str = "https://www.mcimg.com/shimu/getInfo";
@@ -176,7 +179,7 @@ async fn send<T: serde::de::DeserializeOwned>(
     let response = network
         .send(
             request
-                .with_timeout(Duration::from_secs(15))
+                .with_timeout(REQUEST_TIMEOUT)
                 .with_response_limit(64 * 1024),
         )
         .await

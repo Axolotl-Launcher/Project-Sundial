@@ -36,15 +36,19 @@ import {
   UNSAFE_TOKEN,
   UNWRAP_CALL,
   allRust,
+  desktopHandleHookBypasses,
+  desktopRawRuntimeWaits,
   filesAtLeast,
   filesOver,
   frontendClippingCalls,
+  nativeUnboundedWaits,
   nonCommentLines,
   panicFamily,
   productMetric,
   rawDialogOpens,
   rustTestsUnder,
   scanMetric,
+  shutdownOwnersMissingDeadlines,
   testRust,
   todoMarkers,
 } from "./ratchet-counters.ts";
@@ -54,7 +58,7 @@ import { typeScriptMetric } from "./ratchet-typescript.ts";
 import type { Direction, MetricValue } from "./ratchet-types.ts";
 
 export const SCHEMA_VERSION = 1;
-export const COUNTER_VERSION = 18;
+export const COUNTER_VERSION = 19;
 
 export interface MetricDefinition {
   readonly name: string;
@@ -294,6 +298,30 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     "ceiling",
     "Raw window.open_dialog/open_alert_dialog calls in production frontend Rust outside the quiet dialog helpers.",
     rawDialogOpens,
+  ),
+  metric(
+    "desktop_raw_runtime_waits",
+    "ceiling",
+    "Raw block_on calls outside the desktop runtime and shutdown owners.",
+    desktopRawRuntimeWaits,
+  ),
+  metric(
+    "native_unbounded_waits",
+    "ceiling",
+    "Unbounded joins and condition waits in the native desktop entry points.",
+    nativeUnboundedWaits,
+  ),
+  metric(
+    "shutdown_owners_missing_deadlines",
+    "ceiling",
+    "Desktop and account shutdown owners without their bounded wait calls.",
+    shutdownOwnersMissingDeadlines,
+  ),
+  metric(
+    "desktop_handle_hook_bypasses",
+    "ceiling",
+    "Frontend handle hooks registered outside the scoped panel inbox.",
+    desktopHandleHookBypasses,
   ),
   metric(
     "rust_test_count",

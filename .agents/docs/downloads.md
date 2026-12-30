@@ -6,7 +6,7 @@
 Core owns desktop download tasks through `desktop::downloads::DownloadCenter`.
 Core dispatches transfers to two download workers. The
 Downloads page projects snapshots and submits typed actions. See
-[download protocol behavior](crates.md#download-protocol-behavior) for source
+[download protocol behavior](download-protocol.md) for source
 selection, admission, retries, verification and mirror limits.
 
 ## Rules
@@ -65,6 +65,11 @@ selection, admission, retries, verification and mirror limits.
 16. A finished task always has a terminal state and every stage settled. Debug
     invariants and the download pipeline policy gate reject dangling tasks or
     unfinished stages.
+17. Metadata install phases stay inside the installation cancellation select
+    and never run blocking certificate-chain retrieval on the polling thread.
+    Cancelling a stalled metadata request settles the task and releases its
+    locks without waiting for a retry or network timeout. The active stage row
+    shows the task's cancelling state.
 
 ## Reading task and source status
 
@@ -138,7 +143,10 @@ response in a temporary file and release the empty resume journal. A
 slow whole response can race a backup. The final digest still decides
 whether to keep the file.
 
-A file job shares one locked stage across attempts. A matching length and
+A file job shares one locked stage across attempts. The job retains the
+resume journal and stage lock when an individual range future is dropped.
+Only file-level cancellation skips queued transfers. Submitted cleanup and
+active disk work drain before the job releases the stage. A matching length and
 trusted digest allow a new source or session to request just the gaps. Without
 a trusted digest, probe the representation and match its strong ETag and the
 SHA-256 of its full effective URL. Send `If-Range` on subsequent requests.
@@ -149,8 +157,10 @@ the original URL or its signed query string.
 
 Record merged half-open intervals after the data write. Checkpoint every
 4 MiB or two seconds and flush on pause, failure and cancellation. Keep
-polling active writers while the checkpoint waits for disk access. Finish
-any checkpoint in progress before returning. Without a trusted digest,
+polling active writers while the checkpoint waits for disk access. The disk
+mutex grants access in FIFO order. A writer ahead of the checkpoint must be
+polled to take its turn or both operations can stall. Finish any checkpoint
+in progress before returning. Without a trusted digest,
 sync data before replacing the journal. Cancellation drains
 submitted disk work before the final checkpoint. Progress starts at the
 covered byte count. `TransferStats.resumed_bytes` counts reused bytes separately
@@ -176,7 +186,7 @@ round shares distinct ranges across sources. Without a speed cap, later
 splits prefer measured sources ranked for the size of the new range. The
 initial source handles unsampled work after the first round. In automatic mode, a healthy
 content CDN keeps MCIM in `Fallback`, including during range discovery.
-[Source policy](crates.md#download-protocol-behavior) governs failover, slow
+[Source policy](download-protocol.md) governs failover, slow
 hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the

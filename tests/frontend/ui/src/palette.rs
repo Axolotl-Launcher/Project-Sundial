@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::{Rgba, rgb};
+use crate::{Rgba, rgb, rgba};
 use gpui_kit::component::try_parse_color;
 
 #[cfg(feature = "test-support")]
@@ -20,6 +20,27 @@ impl kit::Render for FontProbe {
         self.0.push(window.text_style().font_family);
         kit::div().child("Axolotl 启动器")
     }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn warning_notice_colors_use_palette_roles() {
+    let app = kit::TestAppContext::single();
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        let dark = warning_notice_colors(cx);
+        let dark_roles = Palette::Dark.colors();
+        assert_eq!(dark.border, rgb(dark_roles.amber).into());
+        assert_eq!(dark.fill, rgba(dark_roles.amber_fill).into());
+        Palette::Light.install(cx);
+        let light = warning_notice_colors(cx);
+        let light_roles = Palette::Light.colors();
+        assert_eq!(light.border, rgb(light_roles.amber).into());
+        assert_eq!(light.fill, rgba(light_roles.amber_fill).into());
+        assert_ne!(dark.border, light.border);
+        assert_ne!(dark.fill, light.fill);
+    });
+    app.quit();
 }
 
 #[cfg(feature = "test-support")]
@@ -172,6 +193,13 @@ fn normal_control_text_has_readable_contrast() {
             ) >= 3.
         );
         assert!(contrast(rgb(colors.accent_soft), rgb(colors.accent_text)) >= 4.5);
+        for fill in [
+            colors.accent_soft_hover,
+            colors.accent_soft_active,
+            colors.menu_selected_hover,
+        ] {
+            assert!(contrast(rgb(fill), rgb(colors.accent_text)) >= 4.5);
+        }
         assert!(contrast(rgb(colors.nav_selected), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.menu_selected_bg), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.preview_surface), rgb(colors.teal)) >= 4.5);
@@ -185,6 +213,20 @@ fn normal_control_text_has_readable_contrast() {
         ] {
             assert!(contrast(rgb(surface), color(colors.muted_text).into()) >= 4.5);
         }
+    }
+}
+
+#[test]
+fn selected_hover_and_pressed_fills_are_independent_in_both_palettes() {
+    for palette in [Palette::Dark, Palette::Light] {
+        let colors = palette.colors();
+        assert_ne!(colors.accent_soft_hover, colors.accent_soft);
+        assert_ne!(colors.accent_soft_active, colors.accent_soft);
+        assert_ne!(colors.accent_soft_active, colors.accent_soft_hover);
+        assert_ne!(colors.accent_soft_hover, colors.icon_button_hover);
+        assert_ne!(colors.icon_button_active, colors.icon_button_hover);
+        assert_ne!(colors.menu_selected_hover, colors.menu_selected_bg);
+        assert_ne!(colors.menu_selected_hover, colors.menu_hover);
     }
 }
 

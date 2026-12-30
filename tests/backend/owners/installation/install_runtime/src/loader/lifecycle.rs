@@ -2,14 +2,16 @@ use axlauncher_storage::GameLayout;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 use axlauncher_install::loader::check_files;
 use axlauncher_launch::Target;
 use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_spi::{
-    Java, JavaMode, LoaderError, LoaderFile, LoaderKind, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    Java, JavaMode, LoaderCapabilities, LoaderError, LoaderFile, LoaderKind, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader,
 };
 use axlauncher_storage::{CURSEFORGE_API_KEY, GameAccess};
 
@@ -48,19 +50,20 @@ impl Fixture {
         .unwrap();
         fs::write(game.version_path(VANILLA, VersionPath::ClientJar), CLIENT).unwrap();
         let java = stand_in::compile(scratch.path());
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "id": LOADER,
+            "inheritsFrom": VANILLA,
+            "processors": [{"jar": TOOL, "args": ["--output", "{ROOT}/patched.jar"]}]
+        }))
+        .unwrap();
         let profile = LoaderProfile {
-            installer_recipe: None,
+            launch: serde_json::from_slice(&bytes).unwrap(),
             version_id: LOADER.into(),
-            document: serde_json::to_vec(&serde_json::json!({
-                "id": LOADER,
-                "inheritsFrom": VANILLA,
-                "processors": [{"jar": TOOL, "args": ["--output", "{ROOT}/patched.jar"]}]
-            }))
-            .unwrap(),
             files: vec![LoaderFile {
                 path: "libraries/fixture/binarypatcher/1/binarypatcher-1.jar".into(),
                 bytes: jar(),
             }],
+            ..Default::default()
         };
         Self {
             _scratch: scratch,
@@ -79,10 +82,18 @@ impl Fixture {
     }
 
     async fn install(&self, cancel: &Cancellation) -> Result<LoaderInstalled, LoaderInstallError> {
+        self.install_with(&Offline, cancel).await
+    }
+
+    async fn install_with<N: Network>(
+        &self,
+        network: &N,
+        cancel: &Cancellation,
+    ) -> Result<LoaderInstalled, LoaderInstallError> {
         let _lock = self.game.lock(GameAccess::Install).unwrap();
         InstallRequest {
-            network: &Offline,
-            downloader: &axlauncher_download_engine::Direct(&Offline),
+            network,
+            downloader: &axlauncher_download_engine::Direct(network),
             loader: self,
             java: self,
             game_root: &self.game,
@@ -126,12 +137,19 @@ impl ModLoader for Fixture {
     fn kind(&self) -> LoaderKind {
         LoaderKind::NeoForge
     }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
+    }
 
     async fn versions(&self, _: &str) -> Result<Vec<LoaderVersion>, LoaderError> {
         unreachable!()
     }
     async fn resolve(&self, _: LoaderRequest) -> Result<LoaderResolution, LoaderError> {
-        Ok(LoaderResolution::Profile(self.profile.clone()))
+        Ok(LoaderResolution::Profile(Box::new(self.profile.clone())))
     }
 
     fn installer_profile(&self, _: &[u8], _: &str) -> Result<LoaderProfile, LoaderError> {
@@ -144,6 +162,17 @@ struct Offline;
 impl Network for Offline {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         panic!("unexpected fixture network request: {url}");
+    }
+}
+
+struct Stalled {
+    started: Arc<Notify>,
+}
+
+impl Network for Stalled {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        self.started.notify_one();
+        std::future::pending().await
     }
 }
 
@@ -237,4 +266,25 @@ fn cancelling_waits_for_java_before_returning_and_keeps_the_incomplete_marker() 
             .unwrap()
     );
     assert!(fixture.game.lock(GameAccess::Launch).is_ok());
+}
+
+#[test]
+fn cancelling_while_metadata_is_stalled_settles_and_releases_the_game_lock() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.game.version_path(VANILLA, VersionPath::Document)).unwrap();
+    run(async {
+        let started = Arc::new(Notify::new());
+        let network = Stalled {
+            started: started.clone(),
+        };
+        let cancel = Cancellation::default();
+        let install = fixture.install_with(&network, &cancel);
+        let watcher = async {
+            started.notified().await;
+            cancel.cancel();
+        };
+        let (result, ()) = tokio::join!(install, watcher);
+        assert!(matches!(result, Err(LoaderInstallError::Cancelled)));
+        assert!(fixture.game.lock(GameAccess::Install).is_ok());
+    });
 }

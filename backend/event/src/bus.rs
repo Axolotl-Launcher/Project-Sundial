@@ -11,8 +11,8 @@ use crate::contract::{
     EventEnvelope, EventId, EventMetadata, EventOrigin, EventPayload, EventScope,
 };
 use crate::diagnostics::{
-    BusObserver, DiagnosticSender, Diagnostics, DispatchReport, PublishRejection, Trace,
-    TraceOutcome, TraceRecord,
+    BusObserver, CallbackObserver, DiagnosticSender, Diagnostics, DispatchReport, PublishRejection,
+    Trace, TraceOutcome, TraceRecord,
 };
 use crate::dispatch::{Interruption, Job};
 use crate::queue::Queue;
@@ -20,7 +20,8 @@ use crate::registration::Registration;
 use crate::registry::{RegistrationError, Registry, ScopedRegistration};
 
 mod observe;
-
+mod shutdown;
+const BUS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy)]
 pub struct BusConfig {
     active_scopes: NonZeroUsize,
@@ -208,21 +209,22 @@ pub struct EventBus {
 impl EventBus {
     /// Starts an empty registry; callbacks register at runtime.
     pub fn new(config: BusConfig) -> Result<Self, StartError> {
-        Self::start(config, None, None)
+        Self::start(config, None, None, None)
     }
 
     /// Provides live failure diagnostics while retaining the usual recent trace.
     pub fn with_diagnostics(config: BusConfig) -> Result<(Self, Diagnostics), StartError> {
-        Self::with_diagnostics_and_observer(config, None)
+        Self::with_diagnostics_and_observer(config, None, None)
     }
 
-    /// Provides diagnostics and a bus-level observer for metrics and hooks.
+    /// Provides diagnostics, a bus-level observer and a callback observer.
     pub fn with_diagnostics_and_observer(
         config: BusConfig,
         observer: Option<Arc<dyn BusObserver>>,
+        callback_observer: Option<Arc<dyn CallbackObserver>>,
     ) -> Result<(Self, Diagnostics), StartError> {
         let (sender, diagnostics) = DiagnosticSender::new(config.trace_capacity.get());
-        let bus = Self::start(config, Some(sender), observer)?;
+        let bus = Self::start(config, Some(sender), observer, callback_observer)?;
         Ok((bus, diagnostics))
     }
 
@@ -230,6 +232,7 @@ impl EventBus {
         config: BusConfig,
         diagnostics: Option<DiagnosticSender>,
         observer: Option<Arc<dyn BusObserver>>,
+        callback_observer: Option<Arc<dyn CallbackObserver>>,
     ) -> Result<Self, StartError> {
         let runtime = Handle::try_current().map_err(|_| StartError::NoRuntime)?;
         let registry = Registry::default();
@@ -247,6 +250,7 @@ impl EventBus {
                 capacity: Condvar::new(),
                 drained: Notify::new(),
                 observer,
+                callback_observer,
             }),
         })
     }
@@ -397,22 +401,11 @@ impl EventBus {
         self.shared.trace.snapshot()
     }
 
+    // no-trace: event-bus admission gate; lifecycle shutdown owns the trace context.
     /// Stops admission immediately. Admitted events continue draining.
     pub fn close(&self) {
         self.shared.queue().close();
         self.shared.queue_changed();
-    }
-
-    /// Closes admission and waits for every active scope to drain.
-    pub async fn shutdown(&self) {
-        self.close();
-        // Observe notifications before checking the queue for a retired last lane.
-        let mut notified = self.shared.drained.notified();
-        while !self.shared.queue().drained() {
-            notified.await;
-            notified = self.shared.drained.notified();
-        }
-        self.shared.trace.finish_diagnostics();
     }
 }
 
@@ -424,6 +417,7 @@ struct Shared {
     capacity: Condvar,
     drained: Notify,
     observer: Option<Arc<dyn BusObserver>>,
+    callback_observer: Option<Arc<dyn CallbackObserver>>,
 }
 
 impl Shared {

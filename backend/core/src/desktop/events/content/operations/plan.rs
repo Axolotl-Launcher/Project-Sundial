@@ -38,8 +38,10 @@ pub use axlauncher_instance_content::plan::{
     PlanNote, PlanNoteKind, Suggestion, Unresolved, UnresolvedReason,
 };
 
-const PLAN_QUERY: CallbackOptions =
-    CallbackOptions::new("content-plan", 0, Duration::from_secs(120));
+/// Timeout for content plan queries.
+const PLAN_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(120);
+
+const PLAN_QUERY: CallbackOptions = CallbackOptions::new("content-plan", 0, PLAN_QUERY_TIMEOUT);
 
 /// A reviewed plan bound to the instance and target used for dependency resolution.
 #[derive(Clone)]
@@ -138,6 +140,8 @@ struct Review {
 }
 
 impl EventPayload for Review {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

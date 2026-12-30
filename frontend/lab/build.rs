@@ -5,7 +5,7 @@
 use std::{env, fs, io::Write, path::PathBuf};
 use xz2::write::XzEncoder;
 
-const ASSETS: [(&str, &str); 8] = [
+const ASSETS: [(&str, &str); 5] = [
     (
         "src/workshop/assets/block-state-index.json",
         "LAB_WORKSHOP_STATE_INDEX",
@@ -26,12 +26,6 @@ const ASSETS: [(&str, &str); 8] = [
         "src/workshop/assets/block-name-index.json",
         "LAB_WORKSHOP_NAME_INDEX",
     ),
-    (
-        "src/seed_map/icons/items/texture-atlas.json",
-        "LAB_ITEMS_TEXTURE_ATLAS",
-    ),
-    ("src/seed_map/icons/items/items.json", "LAB_ITEMS_MANIFEST"),
-    ("src/seed_map/icons/items/names.json", "LAB_ITEMS_NAMES"),
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

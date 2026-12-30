@@ -129,7 +129,7 @@ pub enum ManagedFile<'name> {
     MinecraftStagedInputs,
     MinecraftUpgradePayload,
     MinecraftVanillaInput,
-    MinecraftLoaderInput,
+    MinecraftLoaderVersion,
     MinecraftInstanceSettings,
     MinecraftPackLock,
     MinecraftProcessorIncomplete,
@@ -187,6 +187,7 @@ impl ManagedFile<'_> {
         self.path(Path::new(""))
     }
 
+    // no-trace: pure managed-file path projection.
     pub fn path(self, directory: &Path) -> PathBuf {
         match self {
             Self::PartialDownload(name) => partial_path(directory, name, false),
@@ -209,7 +210,7 @@ impl ManagedFile<'_> {
             Self::MinecraftStagedInputs => minecraft::inputs(directory),
             Self::MinecraftUpgradePayload => directory.join("pack-payload"),
             Self::MinecraftVanillaInput => minecraft::inputs(directory).join("vanilla.json"),
-            Self::MinecraftLoaderInput => minecraft::inputs(directory).join("loader.json"),
+            Self::MinecraftLoaderVersion => minecraft::inputs(directory).join("loader.json"),
             Self::MinecraftInstanceSettings => minecraft::private_path(directory, "instance.json"),
             Self::MinecraftPackLock => minecraft::private_path(directory, "pack-lock.json"),
             Self::MinecraftProcessorIncomplete => incomplete_processors_path(directory),

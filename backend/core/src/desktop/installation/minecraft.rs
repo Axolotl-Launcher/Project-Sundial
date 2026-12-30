@@ -233,7 +233,7 @@ impl NativeStage {
 
     fn check_inputs(&self, loader_expected: bool) -> Result<(), String> {
         if loader_expected
-            && !ManagedFile::MinecraftLoaderInput
+            && !ManagedFile::MinecraftLoaderVersion
                 .path(self.stage.staging())
                 .is_file()
         {

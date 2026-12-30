@@ -18,7 +18,7 @@ impl RootView {
     ) -> Entity<AiServerDebug> {
         let options = SettingsSnapshot::download_options(loaded.settings.as_ref());
         let debug = cx.new(|cx| {
-            AiServerDebug::new(loaded.paths.clone(), options, events.runtime(), window, cx)
+            AiServerDebug::new(loaded.paths.clone(), options, events.clone(), window, cx)
         });
         debug.update(cx, |debug, cx| debug.reload_catalog(cx));
         debug

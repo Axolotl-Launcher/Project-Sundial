@@ -4,12 +4,12 @@
 //! Container loot search: find structures near the area, then match their predicted items.
 
 use super::{AreaPanel, Status};
-use crate::i18n::language;
+use crate::seed_map::details::matches_item;
 use crate::seed_map::items::Items;
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        Marker, Renderer, World,
+        Marker, QueryError, Renderer, World,
         discovery::{Rect, contains, discovery_regions},
         structure::{
             Container, Insight,
@@ -45,6 +45,7 @@ pub(in crate::seed_map) struct Tally {
     pub unsupported: usize,
     pub failed: usize,
     pub truncated: bool,
+    pub partial_layout: bool,
     pub unresolved: bool,
     attempted: usize,
 }
@@ -52,11 +53,12 @@ pub(in crate::seed_map) struct Tally {
 /// One structure's facts and the loot of its containers inside the area.
 struct Read {
     insight: Insight,
-    loot: Vec<(Container, Result<Loot, String>)>,
+    loot: Vec<(Container, Result<Loot, QueryError>)>,
 }
 
 #[derive(Clone)]
 struct Source {
+    packs: crate::seed_map::ActivePacks,
     root: DataRoot,
     world: World,
     rect: Rect,
@@ -70,8 +72,8 @@ fn padded([min, max]: Rect) -> Rect {
     ]
 }
 
-async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, String> {
-    let renderer = Renderer::acquire(0).map_err(|error| format!("{error:?}"))?;
+async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, QueryError> {
+    let renderer = Renderer::acquire(0)?;
     let insight = renderer.insight(&source.root, source.world, marker).await?;
     let inside = insight
         .containers()
@@ -79,13 +81,10 @@ async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, Str
         .take(budget)
         .cloned()
         .collect::<Vec<_>>();
-    let mut loot = Vec::with_capacity(inside.len());
-    for chest in inside {
-        let result = renderer
-            .loot(&source.root, source.world, marker, &chest)
-            .await;
-        loot.push((chest, result));
-    }
+    let rolls = renderer
+        .loot_many(&source.root, source.world, marker, &inside)
+        .await;
+    let loot = inside.into_iter().zip(rolls).collect();
     Ok(Read { insight, loot })
 }
 
@@ -94,8 +93,9 @@ async fn region_markers(
     kinds: Vec<axlauncher_core::desktop::seed_map::Feature>,
     region: axlauncher_core::desktop::seed_map::Region,
     bounds: Rect,
-) -> Result<Vec<Marker>, axlauncher_core::desktop::seed_map::InvalidSlice> {
+) -> Result<Vec<Marker>, QueryError> {
     Renderer::acquire(0)?
+        .with_data_packs(source.packs)
         .structures_in(&source.root, source.world, region, bounds, &kinds)
         .await
 }
@@ -159,21 +159,16 @@ impl AreaPanel {
     }
 }
 
-/// Items whose id or translated name contains the lowercase query.
+/// Apply the same item, enchantment and effect search as the inspector.
 fn matching(
     items: &[LootItem],
     query: &str,
     catalog: &Items,
     cx: &axlauncher_ui::App,
 ) -> Vec<LootItem> {
-    let language = language(cx);
-    let found = items.iter().filter(|item| {
-        item.id.to_lowercase().contains(query)
-            || catalog
-                .name(&item.id, language)
-                .to_lowercase()
-                .contains(query)
-    });
+    let found = items
+        .iter()
+        .filter(|item| matches_item(item, query, catalog, cx));
     merge(found.cloned().collect())
 }
 
@@ -195,6 +190,7 @@ impl AreaPanel {
         }
         self.progress.total = discovery_regions(padded(self.rect)).len();
         let source = Source {
+            packs: self.scope.packs.clone(),
             root: self.scope.root.clone(),
             world: self.scope.world,
             rect: self.rect,
@@ -209,7 +205,7 @@ impl AreaPanel {
     fn discovered(
         &mut self,
         generation: u64,
-        markers: &Result<Vec<Marker>, axlauncher_core::desktop::seed_map::InvalidSlice>,
+        markers: &Result<Vec<Marker>, QueryError>,
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if generation != self.generation {
@@ -250,7 +246,7 @@ impl AreaPanel {
         &mut self,
         generation: u64,
         marker: Marker,
-        result: Result<Read, String>,
+        result: Result<Read, QueryError>,
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if generation != self.generation {
@@ -263,9 +259,9 @@ impl AreaPanel {
             return false;
         };
         match result {
-            Ok(read) => tally.add(marker, read, &catalog, cx),
+            Ok(read) => tally.add(self.rect, marker, read, &catalog, cx),
             Err(error) => {
-                tracing::debug!(%error, "Could not read structure loot");
+                tracing::debug!(error_kind = error.kind(), "Could not read structure loot");
                 tally.failed += 1;
             }
         }
@@ -283,13 +279,16 @@ impl AreaPanel {
 }
 
 impl Tally {
-    fn add(&mut self, marker: Marker, read: Read, catalog: &Items, cx: &axlauncher_ui::App) {
-        let insight = read.insight;
-        self.truncated |= insight.truncated || insight.has_limit("partial_layout");
-        if !insight.supported {
-            self.unsupported += 1;
-        }
-        let position_estimated = insight.has_limit("container_positions_approximate");
+    fn add(
+        &mut self,
+        rect: Rect,
+        marker: Marker,
+        read: Read,
+        catalog: &Items,
+        cx: &axlauncher_ui::App,
+    ) {
+        self.record_layout(rect, marker, &read);
+        let position_estimated = read.insight.has_limit("container_positions_approximate");
         let query = self.query.to_lowercase();
         for (container, loot) in read.loot {
             let found = Found {
@@ -301,10 +300,21 @@ impl Tally {
         }
     }
 
+    fn record_layout(&mut self, rect: Rect, marker: Marker, read: &Read) {
+        // Truncation can hide containers even when we found none. A partial
+        // template in the discovery margin alone says nothing about this area.
+        self.truncated |= read.insight.truncated;
+        if read.loot.is_empty() && !contains(rect, marker.at) {
+            return;
+        }
+        self.partial_layout |= read.insight.has_limit("partial_layout");
+        self.unsupported += usize::from(!read.insight.supported);
+    }
+
     fn add_container(
         &mut self,
         found: Found,
-        loot: Result<Loot, String>,
+        loot: Result<Loot, QueryError>,
         query: &str,
         catalog: &Items,
         cx: &axlauncher_ui::App,
@@ -341,3 +351,7 @@ struct Found {
     container: Container,
     position_estimated: bool,
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/seed_map/analysis/search.rs"]
+mod tests;

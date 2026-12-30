@@ -15,6 +15,8 @@ pub struct MaximumHeap {
 impl MaximumHeap {
     /// A maximum large enough for the JVM itself to initialize.
     pub const MINIMUM_MIB: u32 = 16;
+    /// The maximum heap used when the user has not chosen one.
+    pub const DEFAULT_MAXIMUM_MIB: u32 = 3072;
 
     pub const fn new(maximum_mib: u32) -> Option<Self> {
         if maximum_mib < Self::MINIMUM_MIB {
@@ -30,7 +32,9 @@ impl MaximumHeap {
 
 impl Default for MaximumHeap {
     fn default() -> Self {
-        Self { maximum_mib: 3072 }
+        Self {
+            maximum_mib: Self::DEFAULT_MAXIMUM_MIB,
+        }
     }
 }
 

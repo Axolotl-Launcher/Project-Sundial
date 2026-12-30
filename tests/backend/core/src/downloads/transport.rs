@@ -98,8 +98,11 @@ async fn files_sharing_a_task_signal_leave_its_final_commit_available() {
     let server = tokio::spawn(serve_two_files(listener));
     let root = tempfile::tempdir().unwrap();
     let task = Cancellation::default();
-    let downloads =
-        Downloads::new(Route::Mirrors(MirrorSettings::default())).with_cancellation(task.clone());
+    let downloads = Downloads::new(
+        Route::Mirrors(MirrorSettings::default()),
+        DesktopDrivers::desktop(),
+    )
+    .with_cancellation(task.clone());
 
     for name in ["first", "second"] {
         let destination = root.path().join(name);
@@ -154,7 +157,7 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
         purpose: DownloadPurpose::Diagnostic { batch: false },
     };
     assert_eq!(
-        Route::pack(PackOrigins::CurseForge).sources(&job),
+        Route::pack(PackOrigins::CurseForge, &DesktopDrivers::desktop()).sources(&job),
         [edge, media, mediafilez]
     );
     assert_eq!(
@@ -165,14 +168,24 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
 
 #[test]
 fn routes_reuse_one_network_per_policy() {
-    let route = Route::pack(PackOrigins::Modrinth);
-    route.network().unwrap();
-    route.network().unwrap();
-    let cached = ROUTES
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|((cached, _), _)| *cached == route)
-        .count();
-    assert_eq!(cached, 1);
+    let builds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = builds.clone();
+    let drivers = DesktopDrivers::desktop().with_network(move |mirrors, dns| {
+        counter.fetch_add(1, Ordering::Relaxed);
+        ReqwestNetwork::desktop_with_mirrors(mirrors.clone(), dns)
+            .map_err(|error| error.to_string())
+    });
+    let route = Route::Mirrors(MirrorSettings::default());
+    route.network(&drivers).unwrap();
+    route.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 1);
+    drivers.configure_network(MirrorSettings::default(), DnsResolution::Doh);
+    route.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 2);
+    let pack = Route::pack(PackOrigins::Modrinth, &drivers);
+    pack.network(&drivers).unwrap();
+    pack.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 3);
+    Route::RoomHelper.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 4);
 }

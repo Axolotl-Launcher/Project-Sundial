@@ -10,7 +10,7 @@ use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Icon, Pixels, QuietMenuItem,
     TagKind, Window, div, h_flex, home_backdrop, library, px, quiet_dropdown, tag, v_flex,
 };
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 
 use crate::i18n::tr;
 use crate::panel::accounts::{AccountPlacement, account_block};
@@ -42,7 +42,7 @@ impl RootView {
         }
         let id = axlauncher_ui::ElementId::Name(format!("home-art:{}", path.display()).into());
         let progress = Presence::new(id, true)
-            .transition(Transition::new(Duration::from_millis(220)))
+            .transition(Transition::new(axlauncher_ui::motion::SWAP_DURATION))
             .sample(window, cx)
             .progress;
         if progress < 1. && !cx.reduce_motion() {
@@ -54,7 +54,7 @@ impl RootView {
 
     fn foreground_opacity(window: &mut Window, cx: &mut Context<'_, Self>) -> f32 {
         Presence::new("home-foreground", true)
-            .transition(Transition::new(Duration::from_millis(100)))
+            .transition(Transition::new(axlauncher_ui::motion::FADE_DURATION))
             .sample(window, cx)
             .progress
     }

@@ -33,12 +33,22 @@ pub mod project_images;
 mod race;
 mod ranking;
 mod redirects;
+#[path = "dns/tls.rs"]
+pub(crate) mod tls;
 #[path = "transfer/tracked.rs"]
 mod tracked;
 mod transfer;
 
 pub use dns::{DnsResolution, DohConfig, DohUpstream};
+pub use metadata::UnimplementedNetwork;
 pub use mirrors::{MirrorHosts, MirrorPreference, MirrorSettings};
+
+/// Default timeout for response headers.
+const DEFAULT_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(15);
+/// Lower bound of the adaptive header timeout.
+const MIN_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(4);
+/// Upper bound of the adaptive header timeout.
+const MAX_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(20);
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(120);
 static DOWNLOAD_CAP_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -50,18 +60,6 @@ pub fn set_download_cap_active(active: bool) {
 
 fn download_cap_active() -> bool {
     DOWNLOAD_CAP_ACTIVE.load(Ordering::Relaxed)
-}
-
-/// A network provider that has not been given a transport yet.
-///
-/// Replacing this with a real HTTP client is the only change a caller sees.
-#[derive(Debug, Default)]
-pub struct UnimplementedNetwork;
-
-impl Network for UnimplementedNetwork {
-    async fn fetch(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
-        Err(FetchError::Fatal("no transport configured".into()))
-    }
 }
 
 /// An HTTP provider backed by a `reqwest::Client` supplied by the caller.
@@ -140,8 +138,10 @@ impl ReqwestNetwork {
         let health = health::shared();
         let mirrors = Arc::new(mirrors::Mirrors::new(settings));
         let resolver = Arc::new(dns::DohResolver::new(config)?);
+        let trust = crate::tls::anchors()?;
         let factory = file_pool::ClientFactory {
             resolver: Arc::new(dns::download::FileResolver::new(resolver.clone())),
+            trust,
             user_agent: format!(
                 "Axolotl-2.0/{} ({})",
                 env!("CARGO_PKG_VERSION"),
@@ -393,7 +393,7 @@ fn status_error(status: reqwest::StatusCode, body: Vec<u8>) -> FetchError {
 mod tests;
 
 fn header_timeout(estimate: Option<Duration>) -> Duration {
-    estimate.map_or(Duration::from_secs(15), |t| {
-        (t * 4).clamp(Duration::from_secs(4), Duration::from_secs(20))
+    estimate.map_or(DEFAULT_HEADER_TIMEOUT, |t| {
+        (t * 4).clamp(MIN_HEADER_TIMEOUT, MAX_HEADER_TIMEOUT)
     })
 }

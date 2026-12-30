@@ -4,15 +4,15 @@
 # Ratchet baseline. Run `pnpm ratchet:update` after an intentional improvement.
 # Never edit a number by hand without the matching code change.
 schema_version = 1
-counter_version = 18
-measured_at = "c116f716bf7ee25639e770167478375278875e80"
+counter_version = 19
+measured_at = "48494f3baea805d9dd8719143c70b2479b8902c4"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
 allow_expect_prod = 14
 allow_expect_test = 0
 expect_total = 0
-compat_branches = 136
+compat_branches = 135
 unsafe_code_tokens = 24
 unsafe_attributes = 0
 unsafe_blocks = 24
@@ -33,7 +33,7 @@ panic_family_total = 164
 prod_unreachable = 4
 ignored_tests = 5
 todo_markers = 0
-files_at_or_above_400 = 43
+files_at_or_above_400 = 42
 files_at_or_above_450 = 15
 files_at_or_above_480 = 4
 files_over_500 = 0
@@ -43,14 +43,18 @@ ts_eslint_disable = 0
 ts_expect_error = 0
 ts_ignore = 0
 ts_any = 0
-ui_overflow_clipping = 138
+ui_overflow_clipping = 137
 ui_raw_dialog_opens = 0
+desktop_raw_runtime_waits = 0
+native_unbounded_waits = 0
+shutdown_owners_missing_deadlines = 0
+desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2772
-node_test_count = 240
-policy_test_count = 101
-frontend_test_count = 447
+rust_test_count = 2965
+node_test_count = 370
+policy_test_count = 110
+frontend_test_count = 528
 ui_component_test_count = 63
 
 # --- coverage: disabled until the first measured run ---

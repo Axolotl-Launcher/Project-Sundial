@@ -23,7 +23,8 @@ use axlauncher_ui::{
 use futures::{FutureExt, channel::oneshot};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-
+/// Time a cached wallpaper stays fresh.
+const FRESH_WINDOW: std::time::Duration = Duration::from_hours(24);
 pub(super) struct Gallery {
     items: Vec<Wallpaper>,
     images: ContentImages,
@@ -54,7 +55,7 @@ impl Gallery {
 
     fn fresh(&self, now: Instant) -> bool {
         self.refreshed
-            .is_some_and(|t| now.duration_since(t) < Duration::from_hours(24))
+            .is_some_and(|t| now.duration_since(t) < FRESH_WINDOW)
     }
 
     fn set<View: 'static>(&mut self, status: Status, cx: &mut Context<'_, View>) {
@@ -169,9 +170,8 @@ impl RootView {
         let title = item.title().to_owned();
         let runtime = self.events.runtime();
         let (cancel_on_drop, cancel) = oneshot::channel::<()>();
-        let job = cx.background_spawn(async move {
-            download_wallpaper(&runtime, item, cancel.map(drop)).await
-        });
+        let download = download_wallpaper(runtime, item, cancel.map(drop));
+        let job = cx.background_spawn(download);
         let task = cx.spawn_in(window, async move |view, cx| {
             let result = job.await;
             drop(cancel_on_drop);

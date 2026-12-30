@@ -38,6 +38,7 @@ jobs:
   report:
     needs: resolve
     if: needs.resolve.outputs.targets != '[]'
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write

@@ -11,6 +11,9 @@ use super::{
     Request, USER_AGENT, Url, Uuid, VerifiedAccount, decode, send, verified,
 };
 
+/// Extra delay added when device polling slows down.
+const POLL_SLOWDOWN_STEP: std::time::Duration = Duration::from_secs(5);
+
 const REDIRECT_URI: &str = "http://127.0.0.1:53682/oauth/microsoft/callback";
 pub const CALLBACK_PORT: u16 = 53682;
 pub const CALLBACK_PATH: &str = "/oauth/microsoft/callback";
@@ -165,7 +168,7 @@ impl DeviceLogin {
             );
             match poll_reply(send(network, request, MICROSOFT).await?)? {
                 Poll::Pending => (),
-                Poll::SlowDown => interval += Duration::from_secs(5),
+                Poll::SlowDown => interval += POLL_SLOWDOWN_STEP,
                 Poll::Authorized(token) => return Ok(token),
             }
         }

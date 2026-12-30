@@ -59,8 +59,9 @@ impl ProbeStats {
     }
 }
 
-pub fn stats() -> ProbeStats {
-    ProbeStats(crate::desktop::download_transport::stats())
+// no-trace: reads a snapshot of transfer statistics.
+pub fn stats(center: &DownloadCenter) -> ProbeStats {
+    ProbeStats(center.transfer_stats())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -117,7 +118,7 @@ pub fn probe(
     let runtime = center.runtime();
     Ok((owner.id(), move || {
         let result = runtime
-            .block_on(transfer(
+            .drive_owner_work(transfer(
                 &downloader,
                 &url,
                 &destination,
@@ -193,7 +194,7 @@ fn run_batch(
 ) -> Result<BatchReport, String> {
     let directory =
         axlauncher_storage::new_download_debug_batch(data).map_err(|error| error.to_string())?;
-    let (cancelled, failed) = runtime.block_on(transfer_batch(
+    let (cancelled, failed) = runtime.drive_owner_work(transfer_batch(
         &directory,
         links,
         downloader,

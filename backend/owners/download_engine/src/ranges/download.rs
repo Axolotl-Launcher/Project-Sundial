@@ -20,6 +20,9 @@ use crate::stage::Stage;
 use crate::transfer::{Connection, CopyResult, SegmentActivity, Transfer, TransferError};
 use crate::weighted::FileShare;
 
+/// Maximum sleep between pause checks while downloading.
+const PAUSE_MAX_SLEEP: std::time::Duration = Duration::from_millis(600);
+
 pub(super) async fn download<Net: Network, Body: DownloadBody>(
     transfer: &Transfer<'_, Net>,
     policy: &Profile,
@@ -279,7 +282,7 @@ async fn pause_range(
         && transfer.plan.job.sources.len() == 1
         && let Some((_, remaining)) = transfer.resources.cooldown(transfer.origin, Duration::ZERO)
     {
-        tokio::time::sleep((remaining / 2).min(Duration::from_millis(600))).await;
+        tokio::time::sleep((remaining / 2).min(PAUSE_MAX_SLEEP)).await;
     }
     status
 }

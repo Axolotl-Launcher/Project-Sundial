@@ -3,6 +3,7 @@ use super::*;
 struct Started;
 
 impl EventPayload for Started {
+    const PROCESSORS: crate::EventProcessors<Self> = crate::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Boot;
     const PHASE: LifecyclePhase = LifecyclePhase::Started;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

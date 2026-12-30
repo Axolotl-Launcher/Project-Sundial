@@ -8,29 +8,15 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
-use crate::contract::{EventEnvelope, EventMetadata, EventPayload};
-use crate::diagnostics::{
-    CallbackObservation, CallbackObserver, CallbackStage, DispatchOutcome, FailureKind,
+use crate::contract::{
+    CallbackError, DispatchOutcome, EventEnvelope, EventMetadata, EventPayload, PreOutcome,
 };
-
-/// Error classification for dispatch diagnostics and retry policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CallbackError {
-    Retryable,
-    Permanent,
-}
+use crate::diagnostics::{CallbackObservation, CallbackObserver, CallbackStage, FailureKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeliveryAttempt {
     pub number: NonZeroU8,
     pub limit: NonZeroU8,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreOutcome {
-    Continue,
-    Veto,
-    Cancel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

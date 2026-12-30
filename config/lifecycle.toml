@@ -1,0 +1,426 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Desktop service and lifecycle hook registry. `pnpm lifecycle:check` verifies
+# every entry against the source tree. Register a new service or hook here
+# before wiring it into the desktop lifecycle.
+version = 1
+
+[[service]]
+name = "accounts"
+modules = ["accounts", "events/accounts"]
+owner = "backend/core/src/desktop/accounts/service.rs"
+scope = ["Root", "System"]
+events = ["AccountCommitted", "AccountSessionApplied", "AccountRequestSettled", "LaunchAccountSettled"]
+startup = ["DesktopAccounts::for_root"]
+run = ["backend/owners/minecraft/accounts/src/runtime.rs::AccountRuntime::submit", "DesktopAccounts::sign_in"]
+cancel = ["SignInCommit::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::stop_accounts", "backend/core/src/desktop/events/lifecycle.rs::join_accounts", "backend/owners/minecraft/accounts/src/runtime.rs::AccountRuntime::shutdown"]
+terminal = ["backend/core/src/desktop/events/accounts.rs::AccountSnapshotSlot::applied"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "background-runtime"
+modules = ["desktop.rs"]
+owner = "backend/core/src/desktop.rs"
+scope = []
+events = []
+startup = ["DesktopRuntime::with_dns"]
+run = ["DesktopRuntime::background"]
+cancel = ["DesktopRuntime::close_background"]
+shutdown = ["DesktopRuntime::drain_local_reads"]
+terminal = ["DesktopRuntime::wait_local_background"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "bootstrap"
+modules = ["bootstrap"]
+owner = "backend/core/src/bootstrap.rs"
+scope = ["Root"]
+events = ["DataRootRequest"]
+startup = ["DesktopComposition::start", "load_startup_with_events", "load_data_root"]
+run = ["LoadedDataRoot::activate_network_settings"]
+cancel = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
+terminal = ["finish_startup"]
+deadline = ["LOAD_DATA_ROOT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "transient"
+
+[[service]]
+name = "commands"
+modules = ["events/pipeline"]
+owner = "shared/scheduler-backend/src/scheduler.rs"
+scope = []
+events = []
+startup = ["BackendScheduler::new"]
+run = ["BackendScheduler::query", "BackendScheduler::commit", "backend/core/src/desktop/events/pipeline.rs::command_pipeline"]
+cancel = ["BackendScheduler::close"]
+shutdown = ["BackendScheduler::drained"]
+terminal = ["backend/core/src/desktop/events.rs::DesktopEvents::publish_terminal"]
+deadline = ["COMMAND_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "completion"
+modules = ["events/completion"]
+owner = "backend/core/src/desktop/events/completion.rs"
+scope = ["System"]
+events = []
+startup = []
+run = ["RequestCompletion::reserve"]
+cancel = []
+shutdown = []
+terminal = ["RequestCompletion::run"]
+deadline = []
+status = "partial"
+gap = "Generic terminal reservation helper; it has no independent service state, no cancel or shutdown hook of its own, and callers bound it through their own deadlines."
+residency = "transient"
+
+[[service]]
+name = "content"
+modules = ["events/content"]
+owner = "backend/core/src/desktop/events/content/tasks.rs"
+scope = ["Instance", "Installation", "System"]
+events = ["ContentRefreshEvent", "ContentRefreshTerminal", "ContentOperationTerminal", "ContentInventoryChanged", "ContentMaintenanceCompleted", "ContentCommand"]
+startup = ["ContentTasks::new"]
+run = ["ContentTasks::refresh"]
+cancel = ["ContentTasks::close"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_content"]
+terminal = ["backend/core/src/desktop/events/content/observe.rs::ContentObservation::finish"]
+deadline = ["FOLDER_RELEASE_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "partial"
+gap = "ContentTasks::close cancels the shared token and close_content closes admission, but content tasks are not individually joined; reservations drain through bounded EventBus::shutdown (BUS_SHUTDOWN_TIMEOUT), which warns instead of blocking exit."
+residency = "resident"
+
+[[service]]
+name = "content-catalog"
+modules = ["content_catalog", "content_catalog.rs"]
+owner = "backend/core/src/desktop/content_catalog.rs"
+scope = []
+events = []
+startup = ["backend/core/src/desktop/content_catalog/desktop_service.rs::cached_catalog"]
+run = ["read"]
+cancel = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
+terminal = ["terminal"]
+deadline = ["LOOKUP_TIMEOUT", "SOURCE_TIMEOUT", "CATALOG_TIMEOUT", "IMAGE_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "delivery"
+modules = ["events/delivery"]
+owner = "backend/core/src/desktop/events/delivery.rs"
+scope = ["System"]
+events = []
+startup = []
+run = ["publish_reserved"]
+cancel = []
+shutdown = []
+terminal = ["publish_terminal"]
+deadline = []
+status = "partial"
+gap = "Publication helpers only; delivery gaps are reported through instrumentation rather than a service-level cancel or shutdown hook."
+residency = "resident"
+
+[[service]]
+name = "desktop-events"
+modules = ["events.rs", "events/roots", "events/shutdown"]
+owner = "backend/core/src/desktop/events.rs"
+scope = []
+events = []
+startup = ["DesktopEvents::with_instrumentation"]
+run = ["DesktopEvents::publish"]
+cancel = ["DesktopEvents::close_commands", "DesktopEvents::close_background", "DesktopEvents::cancel_services"]
+shutdown = ["backend/core/src/desktop/events/shutdown.rs::DesktopEvents::run_shutdown_hooks", "DesktopEvents::close_downloads", "DesktopEvents::close_content", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::close_rooms", "DesktopEvents::drain_commands", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::drain_rooms", "DesktopEvents::stop_accounts"]
+terminal = ["DesktopEvents::publish_terminal"]
+deadline = ["ADMISSION_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "downloads"
+modules = ["downloads"]
+owner = "backend/core/src/downloads/center.rs"
+scope = ["Downloads"]
+events = ["DownloadTasksChanged"]
+startup = ["DownloadCenter::new"]
+run = ["DownloadCenter::insert", "DownloadCenter::update"]
+cancel = ["DownloadCenter::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_downloads", "DownloadCenter::close"]
+terminal = ["DownloadCenter::finish"]
+deadline = ["DRAIN_TIMEOUT", "EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "partial"
+gap = "DownloadCenter::close cancels unfinished tasks and publishes the changed snapshot without joining them, and downloads publish no per-task terminal event; reservations drain through bounded EventBus::shutdown (BUS_SHUTDOWN_TIMEOUT), which warns instead of blocking exit."
+residency = "resident"
+
+[[service]]
+name = "installation"
+modules = ["installation"]
+owner = "backend/core/src/desktop/installation/service.rs"
+scope = ["Installation", "System"]
+events = ["InstallEvent", "InstallTerminal"]
+startup = ["InstallRequest::new"]
+run = ["InstallRequest::install"]
+cancel = ["InstallRequest::with_cancellation"]
+shutdown = ["InstallRequest::shutdown"]
+terminal = ["backend/core/src/desktop/installation/observe.rs::Observation::finish"]
+deadline = ["EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "transient"
+
+[[service]]
+name = "instance-settings"
+modules = ["instance_settings", "instance_settings.rs"]
+owner = "backend/core/src/desktop/instance_settings/facade.rs"
+scope = ["Root", "System"]
+events = ["InstanceSessionApplied", "InstanceRequestSettled", "TreeRequest"]
+startup = []
+run = ["submit_rename", "submit_heap", "submit_deletion"]
+cancel = ["backend/core/src/desktop/instance_settings.rs::EditCancellation::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::drain_commands"]
+terminal = ["backend/core/src/desktop/instance_settings/tree_commands.rs::submit"]
+deadline = ["DIRECTORY_READ_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
+status = "partial"
+gap = "No service-owned startup hook; per-edit cancellation stops admitted edits before finalization, and shutdown drains queued edits through bounded BackendScheduler::drained."
+residency = "resident"
+
+[[service]]
+name = "instances"
+modules = ["instances", "instances.rs"]
+owner = "backend/core/src/desktop/instances/commits.rs"
+scope = ["Root"]
+events = ["InstanceCommitted"]
+startup = ["backend/core/src/desktop/instances.rs::DesktopInstances::new"]
+run = ["InstanceCommits::publish"]
+cancel = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::close"]
+shutdown = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::drained"]
+terminal = ["InstanceCommits::publish_in_place"]
+deadline = ["COMMAND_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "java"
+modules = ["java.rs"]
+owner = "backend/core/src/desktop/java.rs"
+scope = ["Root"]
+events = ["JavaOperation", "JavaRequestSettled"]
+startup = ["backend/core/src/desktop_java/discovery.rs::startup"]
+run = ["backend/core/src/desktop_java/commands.rs::submit", "list", "add", "remove", "set_preferred"]
+cancel = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::close"]
+shutdown = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::drained"]
+terminal = ["backend/core/src/desktop_java/commands.rs::submit"]
+deadline = ["JAVA_LANE_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "launch-access"
+modules = ["events/launch_access"]
+owner = "backend/core/src/desktop/events/launch_access.rs"
+scope = []
+events = []
+startup = []
+run = ["DesktopEvents::hold_launch_directory"]
+cancel = []
+shutdown = []
+terminal = []
+deadline = []
+status = "partial"
+gap = "Reservation helper for launch directory holds; it has no independent lifecycle state, cancellation or shutdown hook, and the hold is released by dropping the returned guard."
+residency = "resident"
+
+[[service]]
+name = "launching"
+modules = ["launching", "launching.rs"]
+owner = "backend/core/src/desktop/launching.rs"
+scope = ["Launch", "Installation", "System"]
+events = ["LaunchEvent", "LaunchTerminal", "Preflight"]
+startup = ["LaunchAttempt::begin"]
+run = ["LaunchAttempt::run"]
+cancel = ["backend/core/src/desktop/launching/installation.rs::LaunchControl::stop", "backend/core/src/desktop/launching/rooms.rs::stop"]
+shutdown = ["LaunchAttempt::shutdown"]
+terminal = ["backend/core/src/desktop/launching/observe.rs::Observation::finish"]
+deadline = ["PREFLIGHT_TIMEOUT", "CATALOG_QUERY_TIMEOUT", "CATALOG_TIMEOUT", "OPEN_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "transient"
+
+[[service]]
+name = "lifecycle"
+modules = ["events", "events/lifecycle"]
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+scope = ["System"]
+events = ["LifecycleEvent"]
+startup = ["DesktopLifecycle::start"]
+run = ["DesktopLifecycle::observe"]
+cancel = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
+shutdown = ["DesktopLifecycle::begin_shutdown", "backend/core/src/desktop/events/shutdown.rs::DesktopEvents::run_shutdown_hooks", "Dispatch::drain", "DesktopShutdown::finish"]
+terminal = ["Dispatch::drain"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "REPORTER_STOP_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "modpacks"
+modules = ["modpacks"]
+owner = "backend/core/src/desktop/modpacks/facade.rs"
+scope = ["Installation", "Root", "System"]
+events = ["ModpackCommand", "ModpackProgressEvent", "ModpackInstallTerminal", "ModpackExportProgressEvent", "ExportCommand", "SnapshotQuery", "Inspect", "Check"]
+startup = ["ModpackClient::new"]
+run = ["ModpackClient::submit", "ModpackClient::inspect", "ModpackClient::check_update"]
+cancel = ["backend/core/src/desktop/modpacks/types.rs::ModpackCancellation::cancel", "backend/core/src/desktop/modpacks/export.rs::ModpackExportCancellation::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_commands"]
+terminal = ["backend/core/src/desktop/modpacks/finalize.rs::ModpackFinalizer::publish"]
+deadline = ["EXPORT_QUERY_TIMEOUT", "SNAPSHOT_QUERY_TIMEOUT", "INSPECT_QUERY_TIMEOUT", "INSTALL_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "observability"
+modules = ["events/observability"]
+owner = "backend/core/src/desktop/events/observability.rs"
+scope = ["System"]
+events = ["InstrumentationEvent"]
+startup = ["start_bus"]
+run = ["backend/core/src/desktop/events/observability.rs::report_instrumentation"]
+cancel = ["cancel"]
+shutdown = ["shutdown"]
+terminal = ["backend/core/src/desktop/events/observability.rs::report_diagnostics"]
+deadline = ["EXIT_TIMEOUT", "REPORTER_STOP_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "rooms"
+modules = ["events/rooms"]
+owner = "backend/core/src/desktop/events/rooms.rs"
+scope = ["System"]
+events = ["Changed"]
+startup = ["Attempt::begin"]
+run = ["Attempt::update"]
+cancel = ["Registry::cancel", "backend/core/src/desktop/launching/rooms.rs::stop"]
+shutdown = ["DesktopEvents::close_rooms", "DesktopEvents::drain_rooms"]
+terminal = ["Attempt::finish"]
+deadline = ["ROOM_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "seed-map"
+modules = ["seed_map.rs"]
+owner = "backend/core/src/desktop/seed_map.rs"
+scope = ["Worker"]
+events = []
+startup = ["Renderer::acquire"]
+run = ["Renderer::render", "Renderer::markers", "Renderer::structures_in", "Renderer::structure", "Renderer::loot_many"]
+cancel = ["backend/workers/host/src/seed_map.rs::close"]
+shutdown = ["backend/workers/host/src/seed_map.rs::reap"]
+terminal = []
+deadline = ["REQUEST_TIMEOUT", "STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT"]
+status = "partial"
+gap = "Renderer lanes run on demand while leased. Search and loot state are per request, and decoded templates are released after each layout. Lanes have no independent terminal event. The worker host closes and reaps them and the workers service publishes lifecycle events."
+residency = "on-demand"
+
+[[service]]
+name = "settings"
+modules = ["settings", "settings.rs"]
+owner = "backend/core/src/desktop/settings/facade.rs"
+scope = ["Root"]
+events = ["SettingsCommand", "SettingsCommitted", "SettingsRequestSettled"]
+startup = ["SettingsClient::new"]
+run = ["SettingsClient::submit", "SettingsClient::submit_global_heap"]
+cancel = ["SettingsCancellation::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_commands"]
+terminal = ["backend/core/src/desktop/settings/finalize.rs::SettingsFinalizer::publish"]
+deadline = ["SETTINGS_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "subscription"
+modules = ["events/subscription"]
+owner = "backend/core/src/desktop/events/subscription.rs"
+scope = []
+events = []
+startup = []
+run = ["DesktopEvents::register", "DesktopEvents::register_event"]
+cancel = []
+shutdown = []
+terminal = ["DesktopEvents::register_terminal_hook"]
+deadline = ["CALLBACK_TIMEOUT"]
+status = "partial"
+gap = "Registration helpers for scoped subscriptions and hooks; they hold no service state and expose no cancel or shutdown hook."
+residency = "resident"
+
+[[service]]
+name = "workers"
+modules = ["events/workers"]
+owner = "backend/core/src/desktop/events/workers.rs"
+scope = ["Worker"]
+events = ["WorkerEvent"]
+startup = ["WorkerEvents::install"]
+run = ["WorkerEvents::observe"]
+cancel = ["WorkerEvents::close"]
+shutdown = ["backend/workers/host/src/bootstrap.rs::Images::begin_shutdown", "backend/workers/host/src/bootstrap.rs::WorkerShutdown::reap"]
+terminal = ["backend/workers/host/src/client.rs::Service::close_and_wait"]
+deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT", "EXIT_TIMEOUT"]
+status = "wired"
+residency = "resident"
+
+[[service]]
+name = "workspace-relocation"
+modules = ["workspace_relocation", "workspace_relocation.rs"]
+owner = "backend/core/src/desktop/workspace_relocation.rs"
+scope = ["System"]
+events = ["WorkspaceRelocationProgress", "WorkspaceRelocationSettled"]
+startup = ["WorkspaceRelocationClient::new"]
+run = ["WorkspaceRelocationClient::start"]
+cancel = ["WorkspaceRelocationClient::keep_current"]
+shutdown = ["WorkspaceRelocationClient::shutdown"]
+terminal = ["backend/core/src/desktop/workspace_relocation/events.rs::terminal"]
+deadline = ["EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
+status = "wired"
+residency = "transient"
+
+[[excluded]]
+name = "ai-server"
+modules = ["ai_server"]
+owner = "backend/core/src/ai_server.rs"
+reason = "Desktop AI catalog facade re-exported by desktop.rs; it caches provider data and has no desktop events, cancellation or shutdown hook."
+
+[[excluded]]
+name = "instance-model"
+modules = ["instance_model"]
+owner = "backend/core/src/desktop/instance_model/model.rs"
+reason = "Pure discovery, identity, pack and snapshot model types; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "instance-snapshot"
+modules = ["instance_snapshot.rs"]
+owner = "backend/core/src/desktop/instance_snapshot.rs"
+reason = "Snapshot value types shared by desktop views; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "loader-support"
+modules = ["launching/loader_support.rs"]
+owner = "backend/core/src/desktop/launching/loader_support.rs"
+reason = "Pure adapter capability queries share no runtime state and own no desktop events or lifecycle hooks."
+
+[[excluded]]
+name = "schematic"
+modules = ["schematic"]
+owner = "backend/core/src/schematic/service.rs"
+reason = "Schematic preview and export facade re-exported by desktop.rs; callers supply cancellation and the module has no desktop events or shutdown state."
+
+[[excluded]]
+name = "seed-history"
+modules = ["seed_history"]
+owner = "backend/core/src/seed_history.rs"
+reason = "Blocking seed-history persistence facade over State; it holds no runtime state, events or lifecycle hooks."

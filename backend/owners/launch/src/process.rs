@@ -26,6 +26,11 @@ use axlauncher_storage::sanitize_child_environment;
 
 use crate::platform;
 
+/// Polling interval while waiting for a game process to exit.
+const EXIT_POLL_INTERVAL: std::time::Duration = Duration::from_millis(200);
+/// Timeout for draining process output readers.
+const READER_DRAIN_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 mod console;
 mod exit;
 mod lines;
@@ -162,14 +167,14 @@ fn capture(
         if let Err(error) = supervisor.tick(tree, child, facts, observer.as_ref(), stop) {
             tracing::warn!(%error, "game supervision operation failed");
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(EXIT_POLL_INTERVAL);
     };
     drain_readers(readers)?;
     Ok(status)
 }
 
 fn drain_readers(readers: mpsc::Receiver<io::Result<()>>) -> Result<(), LaunchError> {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + READER_DRAIN_TIMEOUT;
     for _ in 0..2 {
         match readers.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             Ok(result) => result.map_err(console_error)?,

@@ -114,8 +114,6 @@ pub enum LauncherLanguage {
     English,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
-    #[serde(rename = "zh-TW")]
-    TraditionalChinese,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -243,8 +241,10 @@ fn read_download_connections<'de, D: serde::Deserializer<'de>>(
     Ok(NonZeroU32::new(u32::deserialize(value)?).unwrap_or_else(default_download_connections))
 }
 
+/// The download connection count used when the setting is missing or invalid.
+const DEFAULT_DOWNLOAD_CONNECTIONS: u32 = 256;
 fn default_download_connections() -> NonZeroU32 {
-    NonZeroU32::new(256).unwrap_or(NonZeroU32::MIN)
+    NonZeroU32::new(DEFAULT_DOWNLOAD_CONNECTIONS).unwrap_or(NonZeroU32::MIN)
 }
 
 impl Default for SettingsData {

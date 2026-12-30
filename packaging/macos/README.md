@@ -68,7 +68,10 @@ xcrun stapler staple "Axolotl-2.0.app"
 Both steps need an Apple Developer account and credentials that must never be
 committed. Wire them into CI as repository secrets when distribution starts.
 
-## Not verified
+## Verified on macOS
 
-The Rust code in `host/macos` has not been compiled on a Mac: the
-development machine is Windows. The first macOS CI run is what will confirm it.
+The `host/macos` code compiled on a Mac for the first time in the CI
+`Desktop Rust (macos-15)` job on 2026-12-28. That job passed workspace lint,
+the desktop workspace tests, the opt-in developer tools tests, and the
+embedded worker library smoke test. Offscreen rendering is Linux-only and is
+not run on macOS. Packaging, signing and notarisation are not automated yet.

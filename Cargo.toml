@@ -51,12 +51,12 @@ members = [
   "host/windows",
   "shared/attributes",
   "shared/i18n",
+  "shared/lab-minecraft",
   "shared/scheduler",
   "shared/scheduler-backend",
   "tests",
   "tools/mmc-convert",
 ]
-exclude = ["vendor/zbus"]
 
 [workspace.package]
 version = "0.1.0"
@@ -82,9 +82,10 @@ cc = "1.11.3"
 dirs = "7"
 embed-resource = "3.0.12"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-# gpui-kit 1.1.0 一揽子锁定 GPUI 家族（官方 gpui 0.3.0 运行时、gpui-base、
-# gpui-component 与 Lucide 资源）。升级时须整体升级 gpui-kit 与配套的官方
-# gpui 版本，不要在业务 crate 直接依赖 gpui-pre。
+# gpui-kit 1.1.0 pins the whole GPUI family together (the official gpui 0.3.0
+# runtime, gpui-base, gpui-component and the Lucide assets). Upgrade gpui-kit
+# with its matching official gpui version; do not depend on gpui-pre directly
+# in product crates.
 gpui = "=0.3.0"
 gpui-component = "=1.1.0"
 gpui-kit = "=1.1.0"
@@ -163,8 +164,8 @@ roxmltree = "0.21.2"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "libsqlite3-sys"] }
 rustix = "1.1.6"
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
-rustls-platform-verifier = "0.7.1"
 skrifa = "0.50.0"
 socket2 = "0.6.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
@@ -173,8 +174,6 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
-# Exercise the 5.x security backport in the Linux policy tests.
-zbus = "5.19.0"
 
 axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
@@ -196,6 +195,7 @@ axlauncher_install_runtime = { path = "backend/owners/installation/install_runti
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }
 axlauncher_java_discovery = { path = "backend/owners/java_discovery" }
 axlauncher_lab = { path = "frontend/lab" }
+axlauncher_lab_minecraft = { path = "shared/lab-minecraft" }
 axlauncher_launch = { path = "backend/owners/launch" }
 axlauncher_loader = { path = "backend/owners/installation/loader" }
 axlauncher_mc_version = { path = "backend/owners/minecraft/version" }
@@ -325,7 +325,3 @@ opt-level = 0
 debug = false
 lto = "off"
 codegen-units = 16
-
-# RUSTSEC-2026-0724 has no 5.x release. GPUI and keyring still require zbus 5.
-[patch.crates-io]
-zbus = { path = "vendor/zbus" }

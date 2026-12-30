@@ -11,6 +11,10 @@ use super::content_catalog::{Lookup, Query, read_lookup};
 use super::data::DataRoot;
 use super::events::DesktopEvents;
 
+/// Timeout for desktop content catalog queries.
+const CONTENT_CATALOG_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,
@@ -23,7 +27,14 @@ pub fn lookup(
         EventOrigin::User,
         LookupRequest { paths, query },
     );
-    let options = CallbackOptions::new("content-catalog", 0, Duration::from_secs(30));
+    let options = CallbackOptions::new("content-catalog", 0, CONTENT_CATALOG_TIMEOUT);
+    let stop = events.services_shutdown();
+    let cancelled = async move {
+        tokio::select! {
+            () = cancelled => {}
+            () = stop.cancelled() => {}
+        }
+    };
     events.query(envelope, options, move |request| async move {
         tokio::task::spawn_blocking(move || read_lookup(request.paths, request.query, cancelled))
             .await
@@ -49,6 +60,8 @@ struct LookupRequest {
 }
 
 impl EventPayload for LookupRequest {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
