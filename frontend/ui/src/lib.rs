@@ -40,6 +40,8 @@ mod list_content;
 mod locale;
 mod menu;
 pub mod motion;
+#[path = "motion/curves.rs"]
+mod motion_tokens;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
@@ -86,11 +88,12 @@ pub use checkout::{
 };
 pub use controls::{
     Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, compact_secondary_button, compact_select, detail_header_surface,
-    detail_header_title, detail_toolbar_surface, filled_icon_button, filter_button, glass_button,
-    launch_button, outlined_button, play_button, prepend_icon_button, primary_button,
-    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
-    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
+    active_select, add_button, code_block, code_tag, compact_secondary_button, compact_select,
+    detail_header_surface, detail_header_title, detail_toolbar_surface, field_row,
+    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
+    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
+    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
+    toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
@@ -99,7 +102,7 @@ pub use discover::{
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
-    selection_capsule, selection_sheet,
+    expand_from_capsule, selection_capsule, selection_sheet,
 };
 pub use discover_card::{
     card_action, card_action_shape, card_facts, card_summary, card_text, card_title,
@@ -140,7 +143,7 @@ pub use overlays::{
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::{Palette, cover_fallback_background};
+pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
 pub use shell::{
     PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
     breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,

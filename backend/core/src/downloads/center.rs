@@ -76,6 +76,7 @@ impl DownloadCenter {
     }
 
     /// The session engine's live bytes received across transfers.
+    // no-trace: reads the session transfer statistics.
     pub fn bytes_received(&self) -> u64 {
         self.transfer_stats().bytes_received
     }

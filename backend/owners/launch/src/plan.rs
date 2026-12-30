@@ -240,6 +240,7 @@ impl std::error::Error for PlanError {}
 /// Assembles the command for `version`, resolved against `layout`.
 ///
 /// `java` is the executable the caller already resolved through the Java port.
+// no-trace: assembles the launch command; desktop launching owns the operation span.
 pub fn build(
     java: &Path,
     version: &Version,

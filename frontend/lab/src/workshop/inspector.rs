@@ -4,8 +4,8 @@
 use super::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, DesignIcon, Div, FontWeight, Icon, IconName, QuietSwitch, QuietTabs,
-    ScrollableElement, SurfaceLevels, div, h_flex, motion, prelude::*, secondary_button,
-    square_icon_button, v_flex,
+    ScrollableElement, SurfaceLevels, code_block, code_tag, div, field_row, h_flex, motion,
+    prelude::*, secondary_button, square_icon_button, v_flex,
 };
 impl Workshop {
     pub(super) fn inspector(&self, doc: &Doc, cx: &Context<'_, Self>) -> AnyElement {
@@ -137,13 +137,13 @@ impl Workshop {
             ("workshop.bounds", filter.bounds),
             ("workshop.translucent", filter.translucent),
         ] {
-            group = group.child(
-                h_flex().h_8().justify_between().child(tr(cx, key)).child(
-                    QuietSwitch::new(key, tr(cx, key), active)
-                        .hide_label()
-                        .on_change(cx.listener(move |this, _, _, cx| this.toggle(key, cx))),
-                ),
-            );
+            group = group.child(axlauncher_ui::library::preference_row(
+                tr(cx, key),
+                QuietSwitch::new(key, tr(cx, key), active)
+                    .hide_label()
+                    .on_change(cx.listener(move |this, _, _, cx| this.toggle(key, cx))),
+                cx,
+            ));
         }
         group
     }
@@ -167,20 +167,27 @@ impl Workshop {
     }
     fn info(&self, doc: &Doc, cx: &Context<'_, Self>) -> Div {
         let m = doc.metadata();
-        let mut col = v_flex()
-            .gap_2()
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(m.name.unwrap_or(m.file).to_owned()),
-            )
-            .child(format!("{} · v{}", m.format, m.format_version))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("{:?} → {:?}", doc.min(), doc.max())),
-            );
+        let format = format!("{} · v{}", m.format, m.format_version);
+        let bounds = format!("{:?} → {:?}", doc.min(), doc.max());
+        let mut col = v_flex().gap_2().child(
+            h_flex()
+                .items_start()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(m.name.unwrap_or(m.file).to_owned()),
+                )
+                .child(code_tag("workshop-format", format, cx)),
+        );
+        col = col.child(field_row(
+            tr(cx, "workshop.bounds"),
+            code_tag("workshop-bounds", bounds, cx),
+            cx,
+        ));
         if let Some(d) = &m.description {
             col = col.child((*d).to_owned());
         }
@@ -196,19 +203,13 @@ impl Workshop {
         .into_iter()
         .filter_map(|(key, v)| Some((key, v?)))
         {
-            col = col.child(
-                h_flex()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(tr(cx, key)),
-                    )
-                    .child(div().min_w_0().truncate().child(value)),
-            );
+            col = col.child(field_row(
+                tr(cx, key),
+                div().min_w_0().truncate().child(value),
+                cx,
+            ));
         }
-        col.child(div().text_xs().child(m.source_path.to_owned()))
+        col.child(code_block("workshop-source", m.source_path.to_owned(), cx))
     }
     fn regions(&self, doc: &Doc, cx: &Context<'_, Self>) -> Div {
         let mut col = section("workshop.regions", cx);

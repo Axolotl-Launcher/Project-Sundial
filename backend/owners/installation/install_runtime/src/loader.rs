@@ -40,6 +40,7 @@ pub struct Placed {
 ///
 /// The parent version document must already exist. The returned id names the
 /// resolved profile and the client JAR that installation will prepare for it.
+// no-trace: writes a resolved loader profile; installation owns the operation span.
 pub fn place(game_root: &GameDir, profile: &LoaderProfile) -> Result<Placed, PlaceError> {
     place_version(game_root, profile).map(|(placed, _)| placed)
 }
@@ -273,6 +274,7 @@ where
         Ok((version, prepared))
     }
 
+    // no-trace: resolves a loader profile from a profile or installer; installation owns the operation span.
     pub(crate) async fn profile(
         &self,
         resolution: LoaderResolution,

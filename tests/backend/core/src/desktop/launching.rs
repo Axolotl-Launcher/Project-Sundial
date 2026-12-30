@@ -453,3 +453,6 @@ mod installation;
 
 #[path = "launching/runtime.rs"]
 mod runtime;
+
+#[path = "launching/shutdown.rs"]
+mod shutdown;

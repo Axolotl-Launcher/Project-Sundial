@@ -10,6 +10,7 @@ use serde::Deserialize;
 mod publication;
 pub use publication::native_version_document;
 
+// no-trace: parses a launch profile document; installation owns the operation span.
 pub(crate) fn launch(kind: LoaderKind, bytes: &[u8]) -> Result<LaunchProfile, LoaderError> {
     serde_json::from_slice(bytes).map_err(|error| malformed(kind, error))
 }

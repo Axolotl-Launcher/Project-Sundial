@@ -31,11 +31,13 @@ pub enum LoaderAvailability {
 
 impl LoaderAvailability {
     /// Whether an adapter for this kind can be used.
+    // no-trace: pure availability query over capabilities.
     pub fn is_available(self) -> bool {
         matches!(self, Self::Available { .. })
     }
 
     /// The message a picker or error mapping shows for an unavailable loader.
+    // no-trace: pure availability message projection.
     pub fn reason(self) -> Option<String> {
         match self {
             Self::Available { .. } => None,
@@ -48,6 +50,7 @@ impl LoaderAvailability {
 }
 
 /// Reports what this build can do with `kind`.
+// no-trace: reports adapter capabilities without performing loader I/O.
 pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
     match axlauncher_loader::capabilities(kind) {
         Ok(capabilities) => {
@@ -67,6 +70,7 @@ pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
 }
 
 /// Rejects adapters whose declared capabilities are unavailable in this build.
+// no-trace: validates adapter capabilities without performing loader I/O.
 pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     match loader_availability(kind) {
         LoaderAvailability::Available { capabilities } => Ok(capabilities),
@@ -78,6 +82,7 @@ pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
 }
 
 /// The loader kinds whose adapter this build can use, in picker order.
+// no-trace: pure capability projection over loader kinds.
 pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
     LoaderKind::ALL
         .into_iter()

@@ -59,6 +59,7 @@ impl ProbeStats {
     }
 }
 
+// no-trace: reads a snapshot of transfer statistics.
 pub fn stats(center: &DownloadCenter) -> ProbeStats {
     ProbeStats(center.transfer_stats())
 }

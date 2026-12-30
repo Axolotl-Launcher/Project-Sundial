@@ -96,21 +96,25 @@ impl LoaderCapabilities {
         .union(Self::PROFILE_WRITE);
 
     /// The union of two declarations.
+    // no-trace: const capability bit operation; no I/O or span context.
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
     /// Whether every capability in `other` is declared.
+    // no-trace: const capability bit operation; no I/O or span context.
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
 
     /// Whether no capability is declared.
+    // no-trace: const capability bit operation; no I/O or span context.
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
 
     /// The capabilities this declaration needs that `provided` does not cover.
+    // no-trace: const capability bit operation; no I/O or span context.
     pub const fn uncovered_by(self, provided: Self) -> Self {
         Self(self.0 & !provided.0)
     }

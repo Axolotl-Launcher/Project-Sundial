@@ -74,6 +74,7 @@ fn finish_logging(report: Option<ShutdownReport>, require_sink: bool) -> bool {
 }
 
 /// Starts the desktop event lifecycle and observes the startup stages.
+// no-trace: delegates to desktop composition startup; lifecycle stages own the startup observations.
 pub fn start(
     paths: io::Result<DataDirectory>,
 ) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {

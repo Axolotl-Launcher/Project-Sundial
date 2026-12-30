@@ -3,8 +3,9 @@
 
 //! Bridges the dependency-free event bus to metrics and lifecycle hooks.
 
+use std::collections::HashSet;
+use std::num::NonZeroU16;
 use std::sync::Arc;
-use std::{collections::HashSet, num::NonZeroU16};
 
 use axlauncher_event::{
     BusConfig, BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver,
@@ -17,28 +18,35 @@ use axlauncher_observability::{
     OperationObservation, Outcome, TraceContext, metric,
 };
 use axlauncher_spi::{Event, Telemetry};
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{self, Sender};
 
-use super::DesktopEvents;
+pub(super) fn start_bus(
+    instrumentation: Arc<Instrumentation>,
+) -> Result<(EventBus, Diagnostics), StartError> {
+    let observer: Arc<dyn BusObserver> = instrumentation.clone();
+    let callback_observer: Arc<dyn CallbackObserver> = instrumentation;
+    EventBus::with_diagnostics_and_observer(
+        BusConfig::default(),
+        Some(observer),
+        Some(callback_observer),
+    )
+}
+
+/// Stops new service work when the Shutdown notification is published.
+pub(super) fn cancel(events: &super::DesktopEvents) {
+    events.cancel_services();
+}
+
+/// Keeps diagnostics bounded while the shutdown drain releases service work.
+pub(super) fn shutdown(events: &super::DesktopEvents) {
+    events.cancel_services();
+}
 
 struct LoggingTelemetry;
 
 impl Telemetry for LoggingTelemetry {
     fn record(&self, event: Event) {
         tracing::info!(target: "axlauncher::telemetry", event = %event.name, "telemetry");
-    }
-}
-
-#[cfg(test)]
-impl DesktopEvents {
-    pub(crate) fn with_bus(bus: EventBus, runtime: &tokio::runtime::Handle) -> Self {
-        let (signals, _receiver) = tokio::sync::mpsc::channel(1);
-        Self::with_instrumentation(
-            bus,
-            runtime,
-            Instrumentation::new(Metrics::default(), signals),
-            crate::desktop::composition::DesktopDrivers::desktop(),
-        )
     }
 }
 
@@ -67,8 +75,8 @@ pub(super) async fn report_diagnostics(mut diagnostics: Diagnostics) {
 }
 
 pub(super) async fn report_instrumentation(
-    mut signals: tokio::sync::mpsc::Receiver<DiagnosticSignal>,
-    events: DesktopEvents,
+    mut signals: mpsc::Receiver<DiagnosticSignal>,
+    events: super::DesktopEvents,
 ) {
     let mut reported = HashSet::new();
     while let Some(signal) = signals.recv().await {
@@ -86,18 +94,6 @@ pub(super) async fn report_instrumentation(
         );
         let _ = events.publish(event);
     }
-}
-
-pub(super) fn start_bus(
-    instrumentation: Arc<Instrumentation>,
-) -> Result<(EventBus, Diagnostics), StartError> {
-    let observer: Arc<dyn BusObserver> = instrumentation.clone();
-    let callback_observer: Arc<dyn CallbackObserver> = instrumentation;
-    EventBus::with_diagnostics_and_observer(
-        BusConfig::default(),
-        Some(observer),
-        Some(callback_observer),
-    )
 }
 
 /// A diagnostic fact worth surfacing as a typed event.

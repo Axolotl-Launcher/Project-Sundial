@@ -46,6 +46,7 @@ const MAX_INSTALLER_CONTENTS: u64 = 256 * 1024 * 1024;
 const MAX_INSTALLER_ENTRY: u64 = 64 * 1024 * 1024;
 
 /// Reads `bytes` as an installer and returns the profile it describes.
+// no-trace: parses an installer archive into a loader profile; installation owns the operation span.
 pub(crate) fn parse(
     kind: LoaderKind,
     bytes: &[u8],

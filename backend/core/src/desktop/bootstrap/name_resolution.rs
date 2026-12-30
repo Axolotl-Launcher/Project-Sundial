@@ -24,11 +24,13 @@ impl Default for DnsHandle {
 }
 
 impl DnsHandle {
+    // no-trace: updates the session DNS preference.
     pub(crate) fn configure(&self, resolution: DnsResolution) {
         self.0
             .store(resolution == DnsResolution::System, Ordering::Release);
     }
 
+    // no-trace: reads the session DNS preference.
     pub(crate) fn resolution(&self) -> DnsResolution {
         if self.0.load(Ordering::Acquire) {
             DnsResolution::System
@@ -38,6 +40,7 @@ impl DnsHandle {
     }
 
     /// Associates this preference with the runtime that runs session work.
+    // no-trace: binds the DNS preference to a runtime identity.
     pub(crate) fn bind(&self, runtime: &Handle) -> DnsBinding {
         let id = runtime.id();
         SESSIONS
@@ -63,6 +66,7 @@ impl Drop for DnsBinding {
 }
 
 /// The DNS choice for the session running on the current Tokio runtime.
+// no-trace: reads the DNS preference for the current runtime.
 pub(crate) fn current() -> DnsResolution {
     let Ok(handle) = Handle::try_current() else {
         return DnsResolution::Doh;

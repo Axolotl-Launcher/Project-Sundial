@@ -3,7 +3,9 @@
 
 //! The tool list: search and filters, then one card per tool with its cover and Enter button.
 
-use super::{COVER_HEIGHT, COVER_WIDTH, FILTER_WIDTH, LabHome, TOOLS, Tool, category_key};
+use super::{
+    COVER_HEIGHT, COVER_WIDTH, FILTER_WIDTH, LabHome, SEARCH_MIN_WIDTH, TOOLS, Tool, category_key,
+};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -34,7 +36,7 @@ impl LabHome {
             .flex_wrap()
             .gap_2()
             .child(
-                div().flex_1().min_w(px(224.)).child(
+                div().flex_1().min_w(px(SEARCH_MIN_WIDTH)).child(
                     search_input(&self.search, false, false, cx)
                         .id("lab-search")
                         .w_full(),
@@ -93,11 +95,10 @@ impl LabHome {
             .icon(IconName::ChevronRight)
             .label(tr(cx, "lab.enter"))
             .on_click(cx.listener(move |this, _, _, cx| this.enter(tool, cx)));
-        let body = self.card_body(tool, enter, cx);
+        let body = self.card_body(tool, enter, star, cx);
         h_flex()
             .id(("lab-tool", tool as usize))
-            .relative()
-            .items_end()
+            .items_start()
             .gap_4()
             .p_4()
             .rounded_lg()
@@ -106,7 +107,6 @@ impl LabHome {
             .bg(surfaces.card)
             .child(cover)
             .child(body)
-            .child(div().absolute().top(px(16.)).right(px(16.)).child(star))
             .into_any_element()
     }
 
@@ -114,19 +114,29 @@ impl LabHome {
         &self,
         tool: Tool,
         enter: axlauncher_ui::Button,
+        star: axlauncher_ui::Button,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         v_flex()
             .flex_1()
             .min_w_0()
             .child(
-                Label::new(tr(cx, tool.title_key()))
-                    .text_lg()
-                    .font_weight(axlauncher_ui::FontWeight::BOLD)
-                    .truncate(),
+                h_flex()
+                    .items_start()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        Label::new(tr(cx, tool.title_key()))
+                            .min_w_0()
+                            .flex_1()
+                            .text_lg()
+                            .font_weight(axlauncher_ui::FontWeight::BOLD),
+                    )
+                    .child(star),
             )
             .child(
                 Label::new(tr(cx, tool.description_key()))
+                    .min_w_0()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground),
             )

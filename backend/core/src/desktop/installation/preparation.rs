@@ -10,6 +10,7 @@ use super::{
 
 impl InstallTarget {
     /// Shared installations exclude isolated runtimes and unsupported loaders.
+    // no-trace: projects a game into an install target; installation owns the operation span.
     pub fn for_game(game: &super::Game) -> Option<Self> {
         if game.is_runtime_isolated() {
             return None;

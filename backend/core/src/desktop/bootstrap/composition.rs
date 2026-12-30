@@ -88,16 +88,19 @@ pub enum DownloadEngineHandle {
 
 impl DownloadEngineHandle {
     /// Opts in to the process-wide engine used by standalone callers.
+    // no-trace: constructs a download-engine handle; operations trace on the engine.
     pub fn shared() -> Self {
         Self::Shared(DownloadEngine::shared())
     }
 
     /// An isolated engine for a session with its own policy.
+    // no-trace: constructs an owned download-engine handle; operations trace on the engine.
     pub fn owned(engine: DownloadEngine) -> Self {
         Self::Owned(Arc::new(engine))
     }
 
     /// The engine behind this handle.
+    // no-trace: accesses the download engine behind the handle.
     pub fn engine(&self) -> &DownloadEngine {
         match self {
             Self::Shared(engine) => engine,
@@ -121,6 +124,7 @@ pub struct DesktopDrivers {
 
 impl DesktopDrivers {
     /// Host-backed drivers with a download engine owned by this session.
+    // no-trace: builds host-backed session drivers; operations trace at the call boundary.
     pub fn desktop() -> Self {
         Self {
             clock: Arc::new(SystemClock),
@@ -143,18 +147,21 @@ impl DesktopDrivers {
     }
 
     /// Uses the given clock.
+    // no-trace: builder setter for the session clock.
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;
         self
     }
 
     /// Uses the given Java launcher.
+    // no-trace: builder setter for the Java launcher.
     pub fn with_java(mut self, java: Arc<dyn Java + Send + Sync>) -> Self {
         self.java = Some(java);
         self
     }
 
     /// Supervises launched games through the provided process driver.
+    // no-trace: builder setter for the process driver.
     pub fn with_process(
         mut self,
         process: impl for<'a> Fn(GameLaunch<'a>) -> ProcessResult<'a> + Send + Sync + 'static,
@@ -164,6 +171,7 @@ impl DesktopDrivers {
     }
 
     /// Supplies the Java discovery candidates and environment for this session.
+    // no-trace: builder setter for Java discovery.
     pub fn with_java_discovery(
         mut self,
         discover: impl Fn() -> (Vec<PathBuf>, axlauncher_launch::SystemJava) + Send + Sync + 'static,
@@ -177,17 +185,20 @@ impl DesktopDrivers {
     }
 
     /// Uses the given download engine handle.
+    // no-trace: builder setter for the download engine handle.
     pub fn with_downloads(mut self, downloads: DownloadEngineHandle) -> Self {
         self.downloads = downloads;
         self
     }
 
     /// Uses an isolated download engine with the given policy.
+    // no-trace: builder setter for download preferences.
     pub fn with_download_policy(self, policy: DownloadPolicy) -> Self {
         self.with_downloads(DownloadEngineHandle::owned(DownloadEngine::new(policy)))
     }
 
     /// Builds session networks with the given factory.
+    // no-trace: builder setter for the network factory.
     pub fn with_network(
         mut self,
         network: impl Fn(&MirrorSettings, DnsResolution) -> Result<ReqwestNetwork, String>
@@ -204,6 +215,7 @@ impl DesktopDrivers {
     }
 
     /// The session's current wall-clock time.
+    // no-trace: reads the session clock.
     pub fn now(&self) -> SystemTime {
         self.clock.now()
     }
@@ -221,11 +233,13 @@ impl DesktopDrivers {
     }
 
     /// The download engine.
+    // no-trace: accesses the session download engine.
     pub fn downloads(&self) -> &DownloadEngine {
         self.downloads.engine()
     }
 
     /// Builds a network client for the given mirror and DNS settings.
+    // no-trace: accesses the session network factory.
     pub fn network(
         &self,
         mirrors: &MirrorSettings,
@@ -293,6 +307,7 @@ impl DesktopDrivers {
     }
 
     /// The DNS choice active for this session's content and worker clients.
+    // no-trace: reads the session DNS preference.
     pub fn dns_resolution(&self) -> DnsResolution {
         self.dns()
     }
@@ -312,16 +327,19 @@ pub struct DesktopComposition {
 
 impl DesktopComposition {
     /// A desktop session for the given data directory and default drivers.
+    // no-trace: constructs the desktop composition around a data root.
     pub fn desktop(paths: io::Result<DataDir>) -> Self {
         Self::with_drivers(paths, DesktopDrivers::desktop())
     }
 
     /// A desktop session with the given drivers.
+    // no-trace: builder setter for session drivers.
     pub fn with_drivers(paths: io::Result<DataDir>, drivers: DesktopDrivers) -> Self {
         Self { paths, drivers }
     }
 
     /// Replaces the session's drivers.
+    // no-trace: accesses the session drivers.
     pub fn drivers(mut self, drivers: DesktopDrivers) -> Self {
         self.drivers = drivers;
         self

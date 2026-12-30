@@ -26,6 +26,13 @@ type CatalogCache = Mutex<Option<Arc<Catalog<AuthHttp>>>>;
 static DOH_CATALOG: CatalogCache = Mutex::new(None);
 static SYSTEM_CATALOG: CatalogCache = Mutex::new(None);
 
+/// Drops cached clients so a later desktop session resolves them again.
+pub(super) fn clear_caches() {
+    for cache in [&DOH_CATALOG, &SYSTEM_CATALOG] {
+        *cache.lock().unwrap_or_else(|error| error.into_inner()) = None;
+    }
+}
+
 pub(crate) fn cached_catalog<N: AuthNetwork>(
     cache: &Mutex<Option<Arc<Catalog<N>>>>,
     key: Result<&ApiKey, CatalogError>,

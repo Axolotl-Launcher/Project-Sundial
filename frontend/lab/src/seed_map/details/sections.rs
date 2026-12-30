@@ -11,7 +11,8 @@ use axlauncher_core::desktop::seed_map::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, IconName, Label, SurfaceLevels, div, h_flex, v_flex,
+    ActiveTheme, AnyElement, App, Context, IconName, Label, SurfaceLevels, code_block, code_tag,
+    div, h_flex, motion, px, v_flex,
 };
 
 /// The original's capability rows, in display order.
@@ -134,7 +135,6 @@ fn capability_names(rows: &[(bool, &'static str)], on: bool, cx: &App) -> Vec<&'
 
 /// Rotation, mirror and variant rows of the overview's definition list.
 fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) -> Vec<AnyElement> {
-    let muted = cx.theme().muted_foreground;
     let mut facts = Vec::new();
     if labels::has_rotation(kind) {
         let value = Label::new(labels::rotation(variant.rotation, cx)).into_any_element();
@@ -149,8 +149,12 @@ fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) 
         .map(|piece| piece.name.clone())
         .collect::<Vec<_>>();
     if let Some((name, id)) = labels::variant(kind, variant, &names, cx) {
-        let ids = id.map(|id| Label::new(id).text_xs().text_color(muted));
-        let value = v_flex().min_w_0().child(Label::new(name)).children(ids);
+        let ids = id.map(|id| code_tag("structure-variant-id", id, cx));
+        let value = v_flex()
+            .min_w_0()
+            .gap_1()
+            .child(Label::new(name))
+            .children(ids);
         facts.extend(fact(
             tr(cx, "seed-map.details.variant").into(),
             value.into_any_element(),
@@ -313,11 +317,11 @@ impl Inspector {
             .children(notes.into_iter().map(|note| Label::new(note).id(note)))
             .child(technical)
             .when(self.technical_open, |footer| {
-                footer.child(
-                    Label::new(self.technical(insight))
-                        .id("structure-technical-text")
-                        .text_xs(),
-                )
+                footer.child(motion::unfold_above(
+                    code_block("structure-technical-text", self.technical(insight), cx),
+                    "structure-technical-block",
+                    px(8.),
+                ))
             })
             .into_any_element()
     }

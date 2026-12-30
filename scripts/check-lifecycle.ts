@@ -25,6 +25,7 @@ import {
   type LifecycleRegistry,
   type LifecycleService,
   type Phase,
+  type Residency,
 } from "./lifecycle-registry.ts";
 import {
   declaredTypes,
@@ -36,12 +37,14 @@ import {
   stripRustNoise,
   trackedRustFiles,
 } from "./lifecycle-rust.ts";
+import { checkResidency } from "./lifecycle-residency.ts";
 
 export interface RepositoryReport {
   readonly problems: string[];
   readonly services: number;
   readonly exclusions: number;
   readonly unboundedWaits: number;
+  readonly residency: Readonly<Record<Residency, number>>;
 }
 
 function trackedFiles(root: string): string[] {
@@ -332,12 +335,15 @@ export function checkRepository(root: string): RepositoryReport {
     }
   }
   const parameters = readParameters(root, problems);
+  const residency: Record<Residency, number> = { resident: 0, "on-demand": 0, transient: 0 };
   const modules = [
     ...registry.services.flatMap((service) => service.modules),
     ...registry.exclusions.flatMap((exclusion) => exclusion.modules),
   ];
   for (const service of registry.services) {
     checkService(service, files, tracked, sources, declarations, parameters, problems);
+    checkResidency(service, sources, problems);
+    residency[service.residency] += 1;
   }
   for (const exclusion of registry.exclusions) {
     checkExclusion(exclusion, files, tracked, problems);
@@ -350,6 +356,7 @@ export function checkRepository(root: string): RepositoryReport {
     services: registry.services.length,
     exclusions: registry.exclusions.length,
     unboundedWaits: registry.unboundedWaits.length,
+    residency,
   };
 }
 
@@ -363,7 +370,7 @@ function main(): number {
     return 1;
   }
   console.log(
-    `Lifecycle registry check passed: ${String(report.services)} services, ${String(report.exclusions)} exclusions, ${String(report.unboundedWaits)} unbounded waits.`,
+    `Lifecycle registry check passed: ${String(report.services)} services (${String(report.residency.resident)} resident, ${String(report.residency["on-demand"])} on-demand, ${String(report.residency.transient)} transient), ${String(report.exclusions)} exclusions, ${String(report.unboundedWaits)} unbounded waits.`,
   );
   return 0;
 }

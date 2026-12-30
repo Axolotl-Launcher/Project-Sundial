@@ -37,6 +37,7 @@ impl DesktopAiServer {
     /// download-source/DNS preferences. Each refresh call applies the
     /// `DownloadOptions` it receives, so later settings changes reach the next
     /// request.
+    // no-trace: constructs the catalog client and captures session drivers; refresh calls own their operations.
     pub fn bind(
         data: &DataRoot,
         options: &DownloadOptions,
@@ -87,6 +88,7 @@ impl DesktopAiServer {
         self.inner.select_provider(key, requested, config)
     }
 
+    // no-trace: delegates to the inner AiServer refresh; the catalog operation owns its span.
     pub fn refresh_index(
         &self,
         runtime: &DesktopRuntime,
@@ -98,6 +100,7 @@ impl DesktopAiServer {
             .map_err(|error| AiError::Network(error.to_string()))?
     }
 
+    // no-trace: delegates to the inner AiServer refresh; the catalog operation owns its span.
     pub fn refresh_provider(
         &self,
         runtime: &DesktopRuntime,
@@ -110,6 +113,7 @@ impl DesktopAiServer {
             .map_err(|error| AiError::Network(error.to_string()))?
     }
 
+    // no-trace: delegates to the inner AiServer refresh; the catalog operation owns its span.
     pub fn refresh_all(
         &self,
         runtime: &DesktopRuntime,

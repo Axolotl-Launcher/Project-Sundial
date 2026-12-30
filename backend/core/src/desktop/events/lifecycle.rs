@@ -20,6 +20,7 @@ use axlauncher_worker::Images;
 
 const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
 const RUNTIME_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+const ACCOUNT_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Completion of the ordered desktop drain and worker reaping.
 pub struct DesktopShutdown {
@@ -156,6 +157,7 @@ pub struct DesktopLifecycle {
 
 impl DesktopLifecycle {
     /// Starts dispatch and observes the desktop bootstrap.
+    // no-trace: starts dispatch; the event pipeline owns operation spans.
     pub fn start() -> Result<Self, DesktopEventStartupError> {
         Self::start_with_drivers(crate::desktop::composition::DesktopDrivers::desktop())
     }
@@ -226,6 +228,7 @@ impl DesktopLifecycle {
             .inc();
         tracing::info!("desktop shutdown requested");
         self.events.close_commands();
+        self.events.run_shutdown_hooks();
         self.events.close_background();
         self.worker_events.close();
         self.events.close_downloads();
@@ -248,11 +251,41 @@ impl Drop for DesktopLifecycle {
     }
 }
 
+async fn shutdown_bus(bus: &EventBus) {
+    let closing = notification(Stage::Shutdown, StageStatus::Closing);
+    let _ = bus.close_with(closing);
+    if !bus.shutdown().await {
+        tracing::warn!("desktop event bus shutdown reached its deadline before all scopes drained");
+    }
+}
+
 fn join_accounts(thread: Option<JoinHandle<()>>) {
-    if let Some(thread) = thread
-        && thread.join().is_err()
-    {
-        tracing::error!("Account service failed during shutdown");
+    let Some(thread) = thread else {
+        return;
+    };
+    let (done, wait) = completion::channel();
+    let watcher = thread::Builder::new()
+        .name("accounts-join".into())
+        .spawn(move || {
+            let failed = thread.join().is_err();
+            let _ = done.send(failed);
+        });
+    if let Err(error) = watcher {
+        tracing::error!(%error, "could not start account service join watcher");
+        return;
+    }
+    match wait.recv_timeout(ACCOUNT_JOIN_TIMEOUT) {
+        Ok(true) => tracing::error!("Account service failed during shutdown"),
+        Ok(false) => {}
+        Err(completion::RecvTimeoutError::Timeout) => {
+            tracing::warn!(
+                timeout = ?ACCOUNT_JOIN_TIMEOUT,
+                "account service did not stop within the shutdown budget"
+            );
+        }
+        Err(completion::RecvTimeoutError::Disconnected) => {
+            tracing::error!("account service join watcher stopped unexpectedly");
+        }
     }
 }
 struct Dispatch {
@@ -260,6 +293,7 @@ struct Dispatch {
     bus: EventBus,
     events: DesktopEvents,
     reporter: tokio::task::JoinHandle<()>,
+    instrumentation_reporter: tokio::task::JoinHandle<()>,
 }
 
 impl Dispatch {
@@ -287,40 +321,48 @@ impl Dispatch {
             drivers,
         );
         let reporter = runtime.spawn(report_diagnostics(diagnostics));
-        drop(runtime.spawn(report_instrumentation(signals_rx, events.clone())));
+        let instrumentation_reporter =
+            runtime.spawn(report_instrumentation(signals_rx, events.clone()));
         Ok((
             Self {
                 runtime,
                 bus,
                 events: events.clone(),
                 reporter,
+                instrumentation_reporter,
             },
             events,
         ))
     }
 
-    fn close(&self) {
-        let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
-        let _ = self.bus.close_with(shutdown);
-    }
-
     fn drain(self, after_flush: impl FnOnce(&EventBus)) {
+        let Self {
+            runtime,
+            bus,
+            events,
+            reporter,
+            instrumentation_reporter,
+        } = self;
+        super::observability::shutdown(&events);
         tracing::debug!("draining desktop rooms and accounts");
         // An interrupted room can need account credentials to reconcile its tunnel.
-        self.events.drain_rooms();
-        join_accounts(self.events.stop_accounts());
+        events.drain_rooms();
+        join_accounts(events.stop_accounts());
         tracing::debug!("draining desktop commands and events");
-        self.runtime.block_on(async {
-            self.events.drain_commands().await;
-            self.close();
-            self.bus.shutdown().await;
+        let drain_events = events.clone();
+        let drain_bus = bus.clone();
+        runtime.block_on(async move {
+            drain_events.drain_commands().await;
+            super::observability::cancel(&drain_events);
+            shutdown_bus(&drain_bus).await;
+            super::join_reporter(reporter).await;
+            instrumentation_reporter.abort();
         });
-        let _ = self.runtime.block_on(self.reporter);
-        after_flush(&self.bus);
+        after_flush(&bus);
+        crate::desktop::content_catalog::terminal();
         tracing::debug!("stopping the desktop runtime");
         let deadline = Instant::now() + RUNTIME_STOP_TIMEOUT;
-        let desktop = self.events.runtime();
-        let runtime = self.runtime;
+        let desktop = events.runtime();
         let drained = runtime.block_on(async {
             tokio::time::timeout_at(deadline.into(), desktop.drain_local_reads()).await
         });

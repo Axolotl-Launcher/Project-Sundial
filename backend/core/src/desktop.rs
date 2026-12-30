@@ -179,6 +179,7 @@ impl DesktopRuntime {
 
     /// Runs disposable work on the shared executor. Closing the session or
     /// dropping the caller cancels the task.
+    // no-trace: spawns disposable session work; the caller owns the operation span.
     pub(crate) async fn background<T: Send + 'static>(
         &self,
         operation: impl Future<Output = T> + Send + 'static,
@@ -217,6 +218,7 @@ impl DesktopRuntime {
     ///
     /// The future runs on the calling thread, while tasks it spawns, such as
     /// pooled HTTP connections, live on the shared runtime and outlive the call.
+    // no-trace: drives a future on the session runtime; the operation owns its span.
     pub(crate) fn drive_owner_work<T>(&self, operation: impl Future<Output = T>) -> T {
         self.handle.block_on(operation)
     }

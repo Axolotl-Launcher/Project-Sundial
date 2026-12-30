@@ -127,6 +127,7 @@ pub struct Command {
 }
 
 impl Command {
+    // no-trace: constructs an installation command with caller-held locks.
     pub fn new(
         target: Target,
         network: ReqwestNetwork,

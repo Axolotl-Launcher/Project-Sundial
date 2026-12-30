@@ -78,6 +78,7 @@ impl Library {
         reason = "Pre-1.19 manifests resolve native classifier downloads from downloads.classifiers or derived Maven paths",
         remove_when = "Minecraft versions prior to 1.19 and loaders using legacy natives maps are dropped"
     )]
+    // no-trace: pure artifact metadata projection; no I/O or span context.
     pub fn classifier_artifact(&self, classifier: &str) -> Option<Artifact> {
         const MOJANG_MAVEN: &str = "https://libraries.minecraft.net";
         let derive_path = || {
@@ -146,6 +147,7 @@ fn classifier(name: &str) -> Option<&str> {
 ///
 /// The rule is shared with the loader providers, which address their own
 /// artifacts the same way, so it lives in the domain crate.
+// no-trace: pure coordinate-to-path projection; no I/O or span context.
 pub fn maven_path(coordinate: &str) -> Option<PathBuf> {
     crate::maven::path(coordinate)
 }

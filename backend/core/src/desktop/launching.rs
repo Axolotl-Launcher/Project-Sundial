@@ -19,7 +19,7 @@ use axlauncher_storage::DataDir;
 use super::{
     content::DirectoryHold,
     data::DataRoot,
-    events::DesktopEvents,
+    events::{DesktopEvents, ShutdownHook},
     instance_model::Instance,
     java,
     settings::{DownloadOptions, SettingsSnapshot},
@@ -197,11 +197,13 @@ pub struct LaunchAttempt {
     observation: Option<observe::Observation>,
     control: LaunchControl,
     events: DesktopEvents,
+    _shutdown: ShutdownHook,
     _running: DirectoryHold,
     _shared: Option<DirectoryHold>,
 }
 
 impl LaunchAttempt {
+    // no-trace: reserves launch identity and a shutdown hook; the launched operation traces itself.
     /// Reserves the attempt identity before the view subscribes to its events.
     pub fn begin(mut job: LaunchJob, events: &DesktopEvents) -> Result<Self, ReserveError> {
         let attempt = uuid::Uuid::new_v4();
@@ -211,14 +213,28 @@ impl LaunchAttempt {
         let shared = (job.instance_directory() != job.instance_folder())
             .then(|| events.hold_launch_directory(job.instance_folder()))
             .transpose()?;
+        let control = LaunchControl::default();
+        if events.services_shutdown().is_cancelled() {
+            control.stop();
+        }
+        let shutdown = events.register_shutdown({
+            let control = control.clone();
+            move || control.stop()
+        });
         Ok(Self {
             job,
             observation: Some(observe::Observation::new(events, scope, terminal)),
-            control: LaunchControl::default(),
+            control,
             events: events.clone(),
+            _shutdown: shutdown,
             _running: running,
             _shared: shared,
         })
+    }
+
+    /// Stops this launch attempt during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.control.stop();
     }
 
     pub fn scope(&self) -> EventScope {
@@ -248,6 +264,9 @@ impl LaunchAttempt {
     }
 
     pub fn run(self, player: Player, options: DownloadOptions) -> Result<(), LaunchFailure> {
+        if self.events.services_shutdown().is_cancelled() {
+            self.shutdown();
+        }
         let trace = self
             .observation
             .as_ref()

@@ -224,6 +224,7 @@ impl StageHandle {
         }
     }
 
+    // no-trace: builds a stage downloader bound to task progress and cancellation.
     pub fn downloader(&self, options: &DownloadOptions) -> StageDownloader {
         StageDownloader::new(
             minecraft(options, self.task.inner.drivers.clone()),
@@ -241,6 +242,7 @@ impl StageHandle {
         .with_cancellation(self.task.cancellation())
     }
 
+    // no-trace: builds a pack downloader bound to task progress and cancellation.
     pub fn pack_downloader(&self, origins: PackOrigins) -> StageDownloader {
         use super::download_transport::{Downloads, Route};
         let drivers = &self.task.inner.drivers;

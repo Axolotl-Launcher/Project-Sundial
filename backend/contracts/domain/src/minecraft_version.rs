@@ -18,10 +18,12 @@ pub use library::{Artifact, Library, LibraryDownloads, maven_path};
 pub struct VersionDocument(Vec<u8>);
 
 impl VersionDocument {
+    // no-trace: pure document wrapper constructor; no I/O or span context.
     pub fn new(bytes: Vec<u8>) -> Self {
         Self(bytes)
     }
 
+    // no-trace: pure byte accessor; no I/O or span context.
     pub fn persistence_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -190,11 +192,13 @@ impl LaunchProfile {
     /// A loader's profile names the vanilla jar here, because the loader's own
     /// code arrives on the classpath and the game jar stays the one Mojang
     /// shipped. A document without the field runs from its own folder.
+    // no-trace: pure profile projection; no I/O or span context.
     pub fn jar_id(&self) -> &str {
         self.jar.as_deref().unwrap_or(&self.id)
     }
 
     /// Whether the resolved launch libraries include OptiFine.
+    // no-trace: pure query over in-memory libraries; no I/O or span context.
     pub fn uses_optifine(&self) -> bool {
         self.libraries.iter().any(|library| {
             library
@@ -235,6 +239,7 @@ pub enum ValueOrValues {
 }
 
 impl ValueOrValues {
+    // no-trace: pure slice projection; no I/O or span context.
     pub fn as_slice(&self) -> &[String] {
         match self {
             Self::One(value) => std::slice::from_ref(value),

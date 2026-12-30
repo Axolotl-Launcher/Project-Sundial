@@ -13,8 +13,9 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, CheckboxState, Context, DesignIcon, IconName, Label,
-    QuietSwitch, ScrollableElement, SurfaceLevels, Window, div, h_flex, img, px, quiet_checkbox,
-    quiet_popover_at, quiet_tooltip, secondary_button, square_icon_button, text_input, v_flex,
+    QuietSwitch, ScrollableElement, SurfaceLevels, TagKind, Window, div, h_flex, img, motion, px,
+    quiet_checkbox, quiet_popover_at, quiet_tooltip, secondary_button, square_icon_button, tag,
+    text_input, v_flex,
 };
 use std::collections::BTreeSet;
 
@@ -273,17 +274,16 @@ impl SeedMap {
             .filter(|b| self.highlight.selected.contains(&b.id))
             .count();
         let active = category.dimension() == self.dimension;
-        let tag = div()
-            .px_1p5()
-            .rounded_sm()
-            .text_xs()
-            .border_1()
-            .border_color(surfaces.border)
-            .when(active, |tag| {
-                tag.text_color(cx.theme().primary)
-                    .border_color(cx.theme().primary)
-            })
-            .child(dimension_label(category.dimension(), cx));
+        let dimension_tag = tag(
+            ("biome-group-dimension", index),
+            if active {
+                TagKind::Primary
+            } else {
+                TagKind::Neutral
+            },
+            dimension_label(category.dimension(), cx),
+            cx,
+        );
         let header = h_flex()
             .id(("map-biome-group", index))
             .gap_2()
@@ -306,16 +306,21 @@ impl SeedMap {
                     .text_sm()
                     .font_weight(axlauncher_ui::FontWeight::BOLD),
             )
-            .child(tag)
+            .child(dimension_tag)
             .child(div().flex_1())
-            .child(
-                Label::new(format!("{chosen}/{}", members.len()))
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground),
-            );
+            .child(tag(
+                ("biome-group-count", index),
+                TagKind::Count,
+                format!("{chosen}/{}", members.len()),
+                cx,
+            ));
         let mut group = v_flex().id(("map-biome-group-body", index)).child(header);
         if open {
-            group = group.child(self.biome_grid(members, window, cx));
+            group = group.child(motion::unfold_above(
+                div().child(self.biome_grid(members, window, cx)),
+                ("map-biome-group-grid", index),
+                px(8.),
+            ));
         }
         group.into_any_element()
     }

@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axlauncher_scheduler::{
     CallbackOptions, EventEnvelope, EventId, EventMetadata, EventPayload, EventScope, Reply,
@@ -159,10 +159,18 @@ impl BackendScheduler {
         self.shared.drained.notify_waiters();
     }
 
-    /// Resolves once closed and every admitted command has replied.
-    pub async fn drained(&self) {
+    /// Waits up to `timeout` for every admitted command to reply after closing.
+    pub async fn drained(&self, timeout: Duration) {
         let shared = Arc::clone(&self.shared);
-        shared.drained().await;
+        if tokio::time::timeout(timeout, shared.drained())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                ?timeout,
+                "scheduler lanes did not drain within the shutdown budget"
+            );
+        }
     }
     pub fn limits(&self) -> Limits {
         self.shared.limits

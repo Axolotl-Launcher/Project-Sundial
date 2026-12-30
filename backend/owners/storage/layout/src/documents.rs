@@ -185,6 +185,7 @@ impl ManagedFile<'_> {
         self.path(Path::new(""))
     }
 
+    // no-trace: pure managed-file path projection.
     pub fn path(self, directory: &Path) -> PathBuf {
         match self {
             Self::PartialDownload(name) => partial_path(directory, name, false),

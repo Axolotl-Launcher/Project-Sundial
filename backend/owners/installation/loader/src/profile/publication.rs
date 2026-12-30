@@ -7,6 +7,7 @@ use axlauncher_domain::minecraft_version::VersionDocument;
 use serde_json::{Map, Value};
 
 /// Composes a native launcher's persisted document, preserving external fields.
+// no-trace: composes a native version document; installation owns the operation span.
 pub fn native_version_document(
     vanilla: &[u8],
     loader: &VersionDocument,

@@ -31,6 +31,7 @@ impl<'a> InstallerCache<'a> {
     }
 
     /// Installed Forge and NeoForge outputs verified from the available installer recipe.
+    // no-trace: verifies cached installer outputs; installation owns the operation span.
     pub fn verify(
         &self,
         folder: &str,

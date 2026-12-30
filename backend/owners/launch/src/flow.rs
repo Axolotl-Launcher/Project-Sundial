@@ -195,6 +195,7 @@ impl std::error::Error for FlowError {
 ///
 /// The steps run in a fixed order: the host target, the version document, the
 /// Java executable, the natives, the command, and finally the launcher port.
+// no-trace: delegates to the observed launch flow; desktop launching owns the operation span.
 pub async fn launch(
     java: &dyn Java,
     launcher: &impl Launcher,
@@ -205,6 +206,7 @@ pub async fn launch(
 }
 
 /// Starts Minecraft with a session already resolved by the caller.
+// no-trace: delegates to the observed launch flow; desktop launching owns the operation span.
 pub async fn launch_with_session(
     java: &dyn Java,
     launcher: &impl Launcher,
@@ -222,6 +224,7 @@ pub async fn launch_with_session(
     .await
 }
 
+// no-trace: runs the launch steps; desktop launching owns the operation span.
 pub async fn launch_observed(
     java: &dyn Java,
     launcher: &impl Launcher,
@@ -283,12 +286,14 @@ fn prepare_game_language(request: &LaunchRequest, version: &Version) -> Result<(
 }
 
 /// Builds the command without extracting natives or launching the game.
+// no-trace: delegates to the preview flow; desktop launching owns the operation span.
 pub fn preview(java: &dyn Java, request: &LaunchRequest) -> Result<LaunchCommand, FlowError> {
     let session = Session::offline(request.player_name.clone());
     preview_with_session(java, request, &session)
 }
 
 /// Builds a diagnostic command with any Minecraft access token redacted.
+// no-trace: delegates to the preview flow; desktop launching owns the operation span.
 pub fn preview_with_session(
     java: &dyn Java,
     request: &LaunchRequest,
@@ -308,6 +313,7 @@ pub fn preview_with_session(
 }
 
 /// Inspects the local version even when its matching Java runtime is unavailable.
+// no-trace: reads and resolves a local version; desktop launching owns the operation span.
 pub fn inspect_version(
     java: &dyn Java,
     request: &LaunchRequest,

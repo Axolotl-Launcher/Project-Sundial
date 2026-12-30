@@ -129,6 +129,7 @@ impl From<SchedulerError> for CatalogQueryError {
     }
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn minecraft_versions(
     events: &DesktopEvents,
     options: DownloadOptions,
@@ -154,6 +155,7 @@ async fn read_minecraft_versions(
     ))
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn loader_versions(
     events: &DesktopEvents,
     options: DownloadOptions,

@@ -32,6 +32,7 @@ pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<Lo
 }
 
 /// The capabilities the adapter for `kind` declares, or why this build has none.
+// no-trace: constructs a probe adapter to report declared capabilities.
 pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     struct CapabilityProbe;
 

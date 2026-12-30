@@ -28,17 +28,15 @@ use super::workspace_relocation::WorkspaceRelocationClient;
 
 /// Timeout for loading the launcher data root.
 const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
-
 #[path = "desktop/bootstrap/maintenance.rs"]
 mod maintenance;
-
 impl DesktopComposition {
     /// Starts desktop dispatch and bootstraps Core with the session's drivers.
+    // no-trace: starts desktop dispatch and bootstrap; lifecycle stages own the startup observations.
     pub fn start(self) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {
         let (paths, drivers) = self.into_parts();
         let mut lifecycle = DesktopLifecycle::start_with_drivers(drivers)?;
-        let snapshot = initialize(&mut lifecycle, paths);
-        Ok((snapshot, lifecycle))
+        Ok((initialize(&mut lifecycle, paths), lifecycle))
     }
 }
 
@@ -208,6 +206,7 @@ impl EventPayload for DataRootRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Resolves the directory and reads its snapshot off the desktop event executor.
 pub fn load_data_root(
     events: &DesktopEvents,
@@ -216,13 +215,18 @@ pub fn load_data_root(
     let DataRootRequest::Reload(data) = &request;
     let scope = events.root_events(data.identity()).scope().event_scope();
     let worker = events.clone();
+    let stop = events.services_shutdown();
     events.query(
         EventEnvelope::new(scope, EventOrigin::User, request),
         CallbackOptions::new("load-data-root", 0, LOAD_DATA_ROOT_TIMEOUT),
         move |request| async move {
-            tokio::task::spawn_blocking(move || read_data_root(request, &worker))
-                .await
-                .map_err(io::Error::other)?
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => Err(SchedulerError::Cancelled.into()),
+                result = tokio::task::spawn_blocking(move || read_data_root(request, &worker)) => {
+                    result.map_err(io::Error::other)?
+                }
+            }
         },
     )
 }
@@ -272,6 +276,7 @@ pub fn content_client(events: &DesktopEvents) -> ContentClient {
     ContentClient::new(events)
 }
 
+// no-trace: runs startup stages through the lifecycle observer; lifecycle stages own the observations.
 pub(crate) fn initialize(
     lifecycle: &mut DesktopLifecycle,
     paths: io::Result<DataDir>,
@@ -283,9 +288,7 @@ pub(crate) fn initialize(
     };
     let settings = match load_startup_settings(&paths) {
         Ok(settings) => settings,
-        Err(error) => {
-            return finish_startup(lifecycle, failed_startup(error), Some(paths));
-        }
+        Err(error) => return finish_startup(lifecycle, failed_startup(error), Some(paths)),
     };
     let pending = settings.pending_workspace().cloned();
     let state = match pending {

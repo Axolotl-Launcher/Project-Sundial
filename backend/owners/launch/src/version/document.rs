@@ -63,6 +63,7 @@ impl std::error::Error for VersionError {
 }
 
 /// Reads the version document in a game tree without resolving its parents.
+// no-trace: reads a local version document; desktop launching owns the operation span.
 pub fn load(game: &GameDir, id: &str) -> Result<Version, VersionError> {
     let version: Version = read_document(game, id)?;
     for candidate in [
@@ -106,6 +107,7 @@ pub fn read_document<T: serde::de::DeserializeOwned>(
 }
 
 /// The canonical document or the single JSON file in a renamed Minecraft folder.
+// no-trace: resolves a local version document path; desktop launching owns the operation span.
 pub fn document_path(game: &GameDir, id: &str) -> Result<PathBuf, VersionError> {
     if !is_version_id(id) {
         return Err(VersionError::InvalidId { id: id.to_owned() });

@@ -11,6 +11,7 @@ use axlauncher_storage::{AssetPath, GameDir, VersionPath};
 
 use super::Version;
 
+// no-trace: reads an in-memory asset index projection; desktop launching owns the operation span.
 pub(crate) fn assets_index_id(version: &Version) -> String {
     version
         .asset_index
@@ -32,6 +33,7 @@ fn legacy_assets_id(version: &Version) -> Option<String> {
 ///
 /// A document without logging needs no argument, and neither does one whose
 /// file has not been downloaded: the game then logs with its built-in default.
+// no-trace: resolves a local logging argument; desktop launching owns the operation span.
 pub(crate) fn logging_argument(version: &Version, game_root: &GameDir) -> Option<String> {
     let client = version.logging.as_ref()?.client.as_ref()?;
     let path = game_root.version_path(&client.file.id, VersionPath::LogConfig);
@@ -50,6 +52,7 @@ pub(crate) fn logging_argument(version: &Version, game_root: &GameDir) -> Option
     reason = "Minecraft 1.7.2 and older read ${game_assets} from a reconstructed flat virtual or resources directory",
     remove_when = "Minecraft versions prior to 1.7.3 are dropped"
 )]
+// no-trace: resolves a local legacy asset tree; desktop launching owns the operation span.
 pub(crate) fn flat_assets(
     game_root: &GameDir,
     game_directory: &Path,

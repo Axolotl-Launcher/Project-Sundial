@@ -99,7 +99,6 @@ impl<C: Command, F: Finalizer<C>> Clone for Pipeline<C, F> {
         }
     }
 }
-
 impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
     pub fn builder(backend: &crate::BackendScheduler, finalizer: F) -> Builder<C, F> {
         Builder {
@@ -108,12 +107,14 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
             finalizer: Arc::new(finalizer),
         }
     }
-
     pub fn submit(&self, command: EventEnvelope<C>) -> Reply<C::Output, C::Error> {
         self.enqueue(command, Cancellation::default(), None)
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
-
+    /// Stops admitting commands when the owning desktop service shuts down.
+    pub fn shutdown(&self) {
+        self.backend.close();
+    }
     /// Admits a cancellable command only if its reliable slots are available.
     pub fn submit_cancellable(
         &self,
