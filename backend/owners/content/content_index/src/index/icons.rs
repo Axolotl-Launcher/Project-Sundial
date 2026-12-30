@@ -10,66 +10,11 @@ use axlauncher_storage::{AtomicFile, ManagedFile};
 use md5::{Digest, Md5};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::icon_cache::{
+    CachedIcon, InvalidIcon, check_cached_icon, discard_icon, icon_path, remove_icon,
+};
+pub use super::icon_cache::{IconFormat, PreparedIcon};
 use crate::{IndexError, IndexSession};
-
-mod validation;
-
-use validation::{CachedIcon, InvalidIcon, check_cached_icon, discard_icon};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconFormat {
-    Png,
-    Jpeg,
-    Gif,
-    Webp,
-}
-
-impl IconFormat {
-    const ALL: [Self; 4] = [Self::Png, Self::Jpeg, Self::Gif, Self::Webp];
-
-    /// Image formats accepted for project icons, identified by their signatures.
-    pub fn sniff(bytes: &[u8]) -> Option<Self> {
-        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Some(Self::Png);
-        }
-        if bytes.starts_with(b"\xff\xd8\xff") {
-            return Some(Self::Jpeg);
-        }
-        if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-            return Some(Self::Gif);
-        }
-        (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")).then_some(Self::Webp)
-    }
-
-    fn extension(self) -> &'static str {
-        match self {
-            Self::Png => "png",
-            Self::Jpeg => "jpg",
-            Self::Gif => "gif",
-            Self::Webp => "webp",
-        }
-    }
-
-    fn stored(extension: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|format| format.extension() == extension)
-    }
-}
-
-pub enum PreparedIcon {
-    Image(IconFormat, Vec<u8>),
-    Refused,
-}
-
-impl PreparedIcon {
-    pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        match IconFormat::sniff(&bytes) {
-            Some(format) => Self::Image(format, bytes),
-            None => Self::Refused,
-        }
-    }
-}
 
 impl IndexSession<'_> {
     // no-trace: index-session icon reuse check; refresh callers own the catalog and network spans.
@@ -139,6 +84,7 @@ impl IndexSession<'_> {
         self.write(|transaction, _| discard_icon(transaction, self.icons(), &item))
     }
 
+    // no-trace: index-session icon persistence; catalog refresh callers own the operation span.
     pub fn store_icon(
         &self,
         project: &ProjectRef,
@@ -159,6 +105,7 @@ impl IndexSession<'_> {
     }
 }
 
+// no-trace: icon persistence helper; catalog refresh callers own the operation span.
 pub(crate) fn commit(
     connection: &Connection,
     root: &Path,
@@ -271,13 +218,6 @@ fn icon_entry(
     path.map(|path| (project, path))
 }
 
-fn remove_icon(path: PathBuf) -> io::Result<()> {
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
-}
-
 fn managed_icon(name: &std::ffi::OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.split_once('.'))
@@ -286,15 +226,6 @@ fn managed_icon(name: &std::ffi::OsStr) -> bool {
                 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
                 && IconFormat::stored(extension).is_some()
         })
-}
-
-fn icon_path(root: &Path, project: &ProjectRef, format: IconFormat) -> PathBuf {
-    let digest = hex::encode(Md5::digest(project.as_str()));
-    ManagedFile::ContentIcon {
-        digest: &digest,
-        extension: format.extension(),
-    }
-    .path(root)
 }
 
 #[cfg(test)]

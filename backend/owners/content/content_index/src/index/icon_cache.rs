@@ -3,14 +3,69 @@
 
 use std::fs::File;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use axlauncher_domain::content::ProjectRef;
+use axlauncher_storage::ManagedFile;
 use md5::{Digest, Md5};
 use rusqlite::{Transaction, params};
 
-use super::{IconFormat, icon_path, remove_icon};
 use crate::IndexError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconFormat {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+}
+
+impl IconFormat {
+    pub(super) const ALL: [Self; 4] = [Self::Png, Self::Jpeg, Self::Gif, Self::Webp];
+
+    /// Image formats accepted for project icons, identified by their signatures.
+    pub fn sniff(bytes: &[u8]) -> Option<Self> {
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Some(Self::Png);
+        }
+        if bytes.starts_with(b"\xff\xd8\xff") {
+            return Some(Self::Jpeg);
+        }
+        if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+            return Some(Self::Gif);
+        }
+        (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")).then_some(Self::Webp)
+    }
+
+    pub(super) fn extension(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpg",
+            Self::Gif => "gif",
+            Self::Webp => "webp",
+        }
+    }
+
+    pub(super) fn stored(extension: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format| format.extension() == extension)
+    }
+}
+
+pub enum PreparedIcon {
+    Image(IconFormat, Vec<u8>),
+    Refused,
+}
+
+impl PreparedIcon {
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        match IconFormat::sniff(&bytes) {
+            Some(format) => Self::Image(format, bytes),
+            None => Self::Refused,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct CachedIcon {
@@ -168,4 +223,20 @@ fn copy_prefix(prefix: &mut [u8], total: usize, bytes: &[u8]) {
         let copy = (prefix.len() - total).min(bytes.len());
         prefix[total..total + copy].copy_from_slice(&bytes[..copy]);
     }
+}
+
+pub(super) fn remove_icon(path: PathBuf) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+pub(super) fn icon_path(root: &Path, project: &ProjectRef, format: IconFormat) -> PathBuf {
+    let digest = hex::encode(Md5::digest(project.as_str()));
+    ManagedFile::ContentIcon {
+        digest: &digest,
+        extension: format.extension(),
+    }
+    .path(root)
 }
