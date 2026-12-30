@@ -11,6 +11,11 @@ fn job_buffer_lengths_are_checked() {
         byte_len(usize::MAX).unwrap_err().kind(),
         io::ErrorKind::InvalidInput
     );
+    let wrapping_length = (1usize << (usize::BITS - 3)) + 1;
+    assert_eq!(
+        byte_len(wrapping_length).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
 }
 
 #[test]

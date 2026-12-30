@@ -20,6 +20,7 @@ use axlauncher_spi::JavaMode;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(windows)]
+// no-trace: checked integer conversion helper; callers own process lifecycle spans.
 pub(crate) fn checked_u32(
     value: usize,
     kind: std::io::ErrorKind,
@@ -29,6 +30,7 @@ pub(crate) fn checked_u32(
 }
 
 #[cfg(windows)]
+// no-trace: checked byte length helper; callers own process lifecycle spans.
 pub(crate) fn checked_byte_len(length: usize, item: usize) -> std::io::Result<u32> {
     let bytes = length.checked_mul(item).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "buffer length overflow")
