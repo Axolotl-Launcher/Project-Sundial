@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Local draft for the room controlled by the desktop session.
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
 use crate::panel::accounts::AccountsPanel;

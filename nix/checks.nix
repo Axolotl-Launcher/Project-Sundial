@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Gates the release artifact has to pass: the ELF must load on a machine without
-# nix, and it must not require a newer glibc than the oldest supported release.
 
 {
   glibcFloor,

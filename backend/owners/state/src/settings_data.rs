@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The launcher preferences stored in the settings document.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
 
@@ -12,7 +10,6 @@ use serde_json::Value;
 
 use crate::document;
 
-/// Which palette the user prefers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeChoice {
@@ -21,11 +18,6 @@ pub enum ThemeChoice {
     Light,
 }
 
-/// Where a download source prefers to fetch from.
-///
-/// `Auto` keeps unverified installation inputs on official sources.
-/// `OfficialOnly` disables mirrors, and `MirrorPreferred` trusts a configured
-/// mirror for the selected category.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourcePreference {
@@ -35,7 +27,6 @@ pub enum SourcePreference {
     MirrorPreferred,
 }
 
-/// A class of downloads with a configurable source.
 #[derive(Debug, Clone, Copy)]
 pub enum DownloadSource {
     MinecraftMetadata,
@@ -44,7 +35,6 @@ pub enum DownloadSource {
     ContentFiles,
 }
 
-/// A single preference change that leaves other settings untouched.
 #[derive(Debug, Clone)]
 pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
@@ -69,44 +59,33 @@ pub struct SettingsData {
     favorite_instances: BTreeSet<String>,
     #[serde(default, deserialize_with = "document::read_preference")]
     home: axlauncher_domain::home::Preferences,
-    /// The language of the launcher interface.
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
-    /// The initial Minecraft language, with an empty value following the launcher.
     #[serde(default)]
     default_game_language: String,
-    /// Maximum active connections across the shared engine.
     #[serde(
         default = "default_download_connections",
         deserialize_with = "read_download_connections"
     )]
     download_connections: NonZeroU32,
-    /// Shared transfer cap in bytes per second.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     download_speed_limit: Option<NonZeroU64>,
-    /// Where the game's metadata comes from.
     #[serde(default)]
     minecraft_metadata_source: SourcePreference,
-    /// Where the game's files come from.
     #[serde(default)]
     minecraft_file_source: SourcePreference,
-    /// Where artifacts and metadata from Maven Central come from.
     #[serde(default)]
     maven_central_source: SourcePreference,
     #[serde(default)]
     content_file_source: SourcePreference,
-    /// Whether to forward Microsoft-account Minecraft services through Fallen-Proxy.
     #[serde(default)]
     use_fallen_proxy: bool,
-    /// Whether direct connections resolve public names through DNS over HTTPS.
     #[serde(default = "default_use_doh")]
     use_doh: bool,
-    /// Preserve unrecognized preferences across edits by different builds.
     #[serde(flatten, default)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
-/// A language supported by the launcher interface.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LauncherLanguage {
     #[default]
@@ -120,7 +99,6 @@ pub enum LauncherLanguage {
 #[serde(untagged)]
 enum LauncherLanguagePreference {
     Known(LauncherLanguage),
-    // Keep an unsupported value on disk without using it for the interface.
     Unknown(Value),
 }
 
@@ -142,7 +120,6 @@ impl SettingsData {
         self.memory
     }
 
-    /// Applies the validated memory choice only if the snapshot still matches.
     pub fn replace_memory_if_current(
         &mut self,
         expected: MemoryAllocation,
@@ -195,7 +172,6 @@ impl SettingsData {
         self.use_doh
     }
 
-    /// Applies a preference without replacing unrelated values in the snapshot.
     pub fn apply_change(&mut self, change: SettingsChange) -> bool {
         match change {
             SettingsChange::InstanceFavorite(key, true) => {
@@ -241,7 +217,6 @@ fn read_download_connections<'de, D: serde::Deserializer<'de>>(
     Ok(NonZeroU32::new(u32::deserialize(value)?).unwrap_or_else(default_download_connections))
 }
 
-/// The download connection count used when the setting is missing or invalid.
 const DEFAULT_DOWNLOAD_CONNECTIONS: u32 = 256;
 fn default_download_connections() -> NonZeroU32 {
     NonZeroU32::new(DEFAULT_DOWNLOAD_CONNECTIONS).unwrap_or(NonZeroU32::MIN)

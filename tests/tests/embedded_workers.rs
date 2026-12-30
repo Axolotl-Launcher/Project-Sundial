@@ -1,5 +1,3 @@
-//! Exercises the actual desktop executable, copied without its build tree.
-
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -302,7 +300,6 @@ fn assert_city_models(
     }
 }
 
-/// Both city kinds list chests whose predicted loot holds items.
 fn assert_container_loot(
     renderer: &axlauncher_core::desktop::seed_map::Renderer,
     data: &axlauncher_core::desktop::data::DataRoot,
@@ -350,7 +347,6 @@ fn assert_profiles(
     }
 }
 
-/// A modern Overworld chunk has caves, deepslate and ore candidates.
 fn assert_underground(
     renderer: &axlauncher_core::desktop::seed_map::Renderer,
     data: &axlauncher_core::desktop::data::DataRoot,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Receipt and notification types for the account view and launch resolution.
-
 use super::{DesktopEvents, RequestCompletion, RootScope, publish_reserved};
 use axlauncher_event::{
     EventCategory, EventOrigin, EventPayload, EventScope, LifecyclePhase, Reservation, ReserveError,
@@ -10,7 +8,6 @@ use axlauncher_event::{
 use std::num::NonZeroU16;
 use uuid::Uuid;
 
-/// An accepted account snapshot changed the view within the current desktop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountSessionApplied {
     Initialized { root: RootScope, revision: u64 },
@@ -25,7 +22,6 @@ impl EventPayload for AccountSessionApplied {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// Tracks the last account root accepted into the view across service replacements.
 #[derive(Default)]
 pub struct AccountRootSession(Option<RootScope>);
 
@@ -35,7 +31,6 @@ impl AccountRootSession {
     }
 }
 
-/// Capacity held while the view waits for a credential-free account snapshot.
 pub struct AccountSnapshotSlot(Reservation);
 
 impl AccountSnapshotSlot {
@@ -59,7 +54,6 @@ impl AccountSnapshotSlot {
     }
 }
 
-/// A desktop account request has finished and its caller can consume the result.
 #[derive(Clone, Copy)]
 pub struct AccountRequestSettled;
 
@@ -77,7 +71,6 @@ impl AccountRequestSettled {
     }
 }
 
-/// Account resolution finished and the matching account handle can load a fresh snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LaunchAccountSettled(pub(in crate::desktop) Uuid);
 
@@ -96,7 +89,6 @@ impl EventPayload for LaunchAccountSettled {
 }
 
 impl RequestCompletion<AccountRequestSettled> {
-    /// The desktop runtime can finish terminal delivery after the last window closes.
     pub fn start<T: Send + 'static>(
         self,
         runtime: crate::desktop::DesktopRuntime,

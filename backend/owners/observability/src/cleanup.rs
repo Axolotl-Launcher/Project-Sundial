@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded retention for the launcher's flat daily log files.
-//!
-//! The scanner accepts a caller-supplied logs root, so this module stays
-//! independent of `axlauncher_storage_layout`. It never follows a link or
-//! reparse point and only deletes names from the launcher's own file scheme.
-
 mod active;
 mod cleaner;
 mod metrics;
@@ -19,22 +13,16 @@ pub use cleaner::{CleanerHandle, CleanerTrigger};
 pub(crate) use metrics::LogMetrics;
 pub use scan::{SweepReport, sweep_root};
 
-/// The age used when the launcher does not override file log retention.
 pub const DEFAULT_RETENTION_DAYS: u64 = 7;
 
-/// The delay between two periodic retention sweeps.
 pub const DEFAULT_SWEEP_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
-/// Files touched more recently than this are left for a later sweep.
 pub const DEFAULT_RECENT_MTIME_GUARD: Duration = Duration::from_secs(10 * 60);
 
-/// One sweep examines at most this many entries in each module directory.
 pub const DEFAULT_MAX_ENTRIES_PER_DIR: usize = 1_000;
 
-/// The shortest interval a cleaner may use between periodic sweeps.
 pub const MIN_SWEEP_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Deletion rules for the flat daily log files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetentionPolicy {
     pub max_age: Option<Duration>,

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the review could not resolve, each with the reason and, where one
-//! exists, the source it could not fall back to.
-
 use std::collections::BTreeSet;
 
 use axlauncher_core::desktop::content::{ContentPlan, ProjectRef, Unresolved, UnresolvedReason};

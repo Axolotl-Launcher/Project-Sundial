@@ -1,22 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolving a version that inherits from another.
-//!
-//! A loader's profile is a partial document: it names its vanilla version in
-//! `inheritsFrom` and states only what it changes. The format defines how the
-//! two combine, and the rules are not the same for every field:
-//!
-//! - a scalar the child states replaces the parent's, and one it omits is
-//!   inherited;
-//! - libraries and arguments are **appended**, child after parent, because the
-//!   game is meant to see the loader's jars and flags after the vanilla ones;
-//! - `jar` names the jar under `versions/` the game runs from, so a loader
-//!   profile points at the vanilla client jar instead of one of its own.
-//!
-//! Resolving by field name, rather than by merging raw JSON, keeps a field the
-//! game adds later visible instead of silently dropped.
-
 use std::collections::HashSet;
 
 use axlauncher_storage::{DiagnosticDirectory, GameDir, GameLayout};
@@ -24,10 +8,6 @@ use std::io::{self, Read};
 
 use crate::version::{self, Version};
 
-/// How many links a chain may have before it is treated as a loop.
-///
-/// A real chain is two links, a nested loader at most three. The limit turns a
-/// corrupt document into an error instead of a stack exhausted mid-launch.
 const MAX_DEPTH: usize = 8;
 const MAX_DIAGNOSTIC_DOCUMENT_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -83,14 +63,10 @@ fn diagnostic_document(
     serde_json::from_slice(&bytes).map_err(|source| version::VersionError::Parse { path, source })
 }
 
-/// Why a version could not be resolved against what it inherits from.
 #[derive(Debug)]
 pub enum ChainError {
-    /// A document in the chain could not be read or parsed.
     Document { source: version::VersionError },
-    /// A profile names the same parent twice, directly or through another.
     Cycle { id: String },
-    /// The chain is longer than [`MAX_DEPTH`].
     TooDeep { id: String },
 }
 
@@ -116,11 +92,6 @@ impl std::error::Error for ChainError {
     }
 }
 
-/// The document `child` becomes once `parent` is beneath it.
-///
-/// The child's `id` is kept: it is the name the caller asked for, and the name
-/// the game is told. `inherits_from` is cleared, so a resolved document no
-/// longer claims to be a fragment of something else.
 pub fn merge(parent: Version, child: Version) -> Version {
     let mut libraries = parent.libraries;
     libraries.extend(child.libraries);
@@ -169,13 +140,11 @@ pub fn merge(parent: Version, child: Version) -> Version {
     }
 }
 
-/// The document `version` describes once everything it inherits is beneath it.
 pub fn resolve(game: &GameDir, version: Version) -> Result<Version, ChainError> {
     let id = version.id.clone();
     resolve_for_folder(game, &id, version).map(|(version, _)| version)
 }
 
-/// The resolved profile and, for an inherited version, the final ancestor's ID.
 pub fn resolve_for_folder(
     game: &GameDir,
     folder: &str,
@@ -184,12 +153,6 @@ pub fn resolve_for_folder(
     resolve_below(game, folder, version, &mut HashSet::new())
 }
 
-/// Reads the version in a game tree and everything it inherits from.
-///
-/// A loader's profile names its vanilla version in `inheritsFrom` and carries
-/// only the fields it changes, so the document on disk is not launchable by
-/// itself. [`resolve`] applies the parent first and then the profile's own
-/// values, which is the order the game's format defines.
 pub fn load_resolved(game: &GameDir, id: &str) -> Result<Version, ChainError> {
     let version = version::load(game, id).map_err(|source| ChainError::Document { source })?;
     resolve_for_folder(game, id, version).map(|(version, _)| version)
@@ -221,11 +184,6 @@ fn resolve_below(
         None
     };
 
-    // A document that names no jar runs from its own folder. Doing this after
-    // the merge is what makes a loader profile run the vanilla jar: its parent
-    // resolved to the parent's id, the merge kept it because the profile names
-    // no jar of its own, and only a profile nobody inherits from falls back to
-    // its own id.
     if version.jar.is_none() {
         version.jar = Some(if minecraft {
             folder.to_owned()

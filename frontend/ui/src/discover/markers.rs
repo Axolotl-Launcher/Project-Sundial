@@ -35,7 +35,6 @@ pub fn card_status(label: impl Into<SharedString>, cx: &App) -> Div {
         .child(label.into())
 }
 
-/// Shows installed content in the result's action slot without offering an action.
 pub fn installed_content_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -50,7 +49,6 @@ pub fn installed_content_button(
         .label(label)
 }
 
-/// Builds a statistic with its icon, such as downloads or followers.
 pub fn card_stat(icon: impl Into<Icon>, value: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
         .min_w_0()

@@ -1,17 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl-2.0 UI layer: design tokens and the component vocabulary the
-//! frontend is allowed to use.
-//!
-//! Presentation comes from [GPUI Kit](https://gpui-kit.com) — its `gpui-base`
-//! behaviour layer, its `gpui-component` styled components, and the Lucide
-//! assets bundle. This crate re-exports and styles Kit controls
-//! under one import path so the frontend never reaches into Kit internals, and
-//! it owns the app-specific palette.
-//!
-//! Swapping the component system later means rewriting this crate alone.
-
 mod asset_source;
 mod card;
 mod cart;
@@ -55,12 +44,10 @@ mod shell;
 mod surfaces;
 mod tokens;
 
-/// Match compact controls when measuring adjacent content and placeholders.
 pub use tokens::{COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, SELECT_TEXT as COMPACT_TEXT};
 #[path = "shell/workflow.rs"]
 pub mod workflow;
 
-// Enable the styled components' support for Base's observed elements in tests.
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
@@ -193,10 +180,6 @@ pub use gpui_kit::component::{
 };
 pub use gpui_kit::{self as kit, *};
 
-/// Runs an update that returns a GPUI [`Task`] to completion on the test executor.
-///
-/// Production `open_window` is asynchronous. Test windows must still await the
-/// returned task instead of detaching it, or a build failure becomes invisible.
 #[cfg(feature = "test-support")]
 #[macro_export]
 macro_rules! test_window {
@@ -207,13 +190,10 @@ macro_rules! test_window {
     }};
 }
 
-/// GPUI temporarily removes the window being updated from the app's window list.
-/// Wait until it is back so its atlas also releases the image.
 pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(image, None));
 }
 
-/// Decodes the embedded application icon for the X11 window backend.
 #[cfg(target_os = "linux")]
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");

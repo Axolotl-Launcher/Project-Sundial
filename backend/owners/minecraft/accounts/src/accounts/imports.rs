@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One-way import. Only the installed source can authorize a keyring copy.
 mod source;
 
 use axlauncher_attributes::compat;

@@ -99,8 +99,6 @@ impl IndexSession<'_> {
     }
 
     pub(super) fn prune_project_icons(&self, project: &ProjectRef) {
-        // Re-read the committed record under the writer lock. Another session may have replaced it.
-        // The daily collection retries cleanup if a file is temporarily in use.
         let _ = self.write(|transaction, _| prune_project(transaction, self.icons(), project));
     }
 }

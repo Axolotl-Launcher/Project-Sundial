@@ -30,7 +30,6 @@ spec fn seq_mods_star_jar() -> Seq<char> {
     seq!['m', 'o', 'd', 's', '/', 'a', '*', 'b', '.', 'j', 'a', 'r']
 }
 
-/// Contract test: every remaining forbidden portable character is refused.
 #[test]
 fn refuses_remaining_forbidden_portable_characters() {
     proof {
@@ -95,4 +94,4 @@ fn refuses_remaining_forbidden_portable_characters() {
     }
 }
 
-} // verus!
+}

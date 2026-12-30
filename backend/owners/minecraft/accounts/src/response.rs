@@ -24,9 +24,7 @@ impl Responder {
     }
 
     pub fn fail(&self, message: String) {
-        if self.sender.try_send(Err(message)).is_err() {
-            // The caller closed its private response channel.
-        }
+        if self.sender.try_send(Err(message)).is_err() {}
     }
     fn committed(&self, commit: AccountCommit) -> Result<(), String> {
         if let Some(observe) = self.observe.lock().map_err(|_| STOPPED)?.take() {

@@ -11,7 +11,6 @@ use super::*;
 
 const SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 
-/// Writes each source URL as the file body, or fails for URLs that name a failure.
 struct FakeTransfer;
 
 impl FileDownloader for FakeTransfer {

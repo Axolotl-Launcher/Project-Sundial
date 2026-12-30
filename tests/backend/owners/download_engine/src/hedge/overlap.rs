@@ -198,8 +198,6 @@ impl Network for TailServer {
             .slice(interval.start as usize..interval.end as usize);
         let mut step = data.len();
         let mut fast_prefix = 0;
-        // Keep the initial five ranges live until the last startup sample.
-        // The last of the five starts where the first range ends.
         let slow = self.calls.borrow()[0].end;
         let initial = self.split && self.calls.borrow().len() <= 5;
         if initial && interval.start == 0 {
@@ -210,13 +208,11 @@ impl Network for TailServer {
         } else if initial {
             step = 16384;
         } else if self.split && interval.start > slow && interval.start < slow + 64 * KIB {
-            // Return the requested interval only after startup has cut it.
             tokio::time::sleep(Duration::from_millis(1700)).await;
         } else if !self.split && interval.start == 0 {
             fast_prefix = data.len() - 48 * 1024;
             step = 256;
         } else if !self.split && interval.start < 512 * KIB {
-            // The primary keeps writing while the same-origin backup connects.
             tokio::time::sleep(Duration::from_millis(350)).await;
         }
         Ok(DownloadResponse {
@@ -265,8 +261,6 @@ async fn tail_case(split: bool) {
         || true,
         &written,
     );
-    // The largest healthy stripe can take over nine seconds at 160 KiB/s.
-    // The orphaned prefix takes over a minute at 10 KiB/s.
     let deadline = Duration::from_secs(if split { 20 } else { 8 });
     let result = tokio::time::timeout(deadline, download).await;
     let calls = server.calls.into_inner();

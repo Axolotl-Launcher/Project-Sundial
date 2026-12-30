@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Authentication for third-party Minecraft profile servers.
-
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -26,7 +24,6 @@ pub(super) fn account_id(server: &Server, profile: Uuid) -> AccountId {
     AccountId::Yggdrasil { profile, server }
 }
 
-/// A player profile offered by the authentication server.
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Profile {
     #[serde(serialize_with = "uuid::serde::simple::serialize")]
@@ -48,20 +45,17 @@ impl Profile {
     }
 }
 
-/// Credentials checked by a Yggdrasil server, awaiting persistence by the account service.
 pub struct VerifiedAccount {
     pub(super) server: Server,
     pub(super) profile: Profile,
     pub(super) tokens: Tokens,
 }
 
-/// A sign-in can finish immediately or require a player profile choice.
 pub enum SignIn {
     Complete(VerifiedAccount),
     Choose(ProfileChoice),
 }
 
-/// A short-lived authentication result that can bind one offered profile.
 pub struct ProfileChoice {
     server: Server,
     tokens: Tokens,
@@ -119,7 +113,6 @@ struct Reply {
     available_profiles: Vec<Profile>,
 }
 
-/// An input, connection or account error with no server-provided secret text.
 #[derive(Debug, thiserror::Error)]
 pub enum YggdrasilError {
     #[error("Enter an HTTPS Yggdrasil API URL without credentials, a query, or a fragment.")]
@@ -144,7 +137,6 @@ pub enum YggdrasilError {
     SignInAgain,
 }
 
-/// Signs in using the API root entered in the launcher.
 pub async fn sign_in(
     network: &impl AuthNetwork,
     root: &str,
@@ -203,7 +195,6 @@ async fn choose_profile(
     }
 }
 
-/// The public server metadata for authlib-injector, from the same HTTPS root.
 pub async fn launch_metadata(
     network: &impl AuthNetwork,
     server: &Server,

@@ -1,15 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Converts embedded HTML conventions into renderable Markdown blocks.
-
 use html5ever::local_name;
 use markdown::mdast::{Node, Paragraph};
 use markup5ever_rcdom::{Handle, NodeData};
 
 use super::html::{fragment, inner_html};
 
-/// A block with presentation semantics that require custom Markdown rendering.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Block {
     CenteredHtml(String),
@@ -34,7 +31,6 @@ impl Block {
     }
 }
 
-/// Standalone image metadata, including optional HTML dimensions in CSS pixels.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ImageBlock {
     src: String,
@@ -76,7 +72,6 @@ impl ImageBlock {
     }
 }
 
-/// A standalone superscript note with its original inline Markdown and plain text.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Superscript {
     markdown: String,
@@ -93,7 +88,6 @@ impl Superscript {
     }
 }
 
-/// Converts an extension block from a Markdown AST built from `source`.
 pub fn parse_block(node: &Node, source: &str, video_label: &str) -> Option<Block> {
     match node {
         Node::Html(html) => html_block(&html.value, video_label),
@@ -190,7 +184,6 @@ fn embedded_text(root: &Handle) -> String {
             "script" | "style" | "template" | "noscript" => continue,
             "br" | "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 paragraph_break(&mut result);
-                // Separate text following this block from its last inline child.
                 pending.push(None);
             }
             _ => {}

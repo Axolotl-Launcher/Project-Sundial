@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop entry point for the runtime models.dev catalog cache.
-
 use std::sync::Arc;
 
 use axlauncher_ai_server::AiServer;
@@ -25,7 +23,6 @@ pub use axlauncher_ai_server::{
 
 pub use axlauncher_ai_server::{ApiKeyClass as ProviderKeyClass, ApiKeyInput as ProviderKeyInput};
 
-/// A desktop-bound AI catalog client. Cloning shares the cache and refresh state.
 #[derive(Clone)]
 pub struct DesktopAiServer {
     inner: Arc<AiServer<ReqwestNetwork>>,
@@ -33,10 +30,6 @@ pub struct DesktopAiServer {
 }
 
 impl DesktopAiServer {
-    /// Binds the catalog cache to a desktop data root and the current user's
-    /// download-source/DNS preferences. Each refresh call applies the
-    /// `DownloadOptions` it receives, so later settings changes reach the next
-    /// request.
     // no-trace: constructs the catalog client and captures session drivers; refresh calls own their operations.
     pub fn bind(
         data: &DataRoot,

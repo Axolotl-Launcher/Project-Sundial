@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The instances the install list can target, kept in step with the library.
-
 use std::collections::HashSet;
 
 use axlauncher_core::desktop::content::{ContentInstance, DesktopContent};
@@ -10,7 +8,6 @@ use axlauncher_ui::Context;
 
 use super::Discover;
 
-/// An instance the install list can target, as its selector shows it.
 #[derive(Clone)]
 pub(crate) struct InstanceChoice {
     pub(crate) instance: ContentInstance,
@@ -21,7 +18,6 @@ pub(crate) struct InstanceChoice {
 }
 
 impl Discover {
-    /// Replaces the targetable instances and drops the lists of removed ones.
     pub(crate) fn set_instance_choices(
         &mut self,
         choices: Vec<InstanceChoice>,
@@ -50,7 +46,6 @@ impl Discover {
         &self.choices
     }
 
-    /// Each instance's name, version and loader, and whether it lacks a mod loader.
     pub(in crate::discover) fn instance_choice_rows(&self) -> Vec<(String, String, bool)> {
         self.choices
             .iter()
@@ -61,7 +56,6 @@ impl Discover {
             .collect()
     }
 
-    /// The choice for the instance the page is bound to.
     pub(in crate::discover) fn current_choice(&self) -> Option<&InstanceChoice> {
         let source = self.instance_search()?;
         self.choices

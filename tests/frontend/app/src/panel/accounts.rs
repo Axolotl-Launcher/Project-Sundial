@@ -218,7 +218,6 @@ fn quitting_during_the_initial_read_releases_account_event_capacity() -> gpui::R
     app.update(|cx| assert!(panel.read(cx).pending_snapshot.is_some()));
     app.quit();
     drop(lock);
-    // Keep the entity alive while the lifecycle drains, without polling GPUI again.
     let shutdown = lifecycle.begin_shutdown().unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !shutdown.is_finished() {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Direct and indirect projects occupy separate rings around the selected release.
-
 use super::super::graph::Edge;
 use axlauncher_ui::{Bounds, Pixels, Point, point, px};
 use std::{
@@ -18,7 +16,6 @@ pub(super) struct Layout {
 
 impl Layout {
     pub fn new(mut edges: Vec<Edge>) -> Self {
-        // Group siblings in parent order regardless of network completion order.
         edges.sort_by_key(|e| e.from);
         let mut positions = BTreeMap::from([(0, Point::default())]);
         let direct = edges
@@ -59,7 +56,6 @@ fn radial(radius: f32, angle: f32) -> Point<Pixels> {
     )
 }
 
-// Assign each new child the closest free slot to its parent on the outer ellipse.
 fn add_children(positions: &mut BTreeMap<usize, Point<Pixels>>, edges: &[Edge], radius: f32) {
     let children = edges
         .iter()
@@ -106,7 +102,6 @@ impl Camera {
     }
 
     pub fn resize(&mut self, bounds: Bounds<Pixels>) {
-        // A drag is anchored to the old viewport in window coordinates.
         self.release();
         self.bounds = bounds;
     }

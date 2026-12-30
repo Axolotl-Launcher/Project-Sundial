@@ -17,7 +17,6 @@ use crate::desktop::{
 
 use super::{LaunchAttempt, LaunchFailure, LaunchJob, LaunchState};
 
-/// Controls installation cancellation before spawn and stopping after spawn.
 #[derive(Clone, Default)]
 pub struct LaunchControl {
     stop: StopSignal,

@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
-//! Slow-transfer detection for a single request.
 use axlauncher_network_spi::Estimate;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -19,7 +18,6 @@ struct RateThresholds {
 impl RateThresholds {
     fn new(median: Option<f64>, estimate: Estimate, tail: bool) -> Self {
         let fraction = if tail { 0.5 } else { 0.25 };
-        // A busy link can give every transfer less than the standalone thresholds.
         match median {
             Some(rate) => Self {
                 early: (rate * fraction).min(32. * 1024.),
@@ -64,8 +62,6 @@ pub(crate) async fn slow(
         };
         let tail = endgame();
         let threshold = if tail && !cold {
-            // The first range still has to establish the connection. Give
-            // it one more tick before duplicating it on an unmeasured path.
             let first = estimate.ttfb.is_none() && signal.ranged.load(Relaxed);
             (limit / 2).max(TICK * (4 + u32::from(first)))
         } else {

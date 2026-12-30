@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hit-test only the rows painted by the current virtual list.
 use super::{Screenshots, selection::Drag};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -24,7 +23,6 @@ impl Screenshots {
     ) -> impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'static {
         let start = cx.listener(Self::start_box);
         let drag = cx.listener(move |view, event, _, cx| view.move_box(event, &cards, cx));
-        // An expanded card shields the row beneath it and handles the drag itself.
         move |face| {
             face.block_mouse_except_scroll()
                 .on_mouse_down(MouseButton::Left, start)

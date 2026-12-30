@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The settings command, its one module handler and its staged change list.
-
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -23,10 +21,8 @@ use super::{
     DownloadSource, GlobalHeap, LauncherLanguage, SettingsSnapshot, SourcePreference, ThemeChoice,
 };
 
-/// Lifetime of a settings command handler.
 const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
 
-/// A settings document write that was committed and published.
 #[derive(Debug, Clone)]
 pub struct SettingsCommitted {
     pub(super) change: SettingsChangeView,
@@ -56,7 +52,6 @@ impl EventPayload for SettingsCommitted {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// The one terminal outcome of a settings request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsOutcome {
     Committed,
@@ -64,7 +59,6 @@ pub enum SettingsOutcome {
     Failed,
 }
 
-/// A settings request terminal. Always published exactly once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsRequestSettled {
     pub(super) outcome: SettingsOutcome,
@@ -84,7 +78,6 @@ impl EventPayload for SettingsRequestSettled {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// A settings command that did not commit.
 #[derive(Debug)]
 pub enum SettingsCommandError {
     Scheduler(SchedulerError),
@@ -120,7 +113,6 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
     }
 }
 
-/// The kind of change carried by a committed settings event.
 #[derive(Debug, Clone)]
 pub enum SettingsChangeView {
     Home,
@@ -144,7 +136,6 @@ pub enum SettingsChangeView {
     },
 }
 
-/// One settings mutation submitted through the backend scheduler.
 #[derive(Debug, Clone)]
 pub enum SettingsRequest {
     Home(super::HomePreferences),
@@ -169,11 +160,9 @@ pub enum SettingsRequest {
     },
 }
 
-/// A request-private reply with the published commit, if the write changed the document.
 pub type SettingsReply =
     Reply<Option<super::super::events::EventView<SettingsCommitted>>, SettingsCommandError>;
 
-/// The staging result produced by the settings handler.
 #[derive(Debug, Clone)]
 pub struct PreparedSettings {
     pub(super) view: SettingsChangeView,
@@ -199,7 +188,6 @@ pub(super) enum SettingsEdit {
     },
 }
 
-/// The command type entering the settings pipeline.
 #[derive(Debug, Clone)]
 pub struct SettingsCommand(pub(super) SettingsEdit);
 
@@ -218,10 +206,8 @@ impl Command for SettingsCommand {
     type Error = SettingsCommandError;
 }
 
-/// The module's single settings handler.
 pub(super) struct SettingsHandler;
 
-/// Validation is in process, so the callback only bounds a stalled lane.
 pub(super) const SETTINGS_HANDLER: CallbackOptions =
     CallbackOptions::new("settings", 0, SETTINGS_HANDLER_TIMEOUT);
 
@@ -263,7 +249,6 @@ fn prepare_heap(
     })
 }
 
-/// Validates one request and builds its staged change list.
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
     use super::roots::RootChange;
     match request {

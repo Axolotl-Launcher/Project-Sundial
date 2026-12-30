@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Build the pinned Cubiomes renderer as a bundled native worker.
-
 use axlauncher_storage::WorkerLibrary;
 use std::{env, path::Path, process::Command};
 
@@ -13,7 +11,6 @@ mod loot_bounds;
 
 const ENGINE: &str = "../../../vendor/cubiomes";
 
-/// Engine directories compiled into the worker; tests and tooling stay out.
 const ENGINE_DIRECTORIES: [&str; 8] = [
     "datapack",
     "features",
@@ -24,7 +21,6 @@ const ENGINE_DIRECTORIES: [&str; 8] = [
     "trial_chambers",
     "cjson",
 ];
-/// Worker sources: the protocol loop and the original seed map bridge.
 const WORKER_SOURCES: [&str; 10] = [
     "seed-map/datapacks.c",
     "seed-map/worker.c",
@@ -107,14 +103,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn configure(command: &mut Command, os: &str) {
-    command.args([
-        "-Os",
-        "-g0", // The loot tables omit parameter names, which C2x allows.
-        "-std=gnu2x",
-        "-fwrapv",
-        "-I",
-        ENGINE,
-    ]);
+    command.args(["-Os", "-g0", "-std=gnu2x", "-fwrapv", "-I", ENGINE]);
     match os {
         "linux" => {
             command.args([

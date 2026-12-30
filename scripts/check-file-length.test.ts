@@ -14,7 +14,6 @@ import {
   oversizedFiles,
 } from "./check-file-length.ts";
 
-/// The repository rule this check exists to enforce.
 const REQUIRED_LIMIT = 500;
 const TWO_LINES = 2;
 

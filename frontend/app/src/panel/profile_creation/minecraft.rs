@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft version catalog loading and picker labels.
-
 use axlauncher_core::desktop::launching::{self, MinecraftCatalog};
 use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_ui::{

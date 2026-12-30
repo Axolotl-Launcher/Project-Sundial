@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Read and write modpack distribution archives.
-
 #![forbid(unsafe_code)]
 
 mod archive;
@@ -29,7 +27,6 @@ use axlauncher_spi::curseforge::{CatalogError, ModpackCatalog};
 
 use archive::{Archive, Entry};
 
-/// A built-in, explicitly registered set of archive readers.
 #[derive(Clone, Copy)]
 pub struct ModpackPlugin {
     readers: &'static [&'static dyn PackReader],
@@ -46,14 +43,12 @@ struct ManifestLocation {
 }
 
 impl ModpackPlugin {
-    /// Registers the archive formats shipped with this build.
     pub const fn builtin() -> Self {
         Self {
             readers: &[&modrinth::Reader, &curseforge::Reader, &multimc::Reader],
         }
     }
 
-    /// Opens the selected file and retains the archive used for inspection.
     pub fn inspect(&self, path: &Path) -> Result<Pack, PackError> {
         let archive = Archive::open(path)?;
         let mut candidates = self.readers.iter().filter_map(|reader| {
@@ -98,7 +93,6 @@ pub enum PackError {
     Zip(#[from] zip::result::ZipError),
 }
 
-/// The format identified by a registered archive reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PackSource {
@@ -117,12 +111,10 @@ impl PackSource {
     }
 }
 
-/// Identity of an optional item within one inspected pack.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OptionId(String);
 
 impl OptionId {
-    /// A stable key for presentation. Its contents are owned by the reader.
     pub fn key(&self) -> &str {
         &self.0
     }
@@ -134,7 +126,6 @@ impl std::borrow::Borrow<str> for OptionId {
     }
 }
 
-/// A selectable file and its user-facing name.
 pub struct OptionalFile {
     id: OptionId,
     label: String,
@@ -160,7 +151,6 @@ impl OptionalFile {
     }
 }
 
-/// The exact game and loader builds required to play a pack.
 #[derive(Clone)]
 pub struct GameRequirements {
     minecraft: String,
@@ -179,7 +169,6 @@ impl GameRequirements {
     }
 }
 
-/// An inspected client pack. The reader retains format-specific file data.
 pub struct Pack {
     source: PackSource,
     name: String,
@@ -198,7 +187,6 @@ enum PackFiles {
     Bundled,
 }
 
-/// Controls how the planner acquires files with no public download URL.
 #[derive(Clone, Copy)]
 pub struct PlanOptions {
     auto_download_restricted: bool,
@@ -261,7 +249,6 @@ impl Pack {
         self.bundled.entries.len()
     }
 
-    /// A plan contains every required file and the optional items chosen in this preview.
     pub async fn plan(
         &self,
         selected: &BTreeSet<OptionId>,

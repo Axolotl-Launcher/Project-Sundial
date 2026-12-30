@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resumable partial files and their machine-cache registry.
-
 use crate::{DataDir, DataPath, Document, ManagedFile, write_atomic};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -211,7 +209,6 @@ impl ResumableStage {
     pub fn file(&mut self) -> &mut File {
         &mut self.file
     }
-    /// Opens a writer that shares this stage's lock and file position.
     pub fn try_clone_file(&self) -> io::Result<File> {
         self.file.try_clone()
     }
@@ -224,7 +221,6 @@ impl ResumableStage {
         }
         self.sync_unverified()?;
         self.journal.done = done.to_vec();
-        // The last durable checkpoint still describes a safe subset of these intervals.
         if let Err(error) = self.checkpoint() {
             tracing::warn!(kind = ?error.kind(), "could not persist partial download progress");
         }

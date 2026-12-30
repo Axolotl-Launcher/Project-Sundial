@@ -88,7 +88,6 @@ impl Budget {
     }
 
     pub(crate) async fn wait_for_tail(&self) {
-        // The sender lives for this entire attempt. Cancellation drops this wait with it.
         drop(self.tail.subscribe().wait_for(|&tail| tail).await);
     }
 
@@ -114,9 +113,6 @@ impl Budget {
         let Some(slots) = self.splits(url) else {
             return;
         };
-        // A rejection cancels its siblings. Replace their slots in addition
-        // to the unused ones. Each later wave can restore at most half as
-        // many, so even repeated throttles cannot keep a transfer alive forever.
         let allowance = slots.reclaim.update(Relaxed, Relaxed, |n| n / 2);
         let cancelled = siblings.min(allowance);
         slots
@@ -124,14 +120,10 @@ impl Budget {
             .update(Relaxed, Relaxed, |left| (left + cancelled).min(slots.limit));
     }
 
-    // A long transfer can outlive the origin's cooldown. Its resumed
-    // requests already fill the accepted window, even without split credit.
     pub(crate) fn interrupted(&self, url: &str) -> bool {
         self.splits(url).is_some_and(Splits::interrupted)
     }
 
-    // Keep enough credit for every sibling if another request is rejected.
-    // The rejected range itself can spend one ordinary recovery.
     pub(crate) fn recoverable_width(&self, url: &str, width: usize) -> usize {
         self.splits(url)
             .map_or(width, |slots| width.min(slots.reclaim.load(Relaxed) + 1))

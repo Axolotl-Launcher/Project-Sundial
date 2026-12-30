@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A virtualized, filterable list of proposed mod changes.
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::{
     content::{InstanceUpgradeMod, InstanceUpgradeModAction, InstanceUpgradeModReason},

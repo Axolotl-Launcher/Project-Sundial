@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One observation per logical query, regardless of the number of worker frames.
-
 use super::InvalidSlice;
 use axlauncher_worker::seed_map::QueryScope;
 

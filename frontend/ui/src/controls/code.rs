@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Monospace presentation helpers for technical values in Lab panels.
-
 use crate::{
     ActiveTheme, App, Div, ElementId, InteractiveElement, Label, Palette, ParentElement,
     SharedString, Stateful, Styled, div, h_flex, rgb, tokens,
 };
 
-/// Renders a compact monospace value as a non-interactive tag that wraps when
-/// the surrounding layout constrains its width.
 pub fn code_tag(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
@@ -37,7 +33,6 @@ pub fn code_tag(
         )
 }
 
-/// Renders a full-width monospace block for technical text that may wrap.
 pub fn code_block(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
@@ -64,7 +59,6 @@ pub fn code_block(
         )
 }
 
-/// Renders a muted field label beside a technical value.
 pub fn field_row(label: impl Into<SharedString>, value: impl crate::IntoElement, cx: &App) -> Div {
     h_flex()
         .min_w_0()

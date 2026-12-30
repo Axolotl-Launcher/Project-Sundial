@@ -7,7 +7,6 @@ use axlauncher_ui::{AsyncApp, BackgroundExecutor, Task, WeakEntity};
 use rooms::World;
 use std::time::Duration;
 
-/// Polling interval of the room world status.
 const POLL_INTERVAL: std::time::Duration = Duration::from_secs(2);
 
 pub(super) struct Discovery {

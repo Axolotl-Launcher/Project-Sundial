@@ -13,7 +13,6 @@ use std::{
     collections::HashMap,
 };
 
-// https://github.com/natfrp/auth-guest/blob/master/authpass.go
 pub(super) fn authorization(page: &[u8], password: &str) -> Option<String> {
     let tokens = Panel::parse(page)?;
     let mut fields = HashMap::new();
@@ -46,7 +45,6 @@ pub(super) fn authorization(page: &[u8], password: &str) -> Option<String> {
     if form != Some(EndTag) || password.is_empty() || !fields.contains_key("pw") {
         return None;
     }
-    // frpc binds both opaque values to the visitor. An unchecked persist_auth is omitted.
     Some(
         url::form_urlencoded::Serializer::new(String::new())
             .append_pair("csrf", value(fields.get("csrf")?)?)

@@ -124,7 +124,6 @@ impl InstancesState {
         self.restore(previous);
     }
 
-    /// Forces the next directory check to read `root` again in full.
     pub(super) fn invalidate_root(&mut self, root: &InstanceRoot) {
         if let Some((_, discovery)) = self
             .roots
@@ -135,7 +134,6 @@ impl InstancesState {
         }
     }
 
-    /// Applies one commit's root change, patching a single row when it can.
     pub(super) fn apply_update(&mut self, root: &InstanceRoot, update: RootUpdate) {
         match update {
             RootUpdate::Rescanned(discovery) => {

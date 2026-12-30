@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map overlay follows the camera of the last completed frame, including on slow devices.
 use super::Camera;
 use std::time::Instant;
 
 const DESCENT_SECONDS: f32 = 0.62;
 const ASCENT_SECONDS: f32 = 0.52;
-// Finish fading the fixed map overlays before the underlying tiles start to zoom.
 const ZOOM_START: f32 = 0.2;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -49,7 +47,6 @@ impl Depth {
         camera.at[2] -= f64::from(dz) * glide;
         let tilt = 1. - smooth((self.0 - 0.37) / 0.61);
         camera.pitch += (-std::f32::consts::FRAC_PI_2 - destination.pitch) * tilt;
-        // Return to north-up by the shortest arc after free flight.
         let north = std::f32::consts::PI - destination.yaw.rem_euclid(std::f32::consts::TAU);
         camera.yaw += north * tilt;
         camera

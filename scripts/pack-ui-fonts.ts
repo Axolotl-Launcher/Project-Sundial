@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Offline transform for the five static TrueType faces produced by build-ui-fonts.ts.
-// Only simple outlines with matching point counts share coordinate streams. All
-// other bytes, including the original flags, offsets and checksums, stay verbatim.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -51,8 +48,6 @@ function face(font: Buffer): { font: Buffer; offsets: number[]; cursor: number }
 type Face = ReturnType<typeof face>;
 type Outline = { start: number; end: number; axes: [number[], number[]] };
 
-// The sign and width of each coordinate step are stored in the glyph's flags.
-// Keep a glyph literal if its bytes use a longer encoding than necessary.
 function outline({ font, offsets }: Face, index: number): Outline | undefined {
   const offset = at(offsets, index);
   const end = at(offsets, index + 1);
@@ -101,7 +96,6 @@ function u32(value: number): Buffer {
   return bytes;
 }
 
-// Separate high and low bytes so the repeated high bytes compress together.
 function planes(values: number[]): Buffer {
   const bytes = Buffer.alloc(values.length * word);
   for (const [i, value] of values.entries()) {
@@ -119,8 +113,6 @@ class FontPack {
   private readonly indices: Shift[] = [];
   private readonly literals: Buffer[] = [];
 
-  // The same change in stroke width appears in many characters. Index offsets
-  // from Regular at absolute points, before TrueType takes successive differences.
   private axis(axes: number[][]): void {
     const position = axes.map(() => 0);
     for (const [i, step] of at(axes, 0).entries()) {

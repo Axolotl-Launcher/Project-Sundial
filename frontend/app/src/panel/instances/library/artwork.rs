@@ -33,7 +33,6 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         self.library.art.begin_frame();
-        // Dialogs, menus and the underlying page contribute to the same frame.
         cx.defer_in(window, |view, _, cx| view.load_visible_artwork(cx));
     }
 

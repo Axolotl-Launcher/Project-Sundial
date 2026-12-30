@@ -24,7 +24,6 @@ static CUBE_COVERS: LazyLock<[Arc<Image>; 12]> = LazyLock::new(|| {
 });
 
 pub(super) fn default_cover(entry: &Instance) -> Arc<Image> {
-    // The preference key survives restarts, unlike the session-local instance id.
     let seed = entry
         .preference_key()
         .bytes()

@@ -160,7 +160,6 @@ impl Artwork {
         self.notified = false;
     }
 
-    /// Only the first accepted completion in a frame needs to request another draw.
     pub(super) fn complete(
         &mut self,
         request: Request,
@@ -195,7 +194,6 @@ impl Artwork {
     }
 
     fn share(&self, image: &mut CachedImage) {
-        // Identical pack artwork shares pixels, never edit state.
         let mut cached = self
             .entries
             .values()

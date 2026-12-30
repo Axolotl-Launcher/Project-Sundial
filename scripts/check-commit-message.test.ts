@@ -126,7 +126,6 @@ function gitBash(cwd: string): string {
   if (process.platform !== "win32") {
     return "bash";
   }
-  // Find the shell bundled with Git for Windows instead of the WSL launcher.
   const gitExecPath = git(cwd, "--exec-path");
   return join(gitExecPath, "..", "..", "..", "bin", "bash.exe");
 }

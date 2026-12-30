@@ -1,20 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The launcher window shell draws its own title bar on the chrome surface.
-//!
-//! The platforms differ in who draws the window controls:
-//!
-//! - macOS draws its traffic lights at the start edge. The bar leaves room
-//!   for them and centers them on its height. In fullscreen the bar supplies
-//!   its own close and exit fullscreen controls.
-//! - Windows hit-tests the drawn caption buttons natively, through their
-//!   window control areas.
-//! - Linux requests client decorations. When the compositor grants them,
-//!   the bar draws its own controls and offers the window menu. When it
-//!   keeps server decorations, its own bar is the window's only set of
-//!   controls.
-
 mod breadcrumb;
 pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
@@ -55,12 +41,9 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
-/// Corner where the page surface meets the title bar and navigation rail.
 pub const PAGE_RADIUS: crate::Pixels = px(10.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
-/// Room the macOS traffic lights take at the start of the bar.
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
-/// Places the traffic lights on the 44px bar's center line.
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
 const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
@@ -79,11 +62,6 @@ pub(crate) static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
     ))
 });
 
-/// Window options in which the shell, not the system, draws the title bar.
-///
-/// `title` stays the window's name for the task bar and window switchers.
-/// Linux asks for client decorations; a compositor that refuses keeps its own
-/// decorations, and the shell then omits its window controls.
 pub fn shell_window_options(
     title: impl Into<SharedString>,
     options: WindowOptions,
@@ -101,7 +79,6 @@ pub fn shell_window_options(
     }
 }
 
-/// Linux is the only platform where an application chooses its decorations.
 fn client_decorations() -> Option<crate::WindowDecorations> {
     cfg!(target_os = "linux").then_some(crate::WindowDecorations::Client)
 }
@@ -111,9 +88,6 @@ pub struct TitleNavigation {
     pub trail: Div,
 }
 
-/// Builds the 44px title bar with the brand mark and name and the window controls.
-///
-/// `tools` sit before the window controls, in reading order.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
     navigation: TitleNavigation,
@@ -125,14 +99,12 @@ pub fn shell_title_bar(
 ) -> impl IntoElement {
     let is_macos = cfg!(target_os = "macos");
     let macos_fullscreen = is_macos && window.is_fullscreen();
-    // AppKit can reveal its traffic lights even while the window is in fullscreen.
     let start_inset = if is_macos {
         TRAFFIC_LIGHT_INSET
     } else {
         TITLE_BAR_START
     };
     let dragging = window.use_keyed_state("shell-title-bar-drag", cx, |_, _| false);
-    // A client-decorated Linux window rounds its corners; the bar must follow them.
     let radii = gpui_kit::component::window_corner_radii(window, cx);
     h_flex()
         .id("shell-title-bar")
@@ -168,7 +140,6 @@ pub fn shell_title_bar(
         .children(window_controls(window, cx))
 }
 
-/// The trailing tools, closed by a divider when caption buttons follow them.
 fn title_tools(tools: Vec<AnyElement>, before_controls: bool, cx: &App) -> Div {
     let has_tools = !tools.is_empty();
     h_flex()
@@ -208,7 +179,6 @@ fn macos_fullscreen_controls(
         )
 }
 
-/// The bar's empty area: it moves the window and, on Linux, opens the window menu.
 fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> crate::Stateful<Div> {
     let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
     let (press, motion, release) = (dragging.clone(), dragging.clone(), dragging.clone());
@@ -299,7 +269,6 @@ impl Control {
     }
 }
 
-/// The caption buttons the window shows, or none where the platform draws them.
 fn window_controls(window: &Window, cx: &App) -> Option<AnyElement> {
     if cfg!(target_os = "macos") {
         return None;

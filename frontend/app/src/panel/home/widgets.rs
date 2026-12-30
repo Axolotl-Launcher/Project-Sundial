@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The information grid uses persisted ordering and widths, not mock dashboard data.
 use super::{Geometry, RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::settings::{HomePreferences, Widget, WidgetKind as Kind};

@@ -61,7 +61,6 @@ pub(super) fn file_error(error: io::Error) -> ContentFileError {
     }
 }
 
-/// The instance directory where a content transaction publishes its archives.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContentDestination {
@@ -100,7 +99,6 @@ impl ContentDestination {
         }
     }
 
-    /// A portable archive name with the enabled extension for this destination.
     pub fn accepts(&self, name: &str) -> bool {
         is_portable_directory_name(name)
             && toggle_state(self.kind(), name).is_some_and(|state| state.enabled)

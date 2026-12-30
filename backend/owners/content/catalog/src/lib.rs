@@ -1,5 +1,3 @@
-//! Remote content catalog queries and provider-specific request handling.
-
 #![forbid(unsafe_code)]
 
 pub mod bbsmc;

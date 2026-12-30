@@ -70,8 +70,6 @@ char *axolotl_seed_map_named_loot(const char *name, uint64_t seed, int32_t mc) {
     return json;
 }
 
-// Match LOOT_BATCH in the Rust owner. Only named tables from the selected
-// release are allowed here. Each roll creates its own PRNG state.
 cJSON *axl_named_loot_batch(const cJSON *rolls, int mc) {
     int count = cJSON_GetArraySize(rolls);
     if (!cJSON_IsArray(rolls) || count < 1 || count > 64) return NULL;

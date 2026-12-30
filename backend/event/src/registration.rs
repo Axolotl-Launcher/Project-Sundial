@@ -25,7 +25,6 @@ pub enum HandlerOutcome {
     StopPropagation,
 }
 
-/// Handles one typed event and receives the attempt number for safe retries.
 pub trait EventHandler<E: EventPayload>: Send + Sync + 'static {
     fn handle(
         &self,
@@ -34,7 +33,6 @@ pub trait EventHandler<E: EventPayload>: Send + Sync + 'static {
     ) -> impl Future<Output = Result<HandlerOutcome, CallbackError>> + Send;
 }
 
-/// Decides whether dispatch may proceed.
 pub trait PreHook<E: EventPayload>: Send + Sync + 'static {
     fn before(
         &self,
@@ -42,7 +40,6 @@ pub trait PreHook<E: EventPayload>: Send + Sync + 'static {
     ) -> impl Future<Output = Result<PreOutcome, CallbackError>> + Send;
 }
 
-/// Observes the pre-hook decision and handler outcome.
 pub trait PostHook<E: EventPayload>: Send + Sync + 'static {
     fn after(
         &self,
@@ -51,7 +48,6 @@ pub trait PostHook<E: EventPayload>: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), CallbackError>> + Send;
 }
 
-/// A source-level callback label, priority and per-attempt timeout.
 #[derive(Debug, Clone, Copy)]
 pub struct CallbackOptions {
     pub id: &'static str,
@@ -101,7 +97,6 @@ pub(crate) struct RegistrationKey {
     subscriber: Option<uuid::Uuid>,
 }
 
-/// Type-checked callback ready for scoped runtime registration.
 pub struct Registration {
     event: TypeId,
     options: CallbackOptions,
@@ -126,7 +121,6 @@ impl Registration {
         Self::new::<E>(options, post_callback(hook))
     }
 
-    /// Independent subscribers may use the same source label without sharing a drop guard.
     pub fn subscriber<E: EventPayload>(
         options: CallbackOptions,
         hook: impl PostHook<E>,
@@ -147,7 +141,6 @@ impl Registration {
         }
     }
 
-    /// Decorates this callback with per-attempt timing and outcome reporting.
     pub fn with_observer(mut self, observer: Arc<dyn CallbackObserver>) -> Self {
         self.observer = Some(observer);
         self
@@ -166,8 +159,6 @@ impl Registration {
         self.options
     }
 
-    /// Reports that this callback is about to run. A panicking observer is
-    /// isolated and cannot change the dispatch result.
     pub(crate) fn notify_started(&self, metadata: EventMetadata) {
         let Some(observer) = &self.observer else {
             return;
@@ -178,7 +169,6 @@ impl Registration {
         }));
     }
 
-    /// Reports the bounded result of one attempt to this callback's observer.
     pub(crate) fn notify_finished(
         &self,
         metadata: EventMetadata,
@@ -227,7 +217,6 @@ async fn invoke<O>(
     timeout: Duration,
     call: impl Future<Output = Result<O, CallbackError>>,
 ) -> Result<O, FailureKind> {
-    // The typed adapter invokes user code only when polled, including synchronous handlers.
     let result = AssertUnwindSafe(async { tokio::time::timeout(timeout, call).await })
         .catch_unwind()
         .await;

@@ -79,7 +79,6 @@ impl std::error::Error for ProfileUpdateError {
     }
 }
 
-/// A heap edit is conditional on the override the caller originally read.
 pub fn set_memory_if_current(
     directory: &Path,
     expected_id: &str,
@@ -101,7 +100,6 @@ pub fn set_memory_if_current(
     )
 }
 
-/// A display name edit never moves the directory or replaces the profile ID.
 pub fn rename_if_current(
     directory: &Path,
     expected_id: &str,
@@ -112,7 +110,6 @@ pub fn rename_if_current(
     rename_profile(directory, expected_id, expected, name, begin_commit, None)
 }
 
-/// Publishes the new name with the moved folder. A failed move restores the old marker.
 pub fn rename_with_folder_if_current(
     paths: &DataDir,
     directory: &Path,
@@ -303,8 +300,6 @@ fn rename_directory(directory: &Path, destination: &Path, id: &str) -> io::Resul
         return check_identity(destination, id)
             .or_else(|error| restore_after_move_failure(directory, destination, error));
     }
-    // A case-insensitive volume resolves both spellings to the source. Claim
-    // the new spelling through an unused name, retaining no-replace semantics.
     let (holding, _holding_lock) = reserve_instance_move(directory)?;
     move_instance_folder(directory, &holding)?;
     check_identity(&holding, id)

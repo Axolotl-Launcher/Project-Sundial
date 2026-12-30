@@ -1,12 +1,9 @@
-//! Managed document locations and the writer locks that protect them.
-
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use crate::file_lock::{self, LockError, Mode};
 use crate::minecraft;
 
-/// A launcher document with a separately locked read-modify-write operation.
 #[derive(Clone, Copy)]
 pub enum Document {
     Settings,
@@ -39,7 +36,6 @@ impl Document {
     }
 }
 
-/// A document that belongs to a particular instance or runtime directory.
 #[derive(Clone, Copy)]
 pub enum DirectoryDocument {
     Profile,
@@ -47,7 +43,6 @@ pub enum DirectoryDocument {
 }
 
 impl DirectoryDocument {
-    /// A profile cache writer can leave a busy instance without waiting for its lock.
     pub fn try_lock_profile(directory: &Path) -> Result<File, LockError> {
         file_lock::profile(directory, Mode::TryExclusive)
     }
@@ -59,10 +54,8 @@ impl DirectoryDocument {
         })
     }
 
-    /// Serializes writers. Runtime installers use a nonblocking lock.
     pub fn lock(self, directory: &Path) -> Result<File, LockError> {
         match self {
-            // Windows cannot move a directory while its lock file is open inside it.
             Self::Profile => file_lock::profile(directory, Mode::WaitExclusive),
             Self::RuntimeReceipt => file_lock::with_parents(
                 &directory.join(".axlauncher-install.lock"),
@@ -104,7 +97,6 @@ impl InstanceArt {
     }
 }
 
-/// A fixed launcher location relative to the directory owned by a workflow.
 #[derive(Clone, Copy)]
 pub enum ManagedFile<'name> {
     PartialDownload(&'name std::ffi::OsStr),
@@ -144,9 +136,7 @@ pub enum ManagedFile<'name> {
         extension: &'name str,
     },
     InstanceOptions,
-    /// A Java world's level.dat, relative to the world folder.
     WorldLevelData,
-    /// Recent snapshots keep world generation settings beside level.dat.
     WorldGenSettings,
     InstanceCrashReports,
     InstanceLatestLog,
@@ -173,14 +163,12 @@ pub enum ManagedFile<'name> {
     AiServerProvider(&'name str, &'name str),
     AiServerProviders,
     AiServerLock,
-    /// The verified names database identity, beside the database itself.
     DownloadBatchOutput(usize),
     RuntimeStaging,
     RuntimePackedObject(&'name str),
 }
 
 impl ManagedFile<'_> {
-    /// Resolves the managed location relative to its owning directory.
     pub fn relative_path(self) -> PathBuf {
         self.path(Path::new(""))
     }

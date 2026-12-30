@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Builds the pull-request impact report from CodeGraph results.
-//
-// The analysis job reads the changed paths, the affected tests and the import
-// cycles from CodeGraph, then shapes them here. This module is pure, so the
-// publishing job renders the same model and a test can exercise the whole
-// transformation without the tool.
 
 import type {
   ChangedFile,
@@ -18,13 +12,9 @@ import { modulesForPaths } from "./pull-request-labels.ts";
 
 export const ANALYZER = "codegraph@1.6.4";
 
-/// How deep `codegraph affected` follows imports. A mirrored test file is one
-/// import away from its source, and one more reaches a module-level test block
-/// that names the source, so five is ample while keeping the search finite.
 export const TRAVERSAL_DEPTH = 5;
 
 
-/// Cycles listed in the report.
 export const MAX_LISTED_CYCLES = 5;
 
 
@@ -44,12 +34,9 @@ const SOURCE_EXTENSIONS = [
   ".svelte",
 ] as const;
 
-/// Sort keys that place mirrored test groups before dependent ones.
 const MIRRORED_FIRST = -1;
 const DEPENDENT_FIRST = 1;
 
-/// The files CodeGraph reports as test files that the repository does not keep
-/// under `tests/`. They are still affected, and still worth naming.
 const GENERATED_DIRECTORIES = ["node_modules/", "target/", "dist/"] as const;
 
 export interface AnalysisContext {
@@ -62,7 +49,6 @@ export interface AnalysisContext {
   readonly traversalDepth: number;
 }
 
-/// The fields the report uses from `codegraph status --json`.
 export interface IndexSummary {
   readonly fileCount: number;
   readonly nodeCount: number;
@@ -70,7 +56,6 @@ export interface IndexSummary {
   readonly filesWithParseErrors: number;
 }
 
-/// One import cycle as `codegraph cycles --json` reports it.
 export type Cycle = readonly string[];
 
 export interface BuildReportInput {
@@ -87,14 +72,11 @@ function isSourceFile(path: string): boolean {
   return SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension));
 }
 
-/// The directory a file sits in, with its trailing slash.
 export function directoryOf(path: string): string {
   const separator = path.lastIndexOf("/");
   return separator < 0 ? "" : path.slice(0, separator + 1);
 }
 
-/// Only a code file drives the test and cycle analysis: documentation,
-/// packaging, manifests and lockfiles are counted but never guessed at.
 export function changedFileKind(path: string): ChangedFileKind {
   if (!isSourceFile(path)) {
     return "other";
@@ -102,9 +84,6 @@ export function changedFileKind(path: string): ChangedFileKind {
   return path.startsWith(TEST_ROOT) ? "test" : "source";
 }
 
-/// The crate directory containing a file or its mirrored test, such as
-/// `backend/owners/state`, `frontend/app` or `host/entry`. `src`, `tests`,
-/// `examples` and `benches` mark where the crate's own tree begins.
 export function crateDirectory(path: string): string | undefined {
   const segments = path.split("/");
   const rootIndex = segments[0] === TESTS_DIRECTORY ? 1 : 0;
@@ -120,16 +99,13 @@ export function crateDirectory(path: string): string | undefined {
   return segments.slice(0, last).join("/");
 }
 
-/// Trees inside a crate that hold its own code or tests.
 const CRATE_TREE_MARKERS = new Set(["src", "tests", "examples", "benches"]);
 
-/// The `module:` label from `scripts/pull-request-labels.ts` for a path.
 export function moduleOf(path: string): string {
   const sourcePath = mirroredSourcePath(path) ?? path;
   return modulesForPaths([sourcePath])[0] ?? "repository";
 }
 
-/// The crate a mirrored test belongs to, such as `backend/owners/state`.
 export function mirroredCrate(path: string): string | undefined {
   const sourcePath = mirroredSourcePath(path);
   return sourcePath === undefined ? undefined : crateDirectory(sourcePath);
@@ -143,9 +119,6 @@ function mirroredSourcePath(path: string): string | undefined {
     : undefined;
 }
 
-/// Groups affected tests by the crate they belong to. Mirrored tests come
-/// first, because those are the files a contributor runs directly for the
-/// change; the rest arrive through cross-crate dependencies.
 export function groupTests(
   changedFiles: readonly string[],
   affectedTests: readonly string[],
@@ -161,12 +134,7 @@ export function groupTests(
   const groups = new Map<string, Group>();
   for (const test of affectedTests) {
     const crate = mirroredCrate(test);
-    /// Only the test's own crate can mirror it.
     const mirrored = crate !== undefined && mirrors.has(crate);
-    /// A crate groups its whole mirrored tree, dependencies included, so a
-    /// crate cannot appear twice with different nested directories.
-    /// A test outside the crates is grouped by its own directory, with no
-    /// trailing slash and no duplication for a root-level file.
     const testDirectory = directoryOf(test).replace(/\/$/, "");
     const key = crate ?? (testDirectory.length === 0 ? test : testDirectory);
     const group = groups.get(key) ?? {
@@ -206,8 +174,6 @@ function kindCountsOf(paths: readonly string[]): Readonly<Record<ChangedFileKind
   );
 }
 
-/// A cycle is actionable when the pull request touches it and it runs between
-/// files the repository maintains, rather than through a generated directory.
 export function touchedCycles(
   cycles: readonly Cycle[],
   changedFiles: readonly string[],
@@ -221,7 +187,6 @@ export function touchedCycles(
   );
 }
 
-/// Build the report from the CodeGraph answers and the pull-request context.
 export function buildReport(input: BuildReportInput): ImpactReport {
   const kindCounts = kindCountsOf(input.changedFiles);
   const codeFiles = kindCounts.source + kindCounts.test;

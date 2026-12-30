@@ -55,7 +55,6 @@ impl IndexError {
     }
 }
 
-/// Shared content metadata in the machine cache.
 #[derive(Clone)]
 pub struct ContentIndex {
     database: database::Database,
@@ -81,7 +80,6 @@ impl ContentIndex {
         }
     }
 
-    /// One connection for a synchronous unit of index work.
     pub fn session(&self) -> Result<IndexSession<'_>, IndexError> {
         Ok(IndexSession {
             icons: &self.icons,
@@ -92,7 +90,6 @@ impl ContentIndex {
     }
 }
 
-/// A connection shared by the queries and transactions of one unit of work.
 pub struct IndexSession<'a> {
     icons: &'a Path,
     clock: &'a dyn Clock,

@@ -11,7 +11,6 @@ use axlauncher_storage::{GameDir, GameLayout, is_real_directory};
 
 use crate::{ContentLocation, Game, Settings, SidecarError, identification, sidecar};
 
-/// Discovery retains settings failures alongside the discovered version directory.
 #[derive(Debug, Clone)]
 pub enum SettingsState {
     Ready(Settings),
@@ -19,7 +18,6 @@ pub enum SettingsState {
     Invalid,
 }
 
-/// An entry in a Minecraft root, including local issues that affect its use.
 #[derive(Debug, Clone)]
 pub struct Instance {
     folder: String,
@@ -78,7 +76,6 @@ impl Instance {
     }
 }
 
-/// Instances and entry-level errors from reading one root.
 #[derive(Debug, Default)]
 pub struct Discovery {
     instances: Vec<Instance>,
@@ -98,7 +95,6 @@ impl Discovery {
     }
 }
 
-/// A read-only scan of a Minecraft root. An unavailable root stays an error.
 pub fn discover(game: &GameDir) -> io::Result<Discovery> {
     let Some(tree) = version_tree(game)? else {
         return Ok(Discovery::default());
@@ -107,7 +103,6 @@ pub fn discover(game: &GameDir) -> io::Result<Discovery> {
     Ok(scan_entries(game, entries))
 }
 
-/// Recheck a captured set of version folders against the current Minecraft tree.
 pub fn discover_candidates<'a>(
     game: &GameDir,
     names: impl IntoIterator<Item = &'a OsStr>,

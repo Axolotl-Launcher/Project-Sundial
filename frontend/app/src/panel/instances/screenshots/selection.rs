@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Selection positions belong to one sorted, filtered snapshot.
 use super::Screenshots;
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;

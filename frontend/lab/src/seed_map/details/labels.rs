@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Translated structure, piece, loot table and effect names, keeping upstream identifiers apart.
-
 use crate::i18n::{language, tr};
 use crate::seed_map::biomes::{BIOMES, biome};
 use crate::seed_map::items::Items;
@@ -18,7 +16,6 @@ mod keys;
 mod rooms;
 pub(super) use jigsaw::{job, mob};
 
-/// Vanilla names the curses differently from their enchantment ids.
 fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
     let path = id.trim_start_matches("minecraft:");
     let path = match path {
@@ -53,7 +50,6 @@ fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> 
     }
 }
 
-/// Keep the inspector and area search consistent, including text used for matches.
 pub(in crate::seed_map) fn loot_notes(item: &LootItem, items: &Items, cx: &App) -> Vec<String> {
     let variant = items.variant(&item.id, language(cx));
     let enchantments = item.enchantments.iter().map(|entry| {
@@ -72,7 +68,6 @@ pub(in crate::seed_map) fn loot_notes(item: &LootItem, items: &Items, cx: &App) 
         .collect()
 }
 
-/// Shipwreck templates in the engine's start order; the second half is degraded.
 const SHIP_TEMPLATES: [&str; 10] = [
     "with_mast",
     "upsidedown_full",
@@ -85,7 +80,6 @@ const SHIP_TEMPLATES: [&str; 10] = [
     "rightsideup_fronthalf",
     "rightsideup_backhalf",
 ];
-/// Beached shipwrecks pick from this subset of the template list.
 const BEACHED_STARTS: [usize; 11] = [0, 4, 5, 6, 7, 8, 9, 10, 17, 18, 19];
 const OCEAN_BIOMES: [i32; 10] = [0, 10, 24, 44, 45, 46, 47, 48, 49, 50];
 
@@ -93,7 +87,6 @@ fn numbered(key: &'static str, number: impl std::fmt::Display, cx: &App) -> Stri
     tr(cx, key).replace("{number}", &number.to_string())
 }
 
-/// The biome's template slug, such as `snowy_plains`.
 fn biome_slug(id: i32) -> Option<String> {
     let id = u8::try_from(id).ok()?;
     let key = BIOMES.iter().find(|entry| entry.id == id)?.key;
@@ -113,7 +106,6 @@ fn with_biome(name: String, biome_id: i32, cx: &App) -> String {
         .replace("{name}", &name)
 }
 
-/// Trailing decimal digits of `text`, parsed.
 fn trailing_number(text: &str) -> Option<u32> {
     let digits = text.rsplit(|c: char| !c.is_ascii_digit()).next()?;
     digits.parse().ok()
@@ -173,7 +165,6 @@ fn camp_piece(id: &str, variant: Option<&Variant>, cx: &App) -> Option<String> {
     Some(with_biome(numbered(key, number, cx), biome_id, cx))
 }
 
-/// A translated piece name; unknown pieces fall back to a generic label.
 pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &App) -> String {
     let id = name.trim_start_matches("minecraft:");
     if let Some(key) = piece_key(id) {
@@ -189,7 +180,6 @@ pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &A
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-piece").to_owned())
 }
 
-/// The upstream template identifier with abandoned camp biome placeholders filled in.
 pub(super) fn piece_id(name: &str, variant: Option<&Variant>) -> Option<String> {
     if !name.contains('%') {
         return (name != "unknown").then(|| name.to_owned());
@@ -201,7 +191,6 @@ pub(super) fn piece_id(name: &str, variant: Option<&Variant>) -> Option<String> 
     Some(name.replace("%s", &slug))
 }
 
-/// A variant's name and template id, as the overview lists it.
 pub(super) fn variant(
     kind: Feature,
     value: &Variant,
@@ -325,7 +314,6 @@ pub(super) fn mirror(value: i32, cx: &App) -> &'static str {
     }
 }
 
-/// Structures whose variant rotates; only ruined portals and igloos also mirror.
 pub(super) fn has_rotation(kind: Feature) -> bool {
     matches!(
         kind,
@@ -363,7 +351,6 @@ pub(super) fn table(id: &str, cx: &App) -> &'static str {
         .map_or_else(|| tr(cx, "seed-map.names.unknown-table"), |key| tr(cx, key))
 }
 
-/// Ticks as `m:ss`; instant effects and empty durations show no time.
 pub(super) fn effect_duration(ticks: u32) -> Option<String> {
     let seconds = (ticks > 0).then_some(ticks / 20)?;
     Some(format!("{}:{:02}", seconds / 60, seconds % 60))

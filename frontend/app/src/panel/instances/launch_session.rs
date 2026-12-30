@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Operation-scoped launch subscriptions and instance launch state.
-
 use std::path::Path;
 
 use axlauncher_core::desktop::events::EventView;
@@ -26,7 +24,6 @@ impl RootView {
         }
     }
 
-    /// Follows a started launch until it settles, reporting as the row expects.
     pub(in crate::panel) async fn watch_launch(
         launch: launches::LaunchTask,
         view: WeakEntity<Self>,

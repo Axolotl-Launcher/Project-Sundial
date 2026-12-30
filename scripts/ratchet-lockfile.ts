@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Duplicate crate versions in Cargo.lock.
-//
-// The scan caches once per snapshot and indexes newline offsets so repeated
-// catalogue lookups do not rescan the lockfile.
 
 import { compareUtf16 } from "./ratchet-snapshot.ts";
 import type { RepositorySnapshot } from "./ratchet-snapshot.ts";
@@ -45,7 +41,6 @@ function lineNumberAt(offsets: readonly number[], index: number): number {
   return low;
 }
 
-/// Crate names resolved to more than one version in Cargo.lock.
 export function duplicateCrates(snapshot: RepositorySnapshot): DuplicateCrates {
   const cached = DUPLICATE_CRATES.get(snapshot);
   if (cached !== undefined) {

@@ -406,7 +406,6 @@ fn desktop_toggle_renames_in_place_without_a_scan_or_metadata_refresh() {
             .unwrap();
         let output = runtime().unwrap().block_on(operation.result()).unwrap();
         assert_eq!(output.report, SetEnabledOutcome::Applied);
-        // Neither a scan nor a follow-up refresh starts.
         assert!(progress.recv_timeout(quiet).is_err());
         assert!(terminal.try_recv().is_err());
         entry = read();

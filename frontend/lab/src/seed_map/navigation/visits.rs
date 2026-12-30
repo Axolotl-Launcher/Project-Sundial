@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Navigation history for deliberate jumps. Panning and wheel input never add entries.
-
 use super::{Dimension, Mode, Pick, SeedMap, World, features};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -12,7 +10,6 @@ use axlauncher_ui::{
 };
 use std::collections::VecDeque;
 
-/// Maximum number of map positions in back navigation history.
 const MAX_VISITS: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -160,7 +157,6 @@ impl SeedMap {
         let Some(current) = self.current_view() else {
             return;
         };
-        // Leave mouse navigation to the launcher when there is no corresponding map entry.
         let Some(view) = self.visits.step(direction, current) else {
             return;
         };

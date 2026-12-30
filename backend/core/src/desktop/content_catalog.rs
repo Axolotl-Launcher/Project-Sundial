@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop browsing and file identification across the remote content catalogs.
-
 use std::time::Duration;
 
 use super::data::DataRoot;
@@ -90,12 +88,10 @@ pub use model::{
     RequiredDependency, SkipReason, SourceStatus, VersionSummary,
 };
 
-/// Maximum projects or releases displayed on one discovery page.
 pub const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(25);
 
-/// Drops cached catalog clients when the desktop service terminates.
 pub(super) fn terminal() {
     desktop_service::clear_caches();
 }
@@ -108,7 +104,6 @@ pub enum Provider {
 }
 
 impl Provider {
-    /// Only providers that support instance content have an installed platform identity.
     pub fn platform(self) -> Option<axlauncher_domain::content::Platform> {
         use axlauncher_domain::content::Platform;
         match self {
@@ -150,11 +145,9 @@ pub enum Query {
         project_id: String,
         cursor: Option<PageCursor>,
     },
-    /// All required dependencies of a release, including indirect requirements.
     Dependencies(DependencyRequest),
 }
 
-/// The game and compatible loaders used to scope a catalog search to an instance.
 #[derive(Clone)]
 pub struct SearchTarget(axlauncher_content_index::Target);
 
@@ -200,7 +193,6 @@ impl SearchTarget {
     }
 }
 
-/// The catalogs selected for a discovery search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchScope {
     All,
@@ -235,7 +227,6 @@ struct SearchRequest {
     order: SearchOrder,
 }
 
-/// Ranking for discovery results.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchOrder {
     Automatic,
@@ -249,15 +240,12 @@ pub enum Lookup {
     Search {
         page: Page<ProjectSummary>,
         sources: Vec<(Provider, SourceStatus)>,
-        /// Reachable hits after known duplicates are merged. Unread hits can still overlap.
         total: u64,
-        /// One-based page and zero-based result positions can diverge after short pages.
         number: usize,
         offset: usize,
     },
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),
-    /// Required projects in breadth-first order, including unresolved releases.
     Dependencies(Vec<ResolvedDependency>),
 }
 
@@ -331,7 +319,6 @@ async fn read_project(
     {
         details.matching_release =
             dependencies::preview_release(&details.project, page, &target).await;
-        // The project metadata may list only recent files, even when an older release matches.
         let games = &mut details.profile.games;
         if matches!(details.matching_release, Ok(Some(_)))
             && !games.iter().any(|game| game == target.minecraft())

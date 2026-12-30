@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bind a Quick Play command to the instance and save directory that supplied the row.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_core::desktop::{

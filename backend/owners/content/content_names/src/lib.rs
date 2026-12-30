@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bilingual names and curated project identities over the processed names database.
-
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,17 +103,14 @@ impl NameIndex {
         Ok(())
     }
 
-    /// Bilingual names for a provider project.
     pub fn names(&self, project: &ProjectRef) -> Option<Names<'_>> {
         Some(self.rows.get(project)?.first()?.names())
     }
 
-    /// Each Modrinth and CurseForge pair from the names database appears once.
     pub fn pairs(&self) -> impl Iterator<Item = (&ProjectRef, &ProjectRef)> {
         self.pairs.iter().map(|(modern, forge)| (modern, forge))
     }
 
-    /// Best matching project per reference, with a bounded ambiguous abbreviation tier.
     pub fn search(&self, query: &str, provider: Option<Platform>) -> Vec<Hit<'_>> {
         let segments = self
             .segment(query)
@@ -145,10 +140,8 @@ impl NameIndex {
         hits
     }
 
-    /// Rewrites unambiguous recognized names and abbreviations for provider text search.
     pub fn rewrite(&self, query: &str) -> String {
         let query = query.trim();
-        // Ordinary title words such as "and" can also be project abbreviations.
         if !query.contains(is_han)
             && (query.contains(char::is_whitespace) || !self.is_known_segment(query))
         {
@@ -172,7 +165,6 @@ impl NameIndex {
             .fold(String::new(), append_query_segment)
     }
 
-    /// Keeps words intact while matching names and aliases adjacent to Chinese text.
     pub fn segment<'query>(&self, query: &'query str) -> Vec<&'query str> {
         if query.len() > MAX_SEGMENT_BYTES {
             return query.split_whitespace().collect();

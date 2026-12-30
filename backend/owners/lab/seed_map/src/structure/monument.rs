@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cutaway of the procedurally generated monument. The worker owns the maze,
-//! room grouping, design choices and decoration.
-
 use super::native::Room;
 use super::{Block, Layout, Native, Part, Piece, Position, jigsaw};
 use std::collections::HashMap;
@@ -19,8 +16,6 @@ const LIGHT: Color = [213, 253, 240];
 const GOLD: Color = [253, 195, 40];
 const SPONGE: Color = [211, 190, 65];
 
-/// Monument pieces use oriented boxes, with their local origin on a different
-/// corner for each facing. East and west exchange the local horizontal axes.
 struct Brush<'a> {
     blocks: &'a mut HashMap<Position, Block>,
     piece: &'a Piece,
@@ -44,9 +39,6 @@ impl Brush<'_> {
 
     fn block(&self, point: Position, color: Color) -> Block {
         let at = self.world(point);
-        // Ceilings, the penthouse floor and the rear wing supports can
-        // cross the generating room's box. They belong to the outer shell
-        // for picking and isolation. Keep the generator's room bounds intact.
         let inside = (0..3).all(|i| (self.bounds.min[i]..=self.bounds.max[i]).contains(&at[i]));
         Block {
             at,
@@ -73,7 +65,6 @@ impl Brush<'_> {
         }
     }
 
-    /// Ceiling patches fill open water without replacing the exterior steps.
     fn ceiling(&mut self, from: Position, to: Position) {
         for point in cuboid(from, to) {
             let block = self.block(point, STONE);

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Rasterizes SVG image responses in the document's decode budget.
-
 use std::sync::LazyLock;
 
 use axlauncher_ui::swap_rgba_pa_to_bgra;
@@ -33,7 +31,6 @@ static FONT_RESOLVER: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
 
 fn resolvers() -> usvg::Resolvers<'static> {
     usvg::Resolvers {
-        // SVG image references would escape the document's transport and pixel budget.
         image_href: usvg::ImageHrefResolver {
             resolve_data: Box::new(|_, _, _, _| None),
             resolve_string: Box::new(|_, _, _| None),
@@ -43,7 +40,6 @@ fn resolvers() -> usvg::Resolvers<'static> {
 }
 
 fn configure_sans_serif(fonts: &mut Database) {
-    // The generic alias can name an uninstalled font, especially on Linux.
     let available = [
         Family::SansSerif,
         Family::Name("Arial"),

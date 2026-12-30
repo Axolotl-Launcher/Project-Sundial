@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Atomic writing and unknown-field preservation for `.axlprofile` markers.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,14 +13,6 @@ use crate::document::Schema;
 
 use super::{Profile, ProfileWriteError, SCHEMA_VERSION, is_link};
 
-/// Writes `profile` as the marker of `directory`.
-///
-/// A marker this build does not own is refused rather than replaced: another
-/// schema's document belongs to that build, and an unreadable file may be the
-/// only copy of something a user hand-edited. Keys this build does not know
-/// survive a rewrite, because a field added by a newer build within the same
-/// schema would otherwise be destroyed by saving over it. The retired
-/// top-level `content` key is removed on write.
 pub fn save(directory: &Path, profile: &Profile) -> Result<(), ProfileWriteError> {
     profile
         .validate()
@@ -38,11 +28,6 @@ pub fn save(directory: &Path, profile: &Profile) -> Result<(), ProfileWriteError
     if let Some(previous) = existing {
         merge_profile_fields(previous, &mut document);
     }
-    // The merge can add entries that this build's rules reject, and a marker
-    // that reads back as invalid would make the instance vanish from discovery.
-    // The merged document is therefore held to the same rules as the caller's.
-    // It is validated through the typed profile; the bytes written are the
-    // merged document, so keys this build does not model are not dropped.
     let merged: Profile =
         serde_json::from_value(document.clone()).map_err(|error| ProfileWriteError::Invalid {
             reason: error.to_string(),
@@ -108,14 +93,12 @@ fn strip_retired_content_key(document: &mut Value) {
 }
 
 fn merge_profile_fields(mut previous: Value, document: &mut Value) {
-    // Clearing the override restores inheritance.
     if let Some(fields) = previous.as_object_mut() {
         fields.remove("memory");
     }
     merge_unknown(previous, document);
 }
 
-/// Preserves unknown object fields while replacing arrays and scalars whole.
 fn merge_unknown(previous: Value, written: &mut Value) {
     let (Value::Object(previous), Value::Object(written)) = (previous, written) else {
         return;

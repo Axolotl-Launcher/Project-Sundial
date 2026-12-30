@@ -21,10 +21,9 @@ bounded failure reasons. [configuration.md](configuration.md) defines the
 parameter registry. [filesystem-paths.md](filesystem-paths.md) defines the
 functional log directories. [lifecycle.md](lifecycle.md) defines the desktop
 lifecycle registry and its hooks. Existing documents keep their contracts.
-Where an older document still states the previous comment guidance, the Code
-comments and tests checklist and P-22 in
-[review-lessons.md](review-lessons.md) take precedence until a separate change
-updates that document.
+The Code comments and tests checklist and P-22 in
+[review-lessons.md](review-lessons.md) define the program-code comment rule
+enforced by `tests/tests/policy/comment_policy.rs`.
 
 The Settings and schema checklist records the layered settings document model
 and the entry points every new setting must touch. The Delivery and review
@@ -306,11 +305,9 @@ function needs no span, such as a pure in-memory lookup. Keep the directive
 scoped to that function. A missing business-operation span still needs instrumentation.
 
 This rule supersedes the earlier guidance in `AGENTS.md` that
-comments explain only non-obvious reasons, the comment guidance in
-`.agents/docs/zed-rules.md`, and the policy in
-`tests/tests/policy/comment_policy.rs`. Those references remain until a
-separate Rust change rewrites or removes them; this checklist and P-22 in
-[review-lessons.md](review-lessons.md) take precedence.
+comments explain only non-obvious reasons and the comment guidance in
+`.agents/docs/zed-rules.md`. `tests/tests/policy/comment_policy.rs` now enforces
+this checklist and P-22 in [review-lessons.md](review-lessons.md).
 
 - [ ] Program code must contain no comments except mandatory SPDX licence headers and machine-readable directives required by the build or a checker.
 - [ ] Intent is expressed through names, types, parameters, and structure, and rationale for a change or a non-obvious decision lives in the commit message, PR description, or owning document rather than in a program-code comment.
@@ -319,7 +316,7 @@ separate Rust change rewrites or removes them; this checklist and P-22 in
 - [ ] Tests assert observable behavior through public or boundary outcomes rather than implementation details, and do not rely on comments to describe the expected behavior.
 - [ ] A requirement currently carried by a comment is moved into a type, a test, or the owning document in the same change, and the comment is deleted instead of updated.
 - [ ] I removed existing explanatory comments in changed code and checked that each retained or added directive has a real consumer. Each `// no-trace:` gives a concrete reason for the exemption.
-- [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); they stay until a separate Rust change rewrites or removes them.
+- [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and the old mechanical-verb doc-comment policy in `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); `tests/tests/policy/comment_policy.rs` now enforces the allowed-comment rule.
 - [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
 
 ## Feature flag and compatibility branch checklist

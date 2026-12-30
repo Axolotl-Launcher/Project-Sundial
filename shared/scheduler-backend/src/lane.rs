@@ -5,7 +5,6 @@ use std::collections::{HashSet, VecDeque};
 
 use axlauncher_scheduler::{EventId, SchedulerError};
 
-/// Pending and recent event ids for bounded idempotency.
 #[derive(Default)]
 pub(crate) struct IdWindow {
     pending: HashSet<EventId>,

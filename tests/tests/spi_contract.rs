@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Proves the SPI is usable the way it is meant to be: a caller written
-//! against a port works with any provider, including a test double it has
-//! never seen. If this stops compiling, the port has leaked a concrete type.
-
 use axlauncher_storage::GameLayout;
 use std::path::{Path, PathBuf};
 
@@ -27,7 +23,6 @@ impl Telemetry for CountingTelemetry {
     fn record(&self, _event: axlauncher_spi::Event) {}
 }
 
-/// Written against the port, not against a provider.
 async fn fetch_title(network: &impl Network, url: &str) -> Result<String, FetchError> {
     let body = network.fetch(url).await?;
     Ok(String::from_utf8_lossy(&body).into_owned())
@@ -67,7 +62,6 @@ fn telemetry_can_be_used_as_a_trait_object() {
     });
 }
 
-/// Runs a future to completion on the current thread.
 fn futures_lite_block_on<F: std::future::Future>(future: F) -> F::Output {
     use std::task::{Context, Poll, Waker};
 
@@ -109,8 +103,6 @@ fn a_java_provider_satisfies_the_port() {
     );
 }
 
-/// A loader provider the contract test has never seen, standing in for any
-/// other.
 struct FixedLoader;
 
 impl axlauncher_spi::ModLoader for FixedLoader {
@@ -164,8 +156,6 @@ impl axlauncher_spi::ModLoader for FixedLoader {
     }
 }
 
-/// Written against the port: it installs whatever the provider resolves,
-/// without naming a loader.
 fn install_from(
     loader: &impl axlauncher_spi::ModLoader,
     game_root: &Path,

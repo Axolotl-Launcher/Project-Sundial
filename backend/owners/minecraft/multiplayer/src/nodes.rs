@@ -12,7 +12,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Time a multiplayer node probe stays fresh.
 const PROBE_TTL: std::time::Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -93,7 +92,6 @@ impl Probes {
     pub async fn refresh(&self, dns: DnsResolution, mut report: impl FnMut(Probe)) -> Vec<Probe> {
         let network = lan::network_id();
         let previous = self.cached(network, dns).unwrap_or_default();
-        // A cancelled retest must not let a later join reuse the old results.
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let prober = NodeProber::new(dns);
         let mut checks = stream::iter(Node::CATALOG)

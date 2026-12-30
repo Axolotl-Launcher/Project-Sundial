@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A loopback origin with independently scripted connections.
 use std::io;
 use std::sync::{
     Arc,

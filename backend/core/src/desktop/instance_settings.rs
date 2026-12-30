@@ -1,5 +1,3 @@
-//! Instance edits validated in process and committed by state.
-
 use super::data::DataRoot;
 use super::instances::CommitSelection;
 use std::fmt;
@@ -22,7 +20,6 @@ use super::{
     instances::{DesktopInstances, InstanceChange, InstanceFolderMove},
 };
 
-/// The global maximum heap requested by the settings panel.
 #[derive(Clone, Copy, Debug)]
 pub enum GlobalHeap {
     Automatic,
@@ -38,7 +35,6 @@ impl GlobalHeap {
     }
 }
 
-/// The per-instance maximum heap requested by the instance panel.
 #[derive(Clone, Copy, Debug)]
 pub enum InstanceHeap {
     Inherit,
@@ -58,7 +54,6 @@ fn heap(mib: u32) -> Result<MaximumHeap, EditError> {
     MaximumHeap::new(mib).ok_or(EditError::InvalidHeap)
 }
 
-/// Trims a requested display name and rejects names without visible text.
 fn validate_name(name: &str) -> Result<String, EditError> {
     let name = name.trim();
     if !is_visible_instance_name(name) {
@@ -73,7 +68,6 @@ pub use facade::{
     submit_deletion, submit_heap, submit_isolation, submit_rename, submit_unlink_pack,
 };
 
-/// Cancels a pending desktop edit without granting the caller commit access.
 #[derive(Clone, Default)]
 pub struct EditCancellation(axlauncher_worker::Cancellation);
 
@@ -83,12 +77,10 @@ impl EditCancellation {
     }
 }
 
-/// Portable folder-name validation without a filesystem read.
 pub fn validate_folder_name(name: &str) -> std::io::Result<()> {
     ProfileFolderName::new(name).map(drop)
 }
 
-/// The instance viewed by the caller, including its stable identity and edit baselines.
 pub struct InstanceTarget {
     directory: PathBuf,
     id: String,
@@ -111,7 +103,6 @@ impl InstanceTarget {
         Self::from_instance(entry, &data.0)
     }
 
-    /// Compare against the editor's last committed heap even if the list is still stale.
     pub fn with_expected_heap(mut self, expected: Option<MaximumHeap>) -> Self {
         self.heap = expected;
         self
@@ -293,7 +284,6 @@ impl fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
-/// An explicit instance heap remains explicit even when it equals the default.
 pub fn set_instance_heap(
     data: &DataDir,
     events: &DesktopEvents,
@@ -334,7 +324,6 @@ fn commit_heap(
     Ok(saved)
 }
 
-/// Renaming edits the portable display name without changing the UUID or paths.
 pub fn rename(
     data: &DataDir,
     events: &DesktopEvents,
@@ -380,7 +369,6 @@ fn commit_name(
     Ok(saved)
 }
 
-/// Keeps the display name and folder move in one profile writer operation.
 pub fn rename_with_folder(
     data: &DataDir,
     events: &DesktopEvents,

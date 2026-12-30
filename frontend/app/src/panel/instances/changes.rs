@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Projects each registered root's ordered events into the instance list.
-
 use std::collections::HashSet;
 use std::num::NonZeroU64;
 
@@ -36,7 +34,6 @@ pub(in crate::panel) struct InstanceSubscriptions {
 }
 
 impl InstanceSubscriptions {
-    /// The newest version this projection has seen, from a commit or its baseline.
     fn seen(&self) -> Option<NonZeroU64> {
         self.last_commit.max(self.last_scan)
     }
@@ -162,10 +159,6 @@ impl RootView {
         cx.notify();
     }
 
-    /// Marks roots whose committed version moved past the last delivered commit.
-    ///
-    /// Storage is the truth: a missed commit leaves a version gap that a full
-    /// re-read closes, even when no later commit arrives to reveal it.
     pub(super) fn invalidate_missed_roots(&mut self, paths: &DataRoot) {
         let missed: Vec<_> = self
             .instance_subscriptions
@@ -246,7 +239,6 @@ impl RootView {
         if !relevant {
             return;
         }
-        // The install attempt owns the actionable modpack toast, regardless of selection.
         let created = matches!(commit.change(), InstanceChange::Created(_));
         if let Some(moved) = moved {
             self.select_committed_instance(commit.instance(), |path| moved.moved_to(path));
@@ -321,14 +313,10 @@ impl RootView {
     }
 }
 
-/// Whether `version` skips a commit after the newest one already `seen`.
 fn skips_a_commit(seen: Option<NonZeroU64>, version: NonZeroU64) -> bool {
     version.get() > seen.map_or(0, NonZeroU64::get) + 1
 }
 
-/// Whether a commit can change what the content index shows.
-///
-/// A display name or heap edit patches one row and leaves its content alone.
 fn refreshes_content(update: &RootUpdate, change: InstanceChange) -> bool {
     !matches!(update, RootUpdate::Entry { .. })
         || !matches!(

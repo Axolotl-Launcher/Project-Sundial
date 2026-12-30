@@ -60,7 +60,6 @@ impl TransferError {
 impl fmt::Display for TransferError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            // Rejection bodies can contain credentials or signed URLs from the server.
             Self::Open(FetchError::Rejected { status, .. }) => {
                 write!(formatter, "opening download: HTTP {status}")
             }

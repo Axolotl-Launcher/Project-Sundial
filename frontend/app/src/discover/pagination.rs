@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover retains visited pages and the continuation at the end of each loaded range.
-
 use std::collections::BTreeMap;
 
 use axlauncher_core::desktop::content_catalog::{
@@ -30,7 +28,6 @@ impl SearchBatch {
     }
 }
 
-/// Keyed by page so a jump to a distant result does not allocate the intervening pages.
 pub(super) struct Pages<T> {
     selected: usize,
     loaded: BTreeMap<usize, T>,
@@ -116,8 +113,6 @@ impl Pages<SearchBatch> {
             .map_or(&[], |page| &page.items)
     }
 
-    /// Going back changes the visible rows, but the newest batch knows the most
-    /// about duplicates and source failures for the whole search.
     fn latest(&self) -> Option<&SearchBatch> {
         self.loaded.last_key_value().map(|(_, batch)| batch)
     }
@@ -142,7 +137,6 @@ impl Pages<SearchBatch> {
         Some(cursor.for_search_page(number))
     }
 
-    /// Zero-based result indices. Deduplication can leave any page partly full.
     pub(super) fn result_count(&self) -> (std::ops::Range<usize>, u64) {
         let start = self
             .loaded
@@ -164,8 +158,6 @@ impl Pages<SearchBatch> {
         if batch.items.is_empty() {
             return self.skip_search_batch(batch, next, number, target);
         }
-        // An exact merge can take several bounded lookups. Retain its checkpoint
-        // without replacing the displayed page while the jump is in progress.
         if number < target
             && let Some(cursor) = next
         {
@@ -245,8 +237,6 @@ impl Pages<SearchBatch> {
         PageTurn::Idle
     }
 
-    /// Failures carried over from earlier batches cannot be retried by the
-    /// current cursor. Only a newly failed provider warrants a page retry.
     fn new_failure(&self, batch: &SearchBatch) -> Option<String> {
         let frontier = self.latest()?;
         batch

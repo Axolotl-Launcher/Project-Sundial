@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Common page layout for instance upgrades and exports.
 use crate::prelude::*;
 use crate::{
     ActiveTheme, App, Button, Context, DesignIcon, DismissEvent, Div, EventEmitter, FontWeight,

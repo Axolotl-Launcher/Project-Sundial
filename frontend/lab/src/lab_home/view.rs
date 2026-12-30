@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The tool list: search and filters, then one card per tool with its cover and Enter button.
-
 use super::{
     COVER_HEIGHT, COVER_WIDTH, FILTER_WIDTH, LabHome, SEARCH_MIN_WIDTH, TOOLS, Tool, category_key,
 };

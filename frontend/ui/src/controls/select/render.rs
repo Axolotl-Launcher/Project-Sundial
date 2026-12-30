@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Trigger rendering for [`super::SelectState`].
-
 use gpui_kit::{
     base::{
         Align, ElementExt as _, LogicalStyledExt as _, Placement, Positioner, TestSupportExt as _,
@@ -193,8 +191,6 @@ fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, H
     }
 }
 
-/// Hover and pressed fills keep a filtered trigger's selected wash distinct
-/// from an unselected trigger's hover wash.
 fn trigger_states(surface: SelectSurface, cx: &App) -> (Hsla, Hsla) {
     let colors = Palette::current(cx).colors();
     let theme = cx.theme();

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Project small boxes in sixteenths of a block into the same depth buffer as the cubes.
-
 use super::{Surface, Vec3};
 use axlauncher_core::desktop::seed_map::{Block, structure::BlockShape};
 

@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The functional module vocabulary shared by file routing and retention.
-
-/// The one-level functional directories the file sink may create.
-///
-/// Every name here is a launcher system or application layer, not a host
-/// directory. The cleaner uses the same list as its scan allowlist.
 pub const KNOWN_LOG_MODULES: &[&str] = &[
     "accounts",
     "app",
@@ -22,7 +16,6 @@ pub const KNOWN_LOG_MODULES: &[&str] = &[
     "worker",
 ];
 
-/// Resolves a configured module name to its static allowlist entry.
 pub fn known_log_module(module: &str) -> Option<&'static str> {
     KNOWN_LOG_MODULES
         .iter()
@@ -30,11 +23,6 @@ pub fn known_log_module(module: &str) -> Option<&'static str> {
         .find(|known| *known == module)
 }
 
-/// The directory for a tracing target.
-///
-/// The first path component selects a functional module. Third-party crates
-/// and unclassified launcher targets fall back to `app`, so a new crate never
-/// invents an unreviewed directory name.
 pub fn route_module(target: &str) -> &'static str {
     let head = target
         .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))

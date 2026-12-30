@@ -48,9 +48,7 @@ impl Client {
                 reply: Responder::new(sender, None),
             })
             .is_err()
-        {
-            // The in-memory choice also expires on its own.
-        }
+        {}
     }
     pub async fn room_access(&self) -> Result<crate::rooms::Access, crate::rooms::Error> {
         match self.exchange(Action::SakuraRoom, None, None, |_| {}).await {

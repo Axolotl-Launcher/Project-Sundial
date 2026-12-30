@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Account controls share the same menu on Home and in the title bar.
 use super::{AccountsPanel, capsule::AccountMenu, players::account_detail};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -11,7 +10,6 @@ use axlauncher_ui::{
     title_account_capsule, title_popup_detail, v_flex,
 };
 
-/// Builds the title bar's account control; `current` marks the account center page.
 pub(in crate::panel) fn account_capsule(
     panel: &Entity<AccountsPanel>,
     current: bool,
@@ -33,16 +31,12 @@ pub(in crate::panel) fn account_capsule(
     )
 }
 
-/// Where Home shows the account switcher.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::panel) enum AccountPlacement {
-    /// Enlarged in the first section's bottom row.
     Home,
-    /// Compact in the bar pinned over the later sections.
     Pinned,
 }
 
-/// Builds Home's account switcher for the given placement.
 pub(in crate::panel) fn account_block(
     panel: &Entity<AccountsPanel>,
     placement: AccountPlacement,
@@ -90,7 +84,6 @@ pub(in crate::panel) fn account_block(
     )
 }
 
-/// The selected account as a trigger draws it.
 struct Who {
     name: String,
     detail: String,
@@ -177,7 +170,6 @@ impl AccountsPanel {
     }
 }
 
-/// Anchors the account menu to `draw`'s trigger, or offers to add the first account.
 fn account_control(
     panel: &Entity<AccountsPanel>,
     id: &'static str,

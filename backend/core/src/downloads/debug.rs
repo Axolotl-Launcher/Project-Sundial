@@ -1,5 +1,3 @@
-//! Opt-in probes through the same task center and transfer worker as normal downloads.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_download_spi::{
@@ -17,7 +15,6 @@ use super::{
 };
 use crate::desktop::{DesktopRuntime, data::DataRoot};
 
-/// A point-in-time view of the shared engine for the developer panel.
 #[derive(Clone, Copy)]
 pub struct ProbeStats(axlauncher_download_spi::TransferStats);
 
@@ -99,7 +96,6 @@ impl BatchReport {
     }
 }
 
-/// Registers a tracked single-file probe and returns its operation for a background task.
 pub fn probe(
     center: &DownloadCenter,
     data: &DataRoot,
@@ -134,7 +130,6 @@ pub fn probe(
     }))
 }
 
-/// Registers a tracked batch and streams outcomes keyed by their original input line.
 pub fn batch(
     center: &DownloadCenter,
     data: &DataRoot,

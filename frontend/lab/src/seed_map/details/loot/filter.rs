@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search the existing predictions without rolling the inventories again.
-
 use super::{Inspector, Loot, LootItem, Shown, labels};
 use crate::i18n::{language, tr};
 use crate::seed_map::{items::Items, rows};
@@ -27,7 +25,6 @@ impl Default for Filter {
     }
 }
 
-/// Callers normalize the query once per search, including area searches.
 pub(in crate::seed_map) fn matches_item(
     item: &LootItem,
     query: &str,
@@ -131,7 +128,6 @@ impl Inspector {
                 .collect()
         });
         self.loot.filter.rows = shown.visible_rows(rare.as_ref(), &query, &self.items(cx), cx);
-        // Keep a final row for actions, capabilities and the technical footer.
         self.loot
             .filter
             .scroll

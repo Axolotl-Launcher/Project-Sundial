@@ -5,7 +5,6 @@ use super::*;
 use axlauncher_ui::choose_file;
 use std::io::Cursor;
 
-/// Delay before retiring an unused workshop asset.
 const RETIRE_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl Workshop {

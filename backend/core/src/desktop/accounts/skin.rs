@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public player textures and the selected Microsoft profile’s cape inventory.
-
 use axlauncher_network::metadata::{MetadataHttp, MetadataMethod, MetadataResponse};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
@@ -14,7 +12,6 @@ use crate::desktop::DesktopRuntime;
 pub use axlauncher_accounts::model::{SavedSkin, SkinEdit, Wardrobe};
 use futures::{StreamExt, stream};
 
-/// Origin of the Mojang session server.
 const SESSION_SERVER_ORIGIN: &str = "https://sessionserver.mojang.com";
 
 pub fn read_skin(path: &std::path::Path) -> std::io::Result<Vec<u8>> {

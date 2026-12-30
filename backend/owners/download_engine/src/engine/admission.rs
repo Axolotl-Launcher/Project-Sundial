@@ -11,7 +11,6 @@ use crate::{
 };
 use axlauncher_network_spi::Network;
 
-/// Grace period for a cold connection race.
 const COLD_RACE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(super) struct SourceResources<'a> {
@@ -187,7 +186,6 @@ impl<'a> SourceResources<'a> {
     pub(super) fn can_compare(&self) -> bool {
         !self.resources.limited()
     }
-    // Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
     pub(super) fn cold_admission(
         &self,
         url: &str,

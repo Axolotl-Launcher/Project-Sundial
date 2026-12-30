@@ -3,7 +3,6 @@
 
 use crate::{Counter, Metrics, metric};
 
-/// Cached metric handles shared by one process's file sink and cleaner.
 #[derive(Clone)]
 pub(crate) struct LogMetrics {
     written: Counter,

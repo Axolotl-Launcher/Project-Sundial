@@ -218,7 +218,6 @@ fn a_capped_graph_still_resolves_and_retries_visible_branches() -> gpui::Result<
             let mut list = list(browse);
             list.versions[0].target = None;
             list.rows = (0..150).map(|i| row(&i.to_string())).collect();
-            // The only eligible lookup fails local version validation before any network access.
             list.rows[0].relation.version_id = Some("invalid pin".into());
             list
         })?;

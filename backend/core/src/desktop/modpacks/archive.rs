@@ -15,7 +15,6 @@ use super::{ModpackInstallError, ModpackPackState, ModpackProgressEvent, blockin
 use crate::desktop::downloads::{StageKind, TaskOwner};
 use catalog::ArchiveSource;
 
-/// Interval between modpack archive samples.
 const SAMPLING_INTERVAL: std::time::Duration = Duration::from_millis(150);
 
 pub(super) struct CatalogInstall {
@@ -24,7 +23,6 @@ pub(super) struct CatalogInstall {
     pub(super) archive: PackArchive,
 }
 
-/// The inspected pack drops before its private download directory is removed.
 pub(super) struct PackArchive {
     pack: Pack,
     _scratch: Scratch,

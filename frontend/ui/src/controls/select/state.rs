@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! State lifecycle and keyboard navigation for [`super::Select`].
-
 use gpui_kit::{
     UniformListScrollHandle,
     base::{
@@ -20,7 +18,6 @@ use crate::{
 
 use super::{SelectEvent, SelectPresentation};
 
-/// Persistent state and open lifecycle for [`super::Select`].
 pub struct SelectState<D: SelectDelegate + 'static>
 where
     <D::Item as SelectItem>::Value: PartialEq + Clone,
@@ -49,7 +46,6 @@ where
     D: SelectDelegate + 'static,
     <D::Item as SelectItem>::Value: PartialEq + Clone,
 {
-    /// State initialized with a delegate and optional preselected index.
     pub fn new(
         delegate: D,
         selected_index: Option<IndexPath>,
@@ -91,13 +87,11 @@ where
         }
     }
 
-    /// Shows a recessed search box at the top of the menu when open.
     pub fn searchable(mut self, searchable: bool) -> Self {
         self.searchable = searchable;
         self
     }
 
-    /// Direct selection change targeting an index path without emitting a confirm event.
     pub fn set_selected_index(
         &mut self,
         selected_index: Option<IndexPath>,
@@ -110,7 +104,6 @@ where
         cx.notify();
     }
 
-    /// Clears any search filter and selects the item matching `selected_value`.
     pub fn set_selected_value(
         &mut self,
         selected_value: &<D::Item as SelectItem>::Value,
@@ -122,7 +115,6 @@ where
         self.set_selected_index(ix, window, cx);
     }
 
-    /// Replaces the item delegate while preserving any matching selection value.
     pub fn set_items(&mut self, items: D, _: &mut Window, cx: &mut Context<'_, Self>) {
         let selection = self.selection.take().and_then(|(_, item)| {
             let ix = items.position(item.value())?;
@@ -139,17 +131,14 @@ where
         cx.notify();
     }
 
-    /// Currently committed selection index, if any.
     pub fn selected_index(&self, _: &App) -> Option<IndexPath> {
         self.selection.as_ref().map(|(ix, _)| *ix)
     }
 
-    /// Currently committed value, if any.
     pub fn selected_value(&self) -> Option<&<D::Item as SelectItem>::Value> {
         self.selection.as_ref().map(|(_, item)| item.value())
     }
 
-    /// Moves keyboard focus to the select trigger.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.focus_handle.focus(window, cx);
     }

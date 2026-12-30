@@ -244,7 +244,6 @@ fn diagnostic_lines(
     kind: &'static str,
     lines: impl Iterator<Item = String>,
 ) -> impl Iterator<Item = Label> {
-    // Each report's lines keep their order for the lifetime of the dialog.
     lines.enumerate().map(move |(index, text)| {
         Label::new(text)
             .id(ElementId::named_usize(kind, index))

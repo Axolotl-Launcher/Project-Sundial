@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cubiomes piece bounds and versioned structure template placement.
-
 use super::{
     DataDir, Feature, Marker, Renderer, World, assets,
     query::{Query, QueryError},
@@ -32,7 +30,6 @@ const BLOCK_LIMIT: usize = 2_000_000;
 #[derive(Debug)]
 pub struct Layout {
     pub parts: Vec<Part>,
-    /// Final occupied cells ordered by layer, row and column (Y, Z, X).
     pub blocks: Vec<Block>,
     pub chests: Vec<[i32; 2]>,
     pub partial: bool,
@@ -57,7 +54,6 @@ fn guide(name: &str) -> bool {
 }
 
 impl Part {
-    /// Invisible connector plates still reserve indices in the native piece list.
     pub fn is_guide(&self) -> bool {
         guide(&self.name)
     }
@@ -101,7 +97,6 @@ impl Renderer {
         .map_err(|_| QueryError::InvalidReply)
     }
 
-    /// Map overlays only need visible boxes, even for multi-storey structures.
     pub async fn footprints(
         &self,
         root: &DataDir,
@@ -110,7 +105,6 @@ impl Renderer {
     ) -> Result<Vec<Part>, QueryError> {
         let query = Query::start("seed_map.footprints");
         let result = if marker.kind.has_jigsaw_layout() || marker.kind == Feature::Monument {
-            // Keep indices stable between map hit tests and the inspector.
             self.native(root, world, marker, &query.scope)
                 .await
                 .and_then(|native| jigsaw::bounds(&native).map_err(|_| QueryError::InvalidReply))
@@ -122,7 +116,6 @@ impl Renderer {
         query.resolve(result)
     }
 
-    /// Structure facts without placing template blocks, for scans over many structures.
     pub async fn insight(
         &self,
         root: &DataDir,
@@ -154,7 +147,6 @@ impl Renderer {
     }
 }
 
-/// The worker's structure details request for one marker.
 fn details_query(world: World, marker: Marker) -> serde_json::Value {
     let [x, z] = marker.at;
     serde_json::json!({
@@ -309,9 +301,7 @@ fn assemble(native: Native, marker: Marker, pack: Pack) -> Result<Layout, String
     Ok(Layout::new(native, parts, blocks))
 }
 
-/// Preview part and height, keeping the engine's loot ID and world height intact.
 pub fn container_anchor(parts: &[Part], container: &Container) -> (usize, Option<i32>) {
-    // The preview places the basement first, with its chest at local Y 1.
     if container.y.is_none()
         && container.table.as_deref() == Some("chests/igloo_chest")
         && let Some(part) = parts.iter().position(|part| part.name == "igloo/bottom")
@@ -324,8 +314,6 @@ pub fn container_anchor(parts: &[Part], container: &Container) -> (usize, Option
 impl Layout {
     fn new(native: Native, parts: Vec<Part>, blocks: HashMap<Position, Block>) -> Self {
         let insight = Insight::from(native);
-        // Shared edges can tie in the depth buffer. Resolve them in the same
-        // order on every load, with adjacent X cells contiguous for rendering.
         let mut blocks: Vec<_> = blocks.into_values().collect();
         blocks.sort_unstable_by_key(|block| {
             let [x, y, z] = block.at;

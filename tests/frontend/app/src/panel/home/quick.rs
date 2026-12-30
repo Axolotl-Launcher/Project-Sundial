@@ -129,7 +129,6 @@ fn worlds_are_the_default_and_follow_the_selected_instance() {
         });
         test.run_until_parked();
         click_world(test, &view, &second, "quick-play");
-        // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
         assert!(view.read_with(test, |root, cx| {
             root.accounts.read(cx).dialog_step().is_some()

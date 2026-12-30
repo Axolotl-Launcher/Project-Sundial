@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shares connection capacity between game downloads and modpack payloads.
-
 pub(crate) mod window;
 
 use std::num::NonZeroUsize;
@@ -103,7 +101,6 @@ impl Connections {
     }
 
     pub(crate) async fn acquire(&self, lane: Lane) -> ConnectionLease<'_> {
-        // Only each lane's FIFO head competes for the next shared slot.
         let _queue_head = self.queues[lane as usize].lock().await;
         let _head = QueueHead::new(self, lane);
         let mut changed = self.changed.notified();

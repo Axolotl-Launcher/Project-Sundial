@@ -11,7 +11,6 @@ use tokio::{
 use windows_registry::{CURRENT_USER, Key};
 use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
-/// Timeout for receiving account path protocol messages.
 const RECEIVE_TIMEOUT: std::time::Duration = Duration::from_secs(2);
 
 const PROG_ID: &str = "Axolotl2.OAuth";
@@ -24,7 +23,6 @@ pub(super) fn register() -> io::Result<()> {
     let exe = exe.to_str().ok_or(io::ErrorKind::InvalidData)?;
     install(CURRENT_USER, exe).map_err(io::Error::other)?;
     if needs_choice(CURRENT_USER) {
-        // Windows protects explicit defaults. Ask the shell to switch them with consent.
         open::that("ms-settings:defaultapps?registeredAppUser=Axolotl-2.0")?;
     }
     Ok(())
@@ -95,7 +93,6 @@ impl Inbox {
 
 impl Drop for Inbox {
     fn drop(&mut self) {
-        // Cancelling a pending connect can keep the pipe handle alive until the next I/O poll.
         if let Err(error) = self.0.disconnect()
             && error.raw_os_error().map(i32::cast_unsigned) != Some(ERROR_PIPE_NOT_CONNECTED)
         {
@@ -105,7 +102,6 @@ impl Drop for Inbox {
 }
 
 pub fn deliver(state: Uuid, link: &str) -> io::Result<()> {
-    // SECURITY_IDENTIFICATION prevents a pipe server from impersonating this client.
     let mut pipe = std::fs::OpenOptions::new()
         .write(true)
         .security_qos_flags(0x10000)

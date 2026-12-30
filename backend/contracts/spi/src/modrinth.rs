@@ -1,5 +1,3 @@
-//! Shared Modrinth public catalog operations and results.
-
 use serde::{Deserialize, Serialize};
 
 #[path = "modrinth/query_filters.rs"]
@@ -132,7 +130,6 @@ impl Operation {
     }
 }
 
-/// A search query and its zero-based result offset.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Search {
@@ -147,7 +144,6 @@ pub struct Search {
     pub method: SearchMethod,
 }
 
-/// Shared GET and POST search parameters, with field names selected for the API version.
 pub struct SearchParameters<'a> {
     pub query: &'a str,
     pub offset: u32,
@@ -157,7 +153,6 @@ pub struct SearchParameters<'a> {
 }
 
 impl Search {
-    /// Searches or browses the catalog by downloads unless a sort is specified.
     pub fn new(query: impl Into<String>, offset: u32, limit: u8) -> Result<Self, CatalogError> {
         let search = Self {
             query: query.into(),
@@ -177,7 +172,6 @@ impl Search {
         self
     }
 
-    /// Require at least one match in this group, in addition to all previous groups.
     pub fn require_any(&mut self, alternatives: impl IntoIterator<Item = Facet>) {
         self.facets.push(alternatives.into_iter().collect());
     }
@@ -236,12 +230,10 @@ pub struct SearchPage {
 }
 
 impl SearchPage {
-    /// The search hits from this page in provider order.
     pub fn into_hits(self) -> Vec<ProjectHit> {
         self.hits
     }
 
-    /// The offset after the returned hits, if the catalog has more results.
     pub fn next_offset(&self) -> Option<u32> {
         let count = u32::try_from(self.hits.len()).ok()?;
         let next = self.offset.checked_add(count)?;

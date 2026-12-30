@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed, spawn and keyboard shortcuts that keep the map usable without a pointer.
-
 use super::SeedMap;
 use axlauncher_core::desktop::{
     seed_history::SeedSource,
@@ -10,14 +8,10 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{AppContext, Context, KeyDownEvent, Window};
 
-/// Nether coordinates map to Overworld coordinates at a ratio of one to eight.
 const NETHER_RATIO: f64 = 8.;
-/// Keyboard panning never moves less than this many blocks.
 const MIN_KEY_PAN: f64 = 64.;
-/// Keyboard panning moves this fraction of the shorter viewport side.
 const KEY_PAN_FRACTION: f64 = 0.18;
 
-/// The view before a linked dimension switch, restored on an unchanged round trip.
 #[derive(Clone, Copy)]
 pub(super) struct Linked {
     target: Dimension,
@@ -26,7 +20,6 @@ pub(super) struct Linked {
     pin: Option<[i32; 2]>,
 }
 
-/// Converts a block position between the Overworld and the Nether.
 pub(super) fn linked_position(at: [f64; 2], from: Dimension, to: Dimension) -> Option<[f64; 2]> {
     match (from, to) {
         (Dimension::Nether, Dimension::Overworld) => Some(at.map(|v| v * NETHER_RATIO)),
@@ -44,7 +37,6 @@ impl SeedMap {
         self.generate(cx);
     }
 
-    /// Keeps the spawn while the Overworld generator is unchanged.
     pub(super) fn load_spawn(&mut self, previous: Option<World>, cx: &mut Context<'_, Self>) {
         let (Some(world), Some(root)) = (self.world, self.root.clone()) else {
             return;
@@ -91,7 +83,6 @@ impl SeedMap {
         self.center_on(spawn, window, cx);
     }
 
-    /// Quick jump to a visible start, excluding the spawn and slime overlays.
     fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [cx_, cz] = self.camera.center;
         let distance = |at: [i32; 2]| (f64::from(at[0]) - cx_).hypot(f64::from(at[1]) - cz);
@@ -106,7 +97,6 @@ impl SeedMap {
         self.visit_structure(marker, window, cx);
     }
 
-    /// Moves the view to the linked position when switching between Overworld and Nether.
     pub(super) fn link_dimension(&mut self, from: Dimension, to: Dimension) {
         let back = self
             .linked
@@ -183,7 +173,6 @@ impl SeedMap {
         self.refresh(cx);
     }
 
-    /// A linked pin survives a dimension change as a point, never as the old structure.
     pub(super) fn reconcile_selection(&mut self, world: World) {
         let same_generator = self.world.is_some_and(|old| old.same_ores(world));
         if same_generator
@@ -209,7 +198,6 @@ impl SeedMap {
         self.stop_measuring();
     }
 
-    /// Let text fields and popovers handle Escape first. Only dismiss the top map surface.
     pub(super) fn dismiss_key(
         &mut self,
         event: &KeyDownEvent,

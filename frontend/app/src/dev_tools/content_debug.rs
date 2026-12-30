@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The opt-in Debug page's editor and preview for Markdown and HTML.
-
 use axlauncher_content_render::{ContentDocument, ContentRenderer, ContentType};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -259,7 +257,6 @@ impl Render for ContentDebug {
 }
 
 fn pane(header: impl IntoElement, body: impl IntoElement) -> impl IntoElement {
-    // Keep the flex lines equal when the panes wrap, regardless of their contents.
     div()
         .relative()
         .min_w_0()

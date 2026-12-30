@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Download pipelines must cancel in flight work, release their locks, and
-//! settle every visible stage instead of leaving a task running forever.
-
 const TASK: &str = include_str!("../../../backend/core/src/downloads/task.rs");
 const TRANSPORT: &str = include_str!("../../../backend/core/src/downloads/transport.rs");
 const CENTER: &str = include_str!("../../../backend/core/src/downloads/center.rs");

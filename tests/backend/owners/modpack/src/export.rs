@@ -42,7 +42,6 @@ fn modrinth_download() -> Url {
     Url::parse("https://cdn.modrinth.com/data/project/versions/version/mod.jar").unwrap()
 }
 
-/// The catalog references one fixture file carries.
 #[derive(Default)]
 struct Listed {
     modrinth: Option<ModrinthFile>,
@@ -89,7 +88,6 @@ fn pack(loader: Option<(LoaderKind, String)>, files: Vec<ExportFile>) -> ExportP
     }
 }
 
-/// One fixture directory holding the bytes every written entry refers to.
 fn fixture(entries: &[&str]) -> (tempfile::TempDir, DirSource) {
     let temporary = tempfile::tempdir().unwrap();
     for entry in entries {

@@ -22,7 +22,6 @@ fn providers(curseforge: bool) -> impl Iterator<Item = Platform> {
     std::iter::once(Platform::Modrinth).chain(curseforge.then_some(Platform::CurseForge))
 }
 
-/// Confirmed enabled projects, with providers that still have unchecked local files.
 pub struct InstalledProjects {
     projects: BTreeSet<ProjectRef>,
     unchecked: BTreeSet<Platform>,
@@ -51,7 +50,6 @@ impl InstalledProjects {
 }
 
 impl DesktopContent {
-    /// A retained destination snapshot avoids rehashing unchanged files on window focus.
     pub async fn installed_projects(
         &self,
         instance: &ContentInstance,
@@ -64,12 +62,8 @@ impl DesktopContent {
         let tasks = Arc::clone(&self.tasks);
         let data = self.data.clone();
         let instance = instance.clone();
-        // Discover awaits this from the UI thread, which has no Tokio runtime;
-        // the remote catalog work needs one, so it starts on the content runtime.
         let inspection = on_remote(move || async move {
             let work = inspect_if_changed(&tasks, data, instance, destination, previous.as_deref());
-            // The inspection runs on a dedicated thread. A panic there would otherwise
-            // just drop the reply channel before the outer Tokio task sees the cause.
             std::panic::AssertUnwindSafe(work)
                 .catch_unwind()
                 .await

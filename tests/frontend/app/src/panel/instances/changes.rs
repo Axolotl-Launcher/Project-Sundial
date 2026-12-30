@@ -151,7 +151,6 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
     assert_selection(&cx, &view, Some(&first));
 
     let (sent, received) = mpsc::channel();
-    // The observer runs after the real GPUI bridge has accepted the commit.
     let _observe = events
         .register(
             scope,
@@ -181,7 +180,6 @@ fn assert_ignores_deliveries(
 ) {
     cx.update(|cx| {
         view.update(cx, |view, cx| {
-            // A second discovery would load the unrelated profile from disk.
             deliveries
                 .into_iter()
                 .map(|(scope, version, commit)| (scope, version, commit, None, None))

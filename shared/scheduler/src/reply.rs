@@ -7,9 +7,6 @@ use std::task::{Context, Poll};
 
 use futures::channel::oneshot;
 
-/// The asynchronous result of one submitted command.
-///
-/// Dropping the reply discards the result but does not cancel the command.
 #[must_use = "dropping a reply discards the result, not the command"]
 pub struct Reply<T, E> {
     result: ReplyResult<T, E>,

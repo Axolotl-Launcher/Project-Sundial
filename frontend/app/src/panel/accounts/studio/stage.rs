@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Camera controls and the player canvas.
 use super::{Orbit, Studio, retained};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
@@ -12,10 +11,8 @@ use axlauncher_ui::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Minimum delay of the studio stage timer.
 const MIN_TIMER: std::time::Duration = Duration::from_millis(1);
 
-/// Room the stage leaves at its start for the slot column.
 const SLOT_COLUMN_SPACE: axlauncher_ui::Pixels = px(96.);
 
 impl axlauncher_ui::Render for Studio {

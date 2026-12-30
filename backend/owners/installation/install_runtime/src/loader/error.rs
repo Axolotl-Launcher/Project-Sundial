@@ -1,30 +1,31 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Errors from loader placement and installation.
-
 use std::{fmt, io, path::PathBuf};
 
 use axlauncher_launch::ChainError;
 
 use super::MAX_ID_LEN;
 
-/// Why a profile was not placed.
 #[derive(Debug)]
 pub enum PlaceError {
-    /// The profile's version id cannot be a directory name.
-    InvalidId { id: String },
-    /// One of the profile's file paths could leave the game root.
-    InvalidPath { path: String },
-    /// The provider's version document could not be decoded or encoded.
+    InvalidId {
+        id: String,
+    },
+    InvalidPath {
+        path: String,
+    },
     Document {
         id: String,
         source: serde_json::Error,
     },
-    /// The profile's inherited game version could not be resolved.
-    Inheritance { source: ChainError },
-    /// A write failed.
-    Write { path: PathBuf, source: io::Error },
+    Inheritance {
+        source: ChainError,
+    },
+    Write {
+        path: PathBuf,
+        source: io::Error,
+    },
 }
 
 impl fmt::Display for PlaceError {
@@ -61,28 +62,15 @@ impl std::error::Error for PlaceError {
     }
 }
 
-/// Why a loader install stopped.
 #[derive(Debug)]
 pub enum LoaderInstallError {
-    /// The vanilla version underneath the loader could not be acquired.
     Vanilla(String),
-    /// The loader's own metadata could not be resolved.
     Provider(axlauncher_spi::LoaderError),
-    /// The installer archive could not be acquired.
     Installer(String),
-    /// The resolved profile could not be written.
     Place(PlaceError),
-    /// The files the profile names could not be prepared.
     Prepare(axlauncher_install::prepare::PrepareError),
-    /// A file the profile names could not be written.
-    Incomplete {
-        failure: String,
-    },
-    /// The profile's processors need a Java runtime this machine lacks.
-    Java {
-        required: u32,
-    },
-    /// A processor failed.
+    Incomplete { failure: String },
+    Java { required: u32 },
     Processors(axlauncher_install::processors::ProcessorError),
     Cancelled,
 }

@@ -1,7 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
-// Checks that every declared launcher version matches the workspace version
-// in the root Cargo.toml. Read-only: it never edits a manifest.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
@@ -13,7 +11,6 @@ const HOST_PACKAGES = [
 ] as const;
 const INFO_PLIST = "packaging/macos/Info.plist";
 const PLIST_KEYS = ["CFBundleVersion", "CFBundleShortVersionString"] as const;
-/// One declared version read from a repository file.
 export interface VersionDeclaration {
   readonly source: string;
   readonly value: string | undefined;
@@ -31,11 +28,9 @@ function packageVersion(text: string, source: string): VersionDeclaration {
   const version: unknown = (parsed as Record<string, unknown>).version;
   return { source, value: typeof version === "string" ? version : undefined };
 }
-/// Reads the version declared by a package.json document.
 export function packageManifestVersion(text: string, source: string): VersionDeclaration {
   return packageVersion(text, source);
 }
-/// Reads `[workspace.package] version` from the root Cargo.toml.
 export function workspaceVersion(text: string): string | undefined {
   const section = /^\[workspace\.package\]\s*$/m.exec(text);
   if (section === null) {
@@ -53,14 +48,12 @@ function plistString(body: string, key: string): string | undefined {
   );
   return pattern.exec(body)?.[1]?.trim();
 }
-/// Reads the bundle version keys from a macOS Info.plist document.
 export function plistVersions(text: string, source: string): VersionDeclaration[] {
   return PLIST_KEYS.map((key) => ({
     source: `${source} ${key}`,
     value: plistString(text, key),
   }));
 }
-/// Lists every declaration that disagrees with the expected version.
 export function mismatches(
   expected: string | undefined,
   declarations: readonly VersionDeclaration[],

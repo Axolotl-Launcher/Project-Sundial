@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Exercise marker-only requests through the packaged worker.
-
 use super::run;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -29,8 +27,6 @@ pub(super) fn nearby(renderer: &Renderer, data: &DataRoot) {
         );
     }
 
-    // Stop a live search between two regions. The same lane must accept the
-    // next search, with no leaked results or dependency on the abandoned plan.
     let mut cancelled = NearbySearch::new(Feature::Mansion, [0; 2], 16384);
     run(renderer.scan_nearby(data, world, &mut cancelled)).unwrap();
     assert!(cancelled.next_region().is_some());

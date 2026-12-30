@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Turns resolved accounts into launch sessions without handling sign-in or storage.
-
 #[cfg(feature = "dev-tools")]
 use axlauncher_accounts::model::Account;
 use axlauncher_accounts::model::{AccountId, Identity};
@@ -12,7 +10,6 @@ use axlauncher_storage::DataDir;
 #[cfg(feature = "dev-tools")]
 use axlauncher_storage::DataPath;
 
-/// A session ready for Minecraft, with the verified third-party agent when needed.
 pub(crate) async fn prepare(
     identity: Identity,
     id: AccountId,
@@ -42,7 +39,6 @@ pub(crate) async fn prepare(
     }
 }
 
-/// A local diagnostic session built without reading or refreshing credentials.
 #[cfg(feature = "dev-tools")]
 pub(crate) fn preview(account: &Account, data: &DataDir) -> Session {
     let uuid = account.id().uuid().simple().to_string();

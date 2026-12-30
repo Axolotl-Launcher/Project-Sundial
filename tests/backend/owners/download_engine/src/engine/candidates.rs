@@ -303,7 +303,6 @@ async fn a_missing_replica_does_not_hide_a_temporarily_suspended_pack_source() {
             body: Vec::new(),
         }),
     );
-    // The previously ready origin has opened its circuit while the mirror was in flight.
     let result = set.round(&r, &network, None, &Arc::default()).await;
     assert!(matches!(result, Err(DownloadFailure::Unavailable(_))));
 }

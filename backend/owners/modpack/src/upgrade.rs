@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compares a linked pack's previous files, the target release and the local copy.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use axlauncher_domain::{
@@ -10,7 +8,6 @@ use axlauncher_domain::{
     pack::{LockedFile, PackLock, PackPath},
 };
 
-/// The observed file at an enabled path, with a local disable state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiskFile {
     pub sha1: String,
@@ -30,7 +27,6 @@ pub enum Resolution {
     UsePack,
 }
 
-/// The disk edit associated with one row of a pack-upgrade review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileAction {
     Keep { carry_disabled: bool },
@@ -50,7 +46,6 @@ pub struct UpgradeRow {
     pub action: FileAction,
 }
 
-/// Deterministically ordered decisions for the target release and remaining old files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpgradePlan {
     pub rows: Vec<UpgradeRow>,
@@ -90,7 +85,6 @@ impl UpgradeRow {
     }
 }
 
-/// Pairs releases by enabled path, then by unambiguous provider project identity.
 pub fn plan_upgrade(
     old: &PackLock,
     new: &PackLock,

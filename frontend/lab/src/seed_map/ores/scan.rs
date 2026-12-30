@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Center-first ore scans of the viewport in cancellable batches, as the original ore layer.
-
 use super::ores::{Hit, ORE_MAX_SCALE, ORES, scan_budget};
 use crate::seed_map::{Mode, SeedMap};
 use axlauncher_core::desktop::data::DataRoot;
@@ -19,9 +17,7 @@ use std::{
 const CACHE_LIMIT: usize = 6_000;
 const CACHE_TARGET: usize = 5_400;
 const SCAN_BATCH: usize = 8;
-/// Panning restarts the scan; it waits this long for the view to settle.
 const SCAN_DELAY: Duration = Duration::from_millis(180);
-/// Ore scans share the last tile lane so tiles keep two lanes to themselves.
 const ORE_LANE: usize = LANES - 1;
 
 type Scanned = Result<Vec<([i32; 2], OreChunk)>, InvalidSlice>;
@@ -40,7 +36,6 @@ async fn scan_batch(
     Ok(cells)
 }
 
-/// One pass over the uncached chunks of the view.
 struct Scan {
     root: DataRoot,
     world: World,
@@ -71,7 +66,6 @@ impl SeedMap {
     }
 }
 
-/// Chunks touching the view, optionally sorted nearest the center first.
 fn viewport_chunks(camera: super::Camera, sorted: bool) -> Vec<[i32; 2]> {
     let [left, top] = camera.world(camera.bounds.origin);
     let [right, bottom] = camera.world(camera.bounds.bottom_right());
@@ -88,14 +82,12 @@ fn viewport_chunks(camera: super::Camera, sorted: bool) -> Vec<[i32; 2]> {
     chunks
 }
 
-/// What a scan context depends on; a change discards the chunk cache.
 #[derive(Clone, PartialEq, Eq)]
 struct ScanKey {
     world: axlauncher_core::desktop::seed_map::World,
     kinds: BTreeSet<OreKind>,
 }
 
-/// Chunk cache and scan progress for the active viewport.
 #[derive(Default)]
 pub(super) struct OreScan {
     cache: HashMap<[i32; 2], Vec<Hit>>,
@@ -231,7 +223,6 @@ impl OreScan {
         self.failed = false;
     }
 
-    /// Keeps one candidate per ore and column, nearest the view center first.
     fn rebuild(
         &mut self,
         chunks: &[[i32; 2]],
@@ -268,7 +259,6 @@ impl OreScan {
 }
 
 impl SeedMap {
-    /// Ores the selected release generates in the current dimension, in table order.
     pub(in crate::seed_map) fn available_ores(&self, cx: &axlauncher_ui::App) -> Vec<OreKind> {
         if !self.ores_supported() {
             return Vec::new();
@@ -280,7 +270,6 @@ impl SeedMap {
             .collect()
     }
 
-    /// Ore prediction needs Java 1.13; the End has no ores to scan.
     pub(in crate::seed_map) fn ores_supported(&self) -> bool {
         self.world
             .is_some_and(|world| world.version_code() >= ORE_MIN_VERSION)
@@ -295,7 +284,6 @@ impl SeedMap {
         ready.then_some((world, kinds))
     }
 
-    /// Rebuilds visible candidates and schedules a scan of uncached chunks.
     pub(in crate::seed_map) fn refresh_ores(&mut self, cx: &mut Context<'_, Self>) {
         if self.mode == Mode::Underground && self.surface_mode == Mode::Ores {
             self.ores.stop();
@@ -314,7 +302,6 @@ impl SeedMap {
         self.start_scan(world, kinds.into_iter().collect(), missing, cx);
     }
 
-    /// Reapplies the kind and Y filters without scanning.
     pub(in crate::seed_map) fn rebuild_ores(&mut self, cx: &axlauncher_ui::App) {
         let available = self.available_ores(cx);
         let kinds = self.filter.active(&available);

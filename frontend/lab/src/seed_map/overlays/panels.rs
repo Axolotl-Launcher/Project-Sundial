@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared flyout state and the reserved space used by the map's overlays.
-
 use super::{Feature, Marker, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::seed_map::{QueryError, discovery::NearbySearch};
@@ -10,7 +8,6 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{App, Div, Pixels, Point, SharedString, SurfaceLevels, Task, Window, div, px};
 use std::cell::OnceCell;
 
-/// Map surface toggles that do not change the generated world.
 #[derive(Default)]
 pub(super) struct Chrome {
     pub(super) nearby: Nearby,
@@ -23,7 +20,6 @@ pub(super) struct Chrome {
     pub(super) measuring: bool,
 }
 
-/// Cached presentation data, rebuilt only when results or language change.
 pub(super) struct NearbyRow {
     pub(super) marker: Marker,
     pub(super) direction: Point<Pixels>,

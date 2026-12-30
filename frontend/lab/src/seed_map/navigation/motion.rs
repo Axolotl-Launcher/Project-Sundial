@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Animate discrete map commands in wall time. Gestures always start from the displayed view.
-
 use std::time::{Duration, Instant};
 
 use super::{
@@ -14,7 +12,6 @@ use axlauncher_ui::{
     motion::{DECELERATE_MID, SWAP_DURATION},
 };
 
-/// Duration of a mouse wheel zoom transition on the seed map.
 const WHEEL_DURATION: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy)]
@@ -140,7 +137,6 @@ impl SeedMap {
             return;
         }
         let from = self.camera.scale;
-        // Consecutive notches accumulate. A reversal brakes from what is visible.
         let base = match self.motion.map(|motion| motion.movement) {
             Some(Movement::Zoom { to, .. }) if (to < from) == (factor > 1.) => to,
             _ => from,
@@ -172,7 +168,6 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) {
         let from = self.camera.center;
-        // Don't sweep across thousands of unloaded tiles when jumping to a distant structure.
         let viewport = self.camera.bounds.size;
         let nearby = (to[0] - from[0]).abs()
             <= f64::from(f32::from(viewport.width)) * self.camera.scale

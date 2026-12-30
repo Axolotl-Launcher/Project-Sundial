@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared surfaces for the instance library and its content page.
 use crate::prelude::*;
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, DesignIcon, Div, ElementId, FontWeight, Hsla, Icon,
@@ -72,7 +71,6 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         .icon_size(px(15.))
 }
 
-/// Square actions keep their own inset and glyph size even in a dense toolbar.
 pub fn icon_button(
     id: &'static str,
     icon: crate::DesignIcon,
@@ -111,7 +109,6 @@ pub fn banner_text() -> Hsla {
     rgb(0xf6f7ff).into()
 }
 
-/// Shared grouping and heading for launcher and instance preferences.
 pub fn settings_group(title: &'static str, icon: crate::DesignIcon, cx: &App) -> Div {
     settings_group_with_actions(title, icon, None::<Div>, cx)
 }
@@ -246,7 +243,6 @@ pub fn settings_version(
         )
 }
 
-/// The preview keeps its own palette when the surrounding window changes theme.
 pub fn theme_choice(
     id: &'static str,
     label: &'static str,

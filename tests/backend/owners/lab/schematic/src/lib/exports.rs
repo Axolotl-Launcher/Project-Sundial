@@ -15,8 +15,6 @@ fn version_2_payloads_that_contain_data_are_still_wrapped() {
     let schematic = exported.compound("Schematic").unwrap();
     let entity = list_compound(schematic.list("Entities").unwrap(), 0);
     assert_eq!(entity.text("Id").unwrap(), "minecraft:hopper_minecart");
-    // The whole version 2 payload moves under the wrapper, including the
-    // field that happens to be called `Data`.
     let data = entity.compound("Data").unwrap();
     assert_eq!(data.text("CustomName").unwrap(), "Cart");
     assert_eq!(data.compound("Data").unwrap().int("value").unwrap(), 1);
@@ -27,7 +25,6 @@ fn version_2_payloads_that_contain_data_are_still_wrapped() {
         .compound("Main")
         .unwrap();
     let converted = list_compound(region.list("Entities").unwrap(), 0);
-    // Converting must not mistake the payload's `Data` for the payload.
     assert_eq!(converted.text("CustomName").unwrap(), "Cart");
 }
 
@@ -51,7 +48,6 @@ fn sign_text_and_nested_item_data_survive_litematic_exports() {
     assert_sign_payload(find_tile(tiles, "minecraft:oak_sign"));
     assert_chest_payload(find_tile(tiles, "minecraft:chest"));
 
-    // The same session written as Sponge keeps the payload under `Data`.
     let sponge = read_root(&export_sponge_v3(&session).unwrap()).unwrap();
     let entries = sponge
         .compound("Schematic")
@@ -134,11 +130,7 @@ fn sponge_block_entities_with_a_float_position_keep_their_payload() {
         .list("TileEntities")
         .unwrap();
     let chest = find_tile(tiles, "minecraft:chest");
-    // The entry has to survive at all: a float `Pos` used to make the
-    // conversion skip it, taking the container contents with it.
     assert_chest_payload(chest);
-    // Litematic tile positions are local to the region, so the Sponge
-    // `Offset` does not apply; the int-array chest lands on the same cell.
     assert_eq!(compound_vec3(chest).unwrap(), [1, 0, 0]);
 }
 

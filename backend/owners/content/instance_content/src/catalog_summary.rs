@@ -4,7 +4,6 @@
 use axlauncher_content_index::{Channel, Dependency, ProjectRecord, VersionRecord};
 use axlauncher_domain::content::{ProjectRef, VersionRef};
 
-/// Project identity and presentation fields for instance content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ProjectSummary {
@@ -25,7 +24,6 @@ impl From<&ProjectRecord> for ProjectSummary {
     }
 }
 
-/// Version identity and compatibility fields for instance content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct VersionSummary {

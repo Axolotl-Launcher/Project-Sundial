@@ -231,7 +231,6 @@ async fn tiny_responses_in_one_flight_count_even_when_their_bodies_do_not_overla
         drop(slot);
         assert_eq!(limits.cap(&origin), i + 1);
     }
-    // Even a prepared connection needs a send slot before it can count.
     prepared.wait(|| Ok(())).await.unwrap();
     prepared.received(usize::MAX);
     assert_eq!(limits.cap(&origin), 4);
@@ -317,7 +316,6 @@ async fn check_expiry(size: u64) {
         };
         drop(transfer.open(None, false, None).await.unwrap());
     };
-    // Queue every file before the first six responses finish.
     let held = host.acquire().await;
     let all = futures::future::join_all((0..24).map(|_| run()));
     let mut all = std::pin::pin!(tokio::task::unconstrained(all));
@@ -326,11 +324,8 @@ async fn check_expiry(size: u64) {
     drop(held);
     assert!(poll!(&mut all).is_pending());
     assert_eq!(network.0.get(), 7);
-    // Allow the host queue to wake every waiter and send the newly
-    // admitted requests. None of their responses will finish.
     let pending = tokio::time::timeout(Duration::from_secs(30), &mut all).await;
     assert!(pending.is_err());
-    // Six completed plus six active requests, including the old one.
     assert_eq!(network.0.get(), 12);
 }
 

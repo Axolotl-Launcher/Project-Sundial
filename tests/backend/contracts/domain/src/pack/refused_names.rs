@@ -74,7 +74,6 @@ spec fn seq_mods_con_space_txt() -> Seq<char> {
     seq!['m', 'o', 'd', 's', '/', 'C', 'O', 'N', ' ', '.', 't', 'x', 't']
 }
 
-/// Contract test: launcher-reserved roots and near-reserved spellings are refused or accepted by exact rule.
 #[test]
 fn refuses_remaining_reserved_roots_and_windows_device_names() {
     proof {
@@ -119,7 +118,6 @@ fn refuses_remaining_reserved_roots_and_windows_device_names() {
     }
 }
 
-/// Contract test: reserved roots, listed Windows devices and numbered devices are refused.
 #[test]
 fn refuses_more_reserved_roots_and_listed_windows_devices() {
     proof {
@@ -164,7 +162,6 @@ fn refuses_more_reserved_roots_and_listed_windows_devices() {
     }
 }
 
-/// Contract test: listed Windows devices and numbered device names are refused.
 #[test]
 fn refuses_listed_windows_and_numbered_devices() {
     proof {
@@ -209,7 +206,6 @@ fn refuses_listed_windows_and_numbered_devices() {
     }
 }
 
-/// Contract test: numbered device digits, superscripts, port zero and padded stems are refused.
 #[test]
 fn refuses_numbered_superscript_zero_and_padded_devices() {
     proof {
@@ -254,7 +250,6 @@ fn refuses_numbered_superscript_zero_and_padded_devices() {
     }
 }
 
-/// Contract test: a device stem followed by ASCII space before its extension is refused.
 #[test]
 fn refuses_padded_device_stem_before_extension() {
     proof {
@@ -269,4 +264,4 @@ fn refuses_padded_device_stem_before_extension() {
     }
 }
 
-} // verus!
+}

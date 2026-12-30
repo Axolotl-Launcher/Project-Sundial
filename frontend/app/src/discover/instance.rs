@@ -49,9 +49,7 @@ pub(crate) struct InstanceSearch {
     inventory_task: Option<Task<()>>,
     inventory_events: PanelSubscriptions,
     filter_by_instance: bool,
-    /// The resource kind to open on, when the player bound from a kind's results.
     preferred: Option<ProjectKind>,
-    /// A project chosen for this instance before its targets and inventory loaded.
     carried: Option<cart::Carried>,
 }
 
@@ -84,7 +82,6 @@ impl InstanceSearch {
         })
     }
 
-    /// Opens on the destination for `kind` once the instance's targets load.
     pub(crate) fn prefer(mut self, kind: ProjectKind) -> Self {
         self.preferred = Some(kind);
         self
@@ -140,7 +137,6 @@ impl Discover {
         cx.notify();
     }
 
-    /// The key of the install list the page currently adds to.
     pub(in crate::discover) fn cart_key(&self) -> Option<CartKey> {
         self.instance_search().and_then(InstanceSearch::cart_key)
     }
@@ -179,7 +175,6 @@ impl Discover {
         }
     }
 
-    /// A sidebar switch ends a direct visit without following its back destination.
     pub(crate) fn leave_discover(&mut self, cx: &mut Context<'_, Self>) {
         if self.is_instance_project() {
             self.restore_catalog(cx);
@@ -193,13 +188,10 @@ impl Discover {
         }));
     }
 
-    /// Refresh installed files when the user returns from another application.
     pub(crate) fn window_activated(&mut self, cx: &mut Context<'_, Self>) {
         self.load_instance_inventory(cx);
     }
 
-    /// Opens unbound browsing; with nothing shown yet, an empty query lists
-    /// popular projects.
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.idle_release = None;
         self.open_catalog(cx);
@@ -242,7 +234,6 @@ impl Discover {
         self.submit(window, cx);
     }
 
-    /// The filter summary and whether it applies, while bound to an instance.
     pub(super) fn instance_filter_summary(&self, cx: &App) -> Option<(String, bool)> {
         let source = self.instance_search()?;
         let (_, target) = source.selected()?;
@@ -302,7 +293,6 @@ impl Discover {
         }
     }
 
-    /// The kind tabs while bound to an instance: one tab per destination.
     pub(super) fn render_destinations(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let source = self.instance_search()?;
         source.selected()?;
@@ -365,7 +355,6 @@ impl Discover {
     }
 }
 
-/// The destination for the kind the player was browsing, when the instance has one.
 fn preferred_target(
     targets: &[(ResourceKind, SearchTarget)],
     preferred: Option<ProjectKind>,

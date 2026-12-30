@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Streams verified runtime objects to their final paths.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
@@ -107,8 +105,6 @@ async fn place(
         })?;
         let packed = ManagedFile::RuntimePackedObject(&name).path(directory);
         download(files, &packed, &lzma).await?;
-        // Decode and publish while the runtime lock is held. A detached
-        // decoder can outlive cancellation and write into a later installation.
         decode_packed(&packed, &target, &raw)?;
     } else if let Some(raw) = downloads.raw {
         download(files, &target, &raw).await?;

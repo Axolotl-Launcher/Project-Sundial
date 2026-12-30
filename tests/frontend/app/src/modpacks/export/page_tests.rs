@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The rendered page steps, read back through the accessibility tree.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -78,7 +76,6 @@ fn snapshot() -> ModpackExportSnapshot {
     }
 }
 
-/// Opens an English, dark test window that owns a ready page.
 fn open(
     app: &TestAppContext,
     instance: Instance,
@@ -94,7 +91,6 @@ fn open(
     .unwrap()
 }
 
-/// A page on its first step whose snapshot has already arrived.
 fn ready_page(
     instance: Instance,
     services: ExportServices,

@@ -53,7 +53,6 @@ fn restore(default: &Path, parked: &Path) -> io::Result<()> {
 pub(crate) fn lock_clients(data: &DataDir) -> io::Result<fs::File> {
     let lock = crate::lock_workspace(data, crate::WorkspaceAccess::Shared)?;
     let parked = workspace_use_dir(data).join("multiplayer");
-    // The previous process may have exited between committing locations and restoring clients.
     if managed(&parked)? {
         restore(data.path(DataPath::DefaultWorkspace), &parked)?;
     }
@@ -71,7 +70,6 @@ fn prepare_retry(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Keep installed clients outside both the move and its cleanup under the workspace lock.
 pub fn preserve_room_clients<T, E: From<io::Error>>(
     data: &DataDir,
     from: &Path,

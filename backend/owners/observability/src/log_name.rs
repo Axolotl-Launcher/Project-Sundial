@@ -8,10 +8,8 @@ pub(crate) const WORKER_PREFIX: &str = "worker-";
 const LOG_SUFFIX: &str = ".log";
 const DATE_LENGTH: usize = 10;
 
-/// Keeps a worker kind usable as one file-name component on every platform.
 pub(crate) const MAX_WORKER_KIND_LENGTH: usize = 48;
 
-/// True for a nonempty lowercase worker kind with no path separators.
 pub(crate) fn valid_worker_kind(kind: &str) -> bool {
     !kind.is_empty()
         && kind.len() <= MAX_WORKER_KIND_LENGTH
@@ -20,12 +18,10 @@ pub(crate) fn valid_worker_kind(kind: &str) -> bool {
         })
 }
 
-/// The daily file name inside one module directory.
 pub(crate) fn daily_file_name(process_prefix: &str, date: Date) -> String {
     format!("{process_prefix}-{date}{LOG_SUFFIX}")
 }
 
-/// Recognizes daily names the writer can produce, including real calendar dates.
 pub(crate) fn parse_log_file_name(name: &str) -> Option<(&str, Date)> {
     let stem = name.strip_suffix(LOG_SUFFIX)?;
     let (prefix, date) = stem.split_at_checked(stem.len().checked_sub(DATE_LENGTH)?)?;

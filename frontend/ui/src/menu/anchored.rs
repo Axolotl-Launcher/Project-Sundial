@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Flipping popup host shared by Quiet dropdowns, filters, and popovers.
-
 use std::rc::Rc;
 
 use crate::gpui::{Bounds, FocusHandle, Subscription};
@@ -21,7 +19,6 @@ use crate::{
     Render, RenderOnce, Styled, WeakEntity, Window, div, surfaces::anchored_menu,
 };
 
-/// Draws the trigger for the popup's current open state.
 pub(crate) type Trigger = Box<dyn FnOnce(bool, &App) -> AnyElement>;
 type ViewFactory = Rc<dyn Fn(&Entity<AnchoredHost>, &mut Window, &mut App) -> OpenView>;
 
@@ -146,7 +143,6 @@ impl AnchoredHost {
     }
 }
 
-/// Anchors a lazily constructed view entity to a Quiet button trigger.
 pub(crate) fn anchored_view_popup<V>(
     id: ElementId,
     trigger: Button,
@@ -164,7 +160,6 @@ fn button_trigger(trigger: Button) -> Trigger {
     Box::new(move |open, _| trigger.open(open).into_any_element())
 }
 
-/// Anchors a lazily constructed view entity to a trigger drawn for its open state.
 pub(crate) fn anchored_view_popup_for<V>(
     id: ElementId,
     trigger: Trigger,
@@ -201,7 +196,6 @@ where
     .into_any_element()
 }
 
-/// Anchors a custom element surface to a Quiet button trigger.
 pub(crate) fn anchored_element_popup(
     id: ElementId,
     trigger: Button,

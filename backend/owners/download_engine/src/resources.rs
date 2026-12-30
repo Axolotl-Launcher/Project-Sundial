@@ -63,15 +63,12 @@ impl Quota {
         let Some((_, remaining)) = cap.filter(|(width, _)| *width < self.1) else {
             return released.await;
         };
-        // A long response can outlive the cap. Recheck on expiry in case
-        // another throttle extended the original wait.
         tokio::select! {
             () = released => {}
             () = tokio::time::sleep(remaining) => {}
         }
     }
 
-    /// Takes a free slot without waiting behind queued callers.
     pub(crate) fn try_lease(&self) -> Option<Lease> {
         self.try_acquire(self.1).then(|| Lease(self.clone()))
     }
@@ -96,7 +93,6 @@ impl Quota {
     }
 }
 
-/// One engine-wide quota for whole files, small objects and range tails.
 pub(crate) struct Hedges {
     slots: Quota,
     won: AtomicU64,
@@ -154,7 +150,6 @@ impl<Key: Eq + Hash, Value> Shared<Key, Value> {
         if let Some(value) = entries.get(&key).and_then(Weak::upgrade) {
             return value;
         }
-        // Amortize scanning a batch of distinct keys.
         if entries.len().is_multiple_of(256) {
             entries.retain(|_, value| value.strong_count() != 0);
         }
@@ -213,7 +208,6 @@ impl Bandwidth {
         }
     }
 
-    /// Whether a shared cap currently slows transfers down.
     pub(crate) fn is_limited(&self) -> bool {
         self.bucket.lock().expect("bandwidth lock").rate.is_some()
     }

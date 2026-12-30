@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared conformance tests every loader adapter must satisfy.
-//!
-//! Each adapter is driven through the `ModLoader` port with a scripted
-//! `Network` and the same expectations: capability declarations, listing and
-//! resolution errors, path-safe identifiers, inheritance checks, and a profile
-//! the installation and launch chain can consume.
-
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write};
 
@@ -96,7 +89,6 @@ fn installer(game: &str, id: &str) -> Vec<u8> {
     writer.finish().expect("zip").into_inner()
 }
 
-/// The game version and pinned loader version each adapter is exercised with.
 fn fixture(kind: LoaderKind) -> (&'static str, &'static str) {
     match kind {
         LoaderKind::Fabric => ("1.21.11", "0.20.1"),

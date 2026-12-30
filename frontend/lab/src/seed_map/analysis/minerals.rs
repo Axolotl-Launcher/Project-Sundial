@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Mineral candidate counts over an area and height range, in cancellable batches.
-
 use super::{AreaPanel, Status};
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -15,15 +13,11 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::{AppContext, AsyncApp, Context, WeakEntity};
 use std::collections::{BTreeMap, HashSet};
 
-/// Ores generate across chunk borders, so each tile also scans one chunk around it.
 const TILE_CHUNKS: i32 = 8;
 const CHUNK_LIMIT: i32 = 1_875_000;
-/// Chunks scanned per worker request; smaller batches make cancel react sooner.
 const BATCH: usize = 25;
-/// The original stopped counting at a million candidates.
 const MAX_CANDIDATES: usize = 1_000_000;
 
-/// Counted candidates per mineral; veins count with their ore.
 pub(in crate::seed_map) struct Tally {
     pub range: [i32; 2],
     found: BTreeMap<OreKind, HashSet<[i32; 3]>>,
@@ -31,7 +25,6 @@ pub(in crate::seed_map) struct Tally {
 }
 
 impl Tally {
-    /// Minerals with candidates, most numerous first.
     pub fn counts(&self) -> Vec<(OreKind, usize)> {
         let mut counts = self
             .found
@@ -48,7 +41,6 @@ impl Tally {
     }
 }
 
-/// Veins are reported together with their ore, as in the original table.
 fn group(kind: OreKind) -> OreKind {
     match kind {
         OreKind::IronVein => OreKind::Iron,
@@ -57,7 +49,6 @@ fn group(kind: OreKind) -> OreKind {
     }
 }
 
-/// One worker request: some chunks of a tile, for one ore.
 struct Unit {
     area: Rect,
     chunks: Vec<[i32; 2]>,
@@ -189,7 +180,6 @@ impl AreaPanel {
         cx.notify();
     }
 
-    /// Whether the run continues after this batch of candidates is counted.
     fn counted(
         &mut self,
         generation: u64,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hand owned requests and their session drivers to local executors.
-
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -18,7 +16,6 @@ use crate::desktop::composition::DesktopDrivers;
 
 static WORKERS: OnceLock<Result<DownloadWorkers<Request>, String>> = OnceLock::new();
 
-/// One transfer with everything it needs, independent of the caller's borrows.
 pub(super) struct Request {
     pub(super) drivers: DesktopDrivers,
     pub(super) route: Route,
@@ -61,7 +58,6 @@ pub(super) fn submit(request: Request) -> Result<(), DownloadFailure> {
         .submit(request)
 }
 
-/// Runs one transfer until it settles, its caller cancels or the caller leaves.
 async fn run(request: Request) {
     let Request {
         drivers,
@@ -91,8 +87,6 @@ async fn run(request: Request) {
                 () = reply.closed() => (),
             }
         };
-        // The engine commits this file once it passes the gate. The task owns
-        // the separate transition that makes its final publication irreversible.
         drivers
             .downloads()
             .download_cancellable(

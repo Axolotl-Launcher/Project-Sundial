@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Address selection for direct connections to the public content CDNs.
-
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,14 +18,10 @@ use tokio_rustls::TlsConnector;
 use super::{Answer, DohResolver, MIN_CACHE_TTL, Name, RecordType, Resolver, system_addresses};
 use crate::{download_cap_active, mirrors::content_host};
 
-/// Sampling window for DNS download speed.
 const SAMPLE_WINDOW: std::time::Duration = Duration::from_millis(200);
-/// Minimum window for DNS download rate.
 const RATE_MIN_WINDOW: std::time::Duration = Duration::from_millis(10);
-/// Concurrent DNS handshakes allowed.
 const HANDSHAKE_CONCURRENCY: usize = 16;
 
-// Don't wait for a stalled provider after another has supplied usable addresses.
 const ANSWER_GRACE: Duration = Duration::from_millis(500);
 const HANDSHAKE_BUDGET: Duration = Duration::from_millis(1500);
 const TRIAL_INTERVAL: Duration = Duration::from_secs(2);
@@ -160,7 +154,6 @@ async fn collect(queries: impl futures::Stream<Item = Option<Answer>>) -> Option
     (!addresses.is_empty()).then_some(Answer { addresses, ttl })
 }
 
-// A TUN proxy can accept TCP locally before it has connected to the CDN.
 async fn first_handshake(host: &str, addresses: &[SocketAddr]) -> Option<usize> {
     let name = ServerName::try_from(host.to_owned()).ok()?;
     let tls = crate::tls::handshake_config().ok()?;
@@ -224,7 +217,6 @@ impl History {
 
     fn rank(&mut self, addresses: &mut [SocketAddr]) {
         self.connections += 1;
-        // A failed body ranks below unmeasured peers. Stable ties keep the TLS winner first.
         let rate = |addr: &SocketAddr| {
             self.rates
                 .get(&addr.ip())
@@ -232,7 +224,6 @@ impl History {
                 .unwrap_or(f64::MIN_POSITIVE)
         };
         addresses.sort_by(|a, b| rate(b).total_cmp(&rate(a)));
-        // The first batch of ranges can open before any body has produced a rate.
         if (self.connections < 4 && self.rates.is_empty())
             || self
                 .last_trial

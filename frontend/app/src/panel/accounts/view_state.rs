@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Applies account snapshots after the request's terminal event.
-
 use axlauncher_core::desktop::accounts::{AccountSessionApplied, LaunchAccountSettled};
 use axlauncher_core::desktop::events::{EventScope, EventView, ReserveError, RootScope};
 use axlauncher_ui::{Context, Task};

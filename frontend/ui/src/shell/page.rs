@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared geometry for the launcher's top-level pages.
-
 use crate::prelude::*;
 use crate::{ActiveTheme, App, Div, FontWeight, Pixels, Window, div, h_flex, px, tokens, v_flex};
 use crate::{DesignIcon, Icon, IntoElement, SurfaceLevels, motion, percentage};
@@ -13,7 +11,6 @@ const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
-/// One reversible spring drives both the chevron and the measured group height.
 pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
     expanded: bool,
@@ -48,7 +45,6 @@ pub struct PageLayout {
     width: Pixels,
 }
 
-/// Slide each settings section in the direction of the selected category.
 pub fn settings_transition(
     layout: PageLayout,
     titles: impl Iterator<Item = (DesignIcon, &'static str)>,
@@ -107,7 +103,6 @@ impl PageLayout {
         if blur == 0. {
             return title.child(layer(0., 1.));
         }
-        // Fade the outer samples into a single sharp layer as the title settles.
         let spread = (blur * 4.).min(1.) / 64.;
         let samples = [
             (-6., 1.),
@@ -155,7 +150,6 @@ impl PageLayout {
             .child(title)
     }
 
-    /// Keep the title on the first line even when the controls wrap.
     pub fn header(self, title: &'static str, tools: Div, cx: &App) -> Div {
         let row = h_flex()
             .debug_selector(|| "page-heading".into())
@@ -174,7 +168,6 @@ impl PageLayout {
             .child(row)
     }
 
-    /// Search, filters and ordering stay above the scrolling collection.
     pub fn catalog_header(
         self,
         title: &'static str,
@@ -188,7 +181,6 @@ impl PageLayout {
             .child(order.min_h(tokens::CONTROL_HEIGHT))
     }
 
-    /// Place inside the scroll viewport so the scrollbar stays at the window edge.
     pub fn body(self) -> Div {
         v_flex()
             .debug_selector(|| "page-body".into())

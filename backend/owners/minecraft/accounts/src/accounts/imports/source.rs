@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Decode one user's player list before importing credentials.
 use super::{AccountError, AccountId, Player, Schema};
 use axlauncher_attributes::compat_scope;
 use serde::Deserialize;

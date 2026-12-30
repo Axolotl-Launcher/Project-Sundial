@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::limits::MAX_FRAME;
 use axlauncher_observability::TraceContext;
 
-// Private worker frames are shared with cJSON. Its number type is a double,
-// so even a successful round trip could silently change a 64-bit span ID.
 mod wire_trace {
     use super::TraceContext;
     use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};

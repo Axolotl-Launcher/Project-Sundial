@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Adapts Markdown and HTML documents to GPUI's native text view.
-
 use std::sync::Arc;
 
 use axlauncher_ui::prelude::*;
@@ -22,24 +20,18 @@ use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
 
-/// The format of the provider's document source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContentType {
     Markdown,
     Html,
 }
 
-/// Native document rendering with cached images loaded on demand.
 pub struct ContentRenderer {
     fetch: ImageFetcher,
     video_label: fn(&App) -> &'static str,
 }
 
 impl ContentRenderer {
-    /// Supplies an asynchronous transport that returns image bytes or a diagnostic error.
-    ///
-    /// Buffer at most 8 MiB per response during transfer. The renderer checks
-    /// completed responses before decoding, after the transport has allocated them.
     pub fn new<F, Request>(fetch: F) -> Self
     where
         F: Fn(String) -> Request + Send + Sync + 'static,
@@ -51,18 +43,15 @@ impl ContentRenderer {
         }
     }
 
-    /// Localize the label used for YouTube embeds when a document is opened.
     pub fn video_label(mut self, label: fn(&App) -> &'static str) -> Self {
         self.video_label = label;
         self
     }
 
-    /// Image resources and their cache live as long as the returned handle.
     pub fn images(&self, cx: &mut App) -> ContentImages {
         ContentImages(ImageCache::new(self.fetch.clone(), cx))
     }
 
-    /// A complete source snapshot. The optional HTTP(S) base resolves relative links and images.
     pub fn document(
         &self,
         content_type: ContentType,
@@ -75,8 +64,6 @@ impl ContentRenderer {
             base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
             images: ImageCache::new(self.fetch.clone(), cx),
         };
-        // TextViewState::set_text may reparse only the tail and miss references
-        // whose definitions were appended after earlier paragraphs.
         let html = (content_type == ContentType::Html)
             .then(|| ImageLinks::prepare(source, resources.video_label))
             .flatten();
@@ -96,18 +83,14 @@ impl ContentRenderer {
     }
 }
 
-/// A bounded image collection that shares the renderer's transport and decoder.
-/// Clones share one collection.
 #[derive(Clone)]
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
-    /// Evict decoded images and pending loads for every handle sharing this collection.
     pub fn clear(&self, cx: &mut App) {
         self.0.update(cx, |cache, cx| cache.clear(cx));
     }
 
-    /// The current view redraws when the image finishes loading.
     pub fn load(&self, url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
         match self.load_state(Some(url), window, cx) {
             ImageState::Ready(image) => Some(image),
@@ -115,7 +98,6 @@ impl ContentImages {
         }
     }
 
-    /// Distinguishes pending images from missing or failed ones before building a fallback.
     pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
         let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
             return ImageState::Unavailable;
@@ -123,11 +105,6 @@ impl ContentImages {
         ImageCache::state(&self.0, image_uri(url), window, cx)
     }
 
-    /// Derives a small, dimmed Gaussian-blurred backdrop from a loaded icon.
-    /// The returned raster carries a hidden replicated gutter; callers place it
-    /// with the exported `BLURRED_BACKDROP_*` style multipliers. Returns `None`
-    /// while the backdrop is being prepared or if the icon cannot be read;
-    /// callers keep their unblurred fallback until it is ready.
     pub fn blurred_backdrop(
         &self,
         image: &Arc<RenderImage>,
@@ -145,7 +122,6 @@ impl ContentImages {
     }
 }
 
-/// A retained document that can be mounted in a GPUI view.
 pub struct ContentDocument {
     state: Entity<TextViewState>,
     resources: DocumentResources,
@@ -154,7 +130,6 @@ pub struct ContentDocument {
 }
 
 impl ContentDocument {
-    /// A native text view with this document's image and link handling.
     pub fn view(&self) -> TextView {
         let view = text_view(TextView::new(&self.state), &self.resources)
             .when_some(self.extensions.clone(), TextView::markdown_extensions);
@@ -163,14 +138,12 @@ impl ContentDocument {
         })
     }
 
-    /// Release pending and decoded images while keeping text and links for a later visit.
     pub fn clear_images(&self, cx: &mut App) {
         self.resources
             .images
             .update(cx, |cache, cx| cache.clear(cx));
     }
 
-    /// Invalidates retryable image failures whose minimum delay has elapsed.
     pub fn retry_images(&self, cx: &mut App) {
         let changed = self
             .resources

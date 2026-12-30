@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Identity and serialized state versions for desktop event roots.
-
 use std::num::NonZeroU64;
 use std::path::PathBuf;
 use std::sync::{
@@ -14,7 +12,6 @@ use uuid::Uuid;
 
 use super::EventScope;
 
-/// Opaque identity of a managed root for the lifetime of a desktop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RootScope(Uuid);
 
@@ -36,7 +33,6 @@ pub(in crate::desktop) struct RootEvents {
     account_commit: Arc<AsyncMutex<()>>,
 }
 
-/// Serializes instance root commits while an instance change is active.
 #[derive(Debug)]
 pub(in crate::desktop) struct InstanceCommitOrder<'a> {
     _guard: MutexGuard<'a, ()>,
@@ -80,7 +76,6 @@ impl RootEvents {
         NonZeroU64::new(self.state_version.load(Ordering::Acquire))
     }
 
-    /// Advances the scope's version inside its serialized commit and publish sequence.
     pub(in crate::desktop) fn advance_state_version(&self) -> NonZeroU64 {
         let previous = self.state_version.fetch_add(1, Ordering::AcqRel);
         NonZeroU64::new(previous.wrapping_add(1)).unwrap_or_else(|| {

@@ -13,7 +13,6 @@ fn sponge_container_and_entity_data_survive_litematic_export() {
         )
         .unwrap();
         let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
-        // Sponge sources still produce a plain version 6 skeleton root.
         assert_eq!(exported.int("Version").unwrap(), 6);
         assert_eq!(exported.int("SubVersion").unwrap(), 1);
         let region = exported
@@ -69,7 +68,6 @@ fn sponge_roundtrip_preserves_container_and_entity_data() {
     let chest = list_compound(tiles, 0);
     assert_eq!(chest.ints("Pos").unwrap(), &[0, 0, 0][..]);
     assert_eq!(chest.text("Id").unwrap(), "minecraft:chest");
-    // Version 3 keeps the payload nested under `Data`.
     assert_diamond_stack(chest.compound("Data").unwrap().list("Items").unwrap());
     let entities = schematic.list("Entities").unwrap();
     assert_eq!(entities.len(), 1);
@@ -95,8 +93,6 @@ fn sponge_root_siblings_survive_export() {
     let root = read_root(&export_sponge_v3(&session).unwrap()).unwrap();
     assert_eq!(root.text("ExtensionData").unwrap(), "keep me");
 
-    // A version 2 source is rewritten from an empty root, so its top level
-    // fields must not leak into the version 3 output.
     let session = parse_sponge(
         sponge_container_fixture(2),
         "fixture.schem".into(),
@@ -120,7 +116,6 @@ fn oversized_preserved_data_is_rejected() {
     assert!(size > 0);
     assert!(check_preserved_budget(preserved, 8).is_err());
     assert!(check_preserved_budget(preserved, size).is_ok());
-    // The size estimate counts what the exporter would write back.
     let root = match preserved {
         PreservedSchematic::Litematic(root) => root.as_ref(),
         PreservedSchematic::Sponge(_) => panic!("expected a litematic"),
@@ -130,7 +125,6 @@ fn oversized_preserved_data_is_rejected() {
 
 #[test]
 fn conversion_keeps_source_metadata() {
-    // Litematic metadata the manifest does not model reaches Sponge.
     let session = container_session();
     let root = read_root(&export_sponge_v3(&session).unwrap()).unwrap();
     let metadata = root
@@ -140,7 +134,6 @@ fn conversion_keeps_source_metadata() {
         .unwrap();
     assert_eq!(metadata.ints("PreviewImageData").unwrap(), &[1, 2, 3][..]);
 
-    // Sponge metadata the manifest does not model reaches Litematic.
     let mut fixture = sponge_container_fixture(3);
     let mut sponge_metadata = NbtCompound::new();
     sponge_metadata.put("Date", 1234i64);
@@ -172,8 +165,6 @@ fn litematic_container_data_converts_to_sponge_entries() {
     let tiles = blocks.list("BlockEntities").unwrap();
     assert_eq!(tiles.len(), 1);
     let chest = list_compound(tiles, 0);
-    // Sponge positions are relative to the schematic origin, so the
-    // region-local chest at 0,0,0 stays at 0,0,0.
     assert_eq!(chest.ints("Pos").unwrap(), &[0, 0, 0][..]);
     assert_eq!(chest.text("Id").unwrap(), "minecraft:chest");
     assert_diamond_stack(chest.compound("Data").unwrap().list("Items").unwrap());
@@ -220,7 +211,6 @@ fn transforms_move_sponge_container_and_entity_data() {
         let chest = list_compound(region.list("TileEntities").unwrap(), 0);
         let local = compound_vec3(chest).unwrap();
         let world = [min[0] + local[0], min[1] + local[1], min[2] + local[2]];
-        // The chest block and its container data must stay on one cell.
         assert_eq!(
             palette_at(&reimported, 0, world).name,
             "minecraft:chest",
@@ -244,7 +234,6 @@ fn transforms_move_sponge_container_and_entity_data() {
 
 #[test]
 fn transforms_rotate_preserved_entity_orientation() {
-    // The fixture entity faces yaw 90 (west).
     for (transform, expected) in [
         (PreviewTransform::RotateClockwise, 0.0f32),
         (PreviewTransform::RotateCounterClockwise, 180.0),
@@ -295,9 +284,6 @@ fn transforms_permute_sponge_biomes_with_the_blocks() {
         let biomes = schematic.compound("Biomes").unwrap();
         let indices = biome_indices(biomes);
         assert_eq!(indices, expected, "{transform:?}");
-        // The chest starts in cell 0 with biome 0; both have to end up in
-        // the same cell, or the biomes were permuted independently of the
-        // blocks.
         let blocks = schematic.compound("Blocks").unwrap();
         let block_indices = varint_indices(blocks, "Data");
         let chest = block_indices.iter().position(|index| *index == 1).unwrap();
@@ -318,6 +304,5 @@ fn transforms_drop_biomes_that_do_not_match_the_region() {
         .unwrap();
     let exported = read_root(&export_sponge_v3(&session).unwrap()).unwrap();
     let schematic = exported.compound("Schematic").unwrap();
-    // A stale array cannot be permuted, so it must not be re-emitted.
     assert!(schematic.compound("Biomes").is_err());
 }

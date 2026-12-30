@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Snapshot optional project images alongside the new instance's staged files.
-
 use std::{path::Path, time::Duration};
 
 use axlauncher_scheduler_backend::SchedulerError;
@@ -16,7 +14,6 @@ use crate::desktop::{
     instance_queries::normalize_pack_artwork,
 };
 
-/// Timeout for modpack artwork lookups.
 const LOOKUP_TIMEOUT: std::time::Duration = Duration::from_secs(15);
 
 pub(in crate::desktop::modpacks) enum ImageSource {

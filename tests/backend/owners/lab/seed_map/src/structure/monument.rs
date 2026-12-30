@@ -49,7 +49,6 @@ fn entry_and_merged_rooms_keep_their_openings() {
     let solid = |p| double.blocks.iter().any(|b| b.at == p);
     assert!(!solid([7, 41, 3]));
     assert!(solid([7, 41, 11]));
-    // The central arch fills the front half and leaves the passage behind it open.
     assert!(solid([3, 41, 7]));
     assert!(solid([3, 41, 8]));
     assert!(!solid([5, 41, 7]));

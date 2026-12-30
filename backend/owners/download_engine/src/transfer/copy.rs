@@ -11,8 +11,6 @@ use bytes::Bytes;
 use std::collections::VecDeque;
 use std::sync::{Arc, atomic::Ordering};
 
-// The first bytes may already be on disk by the time the replacement overtakes
-// the original. Keep offsets so a pending write can settle before the handoff.
 pub(crate) struct Ahead {
     interval: ByteRange,
     position: u64,
@@ -88,7 +86,6 @@ impl<Net: Network> Transfer<'_, Net> {
             chunks: VecDeque::new(),
         };
         while !ahead.caught_up(activity) && ahead.chunks.len() < 8 && !self.resources.limited() {
-            // Only use idle permits. Waiting for buffers could stall the primary.
             let lease = self.resources.buffers.try_lease()?;
             let chunk = body
                 .next_chunk()

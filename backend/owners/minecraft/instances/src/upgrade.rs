@@ -20,7 +20,6 @@ use crate::{
     sidecar,
 };
 
-/// A linked version's checked document and pack metadata at review time.
 #[derive(PartialEq, Eq)]
 pub struct NativePackSource {
     directory: PathBuf,
@@ -68,7 +67,6 @@ pub(super) fn read_version(tree: &GameDir, folder: &str) -> io::Result<(Game, Ve
     Ok((game, fs::read(path)?))
 }
 
-/// The staged copy and locks used for a native version swap.
 pub struct NativePackUpgrade<'a> {
     stage: &'a StagedInstance,
     expected: &'a NativePackSource,
@@ -77,7 +75,6 @@ pub struct NativePackUpgrade<'a> {
 }
 
 impl<'a> NativePackUpgrade<'a> {
-    /// Copies the current version under its install, version and content locks.
     pub fn prepare(
         stage: &'a StagedInstance,
         expected: &'a NativePackSource,
@@ -103,7 +100,6 @@ impl<'a> NativePackUpgrade<'a> {
 }
 
 impl NativePackUpgrade<'_> {
-    /// Preserves the prior version as a launchable sibling with its own version ID.
     pub fn publish(
         self,
         game: &str,

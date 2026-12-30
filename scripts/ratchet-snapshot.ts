@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A deterministic view of the tracked tree.
-//
-// Files come from `git ls-files -z`, paths are normalised to `/` for matching,
-// and text is normalised to LF. Disk access keeps Git's literal spelling so a
-// POSIX filename containing a backslash is not turned into a directory.
 
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
@@ -14,7 +9,6 @@ import { join } from "node:path";
 import { countLines, isCodeFile } from "./check-file-length.ts";
 import { stripRust } from "./ratchet-rust.ts";
 
-/// Enough room for `git ls-files -z` in a large checkout.
 const MAX_GIT_OUTPUT = 67_108_864;
 const NOT_FOUND = -1;
 const NUL = "\0";
@@ -32,7 +26,6 @@ export function normalizeText(text: string): string {
   return text.replaceAll(CARRIAGE_RETURN + NEWLINE, NEWLINE);
 }
 
-/// Compare by UTF-16 code unit, never by locale.
 export function compareUtf16(left: string, right: string): number {
   if (left < right) {
     return NOT_FOUND;
@@ -68,7 +61,6 @@ function snapshotSources(root: string, revision: string | undefined): ReadonlyMa
   return sources;
 }
 
-/// Tracked files and their normalised text, read lazily.
 export class RepositorySnapshot {
   readonly root: string;
   readonly files: readonly string[];
@@ -119,7 +111,6 @@ export class RepositorySnapshot {
     return execFileSync("git", ["cat-file", "blob", object], { cwd: this.root, maxBuffer: MAX_GIT_OUTPUT });
   }
 
-  /// UTF-8 text with CRLF normalised to LF.
   readText(file: string): string {
     const cached = this.textCache.get(file);
     if (cached !== undefined) {
@@ -130,7 +121,6 @@ export class RepositorySnapshot {
     return text;
   }
 
-  /// True when the file contains a NUL byte, the cheap binary heuristic.
   isBinary(file: string): boolean {
     return this.readBytes(file).includes(BYTE_ZERO);
   }
@@ -143,7 +133,6 @@ export class RepositorySnapshot {
     return countLines(this.readText(file));
   }
 
-  /// Rust source with comments and strings blanked, cached per file.
   strippedRust(file: string): string {
     const cached = this.strippedCache.get(file);
     if (cached !== undefined) {
@@ -155,7 +144,6 @@ export class RepositorySnapshot {
   }
 }
 
-/// The tracked files that end in `extension`.
 export function filesWithExtension(
   snapshot: RepositorySnapshot,
   extension: string,
@@ -163,7 +151,6 @@ export function filesWithExtension(
   return snapshot.files.filter((file) => file.endsWith(extension));
 }
 
-/// Production Rust files: tracked `.rs` files outside `tests/`.
 export function productionRustFiles(
   snapshot: RepositorySnapshot,
 ): readonly string[] {
@@ -172,7 +159,6 @@ export function productionRustFiles(
   );
 }
 
-/// The files under `prefix` that carry Rust test attributes.
 export function rustFilesUnder(
   snapshot: RepositorySnapshot,
   prefix: string,

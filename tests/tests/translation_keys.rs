@@ -1,31 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Guards the gap the catalog-parity test cannot see: a message key the frontend
-//! asks for must exist in the source catalog.
-//!
-//! The scan parses every Rust file under `frontend/app/src` with the Rust
-//! counterpart of the TypeScript compiler, `syn`, and collects string literals
-//! shaped like a message key (`lowercase.segments`, starting with a lowercase
-//! letter), including literals inside macro token streams.
-//!
-//! Four contexts are identifiers rather than messages, so they are exempt by
-//! position, not by value:
-//! - a `#[path = "..."]` attribute names a module file;
-//! - a `const` or `static` whose name ends in `_ID` is the application id;
-//! - a `const`, `static` or function result typed as `UiKey` is a scheduler
-//!   admission slot. Before this change the download-source slots were typed as
-//!   `&'static str`; they now use the alias so the pattern is uniform.
-//! - the first argument of `submit_settings` is that slot at the call site,
-//!   whether written as a literal there or named.
-//!
-//! Blind spots, stated rather than hidden:
-//! - A key assembled at runtime (`format!`, string concatenation) is not a
-//!   literal and cannot be resolved here.
-//! - A key read from data, configuration or a protocol payload is not scanned.
-//! - The scan proves each literal exists; it cannot prove that every string
-//!   reaching `text` at run time came from a literal.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,12 +13,10 @@ const WORKSPACE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const FRONTEND_SOURCES: &str = "frontend/app/src";
 const SOURCE_CATALOG: &str = "shared/i18n/locales/en-US.json";
 
-/// A parsed string literal with the file that holds it.
 struct Literal {
     value: String,
     file: PathBuf,
     line: usize,
-    /// True for a `submit_settings` key written as a literal at its call site.
     admission: bool,
 }
 
@@ -84,10 +57,6 @@ fn version_numbers_and_duration_labels_are_not_message_keys() {
 
 #[test]
 fn admission_keys_are_only_identified_by_ui_key_or_settings_calls() {
-    // The exemptions are positional: a `UiKey` constant or a first argument of
-    // `submit_settings`. If a message key were typed as `UiKey` it would leave
-    // this scan, so assert that every such constant still has the admission
-    // shape rather than the nested feature-key shape of a message.
     let literals = frontend_literals();
     let admitted = literals
         .iter()
@@ -137,8 +106,6 @@ fn frontend_literals() -> Vec<Literal> {
     literals
 }
 
-/// Every Rust file below `root`, failing rather than skipping a directory it
-/// cannot read.
 fn rust_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(root)? {
@@ -171,14 +138,11 @@ fn collect_file(path: &Path, literals: &mut Vec<Literal>) {
 struct LiteralVisitor<'a> {
     file: PathBuf,
     literals: &'a mut Vec<Literal>,
-    /// True while visiting the key argument of `submit_settings`.
     admission: bool,
 }
 
 impl Visit<'_> for LiteralVisitor<'_> {
     fn visit_attribute(&mut self, attribute: &syn::Attribute) {
-        // `#[path = "..."]` names a module file, never a message. Visiting it
-        // would collect `batch.rs` and similar as if they were keys.
         if attribute.path().is_ident("path") {
             return;
         }
@@ -242,8 +206,6 @@ impl Visit<'_> for LiteralVisitor<'_> {
 }
 
 impl LiteralVisitor<'_> {
-    /// Visit the `submit_settings` key with the admission flag set, so a
-    /// literal written there is recorded as an identifier rather than a message.
     fn visit_admission_argument(&mut self, argument: Option<&Expr>) {
         let Some(argument) = argument else {
             return;
@@ -255,7 +217,6 @@ impl LiteralVisitor<'_> {
     }
 }
 
-/// Whether a `const`, `static` or function return type marks an admission slot.
 fn admission_slot(ident: &syn::Ident, ty: &Type) -> bool {
     ident.to_string().ends_with("_ID") || is_ui_key(ty)
 }
@@ -264,8 +225,6 @@ fn is_ui_key(ty: &Type) -> bool {
     matches!(ty, Type::Path(path) if path.path.is_ident("UiKey"))
 }
 
-/// String literals inside a macro invocation, which `visit_lit` never sees
-/// because the tokens are unparsed.
 fn collect_token_literals(tokens: TokenStream, file: &Path, literals: &mut Vec<Literal>) {
     for token in tokens {
         match token {
@@ -291,7 +250,6 @@ fn push_token_literal(literal: proc_macro2::Literal, file: &Path, literals: &mut
     }
 }
 
-/// Whether `value` has the dotted all-lowercase shape of a message key.
 fn is_message_key(value: &str) -> bool {
     let mut segments = value.split('.');
     let Some(first) = segments.next() else {

@@ -1,17 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Installer templates, read as the paths and literals they stand for.
-//!
-//! A processor's arguments and outputs are strings an installer wrote against
-//! its own layout. `{NAME}` is a value from the profile's `data`, `[coord]` is a
-//! jar already downloaded, and a quoted value is a literal. Some names are
-//! neither: `{MINECRAFT_JAR}`, `{SIDE}` and their neighbours exist only because
-//! the launcher chose the paths, so they are supplied here.
-//!
-//! Resolution fills every name from one place, which keeps a processor from
-//! needing to know whether a value came from its profile or from the launcher.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -19,22 +8,16 @@ use axlauncher_launch::version::Version;
 
 use super::{CLIENT, ProcessorError};
 
-/// The name of the side a processor runs for.
 pub(super) const SIDE: &str = "SIDE";
 
-/// The vanilla jar the loader patches.
 pub(super) const MINECRAFT_JAR: &str = "MINECRAFT_JAR";
 
-/// The game version the loader patches.
 pub(super) const MINECRAFT_VERSION: &str = "MINECRAFT_VERSION";
 
-/// The game directory used as this processor's working directory.
 pub(super) const ROOT: &str = "ROOT";
 
-/// The libraries directory the launcher chose.
 pub(super) const LIBRARY_DIR: &str = "LIBRARY_DIR";
 
-/// The values the launcher itself supplies, which no profile states.
 pub fn launcher_data(
     instance_directory: &Path,
     game_version: &str,
@@ -50,11 +33,6 @@ pub fn launcher_data(
     ]
 }
 
-/// One argument or output template, with `{NAME}` and `[coord]` resolved.
-///
-/// A `[coord]` is the whole template; a `{NAME}` may sit inside surrounding
-/// text, as `{ROOT}/libraries/` does, so the replacement is a substring search
-/// rather than an exact match.
 pub fn resolve_template(
     template: &str,
     libraries: &Path,
@@ -96,14 +74,12 @@ fn coordinate_path(libraries: &Path, coordinate: &str) -> Result<OsString, Proce
         })
 }
 
-/// The text inside `[...]`, when a template is exactly that.
 fn bracket(template: &str) -> Option<&str> {
     template
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
 }
 
-/// A `data` value written in single quotes is a literal, not a path.
 fn unquote(value: &str) -> &str {
     value
         .strip_prefix('\'')
@@ -111,7 +87,6 @@ fn unquote(value: &str) -> &str {
         .unwrap_or(value)
 }
 
-/// Where a coordinate's jar lives under `libraries`.
 pub fn library_path(libraries: &Path, coordinate: &str) -> Option<PathBuf> {
     axlauncher_launch::version::maven_path(coordinate).map(|path| libraries.join(path))
 }

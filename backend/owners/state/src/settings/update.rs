@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Atomic settings updates and their change report.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -16,19 +14,16 @@ use super::{
 };
 use crate::document::Schema;
 
-/// The settings document after an update and whether it changed on disk.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsWrite {
     pub data: SettingsData,
     pub changed: bool,
 }
 
-/// Writes `data`, refusing to replace a document this build does not own.
 pub fn save_settings(paths: &DataDir, data: &SettingsData) -> Result<(), SettingsError> {
     update_settings(paths, |current| current.clone_from(data)).map(|_| ())
 }
 
-/// A settings update sees the latest document while holding the writer lock.
 pub fn update_settings(
     paths: &DataDir,
     update: impl FnOnce(&mut SettingsData),
@@ -39,7 +34,6 @@ pub fn update_settings(
     })
 }
 
-/// Validates and updates the latest settings under the same writer lock.
 pub fn try_update_settings(
     paths: &DataDir,
     update: impl FnOnce(&mut SettingsData) -> Result<(), SettingsError>,

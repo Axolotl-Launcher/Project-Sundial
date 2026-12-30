@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Map features as engine bit flags, and the set of layers a map draws.
-
 macro_rules! layers {
     ($($name:ident = $bit:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -64,7 +62,6 @@ impl Feature {
         Self::ALL.into_iter().find(|kind| kind.mask() == value)
     }
 
-    /// Families assembled from multiple oriented templates with per-piece bounds.
     pub fn has_jigsaw_layout(self) -> bool {
         matches!(
             self,
@@ -78,7 +75,6 @@ impl Feature {
         )
     }
 
-    /// The coarsest map scale, in blocks per pixel, at which the marker stays readable.
     pub fn max_scale(self) -> i32 {
         match self {
             Self::SlimeChunk
@@ -118,7 +114,6 @@ impl Layers {
     pub fn count(self) -> u32 {
         self.0.count_ones()
     }
-    /// Keeps the selected features whose markers remain readable at scale.
     // no-trace: a scale filter computed inside the tile or marker query.
     pub fn at_scale(self, scale: i32) -> Self {
         let visible = Feature::ALL

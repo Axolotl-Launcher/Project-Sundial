@@ -208,7 +208,6 @@ impl Batch {
         project: &ProjectRef,
         update_channel: Option<Channel>,
     ) -> Result<(), CatalogError> {
-        // Every match needs project metadata. Only mods contribute compatibility targets.
         self.installed
             .entry(project_id(project)?)
             .or_default()

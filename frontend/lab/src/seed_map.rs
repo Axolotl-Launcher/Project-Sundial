@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The lab keeps its seed map alive across sidebar navigation.
-
 mod analysis;
 #[path = "seed_map/navigation/area.rs"]
 mod area;
@@ -156,8 +154,6 @@ pub(super) struct SeedMap {
     mode: Mode,
     surface_mode: Mode,
     underground: Option<underground::FlyView>,
-    /// Keeps the seed map workers running while the lab is open; each request alone would
-    /// otherwise start and stop a worker process.
     leases: Vec<axlauncher_core::desktop::seed_map::Renderer>,
     ores: ore_scan::OreScan,
     filter: ores::OreFilter,
@@ -168,7 +164,6 @@ pub(super) struct SeedMap {
     focus: FocusHandle,
 }
 
-/// What the map draws over the biome tiles.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Mode {
     #[default]
@@ -177,7 +172,6 @@ enum Mode {
     Underground,
 }
 
-/// The kind of thing the pin points at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pick {
     Point,
@@ -198,12 +192,10 @@ fn query_message(error: axlauncher_core::desktop::seed_map::QueryError) -> &'sta
 }
 
 impl SeedMap {
-    /// Whether the split shows a side pane: structure details or area analysis.
     fn side_open(&self) -> bool {
         self.details.is_some() || self.area.panel.is_some()
     }
 
-    /// Clears the selection and its pane when the world it analyzed changes.
     fn close_analysis(&mut self) {
         self.area.selected = None;
         self.area.panel = None;
@@ -354,7 +346,6 @@ impl SeedMap {
         if self.root.is_some() {
             self.error = None;
         }
-        // A search belongs to one generator, independent of visible layers.
         if !previous.is_some_and(|old| old.same_ores(world)) {
             self.chrome.nearby.close();
             self.motion = None;

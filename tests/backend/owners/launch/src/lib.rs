@@ -7,19 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::Poll;
 
-/// An exit code the child can report back; any non-zero value would do.
 const FAILURE_CODE: i32 = 3;
 const SUCCESS_CODE: i32 = 0;
 
-/// A variable whose only value is the one the launcher supplies.
 const GIVEN_NAME: &str = "AXLAUNCHER_LAUNCH_GIVEN";
 const GIVEN_VALUE: &str = "launch-provided";
 
-/// A variable every test runner inherits, so removing it is observable.
 const REMOVED_NAME: &str = "PATH";
 
-/// Windows needs the command processor's full path when `PATH` is removed
-/// from the child.
 #[cfg(windows)]
 fn shell() -> String {
     std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned())
@@ -56,8 +51,6 @@ fn environment_dump() -> (String, Vec<String>) {
     (shell(), vec!["/C".to_owned(), "set".to_owned()])
 }
 
-/// `env` is spawned directly rather than through a shell, because a shell
-/// may supply a default `PATH` when the child has none.
 #[cfg(not(windows))]
 fn environment_dump() -> (String, Vec<String>) {
     ("/usr/bin/env".to_owned(), Vec::new())
@@ -76,7 +69,6 @@ fn print_working_directory() -> (String, Vec<String>) {
     )
 }
 
-/// Windows environment names are case-insensitive; POSIX ones are not.
 #[cfg(windows)]
 fn same_variable_name(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
@@ -87,8 +79,6 @@ fn same_variable_name(left: &str, right: &str) -> bool {
     left == right
 }
 
-/// A command that will run `program`, in a directory that certainly
-/// exists.
 fn command_from((program, args): (String, Vec<String>)) -> LaunchCommand {
     LaunchCommand {
         program,
@@ -98,10 +88,6 @@ fn command_from((program, args): (String, Vec<String>)) -> LaunchCommand {
     }
 }
 
-/// Runs `future` to completion, parking between polls.
-///
-/// The launcher waits for the child on a worker thread, so its future is
-/// legitimately pending until that thread reports back.
 fn finish<F: Future>(future: F) -> F::Output {
     let waker = crate::process::current_thread_waker();
     let mut context = std::task::Context::from_waker(&waker);
@@ -252,10 +238,6 @@ fn the_child_starts_in_the_working_directory() {
     );
 }
 
-/// The child `command` describes, configured but not yet started.
-///
-/// Starting is left to the caller so a test can capture what the child prints
-/// instead of only its exit status.
 fn command_for(command: &LaunchCommand) -> std::process::Command {
     process::build(command)
 }

@@ -69,7 +69,6 @@ impl Intent {
         if !matches!(self.phase, Phase::Creating | Phase::KickFailed) {
             return true;
         }
-        // A late create or delayed kick can outlive the first successful list.
         let current = now();
         let first = self.absent_since.get_or_insert(current);
         *first = (*first).min(current);

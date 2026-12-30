@@ -108,8 +108,6 @@ async fn best_dependency<'a>(
         Err(error) if error.reason == UnresolvedReason::Catalog => return original,
         _ => {}
     }
-    // An offline source might have a release. Only fall back to a preview
-    // after the catalogs we consulted can rule out a release.
     if unavailable_fallback.is_some() {
         return Err(Unresolved {
             project: Some(project.clone()),

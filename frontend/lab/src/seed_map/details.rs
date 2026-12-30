@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A selected structure owns its request and view. Closing it drops late replies.
-
 mod actions;
 mod expanded;
 mod frame;
@@ -29,7 +27,6 @@ use axlauncher_ui::{
 use projection::{Orbit, Preview};
 use std::sync::Arc;
 
-/// The original details panel's tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Tab {
     #[default]
@@ -67,9 +64,7 @@ struct MarkerState {
 pub(super) struct Inspector {
     inputs: InspectorInputs,
     marker: Marker,
-    /// Stable container ID for an inspector opened from a live area search.
     area_source: Option<u32>,
-    /// Absent while the map is closed and in tests without a worker.
     source: Option<(DataRoot, World)>,
     tab: Tab,
     capabilities_open: bool,
@@ -80,7 +75,6 @@ pub(super) struct Inspector {
     filter: rooms::RoomFilter,
     part_order: Vec<usize>,
     part_scroll: axlauncher_ui::ListState,
-    /// Width of the fitted preview when it occupies the entire map workspace.
     expanded_width: Option<Pixels>,
     compact: bool,
     error: Option<QueryError>,
@@ -95,7 +89,6 @@ pub(super) struct Inspector {
 }
 
 impl SeedMap {
-    /// Opens the structure inspector; the spawn point has no structure and uses the popup.
     pub(super) fn select_marker(
         &mut self,
         marker: Marker,
@@ -202,7 +195,6 @@ impl SeedMap {
         self.part_focus
     }
 
-    /// Selects a structure from its map layout and focuses the clicked piece.
     pub(super) fn select_piece(
         &mut self,
         marker: Marker,
@@ -276,7 +268,6 @@ impl Inspector {
         self.focus_quietly(index, window, cx);
     }
 
-    /// Map selections already update the map, so only change the inspector here.
     fn focus_quietly(
         &mut self,
         index: Option<usize>,

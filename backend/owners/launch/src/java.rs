@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Local Java inspection and executable selection.
-
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -18,7 +16,6 @@ mod release;
 mod runtime;
 pub use runtime::JavaRuntime;
 
-/// Resolves Java from registered, environment and managed paths.
 #[derive(Debug, Clone, Default)]
 pub struct SystemJava {
     java_home: Option<PathBuf>,
@@ -30,7 +27,6 @@ pub struct SystemJava {
 }
 
 impl SystemJava {
-    /// Reads the current process environment.
     pub fn from_environment() -> Self {
         Self::with_environment(
             std::env::var_os("JAVA_HOME").map(PathBuf::from),
@@ -38,7 +34,6 @@ impl SystemJava {
         )
     }
 
-    /// An explicit environment keeps isolated callers independent of process settings.
     pub fn with_environment(java_home: Option<PathBuf>, search_path: Option<OsString>) -> Self {
         Self {
             java_home,
@@ -47,25 +42,21 @@ impl SystemJava {
         }
     }
 
-    /// Includes completed launcher-managed installations in the search.
     pub fn with_runtime_roots(mut self, roots: Vec<PathBuf>) -> Self {
         self.runtime_roots = roots;
         self
     }
 
-    /// A usable choice outranks discovery for its own major.
     pub fn with_chosen(mut self, chosen: Vec<(u32, PathBuf)>) -> Self {
         self.chosen = chosen;
         self
     }
 
-    /// Includes registered installations in discovery and resolution.
     pub fn with_registered(mut self, paths: Vec<PathBuf>) -> Self {
         self.registered = paths;
         self
     }
 
-    /// Uses canonical registrations with completion checks for managed paths.
     pub fn for_registered_paths(roots: Vec<PathBuf>) -> Self {
         Self {
             runtime_roots: roots,
@@ -74,12 +65,10 @@ impl SystemJava {
         }
     }
 
-    /// Lists available runtimes from configured paths once per executable.
     pub fn discover(&self) -> Vec<JavaRuntime> {
         self.discover_with_candidates([])
     }
 
-    /// Configured paths keep priority over candidates from a completed system scan.
     pub fn discover_with_candidates(
         &self,
         system_paths: impl IntoIterator<Item = PathBuf>,
@@ -103,7 +92,6 @@ impl SystemJava {
             .collect()
     }
 
-    /// Resolves the saved choice or the newest available runtime for a major.
     fn default_for<'a>(&self, major: u32, runtimes: &'a [JavaRuntime]) -> Option<&'a JavaRuntime> {
         let pinned = self.pinned(major).and_then(|chosen| {
             runtimes
@@ -111,7 +99,6 @@ impl SystemJava {
                 .find(|runtime| runtime.major() == major && runtime.path() == chosen.path())
         });
         pinned.or_else(|| {
-            // max_by keeps the last tie, so reverse the original discovery order.
             runtimes
                 .iter()
                 .rev()
@@ -120,13 +107,11 @@ impl SystemJava {
         })
     }
 
-    /// Inspects a selected runtime, including the completion marker for managed paths.
     pub fn inspect(&self, path: &Path) -> Option<JavaRuntime> {
         let runtime = JavaRuntime::inspect(path)?;
         self.completed(path, &runtime).then_some(runtime)
     }
 
-    /// Rechecks an executable against the provider's registration rules.
     pub fn inspect_registered(&self, path: &Path) -> Option<JavaRuntime> {
         self.inspect(path)
             .filter(|runtime| !self.registered_only || runtime.path() == path)
@@ -233,7 +218,6 @@ fn completed_component(root: &Path, executable: &Path) -> bool {
     DirectoryDocument::RuntimeReceipt.path(&directory).is_file()
 }
 
-/// The component directories installed by this launcher, in stable order.
 fn inventory(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for root in roots {

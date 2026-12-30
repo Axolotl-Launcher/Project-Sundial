@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the result area in place while its placeholder gives way to content.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, IntoElement, ListRowKind, Skeleton, Window, div,
@@ -63,7 +61,6 @@ impl Discover {
             _ if loading => None,
             _ => return None,
         };
-        // Keep the source tabs mounted so their indicator follows the pending selection.
         let header = match output {
             Some(output) => self.project_header(output, window, cx),
             None => header_placeholder(cx),

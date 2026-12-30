@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The instance files one pack may carry.
-
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
@@ -11,14 +9,12 @@ use axlauncher_storage::{InstanceTree, TreeFile};
 
 use super::categories;
 
-/// The walked files a pack may carry and how many the protection rules removed.
 pub(super) struct Exportable {
     pub(super) files: Vec<TreeFile>,
     pub(super) protected: usize,
     pub(super) skipped: usize,
 }
 
-/// One selected file, named by its enabled path.
 pub(super) struct Candidate {
     pub(super) path: PackPath,
     pub(super) disabled: bool,
@@ -27,7 +23,6 @@ pub(super) struct Candidate {
 }
 
 impl Candidate {
-    /// The name this file has in the instance directory.
     pub(super) fn disk_name(&self) -> String {
         if self.disabled {
             format!("{}.disabled", self.path.as_str())
@@ -37,16 +32,13 @@ impl Candidate {
     }
 }
 
-/// The selected files a pack carries and the entries it had to leave out.
 pub(super) struct Selection {
     pub(super) files: Vec<Candidate>,
     pub(super) skipped: usize,
     pub(super) duplicates: usize,
-    /// Selected paths that no longer exist or that a pack cannot carry.
     pub(super) missing: usize,
 }
 
-/// Removes the files no pack may carry from one walked tree.
 pub(super) fn exportable(tree: InstanceTree) -> Exportable {
     let total = tree.files.len();
     let files: Vec<TreeFile> = tree
@@ -61,7 +53,6 @@ pub(super) fn exportable(tree: InstanceTree) -> Exportable {
     }
 }
 
-/// The requested files of one walked tree, by their enabled names.
 pub(super) fn selected(tree: InstanceTree, requested: &BTreeSet<String>) -> Selection {
     let exportable = exportable(tree);
     let mut selection = Selection {

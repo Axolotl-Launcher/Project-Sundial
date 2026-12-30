@@ -19,7 +19,6 @@ pub enum InstanceCommandError {
     DestinationExists,
 }
 
-/// The reliable terminal for an admitted instance tree command.
 #[derive(Clone, Copy)]
 pub struct InstanceRequestSettled {
     succeeded: bool,
@@ -39,7 +38,6 @@ impl EventPayload for InstanceRequestSettled {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// Identifies an instance tree command in its scheduler lane.
 #[derive(Clone, Copy)]
 struct TreeRequest;
 
@@ -51,10 +49,6 @@ impl EventPayload for TreeRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// Runs `commit` in the scope's lane, then publishes the request's terminal.
-///
-/// The lane serializes writes per scope and drains on shutdown; the terminal
-/// slot is reserved before the write so a commit always has room to settle.
 pub(super) fn submit<T: Send + 'static>(
     events: &DesktopEvents,
     scope: EventScope,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed map history: recently viewed seeds with their custom markers and progress.
-
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -12,10 +10,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 const SCHEMA_VERSION: u32 = 1;
-/// The history keeps this many seeds; the oldest entry leaves first.
 pub const HISTORY_LIMIT: usize = 30;
 
-/// How a seed entered the history.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SeedSource {
@@ -25,19 +21,15 @@ pub enum SeedSource {
     World,
 }
 
-/// A user-placed map marker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedMarker {
     pub name: String,
-    /// Packed `0xRRGGBB`.
     pub color: u32,
-    /// Java dimension ID: 0 Overworld, -1 Nether, 1 End.
     pub dimension: i8,
     pub x: i32,
     pub z: i32,
 }
 
-/// A structure or point the user marked as visited, keyed by feature bit and position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Completed {
     pub feature: u32,
@@ -45,7 +37,6 @@ pub struct Completed {
     pub z: i32,
 }
 
-/// A seed the user viewed, newest first in [`SeedHistory::entries`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeedEntry {
     pub seed: String,
@@ -58,7 +49,6 @@ pub struct SeedEntry {
     pub markers: Vec<SavedMarker>,
     #[serde(default)]
     pub completed: Vec<Completed>,
-    /// Ore candidates marked as mined, as `[kind, x, y, z]`.
     #[serde(default)]
     pub mined: Vec<[i32; 4]>,
 }
@@ -84,7 +74,6 @@ pub struct SeedHistory {
 }
 
 impl SeedHistory {
-    /// Moves a seed to the front, keeping its markers and progress when already present.
     pub fn visit(&mut self, mut entry: SeedEntry) {
         if let Some(index) = self.entries.iter().position(|old| old.seed == entry.seed) {
             let old = self.entries.remove(index);
@@ -124,7 +113,6 @@ pub enum SeedHistoryError {
     RefusedSchema { path: PathBuf, found: u32 },
 }
 
-/// Reads the seed history; a missing document is an empty history.
 pub fn load(data: &DataDir) -> Result<SeedHistory, SeedHistoryError> {
     let path = data.document(Document::SeedMap);
     let bytes = match fs::read(&path) {
@@ -146,7 +134,6 @@ pub fn load(data: &DataDir) -> Result<SeedHistory, SeedHistoryError> {
     Ok(document.history)
 }
 
-/// Edits the latest history under the document lock and publishes it atomically.
 pub fn update<T>(
     data: &DataDir,
     edit: impl FnOnce(&mut SeedHistory) -> T,

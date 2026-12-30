@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Both scene types use one atlas and one per-frame uniform buffer.
 use super::{COLOR, DEPTH, Gpu};
 use wgpu::*;
 
@@ -21,7 +20,6 @@ pub(super) fn atlas_height(width: u32, bytes: usize, limit: u32) -> Option<u32> 
         .filter(|height| *height <= limit)
 }
 
-/// Named back-face mode so callers cannot swap it with `translucent`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Culling {
     Back,

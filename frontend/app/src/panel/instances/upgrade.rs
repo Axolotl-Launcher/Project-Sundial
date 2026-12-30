@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version selection, preview, and progress for a whole-instance upgrade.
-
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::{

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Converts Forge's inline installer profile to a version with explicit downloads.
-
 use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde::Deserialize;
@@ -11,11 +9,8 @@ use serde_json::{Map, Value, json};
 use super::{InstallerArchive, malformed, read_entry};
 use crate::library;
 
-/// Plain HTTP Maven repository for Forge files.
 const FORGE_FILES_MAVEN_HTTP: &str = "http://files.minecraftforge.net/maven";
-/// HTTPS Maven repository for Forge files.
 const FORGE_FILES_MAVEN: &str = "https://files.minecraftforge.net/maven";
-/// Insecure HTTP Forge Maven repository host.
 const FORGE_MAVEN_INSECURE: &str = "http://maven.minecraftforge.net";
 
 const FORGE: LoaderKind = LoaderKind::Forge;
@@ -204,7 +199,6 @@ fn require_https(url: &str) -> Result<(), LoaderError> {
 fn repository<'a>(name: &str, stated: Option<&'a str>) -> &'a str {
     let group = name.split(':').next().unwrap_or_default();
     let artifact = name.split(':').nth(1).unwrap_or_default();
-    // Forge published these Scala builds under coordinates absent from Central.
     if group == "org.scala-lang"
         && ["scala-parser-combinators_", "scala-swing_", "scala-xml_"]
             .iter()

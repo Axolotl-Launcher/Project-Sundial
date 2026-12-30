@@ -26,7 +26,6 @@ pub enum LaunchState {
     Ready,
 }
 
-/// The reason a launch attempt ended, without credentials or session data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaunchFailureKind {
     NeedsInstall,
@@ -69,7 +68,6 @@ pub(super) fn failure_details(failure: &LaunchFailure) -> (LaunchOutcome, Option
     }
 }
 
-/// One step of a launch attempt, tied to the attempt by its scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LaunchEvent {
     pub state: LaunchState,
@@ -77,7 +75,6 @@ pub struct LaunchEvent {
     pub slow_start: bool,
 }
 
-/// The one reliable terminal event for a launch attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchTerminal {
     attempt: EventScope,

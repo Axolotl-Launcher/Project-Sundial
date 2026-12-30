@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Fixed Java starts pass through the packaged C worker, Rust owner and desktop facade.
-
 use super::run;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -68,8 +66,6 @@ pub(super) fn verify(renderer: &Renderer, data: &DataRoot) {
     }
 }
 
-/// These chests have the same positions across the release boundary. Their
-/// 26.4 loot tables add one new item each, checked against the Java server.
 fn changed_loot_tables(renderer: &Renderer, data: &DataRoot) {
     for (kind, at, piece, item) in [
         (
@@ -222,7 +218,6 @@ fn loot(renderer: &Renderer, data: &DataRoot, world: World, marker: Marker, layo
     }
 }
 
-/// Early trial chambers include empty chests alongside seeded containers.
 fn empty_chests(renderer: &Renderer, data: &DataRoot) {
     let world = World::new("12345", "1.21.1", Dimension::Overworld, 64).unwrap();
     let marker = Marker {

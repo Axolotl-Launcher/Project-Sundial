@@ -1,5 +1,3 @@
-//! Runs the launcher's embedded libraries in on-demand worker processes.
-
 mod bootstrap;
 mod client;
 mod limits;

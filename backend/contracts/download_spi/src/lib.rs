@@ -1,5 +1,3 @@
-//! File transfer requests and the installation-facing download port.
-
 #![forbid(unsafe_code)]
 
 use std::fmt;
@@ -12,13 +10,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 use url::Url;
 
-/// Scheme prefix for CurseForge file URLs.
 const FILES_URL_SCHEME: &str = "https://";
 
 pub const DEFAULT_CONCURRENCY: usize = 256;
 pub const DEFAULT_FILE_CONNECTIONS: usize = 64;
 
-/// Why a file is being downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DownloadPurpose {
     GameAsset,
@@ -89,7 +85,6 @@ impl Default for TransferStats {
     }
 }
 
-/// A whole-file digest the owning manifest requires in addition to any SHA-1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExtraDigest {
     Sha512([u8; 32], [u8; 32]),
@@ -139,7 +134,6 @@ fn hash(input: impl Read, mut update: impl FnMut(&[u8])) -> io::Result<()> {
     }
 }
 
-/// The CDN and redirect allow-lists for supported content providers.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PackOrigins {
     Modrinth,
@@ -155,7 +149,6 @@ impl PackOrigins {
         "mediafilez.forgecdn.net",
     ];
 
-    /// The official edge address for a CurseForge file with a known ID and filename.
     pub fn curseforge_file_url(id: u32, name: &str) -> Option<Url> {
         const FILES_PER_DIRECTORY: u32 = 1000;
         if id == 0
@@ -200,7 +193,6 @@ impl PackOrigins {
         }
     }
 
-    /// Keeps the provider's file path and query while trying the other CurseForge CDNs.
     pub fn curseforge_alternates(url: Url) -> impl Iterator<Item = Url> {
         let valid = Self::CurseForge.allows(&url, false) && url.path().starts_with("/files/");
         let original_host = Self::CURSEFORGE_HOSTS
@@ -217,7 +209,6 @@ impl PackOrigins {
     }
 }
 
-/// Failure details needed by callers choosing whether to try another artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DownloadFailure {
     Cancelled,
@@ -251,7 +242,6 @@ impl fmt::Display for DownloadFailure {
 
 impl std::error::Error for DownloadFailure {}
 
-/// Promotes a file only after it passes the requested integrity checks.
 pub trait FileDownloader {
     fn download(
         &self,
@@ -259,7 +249,6 @@ pub trait FileDownloader {
         digest: Option<ExtraDigest>,
     ) -> impl Future<Output = Result<(), DownloadFailure>>;
 
-    /// Reports file outcomes in completion order. Dropping the stream cancels unfinished work.
     fn batch<'a>(
         &'a self,
         files: &'a [MissingFile],

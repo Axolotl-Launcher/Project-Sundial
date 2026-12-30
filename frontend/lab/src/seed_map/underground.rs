@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The underground X-ray fly view: chunk streaming around the camera, then a depth-tested frame.
-
 mod flight;
 mod fly;
 pub(super) use flight::Depth;
@@ -29,15 +27,11 @@ use std::{
 };
 use textures::Textures;
 
-/// Chunks within this many chunks of the camera load, nearest first.
 const RADIUS: i32 = 12;
-/// The world border in blocks, for the last chunk that may load.
 const BORDER: i32 = 29_999_984;
-/// The original view started 16 blocks above Y 0.
 const START_Y: i32 = 16;
 const ALL_LAYERS: u8 = 0b11_1111;
 
-/// Drawing and picking share the same faces.
 struct Loaded {
     faces: Arc<ChunkFaces>,
     truncated: bool,
@@ -75,7 +69,6 @@ pub(super) struct Fly {
     focus: FocusHandle,
 }
 
-/// Chunk origins in block coordinates within the radius, nearest the camera first.
 fn queue(at: [f64; 3]) -> Vec<[i32; 2]> {
     let chunk = |v: f64| ((v / 16.).floor() as i32).clamp(-1_875_000, 1_874_999);
     let (cx, cz) = (chunk(at[0]), chunk(at[2]));
@@ -92,7 +85,6 @@ fn queue(at: [f64; 3]) -> Vec<[i32; 2]> {
     chunks
 }
 
-/// Faces with their textures and bounds, ready for the rasterizer.
 fn prepare(volume: &Volume, world: World, textures: &Textures) -> (ChunkFaces, Option<[f64; 3]>) {
     let nether = world.dimension() == axlauncher_core::desktop::seed_map::Dimension::Nether;
     let built = mesh::build(volume, nether, START_Y);
@@ -161,7 +153,6 @@ impl Fly {
             generation: 0,
             camera: Camera {
                 at: [center[0], y, center[1]],
-                // North is up on the biome map, so the overhead view looks toward -Z.
                 yaw: std::f32::consts::PI,
                 pitch: 0.,
             },
@@ -241,7 +232,6 @@ impl Fly {
         }
     }
 
-    /// Drops chunks that left the radius and starts the nearest missing one.
     fn pump(&mut self, cx: &mut Context<'_, Self>) {
         let wanted = queue(self.camera.at);
         let keep = wanted.iter().copied().collect::<HashSet<_>>();
@@ -289,7 +279,6 @@ impl Fly {
         cx.notify();
     }
 
-    /// The first chunk places the camera in the open space nearest the start height.
     fn insert(&mut self, origin: [i32; 2], loaded: Loaded, spawn: Option<[f64; 3]>) {
         if !self.ready {
             self.no_air = spawn.is_none();
@@ -321,5 +310,4 @@ impl Fly {
     }
 }
 
-/// Keeps the entity type nameable from the lab's field without exposing internals.
 pub(super) type FlyView = Entity<Fly>;

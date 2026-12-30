@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The desktop process's event context and lifecycle.
-
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::path::Path;
@@ -55,7 +53,6 @@ pub(in crate::desktop) use shutdown::ShutdownHook;
 pub use subscription::{EventView, ScopedSubscription, UiDelivery};
 pub use workers::WorkerEvent;
 
-/// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
     drivers: DesktopDrivers,
@@ -123,7 +120,6 @@ impl DesktopEvents {
         self.drivers.clone()
     }
 
-    /// The shared runtime that drives desktop services.
     pub fn runtime(&self) -> crate::desktop::DesktopRuntime {
         self.runtime.clone()
     }
@@ -134,13 +130,11 @@ impl DesktopEvents {
     }
 
     // no-trace: cancellation token accessor; lifecycle shutdown logs the transition.
-    /// The cancellation signal shared by desktop services with in-flight work.
     pub(crate) fn services_shutdown(&self) -> CancellationToken {
         self.services_shutdown.clone()
     }
 
     // no-trace: synchronous cancellation signal; lifecycle shutdown owns the span.
-    /// Cancels service-owned work without waiting for it to finish.
     pub(crate) fn cancel_services(&self) {
         self.services_shutdown.cancel();
     }
@@ -173,7 +167,6 @@ impl DesktopEvents {
         self.commands.query(query, options, read)
     }
 
-    /// Reserves, runs and settles a single blocking write inside its scope's lane.
     pub(super) fn commit<T, E, Terminal>(
         &self,
         cause: EventMetadata,
@@ -333,7 +326,6 @@ impl DesktopEvents {
         self.instrumentation.hooks()
     }
 
-    /// A snapshot of the current bounded dispatch diagnostics.
     pub fn trace(&self) -> Vec<TraceRecord> {
         self.bus.trace()
     }

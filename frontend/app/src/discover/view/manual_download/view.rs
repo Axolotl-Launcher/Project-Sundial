@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Select a game version and loader and save a release with its dependencies.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content_catalog::{DependencyRelease, ResolvedDependency};
@@ -47,7 +45,6 @@ impl Render for ManualDownload {
 }
 
 impl ManualDownload {
-    /// The game version and loader, side by side.
     fn choices(&self, cx: &Context<'_, Self>) -> AnyElement {
         if self.versions.is_empty() {
             return choice_placeholder(cx);
@@ -188,7 +185,6 @@ impl ManualDownload {
             .into_any_element()
     }
 
-    /// The file count with the bundle and separate-save actions.
     fn footer(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let files = self.files();
         let dependencies = self.dependencies.resolved().map_or(0, <[_]>::len);
@@ -231,7 +227,6 @@ impl ManualDownload {
             .into_any_element()
     }
 
-    /// "Save as" for a release without dependencies.
     fn save_button(disabled: bool, cx: &mut Context<'_, Self>) -> Button {
         let button = primary_button("discover-download-save", disabled, cx)
             .icon(DesignIcon::Download)

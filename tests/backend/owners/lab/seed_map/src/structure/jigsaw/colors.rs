@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preview swatches. Blocks tinted by the biome or lit in game need explicit colors.
-
 use super::sources::Result;
 use serde::Deserialize;
 use std::{collections::HashMap, fs::File, path::Path};

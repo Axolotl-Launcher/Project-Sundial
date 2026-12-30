@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The pixel stage: covered pixels, depth testing, texturing, shading and fog.
-
 use super::super::textures::{SIDE, Texture, Textures};
 use super::{BACKGROUND, FOG_DEPTH, Triangle, Vertex};
 
-/// A triangle being drawn with its planes and texture.
 struct Paint<'a> {
     triangle: &'a Triangle,
     setup: &'a Setup,
@@ -14,7 +11,6 @@ struct Paint<'a> {
     write_depth: bool,
 }
 
-/// One horizontal strip of the image with its depth rows.
 pub(super) struct Band<'a> {
     pub top: usize,
     pub far: f32,
@@ -23,10 +19,8 @@ pub(super) struct Band<'a> {
     pub depth: &'a mut [f32],
 }
 
-/// Edge and attribute planes of a triangle, as `a * x + b * y + c`, normalized by its area.
 struct Setup {
     edges: [[f32; 3]; 3],
-    /// Reciprocal depth, then texture U and V over depth.
     planes: [[f32; 3]; 3],
 }
 
@@ -52,7 +46,6 @@ impl Setup {
     }
 }
 
-/// An attribute's plane from the per-corner values and the barycentric edge planes.
 fn attribute(edges: &[[f32; 3]; 3], values: [f32; 3]) -> [f32; 3] {
     let mut plane = [0.; 3];
     for (edge, value) in edges.iter().zip(values) {
@@ -101,7 +94,6 @@ impl Band<'_> {
         }
     }
 
-    /// Walks one row and shades the pixels inside all three edges.
     fn span(&mut self, paint: &Paint<'_>, row: usize, [min_x, max_x]: [usize; 2]) {
         let y = row as f32 + 0.5;
         let start = (row - self.top) * self.width;
@@ -113,7 +105,6 @@ impl Band<'_> {
         }
     }
 
-    /// Shades one covered pixel when it is nearer than what the depth buffer holds.
     fn pixel(&mut self, paint: &Paint<'_>, index: usize, [depth, u, v]: [f32; 3]) {
         if depth <= self.depth[index] {
             return;

@@ -1,5 +1,3 @@
-//! Windows Java discovery from installation locations and bounded exploration.
-
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};

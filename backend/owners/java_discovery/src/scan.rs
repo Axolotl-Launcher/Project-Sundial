@@ -7,7 +7,6 @@ use axlauncher_launch::{JavaMode, JavaRuntime};
 #[cfg(windows)]
 use axlauncher_launch::java_paths::excluded_from_discovery;
 
-// Mojang uses a component/platform/component layout under its runtime root.
 const SEARCH_DEPTH: u8 = 3;
 
 pub(super) struct Scanner<'scan> {

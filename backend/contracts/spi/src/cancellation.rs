@@ -10,7 +10,6 @@ enum Phase {
     Committing,
 }
 
-/// A cancellation signal that cannot interrupt a started commit.
 #[derive(Clone)]
 pub struct Cancellation(watch::Sender<Phase>);
 
@@ -50,7 +49,6 @@ impl Cancellation {
     }
 
     pub async fn cancelled(&self) {
-        // The sender stays alive for the duration of this borrow.
         self.0
             .subscribe()
             .wait_for(|state| state.is_cancelled())

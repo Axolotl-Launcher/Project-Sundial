@@ -12,7 +12,6 @@
 #include <io.h>
 #endif
 
-// Keep both MIT notices in the distributed native image.
 const char axlauncher_seed_map_license[] =
     "MIT License\n"
     "\n"
@@ -37,7 +36,6 @@ const char axlauncher_seed_map_license[] =
     "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
     "SOFTWARE.\n";
 
-// The worker host frames JSON with a little-endian byte count.
 static int send_frame(const char *prefix, const char *body, const char *suffix) {
     size_t a = strlen(prefix), b = strlen(body), c = strlen(suffix);
     if (a + b + c > UINT32_MAX) return 0;
@@ -48,7 +46,6 @@ static int send_frame(const char *prefix, const char *body, const char *suffix) 
         && fflush(stdout) == 0;
 }
 
-// Stream the payload directly, without copying a second image into the envelope.
 int send_event(AxlRequest request, const char *field, const char *json) {
     char prefix[384];
     int n = snprintf(prefix, sizeof(prefix),
@@ -182,8 +179,6 @@ static int render(AxlRequest request, const cJSON *command) {
 static int handle(const cJSON *request) {
     const cJSON *id = cJSON_GetObjectItem(request, "id");
     if (!cJSON_IsNumber(id)) return 0;
-    // The host serializes span IDs as decimal strings. Echo the same carrier
-    // on both success and failure without parsing those IDs as doubles.
     const cJSON *context = cJSON_GetObjectItem(request, "trace");
     char trace[192] = "null";
     if (context && !cJSON_PrintPreallocated((cJSON *)context, trace, sizeof(trace), 0)) return 0;

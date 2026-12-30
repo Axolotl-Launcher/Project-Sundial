@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Private Java Edition rooms and provider sessions.
 mod invite;
 mod nodes;
 mod terracotta;

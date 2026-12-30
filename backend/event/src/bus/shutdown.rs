@@ -7,9 +7,6 @@ use super::{BUS_SHUTDOWN_TIMEOUT, EventBus};
 
 impl EventBus {
     // no-trace: event-bus lifecycle barrier with bounded drain; it has no operation trace context.
-    /// Closes admission and waits up to `BUS_SHUTDOWN_TIMEOUT` for active scopes
-    /// to drain. Returns whether all scopes drained before the deadline; without
-    /// a Tokio runtime it cannot wait and returns the current drained state.
     pub async fn shutdown(&self) -> bool {
         self.close();
         let mut notified = self.shared.drained.notified();

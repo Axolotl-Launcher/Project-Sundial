@@ -1,5 +1,3 @@
-//! Official Minecraft catalog and local client validation.
-
 use axlauncher_launch::{
     Target,
     version::{self, Version},
@@ -11,7 +9,6 @@ mod catalog;
 
 pub use catalog::{MinecraftCatalog, MinecraftVersion, find_version, versions};
 
-/// Vanilla readiness includes asset copies in the instance's working directory.
 pub fn check_instance_files(
     game_root: &GameDir,
     directory: &Path,
@@ -37,7 +34,6 @@ pub fn check_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Rejects manifests that are not the requested, self-contained vanilla client.
 pub fn vanilla_client(version: Version, id: &str) -> Result<Version, String> {
     if version.id != id
         || version.inherits_from.is_some()

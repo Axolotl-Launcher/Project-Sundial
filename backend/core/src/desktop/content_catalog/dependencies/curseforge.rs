@@ -13,7 +13,6 @@ use super::{
 };
 use crate::desktop::content_catalog::VersionSummary;
 
-/// The largest file page CurseForge serves, newest first.
 const RELEASE_WINDOW: u8 = 50;
 
 pub(super) async fn resolve(
@@ -48,7 +47,6 @@ pub(super) async fn resolve(
     .await)
 }
 
-/// Lists the newest files for each accepted loader, since one CurseForge filter takes one loader.
 pub(super) async fn releases(
     project: &str,
     target: &SearchTarget,

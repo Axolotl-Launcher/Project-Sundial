@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quick Play rows, version labels and play statistics.
-
 mod row;
 
 use row::{QuickRow, row_action};
@@ -23,7 +21,6 @@ use axlauncher_ui::{
 use crate::i18n::{interpolate, tr};
 use crate::panel::instances::{loader_kind, loader_label};
 
-/// Rows shown before opening the full list.
 pub(super) const QUICK_LIMIT: usize = 5;
 
 pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
@@ -53,7 +50,6 @@ pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
         .children(rows)
 }
 
-/// The loader and game version on one line, such as `Fabric 1.21.1`.
 pub(super) fn version_text(instance: &Instance, cx: &App) -> String {
     let kind = loader_kind(instance);
     let loader = if kind == "vanilla" {

@@ -1,5 +1,3 @@
-//! File plans, progress and local readiness shared by installation and launch.
-
 use std::path::Path;
 
 use axlauncher_download_spi::{DownloadOutcome, MissingFile};
@@ -12,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::assets::{self, AssetIndexDocument};
 
-/// The phase and file counts a caller can display during installation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Progress {
     Version,
@@ -25,7 +22,6 @@ pub enum Progress {
     Finishing,
 }
 
-/// The outcome of preparing files absent from a version's game tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub requested: usize,
@@ -39,7 +35,6 @@ impl Prepared {
     }
 }
 
-/// Why an asset index could not be used.
 #[derive(Debug)]
 pub enum PrepareError {
     AssetIndex { id: String, source: FetchError },
@@ -77,8 +72,6 @@ pub fn parse_index(index: &AssetIndex, bytes: &[u8]) -> Result<AssetIndexDocumen
     AssetIndexDocument::parse(bytes).map_err(|error| index_error(index, error))
 }
 
-/// Reads the index Minecraft will use from a shared tree, where modpacks can
-/// replace an index under the same ID. Axolotl's own cache verifies the digest.
 pub fn parse_local_index(
     game_root: &GameDir,
     index: &AssetIndex,
@@ -108,7 +101,6 @@ pub fn index_error(index: &AssetIndex, reason: impl ToString) -> PrepareError {
     }
 }
 
-/// Counts and names file outcomes from a download pass.
 pub fn summarise(outcomes: &[DownloadOutcome]) -> Prepared {
     let failures: Vec<_> = outcomes
         .iter()
@@ -124,7 +116,6 @@ pub fn summarise(outcomes: &[DownloadOutcome]) -> Prepared {
     }
 }
 
-/// Downloadable files absent from the game tree.
 pub fn outstanding(
     game_root: &GameDir,
     version: &Version,
@@ -160,8 +151,6 @@ fn missing_files(
     files
 }
 
-/// Readiness requires downloaded files and flat asset copies; loader callers
-/// reject a version whose processor pass did not finish.
 pub fn check_local_files(
     game_root: &GameDir,
     game_directory: &Path,
@@ -235,7 +224,6 @@ fn local_index(
     parse_local_index(game_root, index, &bytes).map_err(|error| error.to_string())
 }
 
-/// Prepares the instance-local asset copies after its shared game is installed.
 pub fn prepare_instance_assets(
     game: &GameDir,
     directory: &Path,

@@ -149,7 +149,6 @@ impl Review {
     }
 }
 
-/// The planned version with any note on how it was chosen.
 fn version_detail(plan: &ContentPlan, project: &ProjectRef, version: &str, cx: &App) -> String {
     let notes = plan
         .notes()

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Nearest-neighbour copies of magnified tiles. GPUI samples images bilinearly, so a
-//! texel spanning many device pixels would blur; the original canvas drew them pixelated.
-
 use super::{SeedMap, tiles::pad_edges};
 use axlauncher_core::desktop::seed_map::Region;
 use axlauncher_ui::{App, AppContext, Context, RenderImage};
@@ -13,10 +10,8 @@ use std::{
     sync::Arc,
 };
 
-/// Upscale factors stop here; above it the residual blur is under a quarter texel.
 const MAX_FACTOR: u32 = 8;
 
-/// The nearest power-of-two upscale that keeps texel edges crisp at this magnification.
 pub(super) fn factor(magnification: f64) -> u32 {
     let mut factor = 1;
     while factor < MAX_FACTOR && f64::from(factor) * 1.5 < magnification {
@@ -74,7 +69,6 @@ impl SeedMap {
         f64::from(key.scale) * f64::from(self.camera.density) / self.camera.scale
     }
 
-    /// Builds missing crisp copies for visible tiles and drops copies no longer shown.
     pub(super) fn request_sharp(&mut self, cx: &mut Context<'_, Self>) {
         let level = self.camera.level();
         let visible = self

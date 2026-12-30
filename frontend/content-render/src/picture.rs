@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A standalone image whose width and height scale together.
-
 use std::sync::Arc;
 
 use axlauncher_ui::kit::Size;
@@ -35,7 +33,6 @@ pub(super) fn picture(
         }
     };
     let preferred = preferred_size(intrinsic, block.width(), block.height());
-    // Constrain the outer width before the child derives its height from the aspect ratio.
     let frame = div().w_full().max_w(preferred.width);
     if preferred.height <= Pixels::ZERO {
         return frame;

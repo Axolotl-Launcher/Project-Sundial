@@ -22,7 +22,6 @@ const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;
 const MIRROR: &str = "https://mirror.invalid/file";
 
-/// Serves deterministic objects in paced chunks and records each request.
 struct ObjectNetwork {
     total: u64,
     others: Vec<(String, u64)>,
@@ -40,7 +39,6 @@ impl ObjectNetwork {
         }
     }
 
-    /// The size of the object at `url`; the primary and mirror serve `total`.
     fn size(&self, url: &str) -> u64 {
         self.others
             .iter()

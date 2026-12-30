@@ -63,7 +63,6 @@ fn version_lock_error(error: axlauncher_storage::LockError) -> LaunchFailure {
     LaunchFailure::Failed(format!("Cannot reserve this Minecraft version: {error}"))
 }
 
-/// The game-tree lock ends at spawn while the workspace lock follows the run.
 pub(super) fn observer(
     game: File,
     tracking: Weak<Launch>,

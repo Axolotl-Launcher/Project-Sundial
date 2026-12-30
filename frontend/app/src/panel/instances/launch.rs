@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Read-only version and launch diagnostics for the selected profile.
-
 use axlauncher_core::desktop::accounts::PreviewSession;
 use axlauncher_core::desktop::launching::{LaunchPreflight, preflight};
 use axlauncher_ui::{Context, Task};

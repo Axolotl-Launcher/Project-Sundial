@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The inspector's actions, capability summary, overview facts, limits and identifiers.
-
 use super::{Inspector, labels};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{
@@ -15,7 +13,6 @@ use axlauncher_ui::{
     div, h_flex, motion, px, v_flex,
 };
 
-/// The original's capability rows, in display order.
 const CAPABILITIES: [(&str, &str); 7] = [
     ("variant", "seed-map.details.capability.variant"),
     ("projection", "seed-map.details.capability.projection"),
@@ -33,7 +30,6 @@ const INCOMPLETE: [&str; 3] = [
     "layout_unavailable",
     "piece_positions_unavailable",
 ];
-/// Limits explained under every tab, with their notes.
 const LIMIT_NOTES: [(&str, &str); 5] = [
     ("legacy_decoration", "seed-map.details.legacy-decoration"),
     ("partial_layout", "seed-map.details.partial"),
@@ -133,7 +129,6 @@ fn capability_names(rows: &[(bool, &'static str)], on: bool, cx: &App) -> Vec<&'
     names
 }
 
-/// Rotation, mirror and variant rows of the overview's definition list.
 fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) -> Vec<AnyElement> {
     let mut facts = Vec::new();
     if labels::has_rotation(kind) {
@@ -169,7 +164,6 @@ fn fact(term: String, value: AnyElement) -> [AnyElement; 2] {
 }
 
 impl Inspector {
-    /// The collapsible supported / not supported summary.
     pub(super) fn capabilities(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let rows = CAPABILITIES.map(|(key, label)| (supported(key, layout), label));
@@ -277,7 +271,6 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// Notes for the engine's stated limits, then the technical identifiers.
     pub(super) fn footer(&self, insight: &Insight, cx: &Context<'_, Self>) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let muted = cx.theme().muted_foreground;

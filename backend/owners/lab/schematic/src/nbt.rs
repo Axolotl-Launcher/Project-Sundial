@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Typed access to dynamic tags. Unmodelled fields retain their original NBT types.
 pub(super) use fastnbt::Value as NbtTag;
 use fastnbt::{ByteArray, IntArray, LongArray};
 use std::collections::HashMap;
@@ -149,7 +148,6 @@ impl Fields for NbtCompound {
     }
 }
 
-/// Counting tag sizes avoids allocating a second copy of the tree.
 fn nbt_size(tag: &NbtTag) -> u64 {
     match tag {
         NbtTag::Byte(_) => 1,
