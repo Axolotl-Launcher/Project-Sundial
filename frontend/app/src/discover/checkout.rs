@@ -7,7 +7,8 @@
 use axlauncher_core::desktop::content::ProjectRef;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, Entity, IntoElement, Subscription, Window, div, motion, page_scroll,
+    AnyElement, Context, Entity, IntoElement, Subscription, Window, div, expand_from_capsule,
+    motion, page_scroll,
 };
 
 use crate::content_cart::review::{Review, ReviewEvent};
@@ -137,6 +138,6 @@ impl Discover {
             .occlude()
             .overflow_hidden()
             .children(content);
-        Some(motion::expand_from_capsule(surface, progress, cx).into_any_element())
+        Some(expand_from_capsule(surface, progress, cx).into_any_element())
     }
 }

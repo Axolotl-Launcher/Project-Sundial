@@ -155,10 +155,11 @@ pub fn category_chip(
 fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
         .foreground(rgb(colors.icon_button_foreground).into())
         .hover(hover)
-        .active(hover);
+        .active(active);
     Button::new(id).custom(style)
 }
 

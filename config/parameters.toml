@@ -3476,13 +3476,6 @@ value = "6"
 summary = "Release pages read in the background so the version choices are complete."
 
 [[parameter]]
-name = "CHIP_EXPANSION_SPRING"
-owner = "frontend/app/src/discover/view/profile/chips.rs"
-kind = "duration"
-value = "Duration::from_millis(220)"
-summary = "Animation duration for expanding profile chips."
-
-[[parameter]]
 name = "BBSMC_ORIGIN"
 owner = "frontend/app/src/discover/view/results/links.rs"
 kind = "url"
@@ -3595,20 +3588,6 @@ value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
 
 [[parameter]]
-name = "ART_TRANSITION"
-owner = "frontend/app/src/panel/home/hero.rs"
-kind = "duration"
-value = "Duration::from_millis(220)"
-summary = "Transition duration for hero artwork."
-
-[[parameter]]
-name = "FOREGROUND_TRANSITION"
-owner = "frontend/app/src/panel/home/hero.rs"
-kind = "duration"
-value = "Duration::from_millis(100)"
-summary = "Transition duration for the hero foreground."
-
-[[parameter]]
 name = "SCAN_INTERVAL"
 owner = "frontend/app/src/panel/home/inventory.rs"
 kind = "duration"
@@ -3628,13 +3607,6 @@ owner = "frontend/app/src/panel/home/recent.rs"
 kind = "number"
 value = "5"
 summary = "Rows shown before opening the full list."
-
-[[parameter]]
-name = "ROW_TRANSITION"
-owner = "frontend/app/src/panel/home/recent/row.rs"
-kind = "duration"
-value = "std::time::Duration::from_millis(160)"
-summary = "Transition duration for recent instance rows."
 
 [[parameter]]
 name = "SCROLL"
@@ -3691,13 +3663,6 @@ owner = "frontend/app/src/panel/instances/content_index/reload.rs"
 kind = "duration"
 value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
-
-[[parameter]]
-name = "BANNER_TRANSITION"
-owner = "frontend/app/src/panel/instances/library/banner.rs"
-kind = "duration"
-value = "std::time::Duration::from_millis(220)"
-summary = "Transition duration for library banners."
 
 [[parameter]]
 name = "FRESH_WINDOW"
@@ -3901,6 +3866,13 @@ owner = "frontend/content-render/src/youtube.rs"
 kind = "url"
 value = "\"https://www.youtube.com/watch?v=\""
 summary = "Base URL of a YouTube watch link."
+
+[[parameter]]
+name = "SEARCH_MIN_WIDTH"
+owner = "frontend/lab/src/lab_home.rs"
+kind = "number"
+value = "224."
+summary = "Minimum width of the lab search field before filters wrap."
 
 [[parameter]]
 name = "LOOT_MAX_CHUNKS"
@@ -4358,18 +4330,18 @@ value = "Duration::from_millis(160)"
 summary = "How long a floating surface takes to leave; shorter so dismissal feels immediate."
 
 [[parameter]]
+name = "FADE_DURATION"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "How long a plain fade takes, such as a foreground crossfade."
+
+[[parameter]]
 name = "HORIZONTAL_EXIT"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
 value = "Duration::from_millis(100)"
 summary = "Exit duration of horizontal transitions."
-
-[[parameter]]
-name = "HORIZONTAL_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(280)"
-summary = "Slide duration of horizontal transitions."
 
 [[parameter]]
 name = "PAGE_EXIT"
@@ -4379,20 +4351,6 @@ value = "Duration::from_millis(70)"
 summary = "Exit duration of page transitions."
 
 [[parameter]]
-name = "PAGE_FADE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(100)"
-summary = "Fade duration of page transitions."
-
-[[parameter]]
-name = "PAGE_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(200)"
-summary = "Slide duration of page transitions."
-
-[[parameter]]
 name = "SWAP_DURATION"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
@@ -4400,11 +4358,25 @@ value = "Duration::from_millis(180)"
 summary = "How long swapped content takes to settle, such as a new preview or layout."
 
 [[parameter]]
-name = "NORMAL_MOTION_DURATION"
-owner = "frontend/ui/src/palette.rs"
+name = "HORIZONTAL_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
 kind = "duration"
-value = "std::time::Duration::from_millis(200)"
-summary = "Default motion duration for palette transitions."
+value = "Duration::from_millis(280)"
+summary = "Slide duration of horizontal transitions."
+
+[[parameter]]
+name = "HOVER_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(160)"
+summary = "How long hover, row and list-item state changes take."
+
+[[parameter]]
+name = "PAGE_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Slide duration of page transitions."
 
 [[parameter]]
 name = "MAX_BYTES"
