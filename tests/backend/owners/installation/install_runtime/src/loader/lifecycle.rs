@@ -10,8 +10,8 @@ use axlauncher_install::loader::check_files;
 use axlauncher_launch::Target;
 use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_spi::{
-    Java, JavaMode, LoaderError, LoaderFile, LoaderKind, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    Java, JavaMode, LoaderCapabilities, LoaderError, LoaderFile, LoaderKind, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader,
 };
 use axlauncher_storage::{CURSEFORGE_API_KEY, GameAccess};
 
@@ -50,19 +50,20 @@ impl Fixture {
         .unwrap();
         fs::write(game.version_path(VANILLA, VersionPath::ClientJar), CLIENT).unwrap();
         let java = stand_in::compile(scratch.path());
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "id": LOADER,
+            "inheritsFrom": VANILLA,
+            "processors": [{"jar": TOOL, "args": ["--output", "{ROOT}/patched.jar"]}]
+        }))
+        .unwrap();
         let profile = LoaderProfile {
-            installer_recipe: None,
+            launch: serde_json::from_slice(&bytes).unwrap(),
             version_id: LOADER.into(),
-            document: serde_json::to_vec(&serde_json::json!({
-                "id": LOADER,
-                "inheritsFrom": VANILLA,
-                "processors": [{"jar": TOOL, "args": ["--output", "{ROOT}/patched.jar"]}]
-            }))
-            .unwrap(),
             files: vec![LoaderFile {
                 path: "libraries/fixture/binarypatcher/1/binarypatcher-1.jar".into(),
                 bytes: jar(),
             }],
+            ..Default::default()
         };
         Self {
             _scratch: scratch,
@@ -136,12 +137,19 @@ impl ModLoader for Fixture {
     fn kind(&self) -> LoaderKind {
         LoaderKind::NeoForge
     }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
+    }
 
     async fn versions(&self, _: &str) -> Result<Vec<LoaderVersion>, LoaderError> {
         unreachable!()
     }
     async fn resolve(&self, _: LoaderRequest) -> Result<LoaderResolution, LoaderError> {
-        Ok(LoaderResolution::Profile(self.profile.clone()))
+        Ok(LoaderResolution::Profile(Box::new(self.profile.clone())))
     }
 
     fn installer_profile(&self, _: &[u8], _: &str) -> Result<LoaderProfile, LoaderError> {

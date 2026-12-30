@@ -99,20 +99,38 @@ impl StagedInstance {
                 "The staged client is not a regular JAR file.",
             ));
         }
-        let vanilla = fs::read(ManagedFile::MinecraftVanillaInput.path(files))?;
-        let loader = optional_read(&ManagedFile::MinecraftLoaderInput.path(files))?;
-        let document = crate::version_document::version_document(
-            &vanilla,
-            loader.as_deref(),
-            &self.name,
-            base,
-        )
-        .map_err(io::Error::other)?;
+        let document = staged_document(files, &self.name, base)?;
         write_atomic(
             &ManagedFile::MinecraftStagedVersion(&self.name).path(files),
             &document,
         )
     }
+}
+
+fn staged_document(stage: &Path, name: &str, base: &str) -> io::Result<Vec<u8>> {
+    let Some(document) = optional_read(&ManagedFile::MinecraftLoaderVersion.path(stage))? else {
+        return vanilla_document(stage, name, base);
+    };
+    let launch: axlauncher_domain::minecraft_version::LaunchProfile =
+        serde_json::from_slice(&document).map_err(io::Error::other)?;
+    if launch.id != name {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The staged version ID does not match the instance name.",
+        ));
+    }
+    Ok(document)
+}
+
+fn vanilla_document(stage: &Path, name: &str, base: &str) -> io::Result<Vec<u8>> {
+    let bytes = fs::read(ManagedFile::MinecraftVanillaInput.path(stage))?;
+    let mut document: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if name == base {
+        return Ok(bytes);
+    }
+    document.insert("id".into(), name.into());
+    serde_json::to_vec_pretty(&document).map_err(io::Error::other)
 }
 
 pub(super) fn accepts_pack_path(game: &GameDir, name: &str, relative: &str) -> bool {

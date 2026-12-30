@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop file transfers through the shared in-process download engine.
+//! Desktop file transfers through the session's in-process download engine.
 
 use std::convert::Infallible;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axlauncher_download_engine::DownloadEngine;
@@ -19,20 +19,17 @@ use axlauncher_observability::{Metrics, metric, redact_url};
 use axlauncher_worker::Cancellation;
 use tracing::Instrument;
 
+use super::composition::{DesktopDrivers, NetworkRoute};
 use super::download_progress::TransferProgress;
 
 #[path = "transport/engine_thread.rs"]
 mod engine_thread;
 
-/// Recently used route networks; each keeps its pooled connections warm.
-const ROUTE_CACHE_LIMIT: usize = 8;
 /// A cancelled preparation must release its locks even if an engine task stops reporting.
 #[cfg(not(test))]
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(test)]
 const DRAIN_TIMEOUT: Duration = Duration::from_millis(50);
-
-static ROUTES: Mutex<Vec<((Route, DnsResolution), ReqwestNetwork)>> = Mutex::new(Vec::new());
 
 /// The origins and mirror policy one transfer may use.
 #[derive(Clone, PartialEq, Eq)]
@@ -60,22 +57,17 @@ fn helper_origin(url: &url::Url) -> bool {
         )
 }
 
-static CONTENT: Mutex<Option<MirrorSettings>> = Mutex::new(None);
 impl Route {
-    pub(in crate::desktop) fn pack(origins: PackOrigins) -> Self {
-        let settings = CONTENT
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .unwrap_or_else(|| {
-                super::download_options::DownloadOptions::from_preferences(
-                    axlauncher_state::SourcePreference::default(),
-                    axlauncher_state::SourcePreference::default(),
-                    axlauncher_state::SourcePreference::default(),
-                    axlauncher_state::SourcePreference::default(),
-                )
-                .mirrors()
-            });
+    pub(in crate::desktop) fn pack(origins: PackOrigins, drivers: &DesktopDrivers) -> Self {
+        let settings = drivers.content_mirrors().unwrap_or_else(|| {
+            super::download_options::DownloadOptions::from_preferences(
+                axlauncher_state::SourcePreference::default(),
+                axlauncher_state::SourcePreference::default(),
+                axlauncher_state::SourcePreference::default(),
+                axlauncher_state::SourcePreference::default(),
+            )
+            .mirrors()
+        });
         Self::Pack(origins, settings)
     }
     fn build(&self, dns: DnsResolution) -> Result<ReqwestNetwork, String> {
@@ -107,21 +99,15 @@ impl Route {
     }
 
     /// The cached network for this route and the current name resolution.
-    fn network(&self) -> Result<ReqwestNetwork, String> {
-        let dns = axlauncher_worker::dns_resolution();
-        let mut routes = ROUTES.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, network)) = routes
-            .iter()
-            .find(|((route, resolution), _)| route == self && *resolution == dns)
-        {
-            return Ok(network.clone());
-        }
-        let network = self.build(dns)?;
-        if routes.len() == ROUTE_CACHE_LIMIT {
-            routes.remove(0);
-        }
-        routes.push(((self.clone(), dns), network.clone()));
-        Ok(network)
+    fn network(&self, drivers: &DesktopDrivers) -> Result<ReqwestNetwork, String> {
+        let dns = drivers.dns();
+        let defaults = MirrorSettings::default();
+        let (route, settings) = match self {
+            Self::Mirrors(settings) => return drivers.network(settings, dns),
+            Self::Pack(origins, settings) => (NetworkRoute::Pack(*origins), settings),
+            Self::RoomHelper => (NetworkRoute::RoomHelper, &defaults),
+        };
+        drivers.cached_network(route, settings, dns, || self.build(dns))
     }
 
     /// The job's sources plus the alternate CDNs a CurseForge file is served from.
@@ -150,12 +136,11 @@ impl Route {
 
 /// Applies the settings' connection and bandwidth limits to every transfer.
 pub(in crate::desktop) fn configure_limits(
+    drivers: &DesktopDrivers,
     connections: NonZeroU32,
     speed: Option<NonZeroU64>,
-    settings: MirrorSettings,
 ) {
-    *CONTENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(settings);
-    let engine = DownloadEngine::shared();
+    let engine = drivers.downloads();
     let connections = usize::try_from(connections.get())
         .ok()
         .and_then(NonZeroUsize::new)
@@ -166,8 +151,8 @@ pub(in crate::desktop) fn configure_limits(
 }
 
 /// The engine's live transfer counters, mirrored into metrics.
-pub(in crate::desktop) fn stats() -> TransferStats {
-    let stats = DownloadEngine::shared().stats();
+pub(in crate::desktop) fn stats(engine: &DownloadEngine) -> TransferStats {
+    let stats = engine.stats();
     let metrics = Metrics::global();
     metrics
         .gauge(metric::DOWNLOAD_ACTIVE_CONNECTIONS)
@@ -184,14 +169,16 @@ pub(in crate::desktop) fn stats() -> TransferStats {
 /// A route-bound downloader with optional stage progress and cancellation.
 #[derive(Clone)]
 pub(in crate::desktop) struct Downloads {
+    drivers: DesktopDrivers,
     route: Route,
     progress: Option<Arc<TransferProgress>>,
     cancel: Option<Cancellation>,
 }
 
 impl Downloads {
-    pub(in crate::desktop) fn new(route: Route) -> Self {
+    pub(in crate::desktop) fn new(route: Route, drivers: DesktopDrivers) -> Self {
         Self {
+            drivers,
             route,
             progress: None,
             cancel: None,
@@ -224,6 +211,7 @@ impl Downloads {
             gate: Arc::clone(&gate),
         };
         engine_thread::submit(engine_thread::Request {
+            drivers: self.drivers.clone(),
             route: self.route.clone(),
             job: engine_thread::OwnedJob::new(&job, self.route.sources(&job)),
             digest,

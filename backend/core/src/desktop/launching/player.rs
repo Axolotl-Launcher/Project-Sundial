@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::desktop::accounts::{
     self, AccountKey, AccountRequestError, DesktopAccounts, SignInProxy,
 };
+use crate::desktop::composition::DesktopDrivers;
 use crate::desktop::downloads::untracked;
 use crate::launch_accounts;
 
@@ -26,6 +27,7 @@ impl Player {
 pub(super) async fn resolve_session(
     player: Player,
     options: DownloadOptions,
+    drivers: DesktopDrivers,
 ) -> Result<Session, LaunchFailure> {
     let (service, key, fallen_proxy) = match player {
         Player::Offline(session) => return Ok(session),
@@ -37,7 +39,7 @@ pub(super) async fn resolve_session(
     };
     accounts::resolve_for_launch(
         &service,
-        saved_session(&service, key, options, fallen_proxy),
+        saved_session(&service, key, options, fallen_proxy, drivers),
     )
     .await
     .map_err(|error| match error {
@@ -51,10 +53,11 @@ async fn saved_session(
     key: AccountKey,
     options: DownloadOptions,
     fallen_proxy: Option<SignInProxy>,
+    drivers: DesktopDrivers,
 ) -> Result<Session, String> {
     let identity = service.resolve(key, fallen_proxy.clone()).await?;
     let data = service.data_dir();
-    launch_accounts::prepare(identity, key.id(), &data, &untracked(&options))
+    launch_accounts::prepare(identity, key.id(), &data, &untracked(&options, drivers))
         .await
         .map(|session| session.with_fallen_proxy(fallen_proxy))
 }

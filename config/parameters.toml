@@ -25,6 +25,13 @@ value = "16"
 summary = "A maximum large enough for the JVM itself to initialize."
 
 [[parameter]]
+name = "MOJANG_MAVEN"
+owner = "backend/contracts/domain/src/minecraft_version/library.rs"
+kind = "url"
+value = "\"https://libraries.minecraft.net\""
+summary = "Mojang Maven repository."
+
+[[parameter]]
 name = "DEFAULT_CONCURRENCY"
 owner = "backend/contracts/download_spi/src/lib.rs"
 kind = "number"
@@ -142,6 +149,13 @@ owner = "backend/core/src/desktop/accounts/skin.rs"
 kind = "url"
 value = "\"https://sessionserver.mojang.com\""
 summary = "Origin of the Mojang session server."
+
+[[parameter]]
+name = "ROUTE_CACHE_LIMIT"
+owner = "backend/core/src/desktop/bootstrap/composition.rs"
+kind = "number"
+value = "8"
+summary = "Recently used route networks; each keeps its pooled connections warm."
 
 [[parameter]]
 name = "LOOKUP_TIMEOUT"
@@ -298,6 +312,13 @@ value = "Duration::from_secs(2)"
 summary = "Timeout for draining admitted desktop commands."
 
 [[parameter]]
+name = "REPORTER_STOP_TIMEOUT"
+owner = "backend/core/src/desktop/events.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for the desktop event diagnostics reporter to stop."
+
+[[parameter]]
 name = "FOLDER_RELEASE_TIMEOUT"
 owner = "backend/core/src/desktop/events/content.rs"
 kind = "duration"
@@ -387,13 +408,6 @@ owner = "backend/core/src/desktop/events/lifecycle.rs"
 kind = "duration"
 value = "Duration::from_secs(30)"
 summary = "Timeout for a desktop runtime to exit."
-
-[[parameter]]
-name = "REPORTER_STOP_TIMEOUT"
-owner = "backend/core/src/desktop/events/lifecycle.rs"
-kind = "duration"
-value = "Duration::from_secs(2)"
-summary = "Timeout for the desktop event diagnostics reporter to stop."
 
 [[parameter]]
 name = "RUNTIME_STOP_TIMEOUT"
@@ -667,13 +681,6 @@ owner = "backend/core/src/downloads/transport.rs"
 kind = "duration"
 value = "Duration::from_secs(30)"
 summary = "A cancelled preparation must release its locks even if an engine task stops reporting."
-
-[[parameter]]
-name = "ROUTE_CACHE_LIMIT"
-owner = "backend/core/src/downloads/transport.rs"
-kind = "number"
-value = "8"
-summary = "Recently used route networks; each keeps its pooled connections warm."
 
 [[parameter]]
 name = "BUS_SHUTDOWN_TIMEOUT"
@@ -2221,13 +2228,6 @@ owner = "backend/owners/launch/src/process/supervise.rs"
 kind = "duration"
 value = "Duration::from_secs(180)"
 summary = "Slow start window of process supervision."
-
-[[parameter]]
-name = "MOJANG_MAVEN"
-owner = "backend/owners/launch/src/version/library.rs"
-kind = "url"
-value = "\"https://libraries.minecraft.net\""
-summary = "Mojang Maven repository."
 
 [[parameter]]
 name = "BASE"

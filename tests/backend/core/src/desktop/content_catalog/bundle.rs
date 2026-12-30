@@ -48,7 +48,11 @@ pub(in crate::desktop::content_catalog) fn catalog_file(name: &str, slot: &str) 
 fn task() -> (DownloadCenter, crate::desktop::downloads::TaskOwner) {
     let bus = EventBus::new(BusConfig::default()).unwrap();
     let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
-    let center = DownloadCenter::new(bus, &runtime);
+    let center = DownloadCenter::new(
+        bus,
+        &runtime,
+        crate::desktop::composition::DesktopDrivers::desktop(),
+    );
     let owner = center
         .begin(
             DownloadTaskKind::CatalogFile,

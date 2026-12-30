@@ -108,7 +108,6 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     }
     match owner {
         "axlauncher_attributes"
-        | "axlauncher_domain"
         | "axlauncher_event"
         | "axlauncher_schematic"
         | "axlauncher_install_marker"
@@ -117,7 +116,9 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         | "axlauncher_policy_tests"
         | "axlauncher_storage_layout"
         | "axlauncher_network_spi" => false,
-        "axlauncher_download_spi" | "axlauncher_spi" => dependency == "axlauncher_network_spi",
+        "axlauncher_domain" => dependency == "axlauncher_attributes",
+        "axlauncher_download_spi" => dependency == "axlauncher_network_spi",
+        "axlauncher_spi" => matches!(dependency, "axlauncher_domain" | "axlauncher_network_spi"),
         "axlauncher_content_index" | "axlauncher_content_names" | "axlauncher_instance_content" => {
             instance_content_edge(owner, dependency)
         }

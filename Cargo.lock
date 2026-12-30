@@ -955,6 +955,7 @@ dependencies = [
 name = "axlauncher_domain"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_attributes",
  "serde",
  "vstd",
 ]
@@ -1398,6 +1399,7 @@ dependencies = [
  "axlauncher_install",
  "axlauncher_install_runtime",
  "axlauncher_launch",
+ "axlauncher_loader",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_spi",
@@ -1411,6 +1413,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "zbus 5.19.0+axolotl.1",
+ "zip",
 ]
 
 [[package]]
@@ -1476,6 +1479,7 @@ name = "axlauncher_spi"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_domain",
  "axlauncher_network_spi",
  "jiff 1.1.1",
  "serde",
@@ -1562,7 +1566,6 @@ dependencies = [
 name = "axlauncher_worker"
 version = "0.1.0"
 dependencies = [
- "axlauncher_network",
  "axlauncher_observability",
  "axlauncher_spi",
  "axlauncher_storage",
