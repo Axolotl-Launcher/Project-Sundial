@@ -123,6 +123,8 @@ impl BannerDesigner {
                 .child(div().flex_1().min_w_0().child(color_grid(
                     "banner-replace-target",
                     this.replace_target,
+                    &this.items,
+                    false,
                     move |color, _, cx| BannerDesigner::pick_replace_target(&view, color, cx),
                     cx,
                 )))

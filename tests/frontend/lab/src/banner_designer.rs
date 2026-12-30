@@ -359,4 +359,17 @@ fn export_preference_updates_and_persists_without_a_root() -> gpui::Result<()> {
     Ok(())
 }
 
+#[test]
+fn shared_item_icons_cover_dyes_banners_and_pattern_items() {
+    let directory = tempfile::tempdir().unwrap();
+    let root: DataRoot = axlauncher_storage::DataDir::isolated(directory.path())
+        .unwrap()
+        .into();
+    let icons = super::icons::ItemIcons::load(&root).unwrap();
+    assert!(icons.icon("minecraft:red_dye").is_some());
+    assert!(icons.icon("minecraft:blue_banner").is_some());
+    assert!(icons.icon("minecraft:creeper_banner_pattern").is_some());
+    assert!(icons.icon("minecraft:not_a_real_item").is_none());
+}
+
 mod regressions;

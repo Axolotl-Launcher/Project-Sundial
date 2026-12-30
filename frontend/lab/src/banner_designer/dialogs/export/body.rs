@@ -5,6 +5,7 @@
 
 use super::{FORMATS, VERSIONS};
 use crate::banner_designer::BannerDesigner;
+use crate::banner_designer::icons::item_icon;
 use crate::banner_designer::widgets::{color_swatch, section};
 use crate::i18n::{tr, tr_args};
 use axlauncher_core::desktop::banner_designer::{
@@ -13,8 +14,8 @@ use axlauncher_core::desktop::banner_designer::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, DesignIcon, Disableable, Div, Icon, QuietTabs, ScrollableElement,
-    SurfaceLevels, WeakEntity, div, h_flex, px, square_icon_button, v_flex,
+    ActiveTheme, AnyElement, App, DesignIcon, Disableable, Div, Entity, Icon, QuietTabs,
+    ScrollableElement, SurfaceLevels, WeakEntity, div, h_flex, px, square_icon_button, v_flex,
 };
 
 impl BannerDesigner {
@@ -67,7 +68,7 @@ impl BannerDesigner {
                     .child(tr(cx, "banner-designer.export.save-failed")),
             );
         }
-        body.child(BannerDesigner::materials_section(design, cx))
+        body.child(BannerDesigner::materials_section(design, &this.items, cx))
     }
 }
 
@@ -209,7 +210,11 @@ impl BannerDesigner {
 }
 
 impl BannerDesigner {
-    pub(crate) fn materials_section(design: &BannerDesign, cx: &App) -> Div {
+    pub(super) fn materials_section(
+        design: &BannerDesign,
+        items: &Entity<crate::banner_designer::icons::ItemIcons>,
+        cx: &App,
+    ) -> Div {
         let materials = describe_banner_materials(design);
         let color_name = tr(
             cx,
@@ -222,8 +227,10 @@ impl BannerDesigner {
         );
         let mut list = v_flex().gap(px(6.)).child(BannerDesigner::material_row(
             Some((design.base_color, 20.)),
+            Some(&materials.banner_item),
             banner_name,
             1,
+            items,
             cx,
         ));
         for dye in &materials.dyes {
@@ -231,8 +238,10 @@ impl BannerDesigner {
             let name = tr_args(cx, "banner-designer.export.dye-item", &[("color", color)]);
             list = list.child(BannerDesigner::material_row(
                 Some((dye.color, 20.)),
+                Some(&dye.item),
                 name,
                 dye.count,
+                items,
                 cx,
             ));
         }
@@ -249,20 +258,35 @@ impl BannerDesigner {
             );
         }
         if !materials.pattern_items.is_empty() {
-            body = body.child(BannerDesigner::pattern_items(&materials.pattern_items, cx));
+            body = body.child(BannerDesigner::pattern_items(
+                &materials.pattern_items,
+                items,
+                cx,
+            ));
         }
         body
     }
 }
 
 impl BannerDesigner {
-    pub(crate) fn pattern_items(items: &[String], cx: &App) -> Div {
+    pub(super) fn pattern_items(
+        patterns: &[String],
+        items: &Entity<crate::banner_designer::icons::ItemIcons>,
+        cx: &App,
+    ) -> Div {
         let mut list = v_flex().gap(px(6.));
-        for item in items {
+        for item in patterns {
             let name = crate::banner_designer::names::pattern_item_key(item)
                 .map(|key| tr(cx, key).to_owned())
                 .unwrap_or_else(|| item.clone());
-            list = list.child(BannerDesigner::material_row(None, name, 1, cx));
+            list = list.child(BannerDesigner::material_row(
+                None,
+                Some(item),
+                name,
+                1,
+                items,
+                cx,
+            ));
         }
         v_flex()
             .gap_2()
@@ -278,13 +302,35 @@ impl BannerDesigner {
 }
 
 impl BannerDesigner {
-    pub(crate) fn material_row(
+    pub(super) fn material_row(
         swatch: Option<(DyeColor, f32)>,
+        item_id: Option<&str>,
         name: String,
         count: usize,
+        items: &Entity<crate::banner_designer::icons::ItemIcons>,
         cx: &App,
     ) -> Div {
-        let icon = match swatch {
+        let icon = if let Some(id) = item_id.filter(|id| items.read(cx).icon(id).is_some()) {
+            item_icon(items, id, 20., cx)
+        } else {
+            Self::material_fallback_icon(swatch, cx)
+        };
+        h_flex()
+            .items_center()
+            .gap_2()
+            .text_sm()
+            .child(icon)
+            .child(div().min_w_0().flex_1().truncate().child(name))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(format!("× {count}")),
+            )
+    }
+
+    fn material_fallback_icon(swatch: Option<(DyeColor, f32)>, cx: &App) -> AnyElement {
+        match swatch {
             Some((color, size)) => color_swatch(color, size, cx).into_any_element(),
             None => div()
                 .flex()
@@ -300,18 +346,6 @@ impl BannerDesigner {
                         .text_color(cx.theme().muted_foreground),
                 )
                 .into_any_element(),
-        };
-        h_flex()
-            .items_center()
-            .gap_2()
-            .text_sm()
-            .child(icon)
-            .child(div().min_w_0().flex_1().truncate().child(name))
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("× {count}")),
-            )
+        }
     }
 }

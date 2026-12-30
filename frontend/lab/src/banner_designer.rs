@@ -6,6 +6,7 @@
 mod dialogs;
 mod drag;
 mod edit;
+mod icons;
 mod images;
 mod names;
 mod persist;
@@ -21,6 +22,13 @@ use axlauncher_core::desktop::banner_designer::{
 };
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_ui::px;
+
+const DEFAULT_COLLAPSED_SECTIONS: [BannerPresetSection; 4] = [
+    BannerPresetSection::Uppercase,
+    BannerPresetSection::Lowercase,
+    BannerPresetSection::Digits,
+    BannerPresetSection::Suits,
+];
 use axlauncher_ui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, InputEvent, InputState, KeyDownEvent,
     MouseButton, MouseMoveEvent, Pixels, Point, ScrollHandle, TextareaState, Window,
@@ -93,6 +101,8 @@ pub(crate) struct BannerDesigner {
     pub(super) layer_scroll: ScrollHandle,
     pub(super) focus: FocusHandle,
     images: images::BannerImages,
+    items: Entity<icons::ItemIcons>,
+    items_loading: Option<axlauncher_ui::Task<()>>,
 }
 
 impl BannerDesigner {
@@ -127,12 +137,7 @@ impl BannerDesigner {
             dialog: None,
             create_color: DyeColor::White,
             create_search,
-            create_collapsed: vec![
-                BannerPresetSection::Uppercase,
-                BannerPresetSection::Lowercase,
-                BannerPresetSection::Digits,
-                BannerPresetSection::Suits,
-            ],
+            create_collapsed: DEFAULT_COLLAPSED_SECTIONS.to_vec(),
             import_text,
             import_error: None,
             import_request: 0,
@@ -155,6 +160,8 @@ impl BannerDesigner {
             layer_scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             images: images::BannerImages::default(),
+            items: cx.new(|_| icons::ItemIcons::default()),
+            items_loading: None,
         }
     }
 
@@ -189,6 +196,7 @@ impl BannerDesigner {
         let changed =
             self.root.as_ref().map(DataRoot::identity) != root.as_ref().map(DataRoot::identity);
         if changed {
+            self.release_items(cx);
             self.images.clear(cx);
             self.design = None;
             self.history = DesignHistory::default();
@@ -203,10 +211,12 @@ impl BannerDesigner {
         self.root = root;
         if self.loaded_root.is_none() {
             self.load_recent(cx);
+            self.load_items(cx);
         }
     }
 
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
+        self.release_items(cx);
         if self.design.is_some() {
             self.remember_design(cx);
         }

@@ -4,12 +4,13 @@
 //! Layer list cards, the floating drag ghost and the drop-slot preview.
 
 use super::BannerDesigner;
+use super::icons::item_icon;
 use super::widgets::{color_swatch, framed_preview};
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::{BannerDesign, BannerLayer};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, CursorStyle, DesignIcon, Div, FontWeight, Icon,
+    ActiveTheme, AnyElement, App, Context, CursorStyle, DesignIcon, Div, Entity, FontWeight, Icon,
     MouseButton, MouseDownEvent, Pixels, Point, SurfaceLevels, Window, div, h_flex, px,
     square_icon_button, v_flex,
 };
@@ -148,7 +149,7 @@ impl BannerDesigner {
                     ),
             )
             .child(framed_preview(&this.images, &single, 2, cx))
-            .child(layer_text(design, layer, order, cx))
+            .child(layer_text(design, layer, order, &this.items, cx))
             .child(BannerDesigner::layer_actions(application_index, cx))
             .into_any_element()
     }
@@ -186,7 +187,13 @@ impl BannerDesigner {
     }
 }
 
-fn layer_text(design: &BannerDesign, layer: BannerLayer, order: usize, cx: &App) -> Div {
+fn layer_text(
+    design: &BannerDesign,
+    layer: BannerLayer,
+    order: usize,
+    items: &Entity<crate::banner_designer::icons::ItemIcons>,
+    cx: &App,
+) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     let pattern_name = tr(cx, super::names::pattern_key(layer.pattern));
     let color_name = tr(cx, super::names::color_key(layer.color));
@@ -226,6 +233,7 @@ fn layer_text(design: &BannerDesign, layer: BannerLayer, order: usize, cx: &App)
                 .gap(px(6.))
                 .items_center()
                 .child(color_swatch(layer.color, 12., cx))
+                .child(item_icon(items, &layer.color.dye_item(), 14., cx))
                 .child(
                     div()
                         .truncate()
@@ -272,7 +280,7 @@ impl BannerDesigner {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(framed_preview(&this.images, &single, 2, cx))
-            .child(layer_text(design, layer, order, cx))
+            .child(layer_text(design, layer, order, &this.items, cx))
             .child(
                 h_flex()
                     .flex_shrink_0()

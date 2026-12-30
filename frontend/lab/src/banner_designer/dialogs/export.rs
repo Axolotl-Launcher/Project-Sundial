@@ -22,6 +22,7 @@ const FORMATS: [BannerExportFormat; 3] = [
     BannerExportFormat::Data,
     BannerExportFormat::Json,
 ];
+const EXPORT_FEEDBACK_DELAY: Duration = Duration::from_millis(1500);
 const VERSIONS: [BannerGameVersion; 3] = [
     BannerGameVersion::Modern,
     BannerGameVersion::ItemNbt,
@@ -91,9 +92,7 @@ impl BannerDesigner {
         self.export_timer += 1;
         let epoch = self.export_timer;
         cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1500))
-                .await;
+            cx.background_executor().timer(EXPORT_FEEDBACK_DELAY).await;
             let _ = view.update(cx, |this, cx| this.clear_export_flag(epoch, cx));
         })
         .detach();
