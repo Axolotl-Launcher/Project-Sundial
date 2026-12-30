@@ -108,6 +108,107 @@ fn verify_icon_replacement(
 }
 
 #[test]
+fn unreadable_cached_icon_is_preserved_for_a_later_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(directory.path()).unwrap();
+    let index = ContentIndex::new(&data);
+    let index = index.session().unwrap();
+    let project = ProjectRef::new(Platform::Modrinth, "unreadable-icon");
+    let projects = std::slice::from_ref(&project);
+    index
+        .store_icon(&project, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    let path = index
+        .project_icons(projects)
+        .unwrap()
+        .remove(&project)
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(index.project_icons(projects).unwrap().is_empty());
+    assert!(path.is_dir());
+    assert!(
+        !index
+            .icon_needs(&[(project.clone(), URL.into())])
+            .unwrap()
+            .contains(&project)
+    );
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, PNG).unwrap();
+    assert!(
+        index
+            .project_icons(projects)
+            .unwrap()
+            .contains_key(&project)
+    );
+}
+
+#[test]
+fn stale_cleanup_does_not_remove_a_newer_icon() {
+    let directory = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(directory.path()).unwrap();
+    let index = ContentIndex::new(&data);
+    let index = index.session().unwrap();
+    let project = ProjectRef::new(Platform::Modrinth, "fresh-icon");
+    let projects = std::slice::from_ref(&project);
+    index
+        .store_icon(&project, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    let path = index
+        .project_icons(projects)
+        .unwrap()
+        .remove(&project)
+        .unwrap();
+    let stale = InvalidIcon {
+        project: project.clone(),
+        format: IconFormat::Png,
+        source_url: URL.into(),
+        fetched_at: i64::MIN,
+    };
+    index.discard_icons(vec![stale]).unwrap();
+    assert!(path.exists());
+    assert!(
+        index
+            .project_icons(projects)
+            .unwrap()
+            .contains_key(&project)
+    );
+}
+
+#[test]
+fn failed_cleanup_keeps_returning_valid_list_icons() {
+    let directory = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(directory.path()).unwrap();
+    let index = ContentIndex::new(&data);
+    let index = index.session().unwrap();
+    let good = ProjectRef::new(Platform::Modrinth, "good-icon");
+    let bad = ProjectRef::new(Platform::Modrinth, "bad-icon");
+    index
+        .store_icon(&good, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    index
+        .store_icon(&bad, URL, PreparedIcon::from_bytes(PNG.to_vec()))
+        .unwrap();
+    let bad_path = index
+        .project_icons(std::slice::from_ref(&bad))
+        .unwrap()
+        .remove(&bad)
+        .unwrap();
+    std::fs::write(&bad_path, b"not an image").unwrap();
+    index
+        .connection
+        .execute_batch(
+            "CREATE TRIGGER block_icon_delete BEFORE DELETE ON project_icon \
+             BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+        )
+        .unwrap();
+    let icons = index.project_icons(&[good.clone(), bad.clone()]).unwrap();
+    assert!(icons.contains_key(&good));
+    assert!(!icons.contains_key(&bad));
+    assert!(bad_path.exists());
+}
+
+#[test]
 fn corrupt_cached_icons_are_discarded_before_reuse() {
     let directory = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(directory.path()).unwrap();

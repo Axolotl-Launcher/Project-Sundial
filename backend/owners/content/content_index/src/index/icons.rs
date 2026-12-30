@@ -12,6 +12,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{IndexError, IndexSession};
 
+mod validation;
+
+use validation::{CachedIcon, InvalidIcon, check_cached_icon, discard_icon};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconFormat {
     Png,
@@ -73,17 +77,25 @@ impl IndexSession<'_> {
         projects: &[(ProjectRef, String)],
     ) -> Result<BTreeSet<ProjectRef>, IndexError> {
         let mut query = self.connection.prepare_cached(ICON_QUERY)?;
-        let mut needed = BTreeSet::new();
-        let mut invalid = Vec::new();
-        for (project, url) in projects {
-            let cached = icon(&mut query, project)?;
-            let (needed_now, invalid_format) =
-                classify_cached_icon(self.icons(), project, url, cached);
-            needed.extend(needed_now.then(|| project.clone()));
-            invalid.extend(invalid_format.map(|format| (project.clone(), format)));
-        }
+        let states = projects
+            .iter()
+            .map(|(project, url)| -> rusqlite::Result<_> {
+                let cached = icon(&mut query, project)?;
+                let state = check_cached_icon(self.icons(), project, cached.as_ref(), Some(url));
+                Ok((project.clone(), state))
+            })
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(query);
-        self.discard_icons(invalid)?;
+        let needed: BTreeSet<_> = states
+            .iter()
+            .filter(|(_, state)| state.needed())
+            .map(|(project, _)| project.clone())
+            .collect();
+        let invalid = states
+            .into_iter()
+            .filter_map(|(project, state)| state.invalid().map(|item| item.with_project(project)))
+            .collect();
+        let _ = self.discard_icons(invalid);
         Ok(needed)
     }
 
@@ -96,13 +108,12 @@ impl IndexSession<'_> {
             .iter()
             .map(|project| -> rusqlite::Result<_> {
                 let cached = icon(&mut query, project)?;
-                Ok((
-                    project.clone(),
-                    project_icon_state(self.icons(), project, cached),
-                ))
+                let state = check_cached_icon(self.icons(), project, cached.as_ref(), None);
+                Ok((project.clone(), state))
             })
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let paths: BTreeMap<_, _> = states
+        drop(query);
+        let paths = states
             .iter()
             .filter_map(|(project, state)| {
                 state
@@ -110,24 +121,23 @@ impl IndexSession<'_> {
                     .map(|format| (project.clone(), icon_path(self.icons(), project, format)))
             })
             .collect();
-        let invalid: Vec<_> = states
+        let invalid = states
             .into_iter()
-            .filter_map(|(project, state)| state.invalid().map(|format| (project, format)))
+            .filter_map(|(project, state)| state.invalid().map(|item| item.with_project(project)))
             .collect();
-        drop(query);
-        self.discard_icons(invalid)?;
+        let _ = self.discard_icons(invalid);
         Ok(paths)
     }
 
-    fn discard_icons(&self, invalid: Vec<(ProjectRef, IconFormat)>) -> Result<(), IndexError> {
-        for (project, format) in invalid {
-            remove_icon(icon_path(self.icons(), &project, format))?;
-            self.connection.execute(
-                "DELETE FROM project_icon WHERE project_ref = ?1",
-                [project.as_str()],
-            )?;
+    fn discard_icons(&self, invalid: Vec<InvalidIcon>) -> Result<(), IndexError> {
+        if invalid.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        self.write(|transaction, _| {
+            invalid
+                .iter()
+                .try_for_each(|item| discard_icon(transaction, self.icons(), item))
+        })
     }
 
     pub fn store_icon(
@@ -174,78 +184,21 @@ pub(crate) fn commit(
     Ok(())
 }
 
-#[derive(Clone, Copy)]
-enum ProjectIcon {
-    Valid(IconFormat),
-    Invalid(IconFormat),
-    Missing,
-}
-
-impl ProjectIcon {
-    fn valid(self) -> Option<IconFormat> {
-        match self {
-            Self::Valid(format) => Some(format),
-            Self::Invalid(_) | Self::Missing => None,
-        }
-    }
-
-    fn invalid(self) -> Option<IconFormat> {
-        match self {
-            Self::Invalid(format) => Some(format),
-            Self::Valid(_) | Self::Missing => None,
-        }
-    }
-}
-
-fn classify_cached_icon(
-    root: &Path,
-    project: &ProjectRef,
-    url: &str,
-    cached: Option<(String, Option<IconFormat>)>,
-) -> (bool, Option<IconFormat>) {
-    match cached {
-        None => (true, None),
-        Some((source, format)) if source == url => match format {
-            Some(format) if icon_file_valid(root, project, format) => (false, None),
-            Some(format) => (true, Some(format)),
-            None => (false, None),
-        },
-        Some(_) => (true, None),
-    }
-}
-
-fn project_icon_state(
-    root: &Path,
-    project: &ProjectRef,
-    cached: Option<(String, Option<IconFormat>)>,
-) -> ProjectIcon {
-    match cached {
-        Some((_, Some(format))) if icon_file_valid(root, project, format) => {
-            ProjectIcon::Valid(format)
-        }
-        Some((_, Some(format))) => ProjectIcon::Invalid(format),
-        _ => ProjectIcon::Missing,
-    }
-}
-
-fn icon_file_valid(root: &Path, project: &ProjectRef, format: IconFormat) -> bool {
-    std::fs::read(icon_path(root, project, format))
-        .is_ok_and(|bytes| IconFormat::sniff(&bytes) == Some(format))
-}
-
-const ICON_QUERY: &str = "SELECT source_url, extension FROM project_icon WHERE project_ref = ?1";
+const ICON_QUERY: &str =
+    "SELECT source_url, extension, fetched_at FROM project_icon WHERE project_ref = ?1";
 
 fn icon(
     query: &mut rusqlite::Statement<'_>,
     project: &ProjectRef,
-) -> rusqlite::Result<Option<(String, Option<IconFormat>)>> {
+) -> rusqlite::Result<Option<CachedIcon>> {
     query
         .query_row([project.as_str()], |row| {
             let extension = row.get::<_, Option<String>>(1)?;
-            Ok((
-                row.get(0)?,
-                extension.as_deref().and_then(IconFormat::stored),
-            ))
+            Ok(CachedIcon {
+                source_url: row.get(0)?,
+                format: extension.as_deref().and_then(IconFormat::stored),
+                fetched_at: row.get(2)?,
+            })
         })
         .optional()
 }
@@ -256,7 +209,7 @@ fn prune_project(
     project: &ProjectRef,
 ) -> Result<(), IndexError> {
     let mut query = connection.prepare_cached(ICON_QUERY)?;
-    let kept = icon(&mut query, project)?.and_then(|(_, format)| format);
+    let kept = icon(&mut query, project)?.and_then(|cached| cached.format);
     for format in IconFormat::ALL
         .into_iter()
         .filter(|format| Some(*format) != kept)
