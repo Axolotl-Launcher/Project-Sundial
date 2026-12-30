@@ -19,7 +19,7 @@ use super::{CreationOrigin, RootView};
 
 mod breadcrumbs;
 mod instance_content;
-mod navigation;
+pub(crate) mod navigation;
 pub(super) mod rooms;
 mod settings;
 mod sidebar;
@@ -134,18 +134,6 @@ impl RootView {
             self.downloads
                 .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
         }
-    }
-
-    pub(super) fn manage_room_connections(
-        &mut self,
-        _: &axlauncher_ui::Entity<rooms::RoomsPanel>,
-        _: &rooms::ManageConnections,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.navigation.return_to_rooms = true;
-        self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
-        self.select_page(Page::Settings, window, cx);
     }
 
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {

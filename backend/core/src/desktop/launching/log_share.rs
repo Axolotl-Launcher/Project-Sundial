@@ -75,7 +75,7 @@ impl UploadPreview {
 }
 
 fn client() -> Result<Arc<LogShare<AuthHttp>>, LogShareError> {
-    let dns = axlauncher_worker::dns_resolution();
+    let dns = crate::desktop::name_resolution::current();
     let cache = match dns {
         DnsResolution::Doh => &DOH,
         DnsResolution::System => &SYSTEM,

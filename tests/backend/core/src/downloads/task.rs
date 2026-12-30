@@ -34,7 +34,8 @@ async fn cancelling_a_task_stops_a_stage_download_and_settles_the_pipeline() {
     });
     let bus = EventBus::new(BusConfig::default()).unwrap();
     let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
-    let center = DownloadCenter::new(bus, &runtime);
+    let drivers = crate::desktop::composition::DesktopDrivers::desktop();
+    let center = DownloadCenter::new(bus, &runtime, drivers);
     let owner = center
         .begin(
             DownloadTaskKind::CatalogFile,

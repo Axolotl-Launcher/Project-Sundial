@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axlauncher_scheduler::{
     CallbackOptions, EventEnvelope, EventId, EventMetadata, EventPayload, EventScope, Reply,
@@ -26,6 +26,7 @@ pub struct BackendScheduler {
 struct Shared {
     runtime: tokio::runtime::Handle,
     limits: Limits,
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
     state: Mutex<State>,
     drained: Notify,
 }
@@ -50,10 +51,20 @@ struct Job {
 
 impl BackendScheduler {
     pub fn new(runtime: tokio::runtime::Handle, limits: Limits) -> Self {
+        Self::with_clock(runtime, limits, Instant::now)
+    }
+
+    /// Uses a monotonic clock for command dispatch observations.
+    pub fn with_clock(
+        runtime: tokio::runtime::Handle,
+        limits: Limits,
+        now: impl Fn() -> Instant + Send + Sync + 'static,
+    ) -> Self {
         Self {
             shared: Arc::new(Shared {
                 runtime,
                 limits,
+                now: Arc::new(now),
                 state: Mutex::new(State {
                     closed: false,
                     lanes: HashMap::new(),
@@ -64,6 +75,10 @@ impl BackendScheduler {
                 drained: Notify::new(),
             }),
         }
+    }
+
+    pub(crate) fn now(&self) -> Instant {
+        (self.shared.now)()
     }
 
     /// Runs a read-only query through the same admission and drain as commands.

@@ -166,6 +166,7 @@ fn network_settings_follow_only_the_accepted_data_root() {
     let temporary = tempfile::tempdir().unwrap();
     let original = DataDir::isolated(temporary.path().join("original")).unwrap();
     let (startup, lifecycle) = start(Ok(original)).unwrap();
+    let drivers = startup.drivers.clone();
     let original = startup.settings.unwrap();
     let other_paths = DataDir::isolated(temporary.path().join("other")).unwrap();
     let events = lifecycle.events();
@@ -187,15 +188,39 @@ fn network_settings_follow_only_the_accepted_data_root() {
     assert!(!stale.activate_network_settings(&events));
     submit_doh(&other, false);
     let current = read();
-    assert_eq!(axlauncher_worker::dns_resolution(), DnsResolution::Doh);
+    assert_eq!(drivers.dns_resolution(), DnsResolution::Doh);
     assert!(current.activate_network_settings(&events));
-    assert_eq!(axlauncher_worker::dns_resolution(), DnsResolution::System);
+    assert_eq!(drivers.dns_resolution(), DnsResolution::System);
 
     submit_doh(&original, false);
     submit_doh(&original, true);
-    assert_eq!(axlauncher_worker::dns_resolution(), DnsResolution::System);
+    assert_eq!(drivers.dns_resolution(), DnsResolution::System);
     submit_doh(&other, true);
-    assert_eq!(axlauncher_worker::dns_resolution(), DnsResolution::Doh);
+    assert_eq!(drivers.dns_resolution(), DnsResolution::Doh);
+}
+
+#[test]
+fn sessions_keep_independent_dns_choices() {
+    use crate::desktop::settings::SettingsRequest;
+    use crate::host_bootstrap::start;
+    use axlauncher_network::DnsResolution;
+
+    let temporary = tempfile::tempdir().unwrap();
+    let first_paths = DataDir::isolated(temporary.path().join("first")).unwrap();
+    let second_paths = DataDir::isolated(temporary.path().join("second")).unwrap();
+    let (first, _first_lifecycle) = start(Ok(first_paths)).unwrap();
+    let (second, _second_lifecycle) = start(Ok(second_paths)).unwrap();
+    let submit_doh = |settings: &SettingsClient, enabled| {
+        futures::executor::block_on(settings.submit(SettingsRequest::Doh(enabled))).unwrap();
+    };
+
+    submit_doh(first.settings.as_ref().unwrap(), false);
+    submit_doh(second.settings.as_ref().unwrap(), true);
+    assert_eq!(first.drivers.dns_resolution(), DnsResolution::System);
+    assert_eq!(second.drivers.dns_resolution(), DnsResolution::Doh);
+    submit_doh(first.settings.as_ref().unwrap(), true);
+    assert_eq!(first.drivers.dns_resolution(), DnsResolution::Doh);
+    assert_eq!(second.drivers.dns_resolution(), DnsResolution::Doh);
 }
 
 fn observe_startup(paths: std::io::Result<DataDir>) -> (StartupSnapshot, Vec<LifecycleEvent>) {

@@ -63,7 +63,8 @@ fn an_inline_forge_profile_inherits_vanilla_and_carries_the_universal_jar() {
     assert_eq!(profile.files.len(), 1);
     assert_eq!(profile.files[0].path, format!("libraries/{UNIVERSAL_PATH}"));
     assert_eq!(profile.files[0].bytes, b"universal");
-    let document: Value = serde_json::from_slice(&profile.document).expect("document");
+    let document: Value =
+        serde_json::from_slice(profile.document.persistence_bytes()).expect("document");
     assert_eq!(document["inheritsFrom"], "1.6.4");
     assert_eq!(document["mainClass"], "net.minecraft.launchwrapper.Launch");
     assert_eq!(
@@ -76,7 +77,8 @@ fn an_inline_forge_profile_inherits_vanilla_and_carries_the_universal_jar() {
 #[test]
 fn an_inline_forge_profile_resolves_legacy_dependencies_and_natives() {
     let profile = parse(LoaderKind::Forge, &installer(UNIVERSAL, None), "1.6.4").expect("profile");
-    let document: Value = serde_json::from_slice(&profile.document).expect("document");
+    let document: Value =
+        serde_json::from_slice(profile.document.persistence_bytes()).expect("document");
     let libraries = document["libraries"].as_array().expect("libraries");
     let url = |index: usize| &libraries[index]["downloads"]["artifact"]["url"];
 

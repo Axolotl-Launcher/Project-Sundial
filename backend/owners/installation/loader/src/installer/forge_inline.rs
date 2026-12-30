@@ -3,6 +3,7 @@
 
 //! Converts Forge's inline installer profile to a version with explicit downloads.
 
+use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -78,10 +79,11 @@ pub(super) fn parse(
     normalise_libraries(&mut version, &install.path, embedded)?;
     let document = serde_json::to_vec(&version)
         .map_err(|error| malformed(FORGE, format!("an invalid version profile: {error}")))?;
+    let launch = crate::profile::launch(FORGE, &document)?;
     Ok(LoaderProfile {
-        installer_recipe: None,
         version_id,
-        document,
+        document: VersionDocument::new(document),
+        launch,
         files: vec![LoaderFile {
             path: format!("libraries/{path}"),
             bytes,

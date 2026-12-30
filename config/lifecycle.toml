@@ -27,7 +27,7 @@ modules = ["desktop.rs"]
 owner = "backend/core/src/desktop.rs"
 scope = []
 events = []
-startup = ["DesktopRuntime::new"]
+startup = ["DesktopRuntime::with_dns"]
 run = ["DesktopRuntime::background"]
 cancel = ["DesktopRuntime::close_background"]
 shutdown = ["DesktopRuntime::drain_local_reads"]
@@ -42,7 +42,7 @@ modules = ["bootstrap"]
 owner = "backend/core/src/bootstrap.rs"
 scope = ["Root"]
 events = ["DataRootRequest"]
-startup = ["load_startup_with_events", "load_data_root"]
+startup = ["DesktopComposition::start", "load_startup_with_events", "load_data_root"]
 run = ["LoadedDataRoot::activate_network_settings"]
 cancel = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
 shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
@@ -406,6 +406,12 @@ name = "instance-snapshot"
 modules = ["instance_snapshot.rs"]
 owner = "backend/core/src/desktop/instance_snapshot.rs"
 reason = "Snapshot value types shared by desktop views; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "loader-support"
+modules = ["launching/loader_support.rs"]
+owner = "backend/core/src/desktop/launching/loader_support.rs"
+reason = "Pure adapter capability queries share no runtime state and own no desktop events or lifecycle hooks."
 
 [[excluded]]
 name = "schematic"

@@ -21,7 +21,6 @@ use axlauncher_worker::Images;
 const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
 const RUNTIME_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 const ACCOUNT_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
-const REPORTER_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Completion of the ordered desktop drain and worker reaping.
 pub struct DesktopShutdown {
@@ -158,14 +157,24 @@ pub struct DesktopLifecycle {
 
 impl DesktopLifecycle {
     /// Starts dispatch and observes the desktop bootstrap.
+    // no-trace: starts dispatch; the event pipeline owns operation spans.
     pub fn start() -> Result<Self, DesktopEventStartupError> {
-        let mut lifecycle = Self::new()?;
+        Self::start_with_drivers(crate::desktop::composition::DesktopDrivers::desktop())
+    }
+
+    pub(in crate::desktop) fn start_with_drivers(
+        drivers: crate::desktop::composition::DesktopDrivers,
+    ) -> Result<Self, DesktopEventStartupError> {
+        let mut lifecycle = Self::with_dispatch(Dispatch::start(drivers))?;
         lifecycle.observe(Stage::Boot, StageStatus::Ready);
         Ok(lifecycle)
     }
 
+    #[cfg(test)]
     fn new() -> Result<Self, DesktopEventStartupError> {
-        Self::with_dispatch(Dispatch::start())
+        Self::with_dispatch(Dispatch::start(
+            crate::desktop::composition::DesktopDrivers::desktop(),
+        ))
     }
 
     fn with_dispatch(
@@ -250,17 +259,6 @@ async fn shutdown_bus(bus: &EventBus) {
     }
 }
 
-async fn join_reporter(reporter: tokio::task::JoinHandle<()>) {
-    match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => tracing::error!(%error, "desktop event diagnostics reporter failed"),
-        Err(_) => tracing::warn!(
-            timeout = ?REPORTER_STOP_TIMEOUT,
-            "desktop event diagnostics reporter did not stop within the shutdown budget"
-        ),
-    }
-}
-
 fn join_accounts(thread: Option<JoinHandle<()>>) {
     let Some(thread) = thread else {
         return;
@@ -299,7 +297,9 @@ struct Dispatch {
 }
 
 impl Dispatch {
-    fn start() -> Result<(Self, DesktopEvents), DesktopEventStartupError> {
+    fn start(
+        drivers: crate::desktop::composition::DesktopDrivers,
+    ) -> Result<(Self, DesktopEvents), DesktopEventStartupError> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("axlauncher-events")
@@ -314,8 +314,12 @@ impl Dispatch {
             super::observability::start_bus(instrumentation.clone())
                 .map_err(|_| DesktopEventStartupError::Runtime)?
         };
-        let events =
-            DesktopEvents::with_instrumentation(bus.clone(), runtime.handle(), instrumentation);
+        let events = DesktopEvents::with_instrumentation(
+            bus.clone(),
+            runtime.handle(),
+            instrumentation,
+            drivers,
+        );
         let reporter = runtime.spawn(report_diagnostics(diagnostics));
         let instrumentation_reporter =
             runtime.spawn(report_instrumentation(signals_rx, events.clone()));
@@ -351,7 +355,7 @@ impl Dispatch {
             drain_events.drain_commands().await;
             super::observability::cancel(&drain_events);
             shutdown_bus(&drain_bus).await;
-            join_reporter(reporter).await;
+            super::join_reporter(reporter).await;
             instrumentation_reporter.abort();
         });
         after_flush(&bus);

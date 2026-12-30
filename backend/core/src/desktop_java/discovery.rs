@@ -12,31 +12,28 @@ use axlauncher_state::javas;
 use axlauncher_storage::{DataDir, DataPath};
 
 use super::{JavaCatalog, JavaCatalogError, catalog, inspector, register};
+use crate::desktop::composition::DesktopDrivers;
 
 /// Loads the Java list at application startup, discovering only when it is empty.
-pub fn startup(data: &DataDir) -> Result<JavaCatalog, JavaCatalogError> {
+pub(in crate::desktop) fn startup(
+    data: &DataDir,
+    drivers: &DesktopDrivers,
+) -> Result<JavaCatalog, JavaCatalogError> {
     let saved = javas::load(data)?;
     if !saved.is_empty() {
         return Ok(catalog(data, saved));
     }
     check_system_access()?;
-    discover_with(
-        data,
-        true,
-        axlauncher_java_discovery::scan,
-        SystemJava::from_environment,
-    )
+    discover_with(data, true, || drivers.discover_java())
 }
 
 /// Scans the machine and merges the results into the saved Java list.
-pub fn discover(data: &DataDir) -> Result<JavaCatalog, JavaCatalogError> {
+pub(in crate::desktop) fn discover(
+    data: &DataDir,
+    drivers: &DesktopDrivers,
+) -> Result<JavaCatalog, JavaCatalogError> {
     check_system_access()?;
-    discover_with(
-        data,
-        false,
-        axlauncher_java_discovery::scan,
-        SystemJava::from_environment,
-    )
+    discover_with(data, false, || drivers.discover_java())
 }
 
 fn check_system_access() -> Result<(), JavaCatalogError> {
@@ -51,8 +48,7 @@ fn check_system_access() -> Result<(), JavaCatalogError> {
 pub(super) fn discover_with(
     data: &DataDir,
     only_if_empty: bool,
-    scan: impl FnOnce() -> Vec<PathBuf>,
-    inspect: impl FnOnce() -> SystemJava,
+    discover: impl FnOnce() -> (Vec<PathBuf>, SystemJava),
 ) -> Result<JavaCatalog, JavaCatalogError> {
     let saved = javas::load(data)?;
     if only_if_empty && !saved.is_empty() {
@@ -61,7 +57,7 @@ pub(super) fn discover_with(
     let started = Instant::now();
     let _span = operation_span("java.discovery", TraceContext::root()).entered();
     let metrics = Metrics::global();
-    let candidates = scan();
+    let (candidates, inspect) = discover();
     metrics.counter(metric::JAVA_DISCOVERY_RUNS).inc();
     metrics
         .counter(metric::JAVA_DISCOVERY_CANDIDATES)
@@ -69,7 +65,7 @@ pub(super) fn discover_with(
     metrics
         .histogram(metric::JAVA_DISCOVERY_DURATION)
         .observe(started.elapsed());
-    let found = inspect()
+    let found = inspect
         .with_runtime_roots(vec![data.path(DataPath::JavaVersions).to_owned()])
         .discover_with_candidates(candidates);
     let inspector = inspector(data);
