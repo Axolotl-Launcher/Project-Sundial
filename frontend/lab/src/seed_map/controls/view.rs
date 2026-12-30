@@ -81,6 +81,7 @@ impl SeedMap {
                     .gap_2()
                     .children(self.cursor_readout(cx))
                     .children(self.visit_controls(cx))
+                    .child(self.pack_menu(cx))
                     .child(badge)
                     .child(info),
             )

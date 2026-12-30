@@ -34,6 +34,7 @@ impl SeedMap {
             panel.update(cx, details::Inspector::suspend);
         }
         self.cancel_analysis(cx);
+        self.packs.loading = None;
         self.root = None;
         self.underground = None;
         self.layouts = layouts::MapLayouts::default();
@@ -50,7 +51,7 @@ impl SeedMap {
 
     pub(crate) fn refresh_language(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.refresh_configuration_labels(window, cx);
-        self.chrome.nearby.refresh_labels(window, cx);
+        self.refresh_nearby_labels(window, cx);
         self.layouts.refresh_titles(cx);
         cx.notify();
         let Some(inspector) = &self.details else {

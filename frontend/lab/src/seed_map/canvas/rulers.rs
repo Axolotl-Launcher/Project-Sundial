@@ -3,7 +3,7 @@
 
 //! Edge labels give the visible world range without hovering the map.
 
-use super::{SeedMap, biomes::biome};
+use super::SeedMap;
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, AnyElement, App, Div, Label, div, h_flex, point, px};
@@ -175,7 +175,7 @@ impl SeedMap {
         if width >= 740.
             && let Some(id) = self.tiles.sample(at, self.camera.level())
         {
-            let (color, key) = biome(id);
+            let (color, name) = self.biome_label(id, cx);
             row = row
                 .child(
                     div()
@@ -183,7 +183,7 @@ impl SeedMap {
                         .rounded_full()
                         .bg(axlauncher_ui::rgb(color)),
                 )
-                .child(Label::new(tr(cx, key)).truncate());
+                .child(Label::new(name).truncate());
         }
         Some(row.into_any_element())
     }

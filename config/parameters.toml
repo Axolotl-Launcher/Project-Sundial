@@ -1894,6 +1894,83 @@ value = "128_000_000"
 summary = "Maximum block volume in a schematic."
 
 [[parameter]]
+name = "MAX_ENTRY_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "8 * MIB"
+summary = "Maximum file size of one world generation resource before inner gzip decoding."
+
+[[parameter]]
+name = "MAX_JSON_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "32 * MIB"
+summary = "Total byte budget for JSON resources across active layers."
+
+[[parameter]]
+name = "MAX_LAYERS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "256"
+summary = "Maximum number of resource layers accepted by a native profile."
+
+[[parameter]]
+name = "MAX_OVERLAYS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of version-specific overlays declared by one data pack."
+
+[[parameter]]
+name = "MAX_PACKS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of enabled data packs per map."
+
+[[parameter]]
+name = "MAX_TEMPLATE_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "192 * MIB"
+summary = "Total uncompressed byte budget for structure start templates."
+
+[[parameter]]
+name = "MAX_TEMPLATE_NBT_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "32 * MIB"
+summary = "Maximum uncompressed size of a single starting template."
+
+[[parameter]]
+name = "MAX_ARCHIVE_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "256 * MIB"
+summary = "Maximum on-disk size of one seed map data pack archive."
+
+[[parameter]]
+name = "MAX_FILES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "65_536"
+summary = "Maximum number of directory and archive entries indexed across enabled packs."
+
+[[parameter]]
+name = "MAX_FOLDER_DEPTH"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "32"
+summary = "Maximum nesting depth when walking a data pack directory."
+
+[[parameter]]
+name = "MAX_PATH_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "512"
+summary = "Maximum byte length of a relative data pack path."
+
+[[parameter]]
 name = "DISCOVERY_SCALE"
 owner = "backend/owners/lab/seed_map/src/discovery.rs"
 kind = "number"
@@ -3316,10 +3393,17 @@ summary = "Wait interval of the worker host client."
 
 [[parameter]]
 name = "MAX_FRAME"
-owner = "backend/workers/host/src/protocol.rs"
+owner = "backend/workers/host/src/limits.rs"
 kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum frame bytes of the worker protocol."
+
+[[parameter]]
+name = "MAX_SNAPSHOT_BYTES"
+owner = "backend/workers/host/src/limits.rs"
+kind = "number"
+value = "12 * 1024 * 1024"
+summary = "Maximum serialized world generation snapshot sent to a worker."
 
 [[parameter]]
 name = "OPTIONAL_PAGE_SIZE"
@@ -4036,6 +4120,13 @@ value = "9."
 summary = "Font size of the loot count text."
 
 [[parameter]]
+name = "LEADER_LENGTH"
+owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
+kind = "number"
+value = "18."
+summary = "Preferred gap in logical pixels from the hovered pin to its preview card."
+
+[[parameter]]
 name = "SLOTS_PER_ROW"
 owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
 kind = "number"
@@ -4428,6 +4519,11 @@ reason = "Unit conversion factor, not a tunable."
 name = "CREATE_NO_WINDOW"
 owner = "backend/owners/installation/install_runtime/src/processors.rs"
 reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "MIB"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+reason = "Bytes in one mebibyte, a unit conversion."
 
 [[excluded]]
 name = "LARGE_BIOMES_MIN_CODE"

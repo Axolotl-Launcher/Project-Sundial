@@ -58,6 +58,7 @@ struct Read {
 
 #[derive(Clone)]
 struct Source {
+    packs: crate::seed_map::ActivePacks,
     root: DataRoot,
     world: World,
     rect: Rect,
@@ -94,6 +95,7 @@ async fn region_markers(
     bounds: Rect,
 ) -> Result<Vec<Marker>, QueryError> {
     Renderer::acquire(0)?
+        .with_data_packs(source.packs)
         .structures_in(&source.root, source.world, region, bounds, &kinds)
         .await
 }
@@ -188,6 +190,7 @@ impl AreaPanel {
         }
         self.progress.total = discovery_regions(padded(self.rect)).len();
         let source = Source {
+            packs: self.scope.packs.clone(),
             root: self.scope.root.clone(),
             world: self.scope.world,
             rect: self.rect,

@@ -4,7 +4,7 @@
 //! What a click selects, the crosshair at a plain point and the selection popup.
 
 use super::{Pick, markers::icon_scale};
-use super::{SeedMap, biomes::biome, features, journal::MARKER_COLORS};
+use super::{SeedMap, features, journal::MARKER_COLORS};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Feature, Marker};
 use axlauncher_ui::prelude::*;
@@ -192,7 +192,11 @@ impl SeedMap {
 
     fn popup_title(&self, at: [i32; 2], cx: &Context<'_, Self>) -> (String, Option<u32>) {
         match self.pick {
-            Pick::Feature(marker) => (features::marker_title(marker, cx).into(), None),
+            Pick::Feature(marker) => (
+                self.pack_structure(marker.kind, cx)
+                    .unwrap_or_else(|| features::marker_title(marker, cx).into()),
+                None,
+            ),
             Pick::Spawn => (tr(cx, "seed-map.spawn-point").into(), None),
             Pick::Ore(hit) => (Self::ore_title(hit, cx), None),
             Pick::Custom(index) => {
@@ -204,8 +208,8 @@ impl SeedMap {
             }
             Pick::Point => match self.tiles.sample(at, self.camera.level()) {
                 Some(id) => {
-                    let (color, key) = biome(id);
-                    (tr(cx, key).into(), Some(color))
+                    let (color, name) = self.biome_label(id, cx);
+                    (name, Some(color))
                 }
                 None => (tr(cx, "seed-map.location").into(), None),
             },
@@ -310,10 +314,16 @@ impl SeedMap {
                 .bg(rgb(color))
         });
         let title = h_flex().gap(px(6.)).children(swatch).child(
-            Label::new(title)
-                .text_sm()
-                .font_weight(axlauncher_ui::FontWeight::BOLD)
-                .truncate(),
+            div()
+                .id("map-pin-title")
+                .min_w_0()
+                .child(
+                    Label::new(title.clone())
+                        .text_sm()
+                        .font_weight(axlauncher_ui::FontWeight::BOLD)
+                        .truncate(),
+                )
+                .tooltip(move |window, cx| axlauncher_ui::quiet_tooltip(title.clone(), window, cx)),
         );
         h_flex()
             .items_start()

@@ -3,7 +3,7 @@
 
 //! Structure lookup from a fixed map center, including starts beyond the viewport.
 
-use super::{Feature, LANES, Marker, Mode, SeedMap, features, panels::options};
+use super::{Feature, LANES, Marker, Mode, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -44,11 +44,11 @@ impl SeedMap {
     }
 
     pub(super) fn nearby_choices(&self, cx: &App) -> Vec<Feature> {
-        features::choices(self.dimension)
+        let vanilla = features::choices(self.dimension)
             .iter()
             .copied()
-            .filter(|&k| features::searchable(k) && self.feature_supported(k, cx))
-            .collect()
+            .filter(|&k| features::searchable(k) && self.feature_supported(k, cx));
+        self.pack_features().chain(vanilla).collect()
     }
 
     pub(super) fn toggle_nearby(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -97,7 +97,7 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) {
         let picker = cx.new(|cx| {
-            let mut picker = SelectState::new(options(&choices, cx), None, window, cx)
+            let mut picker = SelectState::new(self.nearby_options(&choices, cx), None, window, cx)
                 .searchable(choices.len() > 6);
             picker.set_selected_value(&kind, window, cx);
             picker
@@ -163,8 +163,13 @@ impl SeedMap {
         let query = NearbySearch::new(kind, state.origin, radius);
         state.progress = Some(query.progress());
         let generation = state.generation;
+        let source = Source {
+            root,
+            world,
+            packs: self.packs.active.clone(),
+        };
         state.task = Some(cx.spawn(async move |view, cx| {
-            Self::scan_nearby(query, root, world, generation, view, cx).await;
+            Self::scan_nearby(query, source, generation, view, cx).await;
         }));
     }
 
@@ -195,8 +200,7 @@ impl SeedMap {
     /// Yield between worker requests so closing or replacing the query stops the scan.
     async fn scan_nearby(
         mut query: NearbySearch,
-        root: DataRoot,
-        world: World,
+        source: Source,
         generation: u64,
         view: WeakEntity<Self>,
         cx: &mut AsyncApp,
@@ -206,7 +210,7 @@ impl SeedMap {
             let shown = query.hits().len();
             let result;
             (query, result) = cx
-                .background_spawn(scan_region(root.clone(), world, query))
+                .background_spawn(scan_region(source.clone(), query))
                 .await;
             active = Self::accept_nearby(&view, generation, &query, shown, result, cx);
         }
@@ -236,13 +240,24 @@ impl SeedMap {
     }
 }
 
-async fn scan_region(
+#[derive(Clone)]
+struct Source {
     root: DataRoot,
     world: World,
+    packs: super::ActivePacks,
+}
+
+async fn scan_region(
+    source: Source,
     mut query: NearbySearch,
 ) -> (NearbySearch, Result<(), QueryError>) {
     let result = match Renderer::acquire(LANES - 1) {
-        Ok(renderer) => renderer.scan_nearby(&root, world, &mut query).await,
+        Ok(renderer) => {
+            renderer
+                .with_data_packs(source.packs)
+                .scan_nearby(&source.root, source.world, &mut query)
+                .await
+        }
         Err(error) => Err(QueryError::from(error)),
     };
     (query, result)

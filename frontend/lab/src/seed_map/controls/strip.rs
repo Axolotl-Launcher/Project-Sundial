@@ -25,12 +25,12 @@ const CHECKLIST_LAYER: usize = 1;
 impl SeedMap {
     fn layer_kinds(&self, cx: &axlauncher_ui::App) -> Vec<Feature> {
         let spawn = (self.dimension == Dimension::Overworld).then_some(Feature::Spawn);
-        features::choices(self.dimension)
+        let vanilla = features::choices(self.dimension)
             .iter()
             .copied()
             .chain(spawn)
-            .filter(|&kind| self.feature_supported(kind, cx))
-            .collect()
+            .filter(|&kind| self.feature_supported(kind, cx));
+        self.pack_features().take(1).chain(vanilla).collect()
     }
 
     fn toggle_layer(&mut self, kind: Feature, cx: &mut Context<'_, Self>) {
@@ -112,7 +112,7 @@ impl SeedMap {
             cx.stop_propagation();
         });
         div()
-            .id(("map-layer", kind as usize))
+            .id(("map-layer", kind.mask() as usize))
             .h(px(TOGGLE_SIDE))
             .when(named, |b| {
                 b.min_w(px(NAMED_TOGGLE)).px(px(10.)).justify_start()
@@ -142,6 +142,9 @@ impl SeedMap {
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_layer(kind, cx)))
             .when(features::searchable(kind), |button| {
                 button.on_mouse_down(axlauncher_ui::MouseButton::Right, find)
+            })
+            .when(matches!(kind, Feature::DataPack(_)), |b| {
+                b.child(axlauncher_ui::Icon::new(axlauncher_ui::DesignIcon::Boxes))
             })
             .when_some(icon, |b, icon| {
                 b.child(img(icon).size(px(TOGGLE_ICON)).flex_shrink_0())
@@ -360,17 +363,20 @@ impl SeedMap {
             ship: None,
         });
         h_flex()
-            .id(("map-check-row", kind as usize))
+            .id(("map-check-row", kind.mask() as usize))
             .gap_2()
             .p(px(5.))
             .rounded_sm()
             .min_w_0()
+            .when(matches!(kind, Feature::DataPack(_)), |row| {
+                row.child(axlauncher_ui::Icon::new(axlauncher_ui::DesignIcon::Boxes))
+            })
             .when_some(icon, |row, icon| {
                 row.child(img(icon).size(px(22.)).flex_shrink_0())
             })
             .child(
                 quiet_checkbox(
-                    ("map-check", kind as usize),
+                    ("map-check", kind.mask() as usize),
                     features::label(kind, cx),
                     state,
                     disabled,

@@ -260,6 +260,9 @@ impl SeedMap {
     }
 
     pub(super) fn toggle_completed(&mut self, marker: Marker, cx: &mut Context<'_, Self>) {
+        if matches!(marker.kind, super::Feature::DataPack(_)) {
+            return;
+        }
         let key = completed_key(marker);
         self.edit_generated_seed(move |entry| toggle_done(entry, key), cx);
     }
@@ -355,7 +358,7 @@ fn drop_marker(history: &mut SeedHistory, seed: &str, index: usize, marker: &Sav
 
 pub(super) fn completed_key(marker: Marker) -> Completed {
     Completed {
-        feature: marker.kind as u32,
+        feature: marker.kind.mask(),
         x: marker.at[0],
         z: marker.at[1],
     }

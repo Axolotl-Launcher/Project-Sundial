@@ -13,7 +13,7 @@
 
 enum { ORE_KINDS = 25, ORE_CAPACITY = 16384, MAX_UNDERGROUND = 64 };
 
-static int send_result(AxlRequest request, cJSON *result) {
+int send_result(AxlRequest request, cJSON *result) {
     char *json = cJSON_PrintUnformatted(result);
     cJSON_Delete(result);
     if (!json) return 0;
@@ -157,6 +157,10 @@ static int chunk(AxlRequest request, const cJSON *command, uint64_t seed, int mc
 int axl_dispatch(AxlRequest request, const char *op, const cJSON *command, uint64_t seed, int mc, int flags,
     int dimension) {
     if (!mc || dimension < -1 || dimension > 1) return 0;
+    if (!strcmp(op, "data_pack_layout")) {
+        cJSON *layout = axl_pack_layout(command, mc);
+        return layout && send_result(request, layout);
+    }
     if (!strcmp(op, "profile")) return profile(request, mc);
     if (!strcmp(op, "ores")) return ores(request, command, seed, mc, flags, dimension);
     if (!strcmp(op, "loot")) return loot(request, command, mc);

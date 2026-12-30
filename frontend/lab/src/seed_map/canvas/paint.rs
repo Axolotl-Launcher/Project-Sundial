@@ -108,6 +108,8 @@ impl SeedMap {
         let scale = icon_scale(self.camera.scale);
         if marker.kind == Feature::SlimeChunk {
             paint_slime(window, center, self.camera.scale, selected, completed);
+        } else if let Feature::DataPack(index) = marker.kind {
+            paint_pack_start(window, center, index, scale, selected);
         } else if let Some(image) = self.icons.poi(marker, completed) {
             paint_poi(window, center, scale, selected, image);
         }
@@ -326,3 +328,19 @@ fn paint_grid(camera: Camera, window: &mut Window) {
 #[cfg(test)]
 #[path = "../../../../../tests/frontend/lab/src/seed_map/canvas/paint.rs"]
 mod tests;
+
+fn paint_pack_start(
+    window: &mut Window,
+    center: Point<Pixels>,
+    index: u16,
+    scale: f32,
+    selected: bool,
+) {
+    let palette = super::journal::MARKER_COLORS;
+    let color = palette[usize::from(index) % palette.len()];
+    let radius = if selected { 12. } else { 9. } * scale;
+    disc(window, center, radius + 1., rgb(0x1C2130));
+    disc(window, center, radius - 1., rgb(color));
+    disc(window, center, radius * 0.42, rgb(0x1C2130));
+    ring(window, center, if selected { radius + 3. } else { radius });
+}

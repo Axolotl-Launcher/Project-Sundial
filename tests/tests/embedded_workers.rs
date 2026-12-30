@@ -8,6 +8,8 @@ use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
 use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
+#[path = "embedded_workers/data_packs.rs"]
+mod data_packs;
 #[path = "embedded_workers/discovery.rs"]
 mod discovery;
 #[path = "embedded_workers/jigsaw.rs"]
@@ -146,6 +148,7 @@ fn assert_seed_map(fixture: &Fixture) {
     assert_seed_features(&renderer, &data);
     discovery::strongholds(&renderer, &data);
     discovery::nearby(&renderer, &data);
+    data_packs::verify(&data);
     assert_city_models(&renderer, &data);
     jigsaw::verify(&renderer, &data);
     landmarks::verify(&renderer, &data);
@@ -336,8 +339,8 @@ fn assert_profiles(
     }
     let modern = run(renderer.profile(data, "1.21.3")).unwrap();
     assert_eq!(modern.underground, [7, 3, 0]);
-    assert_ne!(modern.features[0] & Feature::Village as u32, 0);
-    assert_ne!(modern.features[1] & Feature::Fortress as u32, 0);
+    assert_ne!(modern.features[0] & Feature::Village.mask(), 0);
+    assert_ne!(modern.features[1] & Feature::Fortress.mask(), 0);
     assert!(modern.biomes.contains(&185) && modern.ores.contains(&0));
     let legacy = run(renderer.profile(data, "1.12.2")).unwrap();
     assert!(!legacy.biomes.contains(&185) && legacy.ores.is_empty());
