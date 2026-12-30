@@ -72,11 +72,6 @@ pub enum LoaderInstallError {
     Installer(String),
     /// The resolved profile could not be written.
     Place(PlaceError),
-    /// The profile on disk could not be read back.
-    Document {
-        id: String,
-        source: axlauncher_launch::version::VersionError,
-    },
     /// The files the profile names could not be prepared.
     Prepare(axlauncher_install::prepare::PrepareError),
     /// A file the profile names could not be written.
@@ -101,9 +96,6 @@ impl fmt::Display for LoaderInstallError {
                 write!(formatter, "cannot download the loader installer: {error}")
             }
             Self::Place(error) => write!(formatter, "cannot write the loader profile: {error}"),
-            Self::Document { id, source } => {
-                write!(formatter, "cannot read loader profile {id}: {source}")
-            }
             Self::Prepare(error) => write!(formatter, "cannot prepare the loader's files: {error}"),
             Self::Incomplete { failure } => {
                 write!(formatter, "cannot prepare the loader's files: {failure}")
@@ -125,7 +117,6 @@ impl std::error::Error for LoaderInstallError {
         match self {
             Self::Provider(source) => Some(source),
             Self::Place(source) => Some(source),
-            Self::Document { source, .. } => Some(source),
             Self::Prepare(source) => Some(source),
             Self::Processors(source) => Some(source),
             Self::Incomplete { .. }

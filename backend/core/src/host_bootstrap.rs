@@ -6,7 +6,8 @@ use axlauncher_observability::ShutdownReport;
 use axlauncher_storage::{DataDir, DataPath};
 
 use crate::desktop::{
-    bootstrap::{self, StartupSnapshot},
+    bootstrap::StartupSnapshot,
+    composition::DesktopComposition,
     events::{DesktopEventStartupError, DesktopLifecycle},
 };
 
@@ -73,10 +74,9 @@ fn finish_logging(report: Option<ShutdownReport>, require_sink: bool) -> bool {
 }
 
 /// Starts the desktop event lifecycle and observes the startup stages.
+// no-trace: delegates to desktop composition startup; lifecycle stages own the startup observations.
 pub fn start(
     paths: io::Result<DataDirectory>,
 ) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {
-    let mut lifecycle = DesktopLifecycle::start()?;
-    let snapshot = bootstrap::initialize(&mut lifecycle, paths);
-    Ok((snapshot, lifecycle))
+    DesktopComposition::desktop(paths).start()
 }

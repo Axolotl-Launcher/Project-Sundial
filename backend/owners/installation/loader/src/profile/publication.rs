@@ -3,23 +3,19 @@
 
 use std::collections::HashSet;
 
+use axlauncher_domain::minecraft_version::VersionDocument;
 use serde_json::{Map, Value};
 
-pub(super) fn version_document(
+/// Composes a native launcher's persisted document, preserving external fields.
+// no-trace: composes a native version document; installation owns the operation span.
+pub fn native_version_document(
     vanilla: &[u8],
-    loader: Option<&[u8]>,
+    loader: &VersionDocument,
     name: &str,
     base: &str,
 ) -> serde_json::Result<Vec<u8>> {
     let mut document: Map<String, Value> = serde_json::from_slice(vanilla)?;
-    let Some(loader) = loader else {
-        if name == base {
-            return Ok(vanilla.to_vec());
-        }
-        document.insert("id".into(), name.into());
-        return serde_json::to_vec_pretty(&document);
-    };
-    let mut loader: Map<String, Value> = serde_json::from_slice(loader)?;
+    let mut loader: Map<String, Value> = serde_json::from_slice(loader.persistence_bytes())?;
     loader.shift_remove("releaseTime");
     loader.shift_remove("time");
     let arguments = flat_arguments([&document, &loader]);
@@ -121,3 +117,7 @@ fn lwjgl_major(library: &Value) -> Option<&str> {
     parts.next()?;
     parts.next()?.split('.').next()
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/backend/owners/installation/loader/src/profile/publication.rs"]
+mod tests;

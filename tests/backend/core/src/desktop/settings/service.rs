@@ -326,7 +326,11 @@ fn environment_and_source_commands_commit_once() {
     assert!(loaded.service_sources().fallen_proxy());
     assert!(!loaded.use_doh());
     assert_eq!(
-        axlauncher_worker::dns_resolution(),
+        fixture
+            .lifecycle
+            .events()
+            .session_drivers()
+            .dns_resolution(),
         axlauncher_network::DnsResolution::System
     );
     assert_eq!(loaded.download_speed_limit().unwrap().get(), 8192);

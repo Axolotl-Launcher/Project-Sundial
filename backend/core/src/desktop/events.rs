@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use self::content::{ContentTasks, DirectoryHold, FOLDER_RELEASE_TIMEOUT};
 use self::pipeline::command_pipeline;
+use super::composition::DesktopDrivers;
 use super::downloads::DownloadCenter;
 
 pub(super) mod accounts;
@@ -57,6 +58,7 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    drivers: DesktopDrivers,
     subscriber: Option<Uuid>,
     rooms: rooms::Registry,
     worlds: axlauncher_multiplayer::Worlds,
@@ -75,6 +77,7 @@ pub struct DesktopEvents {
 
 const ADMISSION_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMAND_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+const REPORTER_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl DesktopEvents {
     #[cfg(test)]
@@ -84,22 +87,27 @@ impl DesktopEvents {
             bus,
             runtime,
             Instrumentation::new(Metrics::default(), signals),
+            DesktopDrivers::desktop(),
         )
     }
-
     pub(in crate::desktop::events) fn with_instrumentation(
         bus: EventBus,
         runtime: &Handle,
         instrumentation: Arc<Instrumentation>,
+        drivers: DesktopDrivers,
     ) -> Self {
-        let desktop = super::DesktopRuntime::new(runtime);
+        let desktop = super::DesktopRuntime::with_dns(runtime, drivers.dns_handle());
+        let clock = drivers.clone();
         Self {
             subscriber: None,
             rooms: rooms::Registry::default(),
             worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),
-            commands: BackendScheduler::new(runtime.clone(), Limits::default()),
-            downloads: DownloadCenter::new(bus.clone(), &desktop),
+            commands: BackendScheduler::with_clock(runtime.clone(), Limits::default(), move || {
+                clock.monotonic_now()
+            }),
+            downloads: DownloadCenter::new(bus.clone(), &desktop, drivers.clone()),
+            drivers,
             network_root: Arc::default(),
             bus,
             runtime: desktop,
@@ -109,6 +117,10 @@ impl DesktopEvents {
             shutdown_hooks: Arc::default(),
             services_shutdown: CancellationToken::new(),
         }
+    }
+
+    pub(in crate::desktop) fn session_drivers(&self) -> DesktopDrivers {
+        self.drivers.clone()
     }
 
     /// The shared runtime that drives desktop services.
@@ -357,6 +369,17 @@ impl DesktopEvents {
             .timeout(ADMISSION_TIMEOUT, root.account_commit().lock_owned())
             .await
             .map_err(|_| ReserveError::TimedOut)
+    }
+}
+
+pub(super) async fn join_reporter(reporter: tokio::task::JoinHandle<()>) {
+    match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::error!(%error, "desktop event diagnostics reporter failed"),
+        Err(_) => tracing::warn!(
+            timeout = ?REPORTER_STOP_TIMEOUT,
+            "desktop event diagnostics reporter did not stop within the shutdown budget"
+        ),
     }
 }
 

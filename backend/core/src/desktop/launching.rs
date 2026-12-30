@@ -290,10 +290,11 @@ impl LaunchAttempt {
                 .await;
             return Err(LaunchFailure::Canceled);
         }
-        let session = match resolve_session(player, options.clone()).await {
-            Ok(session) => session,
-            Err(failure) => return self.fail(failure).await,
-        };
+        let session =
+            match resolve_session(player, options.clone(), self.events.session_drivers()).await {
+                Ok(session) => session,
+                Err(failure) => return self.fail(failure).await,
+            };
         if self.control.is_requested() {
             self.finish_after_dispatch(observe::LaunchOutcome::Canceled, None)
                 .await;
@@ -350,9 +351,10 @@ impl LaunchAttempt {
         };
         let tracking = Arc::new(self.events.track_world(marker));
         let (observer, started) = process::observer(game, Arc::downgrade(&tracking), running);
+        let drivers = self.events.session_drivers();
         let result = flow::launch_observed(
-            &java,
-            &axlauncher_launch::ProcessLauncher,
+            drivers.java(&java),
+            &drivers,
             request,
             session,
             observer,

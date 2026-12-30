@@ -6,6 +6,7 @@
 Use this contract when adding a dependency, an I/O operation or a public API.
 The access rules apply to production code. Tests may create fixtures, inject
 doubles and instantiate concrete providers to verify their SPI contracts.
+The driver, adapter, core and module vocabulary is mapped in [architecture vocabulary](architecture-map.md).
 
 ## Resource owners
 
@@ -31,7 +32,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Minecraft version naming | `mc_version` classifies Mojang catalog entries and matches the Maven versions published for each Forge or NeoForge game line. It has no I/O. | Call `core::mc_version::classify_java` for catalog classification. The loader uses `MavenTarget` for listings and pinned Maven coordinates. `is_path_safe_version` validates pins used in profile URLs. Standalone tools may explicitly wrap `BuiltinJavaVersionParser` with the SPI fallback; the launcher installs no fallback parser. |
 | Native Minecraft instances | `minecraft_instances` validates registered roots, reads instances in the version tree, identifies games and loaders, and owns staged publication, native folder edits, content locations and the sidecar schema. State stores root registrations. | Core combines native discovery with State's profiles through `desktop::instance_model`. Desktop services dispatch native installation, edits and content access to the owning crate. The instances crate uses Storage for paths, Launch for version documents and inheritance, and the Maven rules in `mc_version` for Forge and NeoForge identification. |
 | Game windows | `game_window` owns enumeration and close requests for game-owned top-level windows. | Call through the launch watchdog. |
-| Game version documents, classpath, JARs and natives | `launch` reads version files and JARs, evaluates launch rules and extracts natives. | Use `flow::launch` for prepared installations. Installation planning reuses `version::Version`, the library model and `rules::Target` to decide what to download. |
+| Game version documents, classpath, JARs and natives | `domain` owns the pure `LaunchProfile` model, `loader` normalizes provider input, and `launch` reads persisted versions and JARs, evaluates launch rules and extracts natives. | SPI carries `LaunchProfile` and opaque `VersionDocument` bytes. Use `flow::launch` for prepared installations. Installation planning reuses the profile, library model and `rules::Target` to decide what to download. |
 | Run diagnostics and exported bundles | `crash_analysis` parses bounded run evidence, matches attributed rules, and redacts diagnostic text. `launch` collects only the current run's artifacts and writes ZIP bundles. `core::desktop::diagnostics` retains recent reports and exports them. | Use Core's desktop diagnostics facade. Analysis runs on the launch worker after an abnormal termination. |
 | Log sharing service | `log_share` owns fixed LogShare routes, request validation and response decoding. `network::auth` sends the requests. | Call through `core::desktop::log_share`, which prepares redacted previews and holds upload history in memory for the current session. |
 | Installation processors | `install_runtime` starts and waits for Java processors in a `launch::contained::ContainedChild`, which stops the whole process tree on exit, cancellation or drop. | Core holds the storage-owned game and workspace locks for the whole in-process installation, so no processor tree or download outlives them. Storage records unfinished processor passes per resolved version; local launch readiness rejects them. |
@@ -106,8 +107,8 @@ engine live in [download protocol behavior](download-protocol.md).
 
 | Cargo package | Source | Owns |
 | --- | --- | --- |
-| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, pack identities and validation rules. Keep these free of I/O. |
-| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. |
+| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, normalized Minecraft versions, pack identities and validation rules. Keep these free of I/O. `axlauncher_attributes` marks historical fields. |
+| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. It shares the pure `LaunchProfile` type from Domain. |
 | `axlauncher_install_marker` | [install_marker](../../backend/contracts/install_marker/src/lib.rs) | The `.axolotl-install.json` wire contract shared with the Axolotl installer: the document and its schema version, the 4096-byte read cap, the macOS bundle path rule, the channel and installer-kind token rules, and the Linux launcher-executable rule. The installer uses the contract independently of desktop startup and owns publication. |
 | `axlauncher_network_spi` | [network SPI](../../backend/contracts/network_spi/src/lib.rs) | Buffered network requests, incremental HTTP transfers and authenticated HTTP exchanges. This crate has no workspace dependencies. |
 | `axlauncher_download_spi` | [download SPI](../../backend/contracts/download_spi/src/lib.rs) | Integrity-checked file and batch downloads. Uses network SPI for the transfer protocol. |

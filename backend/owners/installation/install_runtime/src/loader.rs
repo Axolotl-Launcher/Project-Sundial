@@ -17,11 +17,9 @@ use axlauncher_spi::{LoaderProfile, LoaderResolution};
 use axlauncher_storage::{GameDir, VersionPath, processor_marker::ProcessorMarker, write_atomic};
 use axlauncher_worker::Cancellation;
 
-mod document;
 mod error;
 mod installer;
 
-pub use document::axolotl_document;
 pub use error::{LoaderInstallError, PlaceError};
 
 /// Longest version id accepted; long enough for any loader's own scheme.
@@ -42,19 +40,43 @@ pub struct Placed {
 ///
 /// The parent version document must already exist. The returned id names the
 /// resolved profile and the client JAR that installation will prepare for it.
+// no-trace: writes a resolved loader profile; installation owns the operation span.
 pub fn place(game_root: &GameDir, profile: &LoaderProfile) -> Result<Placed, PlaceError> {
+    place_version(game_root, profile).map(|(placed, _)| placed)
+}
+
+fn place_version(
+    game_root: &GameDir,
+    profile: &LoaderProfile,
+) -> Result<(Placed, Version), PlaceError> {
     check_id(&profile.version_id)?;
     let document = game_root.version_path(&profile.version_id, VersionPath::Document);
     let files = embedded_paths(profile)?;
-    let bytes = resolve_document(game_root, profile)?;
+    let version = resolve_profile(game_root, profile)?;
+    let unchanged = profile.launch.id == version.id
+        && profile.launch.inherits_from.is_none()
+        && profile.launch.jar.is_some();
+    let encoded;
+    let bytes = if unchanged {
+        profile.document.persistence_bytes()
+    } else {
+        encoded = serde_json::to_vec(&version).map_err(|source| PlaceError::Document {
+            id: profile.version_id.clone(),
+            source,
+        })?;
+        &encoded
+    };
     write_embedded(game_root, files)?;
-    write(&document, &bytes)?;
+    write(&document, bytes)?;
 
-    Ok(Placed {
-        version_id: profile.version_id.clone(),
-        document,
-        files: profile.files.len(),
-    })
+    Ok((
+        Placed {
+            version_id: profile.version_id.clone(),
+            document,
+            files: profile.files.len(),
+        },
+        version,
+    ))
 }
 
 pub(crate) fn embedded_paths(profile: &LoaderProfile) -> Result<Vec<(PathBuf, &[u8])>, PlaceError> {
@@ -81,22 +103,12 @@ pub(crate) fn write_embedded(
     Ok(())
 }
 
-fn resolve_document(game_root: &GameDir, profile: &LoaderProfile) -> Result<Vec<u8>, PlaceError> {
-    let document_error = |source| PlaceError::Document {
-        id: profile.version_id.clone(),
-        source,
-    };
-    let bytes = axolotl_document(profile).map_err(document_error)?;
-    let mut version: Version = serde_json::from_slice(&bytes).map_err(document_error)?;
-    if version.id == profile.version_id && version.inherits_from.is_none() {
-        // A profile that is already self-contained still needs a jar id: with
-        // none it would run from a jar named after itself, and a document that
-        // never declares one has no parent to borrow it from.
-        if version.jar.is_some() {
-            return Ok(bytes.into_owned());
-        }
-        version.jar = Some(version.id.clone());
-        return serde_json::to_vec(&version).map_err(document_error);
+fn resolve_profile(game_root: &GameDir, profile: &LoaderProfile) -> Result<Version, PlaceError> {
+    let mut version = profile.launch.clone();
+    if let Some(jar) = &version.jar
+        && axlauncher_install::vanilla::check_id(jar).is_err()
+    {
+        return Err(PlaceError::InvalidId { id: jar.clone() });
     }
     // An installer's id must not equal the vanilla version it inherits from:
     // the document under `versions/<game>/` is that parent, and writing over it
@@ -115,9 +127,7 @@ fn resolve_document(game_root: &GameDir, profile: &LoaderProfile) -> Result<Vec<
     // and the parent's otherwise, defaulting to the profile's own id last.
     // Overwriting `jar` here would discard the parent's, which is the jar a
     // Fabric or Quilt profile must run.
-    let resolved =
-        resolve(game_root, version).map_err(|source| PlaceError::Inheritance { source })?;
-    serde_json::to_vec(&resolved).map_err(document_error)
+    resolve(game_root, version).map_err(|source| PlaceError::Inheritance { source })
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), PlaceError> {
@@ -134,7 +144,7 @@ fn check_id(id: &str) -> Result<(), PlaceError> {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'));
-    if usable {
+    if usable && axlauncher_install::vanilla::check_id(id).is_ok() {
         Ok(())
     } else {
         Err(PlaceError::InvalidId { id: id.to_owned() })
@@ -246,13 +256,8 @@ where
         let profile = self
             .profile(resolution.map_err(LoaderInstallError::Provider)?)
             .await?;
-        let placed = place(self.game_root, &profile).map_err(LoaderInstallError::Place)?;
-
-        let version = axlauncher_launch::version::load(self.game_root, &placed.version_id)
-            .map_err(|source| LoaderInstallError::Document {
-                id: placed.version_id.clone(),
-                source,
-            })?;
+        let (_, version) =
+            place_version(self.game_root, &profile).map_err(LoaderInstallError::Place)?;
 
         let prepared = crate::prepare::prepare_reporting(
             self.network,
@@ -269,12 +274,13 @@ where
         Ok((version, prepared))
     }
 
+    // no-trace: resolves a loader profile from a profile or installer; installation owns the operation span.
     pub(crate) async fn profile(
         &self,
         resolution: LoaderResolution,
     ) -> Result<LoaderProfile, LoaderInstallError> {
         let (primary, alternate) = match resolution {
-            LoaderResolution::Profile(profile) => return Ok(profile),
+            LoaderResolution::Profile(profile) => return Ok(*profile),
             LoaderResolution::Installer { primary, alternate } => (primary, alternate),
         };
         let bytes = installer::download(

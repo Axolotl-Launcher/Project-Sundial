@@ -34,6 +34,10 @@ path = "tests/policy/download_pipeline.rs"
 name = "path_inventory"
 path = "tests/policy/path_inventory.rs"
 
+[[test]]
+name = "loader_conformance"
+path = "tests/policy/loader_conformance.rs"
+
 [dev-dependencies]
 axlauncher_attributes = { workspace = true }
 axlauncher_core = { workspace = true }
@@ -44,6 +48,7 @@ axlauncher_event = { workspace = true }
 axlauncher_install = { workspace = true }
 axlauncher_install_runtime = { workspace = true }
 axlauncher_launch = { workspace = true }
+axlauncher_loader = { workspace = true }
 axlauncher_network = { workspace = true }
 axlauncher_network_spi = { workspace = true }
 axlauncher_spi = { workspace = true }
@@ -56,6 +61,7 @@ serde_json = { workspace = true }
 syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 tokio = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true

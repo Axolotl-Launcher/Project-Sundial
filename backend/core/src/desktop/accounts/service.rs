@@ -96,6 +96,7 @@ pub fn for_user(events: &DesktopEvents) -> Result<Arc<DesktopAccounts>, String> 
 }
 
 /// A fresh handle keeps its session identity even across service restarts.
+// no-trace: constructs the account service and its shutdown hook; account operations trace themselves.
 pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<DesktopAccounts> {
     let data = data.into().0;
     let data = if data.account_home().is_none() && !crate::desktop::system_access::enabled() {
@@ -108,7 +109,7 @@ pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<Deskto
         client: Client::new(
             data,
             events.account_runtime(),
-            axlauncher_worker::dns_resolution,
+            crate::desktop::name_resolution::current,
         ),
         events: events.clone(),
         root,

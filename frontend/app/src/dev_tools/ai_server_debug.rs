@@ -27,6 +27,7 @@ use axlauncher_core::desktop::ai_server::{
     AiError, DesktopAiServer, ModelRecord, ProviderSummary, ServerStatus,
 };
 use axlauncher_core::desktop::bootstrap::DataRoot;
+use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::settings::DownloadOptions;
 use axlauncher_ui::{
     AppContext, AsyncApp, Context, Entity, InputEvent, InputState, WeakEntity, Window,
@@ -45,6 +46,7 @@ pub(super) struct AiServerDebug {
     paths: Option<DataRoot>,
     options: DownloadOptions,
     runtime: DesktopRuntime,
+    events: DesktopEvents,
     status: Option<ServerStatus>,
     providers: Vec<ProviderSummary>,
     providers_error: Option<String>,
@@ -69,11 +71,11 @@ impl AiServerDebug {
     pub(super) fn new(
         paths: Option<DataRoot>,
         options: DownloadOptions,
-        runtime: DesktopRuntime,
+        events: DesktopEvents,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let (client, init_error) = bind_client(paths.as_ref(), &options);
+        let (client, init_error) = bind_client(paths.as_ref(), &options, &events);
         let query = cx.new(|cx| {
             InputState::new(window, cx).placeholder(tr(cx, "ai-server.query.placeholder"))
         });
@@ -108,7 +110,8 @@ impl AiServerDebug {
             init_error,
             paths,
             options,
-            runtime,
+            runtime: events.runtime(),
+            events,
             status: None,
             providers: Vec::new(),
             providers_error: None,
@@ -136,7 +139,7 @@ impl AiServerDebug {
         options: DownloadOptions,
         cx: &mut Context<'_, Self>,
     ) {
-        let (client, init_error) = bind_client(paths.as_ref(), &options);
+        let (client, init_error) = bind_client(paths.as_ref(), &options, &self.events);
         self.client = client;
         self.init_error = init_error;
         self.paths = paths;
@@ -259,11 +262,12 @@ fn deliver_reload(
 fn bind_client(
     paths: Option<&DataRoot>,
     options: &DownloadOptions,
+    events: &DesktopEvents,
 ) -> (Option<DesktopAiServer>, Option<String>) {
     let Some(paths) = paths else {
         return (None, None);
     };
-    match DesktopAiServer::bind(paths, options) {
+    match DesktopAiServer::bind(paths, options, events) {
         Ok(client) => (Some(client), None),
         Err(error) => (None, Some(error.to_string())),
     }
