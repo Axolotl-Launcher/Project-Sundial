@@ -32,6 +32,7 @@ const CHECK = ["check", "--lcov=report.info"];
 const ZERO_HITS = "LF:1\nLH:0";
 const HALF = "LF:2\nLH:1";
 const HALF_PERCENT = 50;
+const FULL_PERCENT = 100;
 
 function sources(): Record<string, string> {
   const source = "fn a() {}\nfn b() {}\nfn c() {}\n";
@@ -160,7 +161,7 @@ void test("missing, repeated, invalid or impossible LCOV summaries fail closed",
     const snapshot = new RepositorySnapshot(root);
     for (const totals of [
       "LF:1", "LH:0", ZERO_HITS + "\nLF:1", ZERO_HITS + "\nLH:0",
-      "LF:1x\nLH:0", "LF:1\nLH:-1", "LF:1\nLH:2", "LF:0\nLH:0",
+      "LF:1x\nLH:0", "LF:1\nLH:-1", "LF:1\nLH:2", "LF:0\nLH:0", "LF:2\nLH:0", "LF:1\nLH:1",
     ]) {
       pair(root, report(record(STORAGE, "DA:1,0", totals)));
       assert.throws(() => coverage(snapshot, "report.info"), /LF|LH/, totals);
@@ -174,10 +175,14 @@ void test("LLVM summaries may count overlapping regions while coverage counts ph
   const root = createRepository(sources());
   try {
     const lines = "DA:1,1\nDA:2,0";
-    const totals = "LF:3\nLH:2";
+    const totals = "FNF:2\nLF:3\nLH:2";
     const expected = report(record(STORAGE, lines, totals));
     pair(root, report(record(STORAGE, "FN:1,outer\nFN:1,inner\n" + lines, totals)), expected);
     assert.equal(coverage(new RepositorySnapshot(root), "report.info").get("coverage_storage"), HALF_PERCENT);
+    const hits = "DA:1,1\nDA:2,1";
+    const fewerFunctionHits = "FNF:2\nLF:3\nLH:1";
+    pair(root, report(record(STORAGE, hits, fewerFunctionHits)));
+    assert.equal(coverage(new RepositorySnapshot(root), "report.info").get("coverage_storage"), FULL_PERCENT);
     pair(root, report(record(STORAGE, "DA:1,1", totals)), expected);
     assert.throws(() => coverage(new RepositorySnapshot(root), "report.info"), /storage\/src\/lib.rs/);
   } finally {

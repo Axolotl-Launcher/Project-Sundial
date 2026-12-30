@@ -330,15 +330,19 @@ pnpm ratchet:check --lcov=target/coverage.info
 
 Use both files from the same checkout and test run. `cargo llvm-cov report`
 reads the coverage profiles again and exports a compact line inventory without
-rerunning tests. Keep both files together in the coverage artifact. For
+rerunning tests. When investigating a subset, pass the same `-p` package
+filters to both commands. Keep both files together in the coverage artifact. For
 `--lcov=FILE`, the checker requires `FILE.expected`. Generate it directly
 from the profiles. Copying or filtering `FILE` would also copy any omissions.
 
 The checker compares tracked source records, line numbers, hit status and
 the `LF` and `LH` totals before applying any floors. A missing file fails
-even when its crate still has other records. LLVM can count overlapping
-functions in these totals more than once, so the inventory verifies those
-totals while the percentages use distinct `DA` lines. The comparison can
+even when its crate still has other records. For line-only records, the
+totals must equal the distinct `DA` line and hit counts. When `FNF` reports
+functions, LLVM's per-function accounting can differ from physical line
+counts in either direction. In that case both exports must agree on the
+function count, the totals and every line's hit status. The percentages
+always use distinct `DA` lines. The comparison can
 detect damage to one export. It cannot detect files missing from the
 underlying test build or from both exports.
 

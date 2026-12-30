@@ -40,6 +40,7 @@ function source(snapshot: RepositorySnapshot, name: string): string {
 interface SourceRecord {
   readonly file: string;
   readonly lines: Lines;
+  FNF?: number;
   LF?: number;
   LH?: number;
 }
@@ -54,7 +55,7 @@ function addLine(record: SourceRecord, row: string): void {
   record.lines.set(line, record.lines.get(line) === true || hits > 0);
 }
 
-function addTotal(record: SourceRecord, key: "LF" | "LH", row: string): void {
+function addTotal(record: SourceRecord, key: "FNF" | "LF" | "LH", row: string): void {
   const value = row.slice(key.length + 1);
   if (record[key] !== undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
     throw new Error("invalid or repeated " + key + " in LCOV for " + record.file);
@@ -62,13 +63,14 @@ function addTotal(record: SourceRecord, key: "LF" | "LH", row: string): void {
   record[key] = Number(value);
 }
 
-function validateTotals({ file, lines, LF, LH }: SourceRecord): void {
-  if (LF === undefined || LH === undefined || LH > LF) {
+function validateTotals({ file, lines, FNF, LF, LH }: SourceRecord): void {
+  if (LF === undefined || LH === undefined || LH > LF || (LF === 0) !== (lines.size === 0)) {
     throw new Error("missing or inconsistent LCOV LF/LH for " + file);
   }
+  if (FNF) return;
   let hits = 0;
   for (const hit of lines.values()) hits += Number(hit);
-  if (LF < lines.size || LH < hits || LF - LH < lines.size - hits || (LF > 0 && !lines.size)) {
+  if (LF !== lines.size || LH !== hits) {
     throw new Error("LCOV LF/LH cannot account for DA lines in " + file);
   }
 }
@@ -91,10 +93,12 @@ function* records(snapshot: RepositorySnapshot, path: string): Generator<SourceR
         yield record;
       }
       record = undefined;
-    } else if (/^(?:DA|LF|LH):/.test(row)) {
+    } else if (/^(?:DA|FNF|LF|LH):/.test(row)) {
       if (!record) throw new Error("LCOV line outside a source record");
       if (row.startsWith("DA:")) {
         addLine(record, row);
+      } else if (row.startsWith("FNF:")) {
+        addTotal(record, "FNF", row);
       } else {
         addTotal(record, row.startsWith("LF:") ? "LF" : "LH", row);
       }
