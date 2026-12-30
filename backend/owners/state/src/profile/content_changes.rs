@@ -24,6 +24,7 @@ pub struct ContentBasis {
 
 impl ContentBasis {
     /// Reserve enabled names once per batch, including disabled counterparts.
+    // no-trace: pure projection of the captured directory snapshot.
     pub fn occupied_names(&self) -> BTreeSet<String> {
         self.entries
             .iter()

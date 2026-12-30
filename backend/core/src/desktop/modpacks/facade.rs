@@ -96,7 +96,7 @@ impl ModpackClient {
             axlauncher_observability::instrument_result(
                 "content.inspect_drop",
                 trace,
-                query.drop_result(),
+                query.drop_result(trace.child()),
             )
         })
     }
@@ -142,10 +142,26 @@ impl ModpackClient {
 struct Inspect(PathBuf);
 
 impl Inspect {
-    async fn drop_result(self) -> Result<DroppedFile, ModpackInspectError> {
-        blocking(move || super::identify::inspect_drop(self.0))
-            .await?
-            .map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
+    async fn drop_result(
+        self,
+        trace: axlauncher_observability::TraceContext,
+    ) -> Result<DroppedFile, ModpackInspectError> {
+        blocking(move || {
+            use axlauncher_observability::OperationGuard;
+            let guard = OperationGuard::new("content.read_drop", trace);
+            let result = {
+                let _entered = guard.enter();
+                super::identify::inspect_drop(self.0)
+            };
+            if result.is_ok() {
+                guard.success();
+            } else {
+                guard.record_error("unsupported_or_unreadable");
+            }
+            result
+        })
+        .await?
+        .map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
     }
 }
 

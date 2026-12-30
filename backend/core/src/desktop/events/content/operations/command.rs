@@ -128,14 +128,15 @@ impl ContentHandler {
 
     async fn prepare(
         &self,
-        command: &ContentCommand,
+        event: &EventEnvelope<ContentCommand>,
         context: &CommandContext<()>,
     ) -> Result<Prepared, OperationError> {
+        let command = event.payload();
         self.tasks
             .quiesce(command.instance.game_directory())
             .await?;
         match &command.request {
-            ContentRequest::Local(items) => Self::stage_local(command, items, context).await,
+            ContentRequest::Local(items) => Self::stage_local(event, items, context).await,
             ContentRequest::Install(..) => {
                 self.stage(command, context, DownloadTaskKind::ContentInstall)
                     .await
@@ -156,16 +157,20 @@ impl ContentHandler {
     }
 
     async fn stage_local(
-        command: &ContentCommand,
+        event: &EventEnvelope<ContentCommand>,
         items: &[LocalInstall],
         context: &CommandContext<()>,
     ) -> Result<Prepared, OperationError> {
+        let trace = crate::desktop::events::trace(*event.metadata());
+        let command = event.payload();
         let data = command.data.clone();
         let instance = command.instance.clone();
         let items = items.to_vec();
         let cancel = context.cancellation().clone();
         tokio::task::spawn_blocking(move || {
-            local::stage(&data, &instance, items, || cancel.is_cancelled())
+            local::traced("content.stage_local", trace, || {
+                local::stage(&data, &instance, items, || cancel.is_cancelled())
+            })
         })
         .await
         .map_err(|_| OperationError::Runtime)?
@@ -254,7 +259,7 @@ impl Handler<ContentCommand> for ContentHandler {
                 biased;
                 () = context.cancellation().cancelled() => return Err(OperationError::Cancelled),
                 () = shutdown.cancelled() => return Err(OperationError::Cancelled),
-                result = self.prepare(command.payload(), &context) => result?,
+                result = self.prepare(command, &context) => result?,
             });
             Ok(HandlerOutcome::Continue)
         })

@@ -63,6 +63,7 @@ impl LocalArchive {
         })
     }
 
+    // no-trace: pure lookup of a single detected kind.
     pub fn unambiguous_kind(&self) -> Option<ResourceKind> {
         match self.kinds.as_slice() {
             [kind] => Some(*kind),
@@ -70,10 +71,12 @@ impl LocalArchive {
         }
     }
 
+    // no-trace: borrows the already detected kinds for the picker.
     pub fn choices(&self) -> impl Iterator<Item = ResourceKind> + '_ {
         self.kinds.iter().copied()
     }
 
+    // no-trace: projects a reviewed choice into a plan without opening the file.
     pub fn select(&self, destination: ContentDestination) -> Option<LocalInstall> {
         if !self.kinds.contains(&destination.kind()) {
             return None;
@@ -111,9 +114,11 @@ pub struct LocalReport {
 }
 
 impl LocalReport {
+    // no-trace: reads the completed batch count.
     pub fn installed(&self) -> usize {
         self.installed
     }
+    // no-trace: borrows the report's skipped names without logging them.
     pub fn skipped(&self) -> &[String] {
         &self.skipped
     }
@@ -168,6 +173,27 @@ fn check_cancelled(cancelled: impl Fn() -> bool) -> Result<(), OperationError> {
         return Err(OperationError::Cancelled);
     }
     Ok(())
+}
+
+pub(super) fn traced<T>(
+    name: &'static str,
+    trace: axlauncher_observability::TraceContext,
+    work: impl FnOnce() -> Result<T, OperationError>,
+) -> Result<T, OperationError> {
+    use axlauncher_observability::{OperationGuard, Outcome};
+    let guard = OperationGuard::new(name, trace.child());
+    let result = {
+        let _entered = guard.enter();
+        work()
+    };
+    match &result {
+        Ok(_) => guard.success(),
+        Err(OperationError::Cancelled | OperationError::Closed) => guard.finish(Outcome::Cancelled),
+        Err(OperationError::Busy | OperationError::Running) => guard.finish(Outcome::Rejected),
+        Err(OperationError::Stale | OperationError::InstanceChanged) => guard.record_error("stale"),
+        Err(_) => guard.record_error("content_operation"),
+    }
+    result
 }
 
 pub(super) fn stage(

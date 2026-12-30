@@ -20,6 +20,7 @@ use crate::model::Server;
 const LITTLE_SKIN_API: &str = "https://littleskin.cn/api/yggdrasil";
 
 /// Accept a single explicit server, never credentials, navigation URLs or arbitrary hosts.
+// no-trace: pure allowlist parser over untrusted text, with no authentication or network access.
 pub fn dropped_server(text: &str) -> Option<&'static str> {
     let text = text.trim();
     let encoded = text.strip_prefix("authlib-injector:yggdrasil-server:");

@@ -18,6 +18,7 @@ impl ContentStage {
     }
 
     /// Copy into a vacant, private stage slot before a content transaction.
+    // no-trace: content.stage_local covers the entire batch, including these private copies.
     pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
         let path = self.path().join(index.to_string());
         let mut output = fs::File::create_new(&path)?;
@@ -25,6 +26,7 @@ impl ContentStage {
         Ok(path)
     }
 
+    // no-trace: borrows the temporary directory path.
     pub fn path(&self) -> &Path {
         self.0.path()
     }

@@ -17,6 +17,7 @@ pub struct ModManifest {
 }
 
 /// Bounded descriptors from one untrusted mod archive.
+// no-trace: descriptor decoder over a caller-supplied reader, invoked per archive during scans.
 pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
     let mut archive = zip::ZipArchive::new(jar).map_err(io::Error::other)?;
     descriptors(&mut archive)
@@ -60,6 +61,7 @@ pub enum ArchiveKind {
 }
 
 /// Inspect descriptors without extracting untrusted entries or loading the entire file.
+// no-trace: the caller traces inspection or staging around this archive decoder.
 pub fn archive_kinds(input: impl Read + Seek) -> io::Result<Vec<ArchiveKind>> {
     let mut zip = zip::ZipArchive::new(input).map_err(io::Error::other)?;
     let mut kinds = Vec::new();

@@ -35,8 +35,21 @@ pub fn dropped_server(window: Option<u32>) -> Option<&'static str> {
         if !enabled() {
             return None;
         }
-        let text = axlauncher_launch::take_drop_text(window?)?;
-        axlauncher_accounts::dropped_server(&text)
+        use axlauncher_observability::{OperationGuard, Outcome, TraceContext};
+        let window = window?;
+        let guard = OperationGuard::new("accounts.inspect_drop", TraceContext::root());
+        let server = {
+            let _entered = guard.enter();
+            axlauncher_launch::take_drop_text(window)
+                .as_deref()
+                .and_then(axlauncher_accounts::dropped_server)
+        };
+        guard.finish(if server.is_some() {
+            Outcome::Success
+        } else {
+            Outcome::Rejected
+        });
+        server
     }
     #[cfg(not(target_os = "linux"))]
     {

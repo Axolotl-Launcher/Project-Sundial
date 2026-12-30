@@ -65,11 +65,20 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
             data: data.clone(),
             tasks: Arc::clone(&self.tasks),
         };
+        let trace = crate::desktop::events::trace(*command.metadata());
         let instance = instance.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || commit_prepared(writer, &instance, prepared))
-                .await
-                .map_err(|_| OperationError::Runtime)?
+            tokio::task::spawn_blocking(move || {
+                if matches!(&prepared, Prepared::Local(_)) {
+                    super::local::traced("content.commit_local", trace, || {
+                        commit_prepared(writer, &instance, prepared)
+                    })
+                } else {
+                    commit_prepared(writer, &instance, prepared)
+                }
+            })
+            .await
+            .map_err(|_| OperationError::Runtime)?
         })
     }
 

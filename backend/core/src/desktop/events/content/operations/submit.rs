@@ -49,17 +49,22 @@ impl DesktopContent {
             instance: instance.clone(),
             request,
         };
-        self.pipeline.try_submit_cancellable(
-            EventEnvelope::new(
-                self.tasks.scope(instance.game_directory()),
-                EventOrigin::User,
-                command,
-            ),
-            cancellation,
-        )
+        let event = EventEnvelope::new(
+            self.tasks.scope(instance.game_directory()),
+            EventOrigin::User,
+            command,
+        );
+        if matches!(&event.payload().request, ContentRequest::Local(_)) {
+            let trace = crate::desktop::events::trace(*event.metadata());
+            return super::local::traced("content.admit_local", trace, || {
+                self.pipeline.try_submit_cancellable(event, cancellation)
+            });
+        }
+        self.pipeline.try_submit_cancellable(event, cancellation)
     }
 
     /// Publish reviewed local archives through the same scoped writer as catalog installs.
+    // no-trace: typed reply adapter. submit_request traces admission with the command's identity.
     pub fn install_local(
         &self,
         instance: &ContentInstance,
