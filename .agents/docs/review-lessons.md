@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-32`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-35`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1050,6 +1050,95 @@ convenience, never a remote control.
 
 Source: Axolotl 1 `standards/DEEP_LINKS.md` §1–§4 and §6 (L2, L4, L5, L7–L11).
 Owning documents: Security boundary checklist.
+
+## I. Platform boundary and shared foundation
+
+### P-33 Operating-system interoperation through the loaded OS shell module
+
+Operating-system calls belong to the shell module loaded for the target, not to
+the features that need the operation.
+
+- **Proposal.** A new or changed OS interoperation calls only the re-exports of
+  the OS shell module loaded for the target (`host/windows`, `host/macos`,
+  `host/linux`, bound by `axlauncher_host`). No module outside the shell imports
+  low-level platform dependencies such as `windows-sys`, `objc2-*`, `libc`,
+  `nix`, or `std::os::*`, and no module calls a raw OS API directly. When an
+  operation is missing, add it to the loaded OS shell module and re-export a
+  typed surface; raw handles, OS types, and private shell dependencies do not
+  cross the boundary. Callers never reach around the shell to a dependency it
+  owns.
+- **Why.** Direct low-level calls scatter target conditionals, lifetimes, and
+  unsafe assumptions across features, hide platform behavior from the one
+  boundary that owns it, and make the platform contract impossible to audit or
+  check.
+- **Benefit.** One shell owns each OS operation, features stay portable, and a
+  boundary check can reject a bypass before review.
+- **Recommended decision.** MUST for new or changed OS interoperation, access
+  only through the loaded shell's re-exports, no direct low-level dependency
+  outside the shell, and positive and negative boundary tests; SHOULD move an
+  existing direct call behind the shell when its file is already being changed.
+
+Source: maintainer direction for Axolotl-2.0, with the platform shells in
+`host/` and the ownership rules in [crates.md](crates.md).
+Owning documents: Platform and shared layer checklist and
+[crates.md](crates.md).
+
+### P-34 Reusable capabilities in the shared layer
+
+A capability used by more than one feature lives once in the shared layer and
+is consumed through its public API.
+
+- **Proposal.** Implement a reusable capability once in the shared layer
+  (`shared/*`, `frontend/ui`, the domain or SPI crates, or the owning shared
+  module) and expose it through its public API. A feature does not duplicate
+  that implementation and does not borrow another feature's implementation
+  across a feature boundary. Dependencies point from features to the shared
+  layer: the shared layer never depends on a feature, and sibling features
+  never depend on each other for reusable behavior. When a capability is
+  trapped in a feature, lift it to the shared layer in the same change or
+  record in the PR why the dependency is genuinely one-way.
+- **Why.** Duplicated implementations drift and each copy needs its own fixes,
+  while borrowing across a feature boundary creates a hidden dependency that
+  the owner cannot change safely.
+- **Benefit.** One implementation, one test surface, and one owner; features
+  compose a stable shared API instead of copying or coupling to a sibling.
+- **Recommended decision.** MUST for no duplicate implementation of a reusable
+  capability, no cross-boundary borrow from another feature, and a one-way
+  feature-to-shared dependency; SHOULD lift a capability into the shared layer
+  when a second consumer needs it.
+
+Source: maintainer direction for Axolotl-2.0 and the reuse rules in
+[crates.md](crates.md).
+Owning documents: Platform and shared layer checklist and
+[crates.md](crates.md).
+
+### P-35 Shared foundation for assets, like a class
+
+Assets follow the same ownership model as code: a shared base plus the
+feature's own part.
+
+- **Proposal.** The shared layer owns the shared foundation for assets: the
+  shared base, loader, registration, and shared visual resources. Each feature
+  composes its own specifics on that foundation, like a class extending a base
+  class, and declares only what differs. Features do not copy shared assets and
+  do not import another feature's assets across a feature boundary. A new or
+  changed asset states whether it belongs to the shared base or to the feature
+  and is covered by a positive case for the shared path and a negative case or
+  boundary check against copying or cross-boundary borrowing.
+- **Why.** Copied assets diverge in appearance and identity, and borrowing a
+  sibling feature's assets makes one feature's resources part of another
+  feature's contract.
+- **Benefit.** Shared assets have one owner and one update path, while each
+  feature keeps only the part that is genuinely its own.
+- **Recommended decision.** MUST for one shared foundation per asset family, no
+  copied shared assets, no cross-boundary asset borrowing, and positive and
+  negative coverage of the ownership boundary; SHOULD record the shared versus
+  feature ownership decision in the PR.
+
+Source: maintainer direction for Axolotl-2.0 and the shared UI asset exports in
+`frontend/ui`.
+Owning documents: Platform and shared layer checklist, UI consistency checklist,
+and [crates.md](crates.md).
 
 ## Adjudicated review rulings
 

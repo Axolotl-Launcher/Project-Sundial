@@ -29,8 +29,7 @@ const STANDARD_DOC = [
   "- [ ] Use TraceContext, operation_span, event_span, OperationGuard, and instrument_result, and record trace_id with Metrics, metric, HookRegistry, log_modules, and caused_by.",
   "- [ ] Redact with Secret, UrlSummary, and redact.",
   "- [ ] Keep instrumentation non-blocking.",
-  "- [ ] Use #[instrument(skip_all, level = \"info\")] with bounded attributes and never a bare #[instrument], declare attribute keys once, and keep paths, URLs, account names, and raw error text out of attributes.",
-  "- [ ] Keep a command span parity test that enumerates registered commands and bound the exit flush to the registered deadline without blocking the shutdown broadcast.",
+  "- [ ] Use #[instrument(skip_all, level = \"info\")] with bounded attributes and never a bare #[instrument], declare attribute keys once, keep paths, URLs, account names, and raw error text out of attributes, and keep a command span parity test that enumerates registered commands and bound the exit flush to the registered deadline without blocking the shutdown broadcast.",
   "- [ ] Confirm the observability checklist.",
   "## Residency checklist",
   "- [ ] Evaluate residency for every module: resident, on-demand, or transient.",
@@ -49,8 +48,7 @@ const STANDARD_DOC = [
   "- [ ] Own every background task with a JoinHandle and abort it from cancel and shutdown.",
   "- [ ] Release locks, temporary files, reservations, and subscriptions on the cancel path.",
   "- [ ] Report cancellation as a bounded Outcome rather than an error.",
-  "- [ ] Keep one change job per instance and content item, keep paused jobs active, make cancellation write nothing, and pass cancellation to a blocking task explicitly because dropping a future does not stop it.",
-  "- [ ] Test cancellation and confirm no partial state remains.",
+  "- [ ] Keep one change job per instance and content item, keep paused jobs active, make cancellation write nothing, pass cancellation to a blocking task explicitly because dropping a future does not stop it, and test cancellation and confirm no partial state remains.",
   "## Error handling checklist",
   "- [ ] Classify errors as user-fixable, retryable, permanent, or cancelled with a bounded error_kind.",
   "- [ ] Avoid unwrap, expect, and panic on business paths; tests and invariants state why they are safe.",
@@ -65,10 +63,8 @@ const STANDARD_DOC = [
   "- [ ] Run pnpm lifecycle:check, pnpm config:check, and pnpm standard:check and record the removal impact.",
   "## Persistence and migration checklist",
   "- [ ] Give every configuration, layout, cache, or index format change a schema version.",
-  "- [ ] Migrate old data explicitly or refuse with a recoverable message without data loss.",
-  "- [ ] Make migrations idempotent and write a temporary file before an atomic replace.",
-  "- [ ] Preserve original data on downgrade or an unknown newer schema version.",
-  "- [ ] Cover old-version fixtures and register migration constants.",
+  "- [ ] Migrate old data explicitly or refuse with a recoverable message without data loss, and make migrations idempotent and write a temporary file before an atomic replace.",
+  "- [ ] Preserve original data on downgrade or an unknown newer schema version and cover old-version fixtures and register migration constants.",
   "- [ ] Keep applied migrations immutable, check the migration record before editing one, fail on an unknown migration checksum, and move the -wal and -shm companion files with the database.",
   "- [ ] Cover a fresh database, every historical upgrade, malformed data, and integrity in the migration test matrix, roll back to a snapshot created by the same operation, preserve unknown fields, and back up before deleting old files.",
   "## Settings and schema checklist",
@@ -82,16 +78,13 @@ const STANDARD_DOC = [
   "- [ ] Allowlist protocols and hosts, validate redirects, keep credentials in Secret, and never log tokens or write plaintext credentials into event payloads.",
   "- [ ] Limit archive entry count, total size, and compression ratio and add a policy test.",
   "- [ ] Run the brand gate that forbids upstream identity and asserts this product's name, bundle identifier, scheme, and User-Agent format, and accept a deep link only for this application's own scheme and reject file:, javascript:, and data:.",
-  "- [ ] Require confirmation for side-effect deep-link actions and allowlisted navigation paths, and protect privileged deep-link writes with two gates, a 10-second countdown, and a risk acknowledgement.",
-  "- [ ] Keep the never-open key list out of deep links, and make redaction and export sanitising fail closed and treat imported settings, instances, and theme packages as untrusted input.",
+  "- [ ] Require confirmation for side-effect deep-link actions and allowlisted navigation paths, protect privileged deep-link writes with two gates, a 10-second countdown, and a risk acknowledgement, keep the never-open key list out of deep links, and make redaction and export sanitising fail closed and treat imported settings, instances, and theme packages as untrusted input.",
   "## Tests and reproduction checklist",
   "- [ ] Add a failing reproduction test before a bug fix and unit tests for changed logic.",
   "- [ ] Run tests/tests/policy/* or integration tests when crossing events, IPC, workers, or paths.",
-  "- [ ] Use fixtures instead of real networks, accounts, or credentials.",
-  "- [ ] Record run and unrun tests with reasons in the PR Testing section.",
-  "- [ ] Name tests and assertions for observable behavior and bounded waits.",
+  "- [ ] Use fixtures instead of real networks, accounts, or credentials, and record run and unrun tests with reasons in the PR Testing section.",
+  "- [ ] Name tests and assertions for observable behavior and bounded waits, report focused tests and full suites separately, compare failures with an unchanged baseline, and require a test that fails on the old implementation and crosses the real persistence or IPC boundary.",
   "- [ ] Report executed commands, checked locations, and unverified items with reasons and exit codes, and prove each new guard with mutation verification: break, observe failure, restore, observe pass.",
-  "- [ ] Report focused tests and full suites separately and compare failures with an unchanged baseline, and require a test that fails on the old implementation and crosses the real persistence or IPC boundary.",
   "## Delivery and review checklist",
   "- [ ] Report evidence as executed commands with exit codes, checked file:line or remote SHA, and unverified items, and prove every new guard with mutation verification and answer the five self-review questions.",
   "- [ ] Keep review read-only and give every finding a path:line, problem, reproduction command, and suggestion, and cover the seven items in review: contract, errors, races, applied migrations, brand isolation, i18n, and gate effectiveness.",
@@ -117,14 +110,10 @@ const STANDARD_DOC = [
   "- [ ] Bound every cache and register its capacity in config/parameters.toml.",
   "- [ ] Record the overhead assessment for hot-path changes in the PR description, bound or stream every collection that grows with input, and make quota rejection atomic under concurrency.",
   "## UI consistency checklist",
-  "- [ ] Use shared frontend/ui controls instead of bare text or raw technical identifiers.",
-  "- [ ] Style technical identifiers as monospace labels and use only tokens.rs design tokens.",
-  "- [ ] Use the same component for the same information type on every page, including the Lab.",
-  "- [ ] Use shared transition durations and easing curves without hard cuts or blocking motion.",
-  "- [ ] Give selected, unselected, hover, and pressed independent color tokens in both themes.",
-  "- [ ] Keep navigation, labels, and buttons untruncated in Chinese and English.",
-  "- [ ] Include 640 px and 1128 px screenshots in Chinese and English or explain the gap.",
-  "- [ ] Render dialogs from one selection snapshot, roll back optimistic state, and keep a correct focus trap, and make every visible string help a decision, state a consequence, or report a result as Product Copy requires.",
+  "- [ ] Use shared frontend/ui controls instead of bare text or raw technical identifiers, style technical identifiers as monospace labels, and use only tokens.rs design tokens.",
+  "- [ ] Use the same component for the same information type on every page, including the Lab, and use shared transition durations and easing curves without hard cuts or blocking motion.",
+  "- [ ] Give selected, unselected, hover, and pressed independent color tokens in both themes, and keep navigation, labels, and buttons untruncated in Chinese and English.",
+  "- [ ] Include 640 px and 1128 px screenshots in Chinese and English or explain the gap, render dialogs from one selection snapshot, roll back optimistic state, keep a correct focus trap, and make every visible string help a decision, state a consequence, or report a result as Product Copy requires.",
   "- [ ] Keep Product Copy free of implementation details, internal thresholds, and developer notes, including in tooltips, re-read added visible strings before review, delete developer-facing sentences, and keep hard-coded CJK text out of production source and pass the CJK scan.",
   "## Cache and disk I/O checklist",
   "- [ ] Give every cache a cleanup measure and register cache cleanup limits in config/parameters.toml.",
@@ -138,6 +127,12 @@ const STANDARD_DOC = [
   "- [ ] Pair raw constructors and drops to prevent a memory leak on every exit path.",
   "- [ ] Guard destructive free, unmap, and overwrite operations against double free and use-after-free.",
   "- [ ] Keep unsafe code inside the allowlisted owner files and update the policy test and ratchet.",
+  "## Platform and shared layer checklist",
+  "- [ ] Call OS operations only through the re-exports of the loaded OS shell module for the current target and import no low-level platform dependencies outside the shell.",
+  "- [ ] Add a missing OS operation to the shell as a typed re-export instead of reaching around the boundary.",
+  "- [ ] Implement a reusable capability once in the shared layer, never duplicate it, and never borrow it across a feature boundary.",
+  "- [ ] Put assets in a shared foundation with a shared base, like a class, and let each feature add only its own specifics.",
+  "- [ ] Keep dependencies pointing to the shared layer and test both the allowed re-export or shared API path and the rejected direct dependency or duplicate path.",
 ].join("\n");
 
 const CHECKLIST_NAMES = [
@@ -159,6 +154,7 @@ const CHECKLIST_NAMES = [
   "UI consistency",
   "Cache and disk I/O",
   "Unsafe memory",
+  "Platform and shared layer",
 ] as const;
 
 function gate(name: string): string {
@@ -304,15 +300,21 @@ void test("requires the evidence, review, settings, brand, and deep link vocabul
   }
 });
 
-void test("requires the projection, companion file, content store, and blocking task vocabulary", () => {
+void test("requires the projection, companion file, content store, blocking task, and platform boundary vocabulary", () => {
   const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("row record", "table row")
+  const platformTerms = "loaded OS shell module|re-exports|low-level platform dependencies|shared layer|shared foundation|shared base|like a class".split("|");
+  files[STANDARD_PATH] = STANDARD_DOC;
+  for (const term of platformTerms) {
+    files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll(term, "platform substitute");
+  }
+  files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll("row record", "table row")
     .replaceAll("companion files", "sidecar data")
     .replaceAll("content-addressed", "hash-named")
     .replaceAll("blocking task", "background job")
     .replaceAll("fail closed", "stop safely");
   const report = check(files);
   for (const term of [
+    ...platformTerms,
     "row record",
     "companion files",
     "content-addressed",
