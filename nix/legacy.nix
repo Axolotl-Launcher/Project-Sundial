@@ -24,7 +24,6 @@ let
   # Keep launcher sources out of the dependency cache key.
   dummySrc = craneLib.mkDummySrc {
     inherit src;
-    inherit (common) extraDummyScript;
   };
 
   # A store path in the binary counts as a reference and drags the whole build
