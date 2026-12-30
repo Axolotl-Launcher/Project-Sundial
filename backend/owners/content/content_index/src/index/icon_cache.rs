@@ -24,6 +24,7 @@ impl IconFormat {
     pub(super) const ALL: [Self; 4] = [Self::Png, Self::Jpeg, Self::Gif, Self::Webp];
 
     /// Image formats accepted for project icons, identified by their signatures.
+    // no-trace: pure signature classifier; callers own the cache refresh span.
     pub fn sniff(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Some(Self::Png);
@@ -59,6 +60,7 @@ pub enum PreparedIcon {
 }
 
 impl PreparedIcon {
+    // no-trace: pure payload classifier; refresh callers own download and cache spans.
     pub fn from_bytes(bytes: Vec<u8>) -> Self {
         match IconFormat::sniff(&bytes) {
             Some(format) => Self::Image(format, bytes),
