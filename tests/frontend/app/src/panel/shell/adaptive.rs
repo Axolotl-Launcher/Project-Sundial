@@ -343,11 +343,6 @@ fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Re
             );
             assert_underline(window, Page::Home);
             check_detail_title(window, separate);
-            let logo = bounds(window, "title-brand-logo");
-            window.simulate_resize(size(px(1600.), px(840.)));
-            draw(window);
-            check_detail_title(window, true);
-            assert_eq!(bounds(window, "title-brand-logo"), logo);
             window.simulate_resize(size(px(720.), px(560.)));
             draw(window);
             click(window, "navigate-back");
@@ -360,12 +355,27 @@ fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Re
     })
 }
 
-fn check_detail_title(window: &mut VisualTestContext, show_name: bool) {
+fn check_detail_title(window: &mut VisualTestContext, separate: bool) {
+    let logo = bounds(window, "title-brand-logo");
+    assert_eq!(window.debug_bounds("title-brand-name").is_some(), separate);
+    check_detail_controls(window);
+    for width in [1600., 1800.] {
+        window.simulate_resize(size(px(width), px(840.)));
+        draw(window);
+        check_detail_controls(window);
+        assert_eq!(bounds(window, "title-brand-logo"), logo);
+    }
+    assert!(window.debug_bounds("title-brand-name").is_some());
+}
+
+fn check_detail_controls(window: &mut VisualTestContext) {
     let logo = bounds(window, "title-brand-logo");
     let back = bounds(window, "navigate-back");
     let path = bounds(window, "page-breadcrumbs");
     let row = bounds(window, "top-navigation");
-    assert_eq!(window.debug_bounds("title-brand-name").is_some(), show_name);
+    if let Some(name) = window.debug_bounds("title-brand-name") {
+        assert!(logo.right() <= name.left() && name.right() <= back.left());
+    }
     assert!(logo.right() <= back.left() && back.right() <= path.left());
     assert!(back.bottom() <= TITLE_BAR_HEIGHT && path.size.width > px(0.));
     assert!(path.bottom() <= row.top() || path.right() <= row.left());
