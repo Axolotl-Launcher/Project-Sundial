@@ -26,3 +26,12 @@ fn overflowing_or_non_finite_rectangles_are_rejected() {
     assert!(crop(&atlas, [7., 7., 2., 2.]).is_none());
     assert!(crop(&atlas, [0., 0., 0., 1.]).is_none());
 }
+
+#[test]
+fn negative_rectangles_are_rejected_instead_of_clamped() {
+    let atlas = atlas();
+    assert!(crop(&atlas, [-1., 0., 2., 2.]).is_none());
+    assert!(crop(&atlas, [0., -1., 2., 2.]).is_none());
+    assert!(crop(&atlas, [0., 0., -2., 2.]).is_none());
+    assert!(crop(&atlas, [0., 0., 2., -2.]).is_none());
+}

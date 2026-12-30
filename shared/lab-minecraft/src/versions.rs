@@ -22,16 +22,24 @@ pub fn get_java_version_meta(version: JavaVersionId) -> JavaVersionMeta {
 
 /// Compares dotted release numbers, treating missing components as zero.
 pub fn compare_minecraft_versions(a: &str, b: &str) -> Ordering {
-    let left: Vec<i64> = a.split('.').map(|part| part.parse().unwrap_or(0)).collect();
-    let right: Vec<i64> = b.split('.').map(|part| part.parse().unwrap_or(0)).collect();
-    for index in 0..left.len().max(right.len()) {
-        let difference =
-            left.get(index).copied().unwrap_or(0) - right.get(index).copied().unwrap_or(0);
-        if difference != 0 {
-            return difference.cmp(&0);
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        let (left_part, right_part) = (left.next(), right.next());
+        if left_part.is_none() && right_part.is_none() {
+            return Ordering::Equal;
+        }
+        let left = left_part
+            .and_then(|part| part.parse::<i64>().ok())
+            .unwrap_or(0);
+        let right = right_part
+            .and_then(|part| part.parse::<i64>().ok())
+            .unwrap_or(0);
+        match left.cmp(&right) {
+            Ordering::Equal => {}
+            ordering => return ordering,
         }
     }
-    Ordering::Equal
 }
 
 /// Whether a bundled version is at least `minimum`.

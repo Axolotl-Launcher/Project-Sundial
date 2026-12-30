@@ -67,4 +67,13 @@ fn versions_parse_and_compare() {
     );
     assert!(is_version_at_least(JavaVersionId::V1p21, "1.20.5"));
     assert!(!is_version_at_least(JavaVersionId::V1p12, "1.13"));
+    assert_eq!(
+        compare_minecraft_versions("9223372036854775807", "-9223372036854775808"),
+        Ordering::Greater
+    );
+    assert_eq!(
+        compare_minecraft_versions("-9223372036854775808", "9223372036854775807"),
+        Ordering::Less
+    );
+    assert_eq!(compare_minecraft_versions("1.0", "1"), Ordering::Equal);
 }
