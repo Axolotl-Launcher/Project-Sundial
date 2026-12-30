@@ -248,10 +248,10 @@ pub struct ModeSubscription {
 
 impl Drop for ModeSubscription {
     fn drop(&mut self) {
-        if let Some(state) = self.state.upgrade() {
-            if let Ok(mut subscribers) = state.subscribers.lock() {
-                subscribers.remove(&self.id);
-            }
+        if let Some(state) = self.state.upgrade()
+            && let Ok(mut subscribers) = state.subscribers.lock()
+        {
+            subscribers.remove(&self.id);
         }
     }
 }

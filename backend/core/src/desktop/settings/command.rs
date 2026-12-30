@@ -17,6 +17,7 @@ use axlauncher_scheduler_backend::{
 use axlauncher_state::SettingsChange;
 
 use super::super::instance_settings::EditError;
+use super::roots::RootChange;
 use super::{
     DownloadSource, GlobalHeap, LauncherLanguage, MotionPreference, NavigationPreferences,
     SettingsSnapshot, SourcePreference, ThemeChoice,
@@ -262,7 +263,6 @@ fn prepare_heap(
 }
 
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
-    use super::roots::RootChange;
     match request {
         SettingsRequest::Workspace(path) => Ok(root(
             SettingsChangeView::Workspace,

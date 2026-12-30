@@ -72,16 +72,14 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
         })
     });
     for escape in [false, true] {
+        let preference = if escape {
+            axlauncher_mode::MotionPreference::Standard
+        } else {
+            axlauncher_mode::MotionPreference::Reduced
+        };
         app.update(|cx| {
             axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
-            axlauncher_ui::mode::set_motion_preference(
-                cx,
-                if escape {
-                    axlauncher_mode::MotionPreference::Standard
-                } else {
-                    axlauncher_mode::MotionPreference::Reduced
-                },
-            );
+            axlauncher_ui::mode::set_motion_preference(cx, preference);
         });
         panel.update(&mut window, |_, cx| {
             let project = ProjectRef::new(Platform::Modrinth, "example");

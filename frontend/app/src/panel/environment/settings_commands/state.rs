@@ -96,16 +96,7 @@ impl RootView {
             self.motion_preference = saved.motion_preference();
             axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
         }
-        if previous.is_none_or(|snapshot| {
-            snapshot.memory() != saved.memory()
-                || snapshot.service_sources().fallen_proxy()
-                    != saved.service_sources().fallen_proxy()
-        }) {
-            #[cfg(feature = "dev-tools")]
-            self.invalidate_inspection();
-        }
     }
-
     fn apply_settings_snapshot(
         &mut self,
         saved: &SettingsSnapshot,

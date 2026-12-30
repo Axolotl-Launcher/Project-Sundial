@@ -161,7 +161,7 @@ fn balanced_standard_animates_feedback_and_performance_skips_it() -> kit::Result
         })
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);
-    assert!(!app.read(|cx| reduced_motion(cx)));
+    assert!(!app.read(reduced_motion));
     assert!(app.read(animation_enabled));
     assert!(app.read(long_timers_enabled));
     assert!(app.read(expensive_effects_enabled));

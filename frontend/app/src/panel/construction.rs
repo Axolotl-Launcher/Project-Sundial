@@ -34,6 +34,20 @@ impl DebugTools {
 }
 
 impl RootView {
+    fn install_mode(
+        loaded: &crate::Loaded,
+        mode: axlauncher_mode::ModeSource,
+        cx: &mut Context<'_, Self>,
+    ) -> axlauncher_mode::MotionPreference {
+        let preference = loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::install_mode_runtime(cx, mode, preference);
+        preference
+    }
+
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let Startup {
             palette: _,
@@ -45,12 +59,7 @@ impl RootView {
             content,
             mode,
         } = startup;
-        let motion_preference = loaded
-            .settings
-            .as_ref()
-            .map(|settings| settings.motion_preference())
-            .unwrap_or_default();
-        axlauncher_ui::mode::install_mode_runtime(cx, mode, motion_preference);
+        let motion_preference = Self::install_mode(&loaded, mode, cx);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
