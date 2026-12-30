@@ -70,7 +70,8 @@ struct RawItem {
 }
 
 /// Decoded access to the version manifests, tags, atlas and names under one
-/// extracted bundle root. Successful loads are cached; failures can retry.
+/// extracted bundle root. Successful loads are cached and failures can retry;
+/// the decoded atlas image is not cached.
 pub struct Resources {
     root: PathBuf,
     versions: RwLock<HashMap<JavaVersionId, Arc<LoadedVersionResources>>>,
@@ -78,7 +79,6 @@ pub struct Resources {
     tags: RwLock<HashMap<JavaVersionId, Arc<VanillaTags>>>,
     names: Mutex<Option<Arc<NameIndex>>>,
     layout: Mutex<Option<Arc<AtlasLayout>>>,
-    atlas: Mutex<Option<Arc<RgbaImage>>>,
     potions: Mutex<Option<Arc<[String]>>>,
     potion_items: Mutex<Option<Arc<[PotionItem]>>>,
 }
@@ -93,7 +93,6 @@ impl Resources {
             tags: RwLock::new(HashMap::new()),
             names: Mutex::new(None),
             layout: Mutex::new(None),
-            atlas: Mutex::new(None),
             potions: Mutex::new(None),
             potion_items: Mutex::new(None),
         }
@@ -189,12 +188,13 @@ impl Resources {
         })
     }
 
-    /// The decoded item texture atlas, cached for repeated single-icon lookups.
-    pub fn atlas_image(&self) -> Result<Arc<RgbaImage>, ResourceError> {
-        cached(&self.atlas, || {
-            let bytes = self.read_bytes("texture-atlas.webp")?;
-            Ok(Arc::new(decode_atlas(&bytes)?))
-        })
+    /// The decoded item texture atlas.
+    ///
+    /// The atlas is decoded on each call and never cached in `Resources`, so
+    /// callers that only need a few icons do not retain the ~11.8 MB RGBA image.
+    pub fn atlas_image(&self) -> Result<RgbaImage, ResourceError> {
+        let bytes = self.read_bytes("texture-atlas.webp")?;
+        decode_atlas(&bytes)
     }
 
     /// The atlas rectangle for a texture file name, when present.
@@ -212,7 +212,7 @@ impl Resources {
     ) -> Result<HashMap<String, RgbaImage>, ResourceError> {
         let items = self.items(version)?;
         let layout = self.atlas_layout()?;
-        let atlas = decode_atlas(&self.read_bytes("texture-atlas.webp")?)?;
+        let atlas = self.atlas_image()?;
         Ok(items
             .iter()
             .filter_map(|item| Some((item.id.clone(), crop_item(item, &layout, &atlas)?)))

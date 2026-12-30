@@ -71,7 +71,7 @@ fn atlas_layout_and_icon_crops_match_the_manifest() {
         .item_icon_pixels("minecraft:dirt")
         .expect("dirt pixels");
     let expected = image::imageops::crop_imm(
-        &*atlas,
+        &atlas,
         rect[0].round() as u32,
         rect[1].round() as u32,
         rect[2].round() as u32,
