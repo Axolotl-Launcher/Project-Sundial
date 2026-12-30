@@ -87,6 +87,7 @@ impl Budget {
             && self.hedges.try_lock().is_ok_and(|n| (4..8).contains(&*n))
     }
 
+    // no-trace: transfer budget wait under the active file transfer span
     pub(crate) async fn wait_for_tail(&self) {
         drop(self.tail.subscribe().wait_for(|&tail| tail).await);
     }
@@ -109,6 +110,7 @@ impl Budget {
         self.splits.get().filter(|s| s.source == url)
     }
 
+    // no-trace: in-memory split budget adjustment for the active transfer
     pub(crate) fn pause_splits(&self, url: &str, siblings: usize) {
         let Some(slots) = self.splits(url) else {
             return;

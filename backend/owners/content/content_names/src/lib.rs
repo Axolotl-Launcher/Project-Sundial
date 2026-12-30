@@ -140,6 +140,7 @@ impl NameIndex {
         hits
     }
 
+    // no-trace: pure in-memory query rewriting
     pub fn rewrite(&self, query: &str) -> String {
         let query = query.trim();
         if !query.contains(is_han)

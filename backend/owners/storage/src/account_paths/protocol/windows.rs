@@ -101,6 +101,7 @@ impl Drop for Inbox {
     }
 }
 
+// no-trace: callback delivery under the enclosing account operation span
 pub fn deliver(state: Uuid, link: &str) -> io::Result<()> {
     let mut pipe = std::fs::OpenOptions::new()
         .write(true)

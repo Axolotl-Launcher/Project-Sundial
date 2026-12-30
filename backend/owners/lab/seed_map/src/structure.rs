@@ -97,6 +97,7 @@ impl Renderer {
         .map_err(|_| QueryError::InvalidReply)
     }
 
+    // no-trace: query under the caller's seed-map command span
     pub async fn footprints(
         &self,
         root: &DataDir,
@@ -301,6 +302,7 @@ fn assemble(native: Native, marker: Marker, pack: Pack) -> Result<Layout, String
     Ok(Layout::new(native, parts, blocks))
 }
 
+// no-trace: pure structure anchor calculation
 pub fn container_anchor(parts: &[Part], container: &Container) -> (usize, Option<i32>) {
     if container.y.is_none()
         && container.table.as_deref() == Some("chests/igloo_chest")

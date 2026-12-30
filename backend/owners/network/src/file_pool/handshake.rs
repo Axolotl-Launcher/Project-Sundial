@@ -97,6 +97,7 @@ pub(super) fn client(builder: ClientBuilder) -> ClientBuilder {
 }
 
 impl super::FileClients {
+    // no-trace: handshake admission under the active fetch operation span
     pub(crate) async fn prepare<T, E: From<FetchError>>(
         &self,
         admission: impl Future<Output = Result<(), E>>,

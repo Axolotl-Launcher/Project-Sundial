@@ -114,6 +114,7 @@ impl ContentPlan {
     pub fn notes(&self) -> &[PlanNote] {
         &self.0.resolved.notes
     }
+    // no-trace: pure projection over planned byte counts
     pub fn total_bytes(&self) -> u64 {
         self.0.resolved.total_bytes
     }

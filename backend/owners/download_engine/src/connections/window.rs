@@ -130,6 +130,7 @@ impl Window {
     pub fn note_saturation(&mut self) {
         self.saturated = true;
     }
+    // no-trace: in-memory window bookkeeping for the active download job
     pub fn record_failure(&mut self, origin: Option<url::Origin>) {
         if let Some(origin) = origin
             && self.asset_failure.get_or_insert_with(|| origin.clone()) == &origin

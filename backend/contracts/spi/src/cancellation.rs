@@ -48,6 +48,7 @@ impl Cancellation {
         self.0.send_if_modified(Phase::abort_commit)
     }
 
+    // no-trace: waits on cancellation state owned by the cancellable operation span
     pub async fn cancelled(&self) {
         self.0
             .subscribe()

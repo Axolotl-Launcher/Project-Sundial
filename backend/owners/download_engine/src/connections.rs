@@ -100,6 +100,7 @@ impl Connections {
         self.changed.notify_waiters();
     }
 
+    // no-trace: connection lease wait under the active transfer job span
     pub(crate) async fn acquire(&self, lane: Lane) -> ConnectionLease<'_> {
         let _queue_head = self.queues[lane as usize].lock().await;
         let _head = QueueHead::new(self, lane);

@@ -287,6 +287,7 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
         .ok_or(io::ErrorKind::InvalidData.into())
 }
 
+// no-trace: local port probe under the enclosing room operation span
 pub async fn terracotta_server_port(scaffolding: NonZeroU16) -> io::Result<NonZeroU16> {
     timeout(PORT_TIMEOUT, async {
         let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, scaffolding.get())).await?;

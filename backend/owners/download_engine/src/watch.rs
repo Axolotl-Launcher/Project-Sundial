@@ -41,6 +41,7 @@ impl Rates {
         rate
     }
 
+    // no-trace: in-memory completed-rate sample for the active download
     pub(crate) fn completed(&self, bytes: u64, active: Duration) {
         if bytes < 256 * 1024 || active.is_zero() {
             return;
@@ -105,6 +106,7 @@ impl Rates {
     }
 }
 
+// no-trace: throughput monitor under the active download job span
 pub(crate) async fn lagging(
     rates: &Rates,
     signal: &Signal,

@@ -274,6 +274,7 @@ fn read_instance_file(
     Ok(after)
 }
 
+// no-trace: pure permission projection for portable copies
 pub(crate) fn portable_file_permissions(
     permissions: cap_std::fs::Permissions,
 ) -> cap_std::fs::Permissions {

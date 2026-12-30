@@ -206,6 +206,7 @@ impl ResumableStage {
         }
         Ok(None)
     }
+    // no-trace: pure accessor returning the staged file handle
     pub fn file(&mut self) -> &mut File {
         &mut self.file
     }

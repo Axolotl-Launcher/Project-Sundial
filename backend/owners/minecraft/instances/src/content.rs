@@ -35,6 +35,7 @@ impl NativeUpgradeSource {
         self.settings.memory()
     }
 
+    // no-trace: instance copy under the enclosing instance operation span
     pub fn copy_to(&self, staging: &Path) -> io::Result<()> {
         let location = &self.location;
         let _edits = FolderEdits::new(&location.tree, &location.folder)?;

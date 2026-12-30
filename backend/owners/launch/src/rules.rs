@@ -38,6 +38,7 @@ fn host_arch() -> &'static str {
     }
 }
 
+// no-trace: pure rule evaluation for version metadata
 pub fn allows(rules: Option<&[Rule]>, target: &Target) -> bool {
     let Some(rules) = rules.filter(|rules| !rules.is_empty()) else {
         return true;

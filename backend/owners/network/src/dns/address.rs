@@ -3,6 +3,7 @@
 
 use std::net::IpAddr;
 
+// no-trace: pure IP address classification
 pub(crate) fn is_public(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => {

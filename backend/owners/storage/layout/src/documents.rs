@@ -54,6 +54,7 @@ impl DirectoryDocument {
         })
     }
 
+    // no-trace: lock acquisition under the enclosing workspace operation span
     pub fn lock(self, directory: &Path) -> Result<File, LockError> {
         match self {
             Self::Profile => file_lock::profile(directory, Mode::WaitExclusive),

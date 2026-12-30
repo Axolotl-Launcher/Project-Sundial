@@ -23,6 +23,7 @@ impl Responder {
         }
     }
 
+    // no-trace: forwards a terminal status through the existing response channel
     pub fn fail(&self, message: String) {
         if self.sender.try_send(Err(message)).is_err() {}
     }

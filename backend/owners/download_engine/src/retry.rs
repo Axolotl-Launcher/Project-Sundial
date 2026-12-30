@@ -118,6 +118,7 @@ impl Cooldowns {
         (!remaining.is_zero()).then_some((limit.ceiling(), remaining))
     }
 
+    // no-trace: in-memory retry accounting for the active transfer
     pub(crate) fn observe(
         &self,
         origin: &Origin,

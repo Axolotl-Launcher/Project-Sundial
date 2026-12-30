@@ -83,6 +83,7 @@ impl<'a> Placement<'a> {
     }
 }
 
+// no-trace: preparation work under the enclosing install operation span
 pub(crate) async fn prepare_reporting(
     network: &impl Network,
     downloader: &impl FileDownloader,

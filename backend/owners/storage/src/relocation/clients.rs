@@ -50,6 +50,7 @@ fn restore(default: &Path, parked: &Path) -> io::Result<()> {
     rename_noreplace(parked, &default.join("multiplayer"))
 }
 
+// no-trace: workspace relocation lock under the enclosing relocation span
 pub(crate) fn lock_clients(data: &DataDir) -> io::Result<fs::File> {
     let lock = crate::lock_workspace(data, crate::WorkspaceAccess::Shared)?;
     let parked = workspace_use_dir(data).join("multiplayer");

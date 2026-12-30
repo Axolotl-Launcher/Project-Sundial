@@ -33,6 +33,7 @@ pub fn is_version_id(id: &str) -> bool {
 
 verus! {
 
+// no-trace: pure in-memory name validation
 pub fn is_portable_directory_name(name: &str) -> (result: bool)
     ensures
         result == crate::pack::spec_portable_directory_name(name@),

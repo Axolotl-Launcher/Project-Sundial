@@ -39,6 +39,7 @@ impl GameLanguage {
         &self.minecraft
     }
 
+    // no-trace: writes launch language options under the launch preparation span
     pub(crate) fn apply(&self, release_time: Option<&str>, path: &Path) -> io::Result<()> {
         let Some(date) = release_time.and_then(|time| time.split_once('T').map(|(date, _)| date))
         else {

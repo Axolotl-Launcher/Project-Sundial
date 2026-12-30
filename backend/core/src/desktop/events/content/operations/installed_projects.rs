@@ -50,6 +50,7 @@ impl InstalledProjects {
 }
 
 impl DesktopContent {
+    // no-trace: inspection work under the enclosing content operation span
     pub async fn installed_projects(
         &self,
         instance: &ContentInstance,

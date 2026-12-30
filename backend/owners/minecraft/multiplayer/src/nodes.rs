@@ -89,6 +89,7 @@ struct Cache {
 }
 
 impl Probes {
+    // no-trace: node refresh under the enclosing multiplayer command span
     pub async fn refresh(&self, dns: DnsResolution, mut report: impl FnMut(Probe)) -> Vec<Probe> {
         let network = lan::network_id();
         let previous = self.cached(network, dns).unwrap_or_default();

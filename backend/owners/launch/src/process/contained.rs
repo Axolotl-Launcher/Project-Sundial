@@ -48,6 +48,7 @@ impl ContainedChild {
         self.child.stderr.take()
     }
 
+    // no-trace: polls the contained process under the launch supervisor span
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         #[cfg(unix)]
         if !self.signalled && !self.tree.leader_exited()? {

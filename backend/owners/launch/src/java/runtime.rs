@@ -88,6 +88,7 @@ impl JavaRuntime {
         })
     }
 
+    // no-trace: pure candidate selection over discovered Java runtimes
     pub fn preferred_candidate(major: u32, runtimes: &[Self]) -> Option<&Self> {
         runtimes
             .iter()

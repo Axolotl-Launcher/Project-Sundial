@@ -81,6 +81,7 @@ pub fn tiny(size: Option<u64>) -> bool {
     size.is_some_and(|n| n <= 1024 * 1024)
 }
 impl Profile {
+    // no-trace: pure per-job connection profile derivation
     pub fn for_job(job: crate::DownloadJob<'_>, policy: &DownloadPolicy, host: HostKind) -> Self {
         use DownloadPurpose::*;
         let small = tiny(job.size);

@@ -85,6 +85,7 @@ impl Session {
         self.offline_skin = skin;
         self
     }
+    // no-trace: pure diagnostic identity projection
     pub fn diagnostic_identity(&self) -> (&str, &str, Option<&str>) {
         (&self.player_name, &self.uuid, self.xuid.as_deref())
     }

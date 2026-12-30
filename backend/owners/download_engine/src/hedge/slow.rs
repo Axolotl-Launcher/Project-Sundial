@@ -32,6 +32,7 @@ impl RateThresholds {
     }
 }
 
+// no-trace: pure rate comparison for the active transfer
 pub(crate) async fn slow(
     signal: &Signal,
     estimate: Estimate,

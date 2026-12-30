@@ -44,6 +44,7 @@ impl Catalog {
         }
     }
 
+    // no-trace: catalog request under the enclosing catalog refresh span
     pub async fn versions(&self, project: &ProjectKey) -> Result<Vec<ModpackVersion>, String> {
         let mut url = endpoint(&["v2", "project", project.as_str(), "version"])?;
         url.query_pairs_mut()

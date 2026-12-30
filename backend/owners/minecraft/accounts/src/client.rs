@@ -36,6 +36,7 @@ impl Client {
         }
     }
 
+    // no-trace: forwards a discard request to the existing account runtime span
     pub fn discard_choice(&self, choice: ChoiceId) {
         let (sender, _receiver) = tokio::sync::mpsc::channel(1);
         if self

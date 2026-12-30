@@ -142,6 +142,7 @@ impl<Key, Value> Default for Shared<Key, Value> {
 }
 
 impl<Key: Eq + Hash, Value> Shared<Key, Value> {
+    // no-trace: in-memory cached resource lookup
     pub(crate) fn get(&self, key: Key, init: impl FnOnce() -> Value) -> Arc<Value> {
         let mut entries = self
             .0

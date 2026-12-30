@@ -13,6 +13,7 @@ use crate::document::Schema;
 
 use super::{Profile, ProfileWriteError, SCHEMA_VERSION, is_link};
 
+// no-trace: profile write under the enclosing profile command span
 pub fn save(directory: &Path, profile: &Profile) -> Result<(), ProfileWriteError> {
     profile
         .validate()

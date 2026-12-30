@@ -218,6 +218,7 @@ impl View for PackPath {
 }
 
 impl PackPath {
+    // no-trace: pure path validation and projection
     pub fn parse(path: &str) -> (result: Result<Self, PackPathError>)
         ensures
             result.is_ok() == spec_valid_pack_path(path@),
@@ -230,6 +231,7 @@ impl PackPath {
         Ok(Self(path.to_owned()))
     }
 
+    // no-trace: pure accessor returning the validated path slice
     pub fn as_str(&self) -> (res: &str)
         ensures
             res@ == self@,

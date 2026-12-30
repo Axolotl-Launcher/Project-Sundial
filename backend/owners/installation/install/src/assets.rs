@@ -101,6 +101,7 @@ pub fn missing_libraries(
     missing_library_files(game_root, libraries, target, false)
 }
 
+// no-trace: local asset presence scan under the enclosing install span
 pub(crate) fn missing_library_files(
     game_root: &GameDir,
     libraries: &[Library],

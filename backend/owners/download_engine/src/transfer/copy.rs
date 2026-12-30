@@ -74,6 +74,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .fetch_add(length, Ordering::Relaxed);
     }
 
+    // no-trace: range read under the active file transfer span
     pub(crate) async fn read_ahead(
         &self,
         body: &mut impl DownloadBody,
