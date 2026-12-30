@@ -19,6 +19,29 @@ use axlauncher_spi::JavaMode;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(windows)]
+// no-trace: checked integer conversion helper; callers own process lifecycle spans.
+pub(crate) fn checked_u32(
+    value: usize,
+    kind: std::io::ErrorKind,
+    message: &'static str,
+) -> std::io::Result<u32> {
+    u32::try_from(value).map_err(|_| std::io::Error::new(kind, message))
+}
+
+#[cfg(windows)]
+// no-trace: checked byte length helper; callers own process lifecycle spans.
+pub(crate) fn checked_byte_len(length: usize, item: usize) -> std::io::Result<u32> {
+    let bytes = length.checked_mul(item).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "buffer length overflow")
+    })?;
+    checked_u32(
+        bytes,
+        std::io::ErrorKind::InvalidInput,
+        "buffer exceeds u32",
+    )
+}
+
 /// Java's console executable, as this platform spells it.
 #[cfg(windows)]
 const CONSOLE: &str = "java.exe";

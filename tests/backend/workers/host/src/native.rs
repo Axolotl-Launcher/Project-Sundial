@@ -8,6 +8,28 @@ use axlauncher_storage::{CURSEFORGE_API_KEY, WorkerLibrary};
 
 use super::*;
 #[test]
+fn verify_accepts_only_the_exact_embedded_image() {
+    let image = Image::new(WorkerLibrary::SeedMap, b"image-bytes");
+    let mut exact = &b"image-bytes"[..];
+    assert!(verify(image, &mut exact).is_ok());
+    let mut truncated = &b"image"[..];
+    assert_eq!(
+        verify(image, &mut truncated).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    let mut extended = &b"image-bytes!"[..];
+    assert_eq!(
+        verify(image, &mut extended).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    let mut different = &b"image-bytez"[..];
+    assert_eq!(
+        verify(image, &mut different).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
 fn worker_command_carries_the_log_root_and_sanitizes_credentials() {
     let image = Image::new(WorkerLibrary::SeedMap, b"");
     let command = image.command(
