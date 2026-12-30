@@ -9,13 +9,14 @@ use gpui_kit::prelude::FluentBuilder;
 #[derive(Clone, Copy, Default)]
 pub struct TitleAccount {
     pub(super) width: Pixels,
-    pub(super) priority: bool,
+    pub(super) requires_label: bool,
 }
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct AccountSlot {
     pub(super) action: TitleAccount,
     pub(super) visible: bool,
+    pub(super) avatar_only: bool,
     pub(super) presence: f32,
     pub(super) reveal: f32,
 }
