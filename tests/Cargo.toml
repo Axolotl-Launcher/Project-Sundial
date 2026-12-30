@@ -31,10 +31,6 @@ name = "download_pipeline"
 path = "tests/policy/download_pipeline.rs"
 
 [[test]]
-name = "zbus_headers"
-path = "tests/policy/zbus_headers.rs"
-
-[[test]]
 name = "path_inventory"
 path = "tests/policy/path_inventory.rs"
 
@@ -66,9 +62,6 @@ syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 tokio = { workspace = true }
 zip = { workspace = true, features = ["deflate"] }
-
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { workspace = true }
 
 [lints]
 workspace = true
