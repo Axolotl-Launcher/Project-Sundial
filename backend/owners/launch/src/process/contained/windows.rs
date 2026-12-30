@@ -33,6 +33,11 @@ pub(super) fn isolate(command: &mut Command) {
         .creation_flags(CREATE_SUSPENDED | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
 }
 
+fn u32_size(bytes: usize) -> io::Result<u32> {
+    u32::try_from(bytes)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Win32 structure exceeds u32"))
+}
+
 impl Tree {
     #[allow(
         unsafe_code,
@@ -41,6 +46,7 @@ impl Tree {
     pub(super) fn new() -> io::Result<Self> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let limits_size = u32_size(size_of_val(&limits))?;
         let (job, set) = unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if job.is_null() {
@@ -51,7 +57,7 @@ impl Tree {
                 job.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 std::ptr::from_ref(&limits).cast(),
-                size_of_val(&limits) as u32,
+                limits_size,
             );
             (job, set)
         };
@@ -67,8 +73,9 @@ impl Tree {
     )]
     pub(super) fn attach(&mut self, child: &Child) -> io::Result<()> {
         let process = child.id();
+        let entry_size = u32_size(size_of::<THREADENTRY32>())?;
         let mut entry = THREADENTRY32 {
-            dwSize: size_of::<THREADENTRY32>() as u32,
+            dwSize: entry_size,
             ..Default::default()
         };
         unsafe {
@@ -82,7 +89,7 @@ impl Tree {
             let snapshot = OwnedHandle::from_raw_handle(snapshot);
             let mut available = Thread32First(snapshot.as_raw_handle(), &mut entry);
             while available != 0 && entry.th32OwnerProcessID != process {
-                entry.dwSize = size_of::<THREADENTRY32>() as u32;
+                entry.dwSize = entry_size;
                 available = Thread32Next(snapshot.as_raw_handle(), &mut entry);
             }
             if available == 0 {
@@ -124,12 +131,13 @@ impl Tree {
     )]
     pub(super) fn is_empty(&self) -> io::Result<bool> {
         let mut stats = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let stats_size = u32_size(size_of_val(&stats))?;
         let queried = unsafe {
             QueryInformationJobObject(
                 self.job.as_raw_handle(),
                 JobObjectBasicAccountingInformation,
                 std::ptr::from_mut(&mut stats).cast(),
-                size_of_val(&stats) as u32,
+                stats_size,
                 std::ptr::null_mut(),
             )
         };
