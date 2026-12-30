@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 19 checklists. All of them
+an observability file. This document currently has 20 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -31,7 +31,10 @@ checklist records evidence, mutation verification, review boundaries, and commit
 and push discipline; Product Copy and the deep-link security model live in the
 UI consistency and Security boundary checklists. The Platform and shared layer
 checklist records the loaded OS shell module re-export boundary and the shared
-foundation used by reusable capabilities and assets.
+foundation used by reusable capabilities and assets. The Performance and motion
+modes checklist records the performance and balanced modes, their mode-aware
+API branches, and the reduced and standard motion preference linked to the
+performance mode.
 
 ## Lifecycle checklist
 
@@ -422,3 +425,21 @@ and boundary assignments.
 - [ ] Dependencies point one way from features to the shared layer; the shared layer never depends on a feature, sibling features never depend on each other for reusable behavior or assets, and a new or changed capability records in the PR whether it belongs to the shared layer or the feature and why.
 - [ ] Tests or a boundary check cover both directions: a positive case proves the call reaches the OS operation through the shell re-export or the shared API, and a negative case rejects direct low-level dependency use, duplicate shared implementations, and cross-boundary asset borrowing.
 - [ ] The PR description names every shared-layer or asset ownership change, its callers, and the check or test that proves the boundary; an existing direct low-level call or duplicate implementation moved into the shared layer is called out with its migration.
+
+## Performance and motion modes checklist
+
+Axolotl-2.0 runs in a performance mode and a balanced mode. Development
+currently defaults to the performance mode, and the balanced mode is still
+being built, so every mode-dependent feature keeps its mode-aware API branch
+and integration seam instead of hard-coding the performance-only path. The
+motion preference is an explicit reduced or standard choice that follows the
+system setting by default; the reduced mode uses the existing reduced-motion
+paths, the standard mode keeps the full transitions and stronger feedback, and
+selecting the performance mode forces the reduced motion behavior.
+- [ ] Read the current mode from one shared mode source through a typed mode-aware API that tells a feature what the mode allows; no feature compares the mode enum directly or keeps its own copy of the mode state.
+- [ ] Keep the balanced mode integration seam: a mode-dependent behavior registers its mode-aware branch, capability query, or setting for effects, polling, caching, prefetching, decoding, sampling, background work, and UI simplification, even while the performance mode is the development default; no feature hard-codes performance-only behavior with no branch for the balanced mode.
+- [ ] State the user-visible experience difference of every mode-dependent change in the PR description: what the performance mode simplifies, delays, or omits and what the balanced mode restores, together with the affected settings or capability descriptions.
+- [ ] Apply a mode switch at runtime without a restart where the owning feature can support it; switching to the performance mode takes effect immediately and switching back restores the balanced experience without stale state, leaked tasks, or duplicated subscriptions.
+- [ ] Expose the motion preference as an explicit user setting with reduced and standard choices that follows the system setting by default, read through one shared accessor instead of per-widget system checks; the reduced mode uses the existing reduced-motion paths and the standard mode keeps the full standard motion transitions and feedback.
+- [ ] Selecting the performance mode forces the reduced motion behavior regardless of the stored motion preference or the system setting, the settings page states that the preference is overridden while the performance mode is active instead of silently ignoring it, and leaving the performance mode restores the stored or system-derived preference.
+- [ ] Tests cover both modes and the linkage in both directions: a positive case proves the balanced mode and the standard motion path render their full feedback, a negative case proves the performance mode and the reduced motion path skip animation, long timers, and expensive effects, and mode-dependent tests never depend on the developer's machine setting.

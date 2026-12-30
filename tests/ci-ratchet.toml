@@ -52,7 +52,7 @@ desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
 rust_test_count = 2973
-node_test_count = 370
+node_test_count = 371
 policy_test_count = 117
 frontend_test_count = 538
 ui_component_test_count = 63

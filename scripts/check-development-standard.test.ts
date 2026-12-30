@@ -129,6 +129,12 @@ const STANDARD_DOC = [
   "- [ ] Implement a reusable capability once in the shared layer, never duplicate it, and never borrow it across a feature boundary.",
   "- [ ] Put assets in a shared foundation with a shared base, like a class, and let each feature add only its own specifics.",
   "- [ ] Keep dependencies pointing to the shared layer and test both the allowed re-export or shared API path and the rejected direct dependency or duplicate path.",
+  "## Performance and motion modes checklist",
+  "- [ ] Read the performance mode or balanced mode through one shared mode-aware API.",
+  "- [ ] Keep the balanced mode branch for every mode-dependent behavior.",
+  "- [ ] Expose the reduced and standard motion preference, which the performance mode forces to reduced.",
+  "- [ ] State the experience difference of both modes in the PR description.",
+  "- [ ] Test both modes with positive and negative cases.",
 ].join("\n");
 
 const CHECKLIST_NAMES = [
@@ -151,6 +157,7 @@ const CHECKLIST_NAMES = [
   "Cache and disk I/O",
   "Unsafe memory",
   "Platform and shared layer",
+  "Performance and motion modes",
 ] as const;
 
 function gate(name: string): string {
@@ -303,6 +310,18 @@ void test("requires the projection, companion file, content store, blocking task
   }
 });
 
+void test("requires the performance and motion modes vocabulary", () => {
+  const files = baseFiles();
+  const modeTerms = "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard".split("|");
+  files[STANDARD_PATH] = STANDARD_DOC;
+  for (const term of modeTerms) {
+    files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll(term, "mode substitute");
+  }
+  const report = check(files);
+  for (const term of modeTerms) {
+    assert.ok(hasProblem(report, `missing required term \`${term}\``));
+  }
+});
 void test("reports a missing PR template gate", () => {
   const files = baseFiles();
   files[PR_TEMPLATE_PATH] = templateWithout("Residency");
