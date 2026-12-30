@@ -313,6 +313,32 @@ every other required check stays strict. The standalone
 [`Actionlint` workflow](.github/workflows/actionlint.yml) runs
 automatically when workflow or action files change.
 
+### Rust line coverage
+
+The [coverage workflow](.github/workflows/coverage.yml) runs on pushes to
+`main` and on manual dispatch. To reproduce it on Linux after the first
+build setup, run:
+
+```bash
+rustup component add llvm-tools-preview
+cargo install --locked cargo-llvm-cov --version 0.9.4
+NEXTEST_PROFILE=ci CARGO_PROFILE_TEST_DEBUG=0 node scripts/desktop.ts exec cargo llvm-cov nextest --locked --workspace --lib --no-tests=fail --lcov --output-path target/coverage.info
+pnpm ratchet:check --lcov=target/coverage.info
+```
+
+Use a report from the same checkout. The artifact contains LCOV for library
+tests. The job summary shows whole percentages rounded down. Overall coverage
+counts each reported executable line in tracked Rust sources once, including
+crates without their own floor. Mirrored tests and the i18n test file are
+excluded. Each named crate counts only its own `src/` tree. A line hit in
+any record counts as covered. Missing crate data fails the report.
+
+Until a full run is reviewed, keep `coverage_measured = false`. To enable
+floors, set the reviewed whole percentages and `coverage_measured = true`
+together in `tests/ci-ratchet.toml`. A supplied report then fails below any
+floor. A normal check without LCOV leaves coverage unmeasured. Neither
+command rewrites the coverage floors.
+
 ## Architecture check
 
 [deslop-please](https://github.com/deterministic-machines/deslop-please) enforces
