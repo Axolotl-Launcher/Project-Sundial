@@ -4491,6 +4491,13 @@ value = "Duration::from_millis(200)"
 summary = "Slide duration of page transitions."
 
 [[parameter]]
+name = "UNDERLINE_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Time for the top navigation underline to stretch and settle."
+
+[[parameter]]
 name = "MAX_BYTES"
 owner = "frontend/ui/src/palette/fonts.rs"
 kind = "number"

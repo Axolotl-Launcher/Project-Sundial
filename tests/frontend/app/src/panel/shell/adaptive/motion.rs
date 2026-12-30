@@ -86,9 +86,47 @@ fn rapid_hover_and_leave_keep_the_current_page_underlined() -> gpui::Result<()> 
 }
 
 #[test]
+fn top_underline_stretches_from_the_old_item_then_retracts_to_the_new_one() -> gpui::Result<()> {
+    with_shell(|app, window, _| {
+        position(window, true);
+        window.simulate_resize(size(px(1600.), px(760.)));
+        draw(window);
+        app.update(|cx| cx.set_reduce_motion(false));
+        let line = "top-navigation-underline";
+        let start = bounds(window, line);
+        click(window, "navigate-instances");
+        advance(app, window, 120);
+        let extending = bounds(window, line);
+        assert!(extending.left() < start.left());
+        assert!((extending.right() - start.right()).abs() <= px(1.));
+        advance(app, window, 80);
+        let full = bounds(window, line);
+        assert!(full.left() < extending.left());
+        assert!((full.right() - start.right()).abs() <= px(1.));
+        advance(app, window, 100);
+        let shrinking = bounds(window, line);
+        assert!((shrinking.left() - full.left()).abs() <= px(1.));
+        assert!(shrinking.right() < full.right());
+        advance(app, window, 300);
+        assert_underline(window, Page::Instances);
+        let end = bounds(window, line);
+        assert!((end.left() - full.left()).abs() <= px(1.));
+        click(window, "navigate-settings");
+        advance(app, window, 120);
+        let returning = bounds(window, line);
+        assert!((returning.left() - end.left()).abs() <= px(1.));
+        assert!(returning.right() > end.right());
+        app.update(|cx| cx.set_reduce_motion(true));
+        draw(window);
+        assert_underline(window, Page::Settings);
+    })
+}
+
+#[test]
 fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
+        click(window, "navigation-separate");
         window.simulate_resize(size(px(1600.), px(760.)));
         draw(window);
         app.update(|cx| cx.set_reduce_motion(false));
@@ -101,9 +139,15 @@ fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::
             moving > home && moving < start,
             "{home:?} / {moving:?} / {start:?}"
         );
+        advance(app, window, 162);
+        let stretched = bounds(window, "top-navigation-underline");
         click(window, "navigate-instances");
-        advance(app, window, 250);
-        advance(app, window, 250);
+        assert_eq!(bounds(window, "top-navigation-underline"), stretched);
+        advance(app, window, 100);
+        let redirected = bounds(window, "top-navigation-underline");
+        assert!(redirected.left() > stretched.left());
+        assert!(redirected.right() < stretched.right());
+        advance(app, window, 500);
         assert_underline(window, Page::Instances);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Instances));
     })

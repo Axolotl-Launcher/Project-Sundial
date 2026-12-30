@@ -13,6 +13,9 @@ use crate::{
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::component::button::ButtonCustomVariant;
 use std::time::Duration;
+use underline::Underline;
+
+mod underline;
 
 struct Tab {
     id: &'static str,
@@ -176,6 +179,7 @@ impl MenuSpace {
 
 pub struct TopNavigation {
     tabs: Vec<Tab>,
+    underline: Option<Underline>,
     icon: Pixels,
     labels: bool,
     hover: Entity<Option<&'static str>>,
@@ -206,6 +210,10 @@ impl TopNavigation {
         let hover = window.use_keyed_state("top-navigation-hover", cx, |_, _| None);
         let hovered = *hover.read(cx);
         let mut menu = Self {
+            underline: tabs
+                .iter()
+                .position(|tab| tab.selected)
+                .map(|index| Underline::follow(index, window, cx)),
             tabs,
             icon,
             labels,
@@ -307,30 +315,29 @@ impl TopNavigation {
             .flex_shrink_0();
         let mut offset = Pixels::ZERO;
         let mut left = Pixels::ZERO;
-        let mut width = Pixels::ZERO;
-        let mut total = 0.;
+        let mut right = Pixels::ZERO;
         for (index, button) in buttons.into_iter().enumerate() {
             let split = index == primary;
             row = row.when(split, |row| row.child(divider(cx)));
             offset += tokens::NAV_DIVIDER * f32::from(split);
             let tab = &self.tabs[index];
             let content = self.icon + tab.caption_width() * tab.reveal;
-            left += (offset + (tab.width - content) / 2.) * tab.emphasis;
-            width += content * tab.emphasis;
-            total += tab.emphasis;
+            let (start, end) = self.underline.map_or((0., 0.), |line| line.weights(index));
+            let x = offset + (tab.width - content) / 2.;
+            left += x * start;
+            right += (x + content) * end;
             offset += tab.width;
             row = row.child(button);
         }
-        row.when(total > 0., |row| {
+        row.when(right > left, |row| {
             row.child(
                 div()
                     .debug_selector(|| "top-navigation-underline".into())
                     .absolute()
                     .bottom_0()
-                    .left(left / total)
-                    .w(width / total)
+                    .left(left)
+                    .w(right - left)
                     .h(tokens::NAV_UNDERLINE)
-                    .opacity(total.min(1.))
                     .bg(cx.theme().primary),
             )
         })
