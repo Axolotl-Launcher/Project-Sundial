@@ -9,7 +9,6 @@ use super::{BuildDetails, MavenArtifact};
 const FORGE_GAME: &str = "1.20.1";
 const FIRST_CALENDAR_YEAR: u8 = 26;
 
-/// The game portion encoded in a particular NeoForge Maven series.
 #[axlauncher_attributes::compat_scope]
 #[derive(Debug)]
 pub(super) enum Target<'game> {
@@ -93,6 +92,17 @@ impl<'game> Target<'game> {
     reason = "NeoForge 1.20.1 builds use Forge-style 1.20.1-47.1.x coordinates with bare 47.1.x aliases",
     remove_when = "Minecraft 1.20.1 NeoForge support is dropped"
 )]
+pub(super) fn matches_alias(artifact: MavenArtifact, coordinate: &str, requested: &str) -> bool {
+    artifact == MavenArtifact::NeoForge1201
+        && coordinate
+            .split_once('-')
+            .is_some_and(|(_, build)| build == requested)
+}
+
+#[axlauncher_attributes::compat(
+    reason = "NeoForge 1.20.1 builds use Forge-style 1.20.1-47.1.x coordinates",
+    remove_when = "Minecraft 1.20.1 NeoForge support is dropped"
+)]
 fn forge_build(coordinate: &str) -> Option<BuildDetails<'_>> {
     let alias = coordinate.strip_prefix(FORGE_GAME)?.strip_prefix('-')?;
     let (build, qualifier) = alias
@@ -101,7 +111,6 @@ fn forge_build(coordinate: &str) -> Option<BuildDetails<'_>> {
     (!alias.contains('+') && build.split('.').all(is_number)).then_some(BuildDetails {
         version: coordinate,
         stable: Some(qualifier.is_none()),
-        alias: Some(alias),
     })
 }
 
@@ -123,7 +132,6 @@ fn numbered_build<'version>(
     .then_some(BuildDetails {
         version: coordinate,
         stable: Some(qualifier.is_none() && selector.is_none()),
-        alias: None,
     })
 }
 

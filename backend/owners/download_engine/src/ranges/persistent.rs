@@ -7,7 +7,7 @@ use super::{
 };
 use crate::DownloadJob;
 use crate::{
-    blocking::blocking,
+    blocking::cleanup,
     profile::LARGE,
     resume::{self, Resume},
     stage::Staged,
@@ -91,7 +91,7 @@ impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
         let file = resume.take()?;
         match verification {
             Err(error @ TransferError::IntegrityMismatch(_)) => {
-                blocking(move || file.discard()).await?;
+                cleanup(move || file.discard()).await?;
                 return Err(resume_error(error, resumed));
             }
             other => other?,

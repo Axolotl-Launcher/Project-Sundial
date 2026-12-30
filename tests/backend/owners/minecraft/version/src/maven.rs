@@ -129,3 +129,27 @@ fn path_safe_versions_are_single_url_segments() {
         assert!(!super::is_path_safe_version(version), "{version}");
     }
 }
+
+#[test]
+fn neoforge_aliases_keep_qualifiers_and_do_not_replace_the_published_offer() {
+    let target = MavenTarget::classify(LoaderKind::NeoForge, "1.20.1").unwrap();
+    let coordinate = "1.20.1-47.1.5-beta";
+    let published = target.builds(builds(&[coordinate]));
+    assert_eq!(
+        published.find("47.1.5-beta").unwrap().coordinate(),
+        coordinate
+    );
+    assert_eq!(published.find(coordinate).unwrap().coordinate(), coordinate);
+    assert!(published.find("47.1.5").is_none());
+    let offers = published.into_offers();
+    assert_eq!(offers[0].version, coordinate);
+    assert_eq!(offers[0].stable, Some(false));
+}
+
+#[test]
+fn numbered_neoforge_versions_do_not_accept_an_unqualified_suffix() {
+    let target = MavenTarget::classify(LoaderKind::NeoForge, "1.20.2").unwrap();
+    let published = target.builds(builds(&["20.2.93-beta"]));
+    assert!(published.find("beta").is_none());
+    assert!(published.find("20.2.93-beta").is_some());
+}

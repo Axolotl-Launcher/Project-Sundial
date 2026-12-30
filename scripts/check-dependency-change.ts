@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Requires a `## Dependency change` section in the pull request body when the
-// diff touches dependency manifests or adds deprecated allowances and patches.
-
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { collectPullRequestDiff, type AddedLine } from "./diff-lines.ts";
-import { stripHtmlComments } from "./check-pr-standard.ts";
+import { readMarkdown } from "./check-pr-standard.ts";
 
 export const DEPENDENCY_FILES = [
   "Cargo.toml",
@@ -37,17 +34,15 @@ export interface DependencyReport {
   readonly patchOverrides: boolean;
 }
 
-/// Returns the comment-free text of the `## Dependency change` section, or
-/// null when the heading is absent.
 export function dependencySection(body: string): string | null {
-  const lines = stripHtmlComments(body).split("\n");
+  const lines = readMarkdown(body).prose;
   const start = lines.findIndex((line) => SECTION_HEADING.test(line.trim()));
   if (start < 0) {
     return null;
   }
   const collected: string[] = [];
   for (const line of lines.slice(start + 1)) {
-    if (NEXT_HEADING.test(line)) {
+    if (NEXT_HEADING.test(line.trimStart())) {
       break;
     }
     collected.push(line);
@@ -150,7 +145,6 @@ function explains(section: string | null, keyword: string): boolean {
   return false;
 }
 
-/// Runs the dependency change gate over a pull request body and diff summary.
 export function checkDependencyChange(input: DependencyInput): DependencyReport {
   const problems: string[] = [];
   const dependencyFiles = input.files.filter((file) =>

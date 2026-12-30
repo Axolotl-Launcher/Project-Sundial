@@ -99,8 +99,11 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
-  [500-line code limit](scripts/check-file-length.ts). Program code must contain
-  no comments; express intent through names, types, and structure, and record
+  [500-line code limit](scripts/check-file-length.ts). Allow only mandatory SPDX
+  headers and machine-readable directives required by the build or a checker.
+  This includes `// no-trace: <reason>` with a concrete reason where the
+  instrumentation checker requires an exemption. Express intent through
+  names, types, and structure, and record
   rationale in commits, PRs, or documentation. Protect behavior with independent
   positive and negative tests instead of comments. This supersedes the earlier
   [comment policy](tests/tests/policy/comment_policy.rs) and the comment guidance

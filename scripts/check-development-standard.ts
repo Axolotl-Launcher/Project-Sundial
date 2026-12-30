@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { checklistSections, readMarkdown, STANDARD_PATH } from "./check-pr-standard.ts";
 
-export const STANDARD_PATH = ".agents/docs/development-standard.md";
+export { STANDARD_PATH };
 export const PR_TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 export const AGENTS_PATH = "AGENTS.md";
 export const LIFECYCLE_PATH = ".agents/docs/lifecycle.md";
@@ -11,7 +12,6 @@ export const LIFECYCLE_PATH = ".agents/docs/lifecycle.md";
 const MIN_ITEMS_PER_SECTION = 5;
 const GATE_REFERENCE = "development-standard.md";
 const CHECKED_ITEM = /^- \[[xX]\] /;
-const CHECKLIST_HEADING = /^##\s+(.+?)\s+checklist\s*$/;
 const GATE_LINE =
   /^- \[([ xX])\] Confirmed every item in the (.+?) checklist of \.agents\/docs\/development-standard\.md, or explained non-applicability in this PR$/;
 const STANDARD_LINK = /\]\([^)]*development-standard\.md\)/;
@@ -125,47 +125,8 @@ function read(root: string, path: string, problems: string[]): string | undefine
   }
 }
 
-function checklistNames(text: string): string[] {
-  const names: string[] = [];
-  for (const line of text.split("\n")) {
-    const match = CHECKLIST_HEADING.exec(line);
-    if (match !== null) {
-      names.push(match[1] ?? "");
-    }
-  }
-  return names;
-}
-
-function sectionBody(text: string, name: string): string | undefined {
-  const lines = text.split("\n");
-  const headingIndex = lines.findIndex((line) => {
-    const match = CHECKLIST_HEADING.exec(line);
-    return match !== null && (match[1] ?? "") === name;
-  });
-  if (headingIndex < 0) {
-    return undefined;
-  }
-  const body: string[] = [];
-  for (const line of lines.slice(headingIndex + 1)) {
-    if (line.startsWith("## ")) {
-      break;
-    }
-    body.push(line);
-  }
-  return body.join("\n");
-}
-
-function isChecklistItem(line: string): boolean {
-  return line.startsWith("- [ ] ");
-}
-
-function checkSection(name: string, body: string | undefined, problems: string[]): number {
-  if (body === undefined) {
-    problems.push(`${STANDARD_PATH}: missing \`## ${name} checklist\``);
-    return 0;
-  }
-  const lines = body.split("\n");
-  const items = lines.filter(isChecklistItem);
+function checkSection(name: string, lines: readonly string[], problems: string[]): number {
+  const items = lines.filter((line) => line.startsWith("- [ ] "));
   for (const line of lines.filter((candidate) => CHECKED_ITEM.test(candidate))) {
     problems.push(`${STANDARD_PATH}: keep checklist items unchecked: ${line.trim()}`);
   }
@@ -185,19 +146,27 @@ function checkStandardDocument(
   if (text === undefined) {
     return { checklists: 0, items: 0, headings: [] };
   }
+  const { prose } = readMarkdown(text);
+  const visible = prose.join("\n");
   for (const term of REQUIRED_TERMS) {
-    if (!text.includes(term)) {
+    if (!visible.includes(term)) {
       problems.push(`${STANDARD_PATH}: missing required term \`${term}\``);
     }
   }
-  const headings = checklistNames(text);
+  const sections = checklistSections(prose);
+  const headings = sections.map(({ name }) => name);
   if (headings.length === 0) {
     problems.push(`${STANDARD_PATH}: no \`## ... checklist\` headings found`);
     return { checklists: 0, items: 0, headings };
   }
   let items = 0;
-  for (const name of headings) {
-    items += checkSection(name, sectionBody(text, name), problems);
+  const seen = new Set<string>();
+  for (const { name, lines } of sections) {
+    if (seen.has(name)) {
+      problems.push(`${STANDARD_PATH}: duplicate checklist \`${name}\``);
+    }
+    seen.add(name);
+    items += checkSection(name, lines, problems);
   }
   return { checklists: headings.length, items, headings };
 }
@@ -209,7 +178,7 @@ function checkTemplate(root: string, headings: readonly string[], problems: stri
   }
   const seen = new Set<string>();
   let count = 0;
-  for (const line of text.split("\n")) {
+  for (const line of readMarkdown(text).prose) {
     if (!line.startsWith("- [") || !line.includes(GATE_REFERENCE)) {
       continue;
     }
@@ -246,7 +215,7 @@ function checkTemplate(root: string, headings: readonly string[], problems: stri
 
 function checkLink(root: string, path: string, problems: string[]): void {
   const text = read(root, path, problems);
-  if (text !== undefined && !STANDARD_LINK.test(text)) {
+  if (text !== undefined && !readMarkdown(text).prose.some((line) => STANDARD_LINK.test(line))) {
     problems.push(`${path}: missing link to ${STANDARD_PATH}`);
   }
 }
