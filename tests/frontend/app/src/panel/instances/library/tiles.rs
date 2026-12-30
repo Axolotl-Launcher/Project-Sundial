@@ -10,7 +10,7 @@ fn rounded_instance_covers_scroll_under_the_fixed_filters() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, _, mut window) = library_window(root.path(), &lifecycle);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     window.simulate_resize(size(px(950.), px(590.)));
     window.update(|w, cx| w.draw(cx).clear(cx));
     let cover = window.debug_bounds("tile-cover:Alpha").unwrap();

@@ -60,7 +60,7 @@ impl RootView {
             window,
             cx,
         );
-        (loaded && amount < 1. && !cx.reduce_motion())
+        (loaded && amount < 1. && !axlauncher_ui::mode::reduced_motion(cx))
             .then(|| (super::artwork_cache::Artwork::fallback(entry), 1. - amount))
     }
 

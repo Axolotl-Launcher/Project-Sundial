@@ -43,7 +43,14 @@ impl RootView {
             settings,
             modpacks,
             content,
+            mode,
         } = startup;
+        let motion_preference = loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::install_mode_runtime(cx, mode, motion_preference);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
@@ -72,6 +79,7 @@ impl RootView {
                 workspace_input,
                 profile_creation,
                 theme,
+                motion_preference,
                 game_language,
                 modpacks,
                 modpack_attempts,
@@ -165,6 +173,7 @@ impl RootView {
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
+            motion_preference: init.motion_preference,
             workspace_input: init.workspace_input,
             root_editing: false,
             accounts: init.accounts,

@@ -90,6 +90,20 @@ impl RootView {
             self.navigation_preferences = saved.navigation();
             self.apply_navigation_layout(cx);
         }
+        if previous.is_none_or(|snapshot| self.motion_preference == snapshot.motion_preference())
+            && self.motion_preference != saved.motion_preference()
+        {
+            self.motion_preference = saved.motion_preference();
+            axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
+        }
+        if previous.is_none_or(|snapshot| {
+            snapshot.memory() != saved.memory()
+                || snapshot.service_sources().fallen_proxy()
+                    != saved.service_sources().fallen_proxy()
+        }) {
+            #[cfg(feature = "dev-tools")]
+            self.invalidate_inspection();
+        }
     }
 
     fn apply_settings_snapshot(
@@ -159,6 +173,12 @@ impl RootView {
             .as_ref()
             .map(|settings| settings.theme())
             .unwrap_or_default();
+        self.motion_preference = self
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
         self.environment_feedback.clear();
         self.java
             .update(cx, |panel, cx| panel.reload(self.paths.clone(), cx));

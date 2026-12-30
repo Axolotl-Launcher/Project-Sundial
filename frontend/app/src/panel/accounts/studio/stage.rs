@@ -45,9 +45,9 @@ impl Studio {
         self.dirty = false;
         let skin = self.skin.clone();
         let equipment = self.equipment.clone();
-        self.advance_turn(cx.reduce_motion());
+        self.advance_turn(axlauncher_ui::mode::reduced_motion(cx));
         let orbit = self.orbit;
-        let animated = !cx.reduce_motion();
+        let animated = axlauncher_ui::mode::long_timers_enabled(cx);
         if animated {
             self.time += self.clock.elapsed().as_secs_f32().min(0.1);
         }

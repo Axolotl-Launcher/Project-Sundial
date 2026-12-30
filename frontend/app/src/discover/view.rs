@@ -143,7 +143,7 @@ impl Discover {
 
     fn change_page(&mut self, page: PageChange, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.pending_page = Some(page);
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             self.finish_page_change(window, cx);
         }
         cx.notify();

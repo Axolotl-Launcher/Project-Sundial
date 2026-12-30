@@ -18,7 +18,7 @@ fn screenshot_caption_animates_in_and_out_on_hover() {
     std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
     click(&mut window, "navigate-screenshots");
     wait_for_thumbnails(&mut window, &view, THUMBNAIL_PAIR);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let card = window.debug_bounds("screenshot:Frame.png").unwrap();
     let outside = window.debug_bounds("page-title").unwrap().center();
     let sample = |window: &mut VisualTestContext| {
@@ -82,7 +82,9 @@ fn screenshot_details_follow_the_pointer_in_reduced_motion_and_expire_in_the_gap
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     open_two_thumbnails(&app, &view, &mut window);
-    app.update(|cx| cx.set_reduce_motion(true));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+    });
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));
@@ -117,7 +119,7 @@ fn screenshot_hover_passes_between_thumbnails_without_another_wait() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     open_two_thumbnails(&app, &view, &mut window);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let sample = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));
@@ -164,7 +166,7 @@ fn screenshot_caption_slides_and_reverses_while_images_zoom_in_place() {
     open_two_thumbnails(&app, &view, &mut window);
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     wait_for_thumbnails(&mut window, &view, THUMBNAIL_PAIR);
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
@@ -210,15 +212,16 @@ fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     open_two_thumbnails(&app, &view, &mut window);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let sample = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));
         window.debug_bounds("thumbnail-0").unwrap()
     };
+    let outside = window.debug_bounds("page-title").unwrap().center();
+    window.simulate_mouse_move(outside, None, Modifiers::default());
     let first = sample(&mut window, 0);
     let next = window.debug_bounds("thumbnail-1").unwrap();
-    let outside = window.debug_bounds("page-title").unwrap().center();
     window.simulate_mouse_move(first.center(), None, Modifiers::default());
     sample(&mut window, 0);
     assert_eq!(sample(&mut window, 400), first);
@@ -239,7 +242,9 @@ fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     let leaving = sample(&mut window, 50);
     assert!(first.size.width < leaving.size.width && leaving.size.width < enlarged.size.width);
     assert_eq!(sample(&mut window, 160), first);
-    app.update(|cx| cx.set_reduce_motion(true));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+    });
     window.simulate_mouse_move(first.center(), None, Modifiers::default());
     sample(&mut window, 0);
     assert_eq!(sample(&mut window, 800), first);
@@ -271,7 +276,7 @@ fn screenshot_hover_details_fit_below_the_image_and_open_the_right_preview() {
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
     wait_for_thumbnails(&mut window, &view, &["thumbnail-3"]);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));

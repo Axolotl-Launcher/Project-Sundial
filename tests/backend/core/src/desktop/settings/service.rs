@@ -197,6 +197,7 @@ fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
     let unchanged = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: None,
         navigation: None,
+        motion_preference: None,
         default_game_language: None,
     }))
     .unwrap();
@@ -228,6 +229,7 @@ fn invalid_language_does_not_partially_save_navigation() {
     let error = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: Some(ThemeChoice::Light),
         navigation: Some(navigation),
+        motion_preference: None,
         default_game_language: Some("invalid!".into()),
     }))
     .unwrap_err();
@@ -320,6 +322,7 @@ fn environment_and_source_commands_commit_once() {
     let commit = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: Some(ThemeChoice::Light),
         navigation: Some(navigation),
+        motion_preference: None,
         default_game_language: Some("ja_jp".into()),
     }))
     .unwrap()
@@ -475,3 +478,6 @@ fn a_quarantined_document_is_reported_as_a_view_origin() {
         SettingsOriginView::Quarantined { .. }
     ));
 }
+
+#[path = "service/motion.rs"]
+mod motion;

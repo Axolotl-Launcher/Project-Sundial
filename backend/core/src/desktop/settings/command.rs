@@ -18,8 +18,8 @@ use axlauncher_state::SettingsChange;
 
 use super::super::instance_settings::EditError;
 use super::{
-    DownloadSource, GlobalHeap, LauncherLanguage, NavigationPreferences, SettingsSnapshot,
-    SourcePreference, ThemeChoice,
+    DownloadSource, GlobalHeap, LauncherLanguage, MotionPreference, NavigationPreferences,
+    SettingsSnapshot, SourcePreference, ThemeChoice,
 };
 
 const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
@@ -121,6 +121,7 @@ pub enum SettingsChangeView {
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -134,6 +135,7 @@ pub enum SettingsChangeView {
     Environment {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
@@ -147,6 +149,7 @@ pub enum SettingsRequest {
     AddMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -159,6 +162,7 @@ pub enum SettingsRequest {
     Environment {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
@@ -288,6 +292,10 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::Theme(*theme),
             SettingsChange::Theme(*theme),
         )),
+        SettingsRequest::MotionPreference(preference) => Ok(single(
+            SettingsChangeView::MotionPreference(*preference),
+            SettingsChange::MotionPreference(*preference),
+        )),
         SettingsRequest::LauncherLanguage(language) => Ok(single(
             SettingsChangeView::LauncherLanguage(*language),
             SettingsChange::LauncherLanguage(*language),
@@ -312,9 +320,14 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::Environment {
             theme,
             navigation,
+            motion_preference,
             default_game_language,
-        } => environment(*theme, *navigation, default_game_language.as_deref()),
-    }
+        } => environment(
+            *theme,
+            *navigation,
+            *motion_preference,
+            default_game_language.as_deref(),
+        ),
 }
 
 fn root(view: SettingsChangeView, change: super::roots::RootChange) -> PreparedSettings {
@@ -350,17 +363,21 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
 fn environment(
     theme: Option<ThemeChoice>,
     navigation: Option<NavigationPreferences>,
+    motion_preference: Option<MotionPreference>,
     default_game_language: Option<&str>,
 ) -> Result<PreparedSettings, SettingsCommandError> {
     let language = default_game_language
         .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
         .transpose()?;
-    let mut changes = Vec::with_capacity(3);
+    let mut changes = Vec::with_capacity(4);
     if let Some(theme) = theme {
         changes.push(SettingsChange::Theme(theme));
     }
     if let Some(navigation) = navigation {
         changes.push(SettingsChange::Navigation(navigation));
+    }
+    if let Some(preference) = motion_preference {
+        changes.push(SettingsChange::MotionPreference(preference));
     }
     if let Some(language) = &language {
         changes.push(SettingsChange::DefaultGameLanguage(language.clone()));
@@ -369,6 +386,7 @@ fn environment(
         view: SettingsChangeView::Environment {
             theme,
             navigation,
+            motion_preference,
             default_game_language: language,
         },
         mutation: SettingsMutation::Changes(changes),

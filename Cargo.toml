@@ -51,6 +51,7 @@ members = [
   "shared/attributes",
   "shared/i18n",
   "shared/lab-minecraft",
+  "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
   "tests",
@@ -199,6 +200,7 @@ axlauncher_loader = { path = "backend/owners/installation/loader" }
 axlauncher_mc_version = { path = "backend/owners/minecraft/version" }
 axlauncher_minecraft_instances = { path = "backend/owners/minecraft/instances" }
 axlauncher_mod_metadata = { path = "backend/owners/content/mod_metadata" }
+axlauncher_mode = { path = "shared/mode" }
 axlauncher_modpack = { path = "backend/owners/modpack" }
 axlauncher_multiplayer = { path = "backend/owners/minecraft/multiplayer" }
 axlauncher_network = { path = "backend/owners/network" }

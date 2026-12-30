@@ -51,7 +51,7 @@ const DISPLAY_NAME: &str = "Axolotl 2";
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
 #[cfg(test)]
-pub(crate) use tests::{commit_profile_rename, scan_instances};
+pub(crate) use tests::{commit_profile_rename, enable_standard_balanced_motion, scan_instances};
 
 pub(crate) struct Startup {
     pub(crate) palette: Palette,
@@ -61,6 +61,7 @@ pub(crate) struct Startup {
     pub(crate) settings: Option<SettingsClient>,
     pub(crate) modpacks: ModpackClient,
     pub(crate) content: ContentClient,
+    pub(crate) mode: axlauncher_mode::ModeSource,
 }
 
 impl Startup {
@@ -79,6 +80,7 @@ impl Startup {
             settings: snapshot.settings,
             modpacks: snapshot.modpacks,
             content: snapshot.content,
+            mode: snapshot.mode,
         }
     }
 }

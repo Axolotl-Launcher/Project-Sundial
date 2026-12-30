@@ -23,6 +23,7 @@ use super::instance_model::{InstanceDiscovery, InstanceRoot};
 use super::modpacks::ModpackClient;
 use super::settings::{SettingsClient, SettingsOriginView, SettingsSnapshot, WorkspaceAction};
 use super::workspace_relocation::WorkspaceRelocationClient;
+use axlauncher_mode::{Mode, ModeSource};
 
 const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 #[path = "desktop/bootstrap/maintenance.rs"]
@@ -64,6 +65,7 @@ pub struct StartupSnapshot {
     pub content: ContentClient,
     pub drivers: DesktopDrivers,
     pub relocation: Option<WorkspaceRelocationClient>,
+    pub mode: ModeSource,
 }
 
 fn load_startup(paths: DataDir) -> StartupState {
@@ -302,6 +304,7 @@ pub(crate) fn initialize(
                 drivers: events.session_drivers(),
                 events,
                 relocation: Some(relocation),
+                mode: ModeSource::new(Mode::Performance),
             };
         }
         None => load_workspace(paths.clone(), settings),
@@ -391,6 +394,7 @@ fn finish_startup(
         modpacks,
         content,
         relocation: None,
+        mode: ModeSource::new(Mode::Performance),
     }
 }
 

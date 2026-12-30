@@ -72,10 +72,10 @@ impl Fly {
         cx: &mut Context<'_, Self>,
     ) {
         self.scene = Some(scene);
-        if self
-            .flight
-            .present(depth, cx.reduce_motion() || self.failed.is_some())
-            || (self.awaiting_frame() && pixels.is_some())
+        if self.flight.present(
+            depth,
+            axlauncher_ui::mode::reduced_motion(cx) || self.failed.is_some(),
+        ) || (self.awaiting_frame() && pixels.is_some())
         {
             cx.emit(FrameChanged);
         }

@@ -30,6 +30,7 @@ fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> 
     loaded.paths = None;
     crate::Startup {
         palette: axlauncher_ui::Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), None),
         loaded,
         settings: None,
@@ -71,7 +72,17 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
         })
     });
     for escape in [false, true] {
-        app.update(|cx| cx.set_reduce_motion(!escape));
+        app.update(|cx| {
+            axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
+            axlauncher_ui::mode::set_motion_preference(
+                cx,
+                if escape {
+                    axlauncher_mode::MotionPreference::Standard
+                } else {
+                    axlauncher_mode::MotionPreference::Reduced
+                },
+            );
+        });
         panel.update(&mut window, |_, cx| {
             let project = ProjectRef::new(Platform::Modrinth, "example");
             cx.emit(OpenContentProject(project));

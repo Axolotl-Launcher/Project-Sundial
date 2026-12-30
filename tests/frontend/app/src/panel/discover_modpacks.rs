@@ -32,6 +32,7 @@ fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
     let events = lifecycle.events();
     let startup = crate::Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         loaded: crate::Loaded {
             paths: None,
             settings: None,

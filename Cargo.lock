@@ -910,6 +910,7 @@ dependencies = [
  "axlauncher_mc_version",
  "axlauncher_minecraft_instances",
  "axlauncher_mod_metadata",
+ "axlauncher_mode",
  "axlauncher_modpack",
  "axlauncher_multiplayer",
  "axlauncher_network",
@@ -1013,6 +1014,7 @@ dependencies = [
  "axlauncher_i18n",
  "axlauncher_lab",
  "axlauncher_launch",
+ "axlauncher_mode",
  "axlauncher_render",
  "axlauncher_scheduler",
  "axlauncher_state",
@@ -1287,6 +1289,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_mode"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "axlauncher_modpack"
 version = "0.1.0"
 dependencies = [
@@ -1508,6 +1517,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
+ "axlauncher_mode",
  "axlauncher_storage",
  "dunce",
  "serde",
@@ -1569,6 +1579,7 @@ dependencies = [
 name = "axlauncher_ui"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_mode",
  "gpui-component",
  "gpui-kit",
  "image",

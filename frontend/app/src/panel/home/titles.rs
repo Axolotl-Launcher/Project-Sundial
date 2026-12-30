@@ -288,7 +288,7 @@ impl Frame {
         cx: &axlauncher_ui::App,
     ) -> Div {
         let focus = (1. - distance.abs()).max(0.);
-        let blur = if keep_sharp || cx.reduce_motion() {
+        let blur = if keep_sharp || axlauncher_ui::mode::reduced_motion(cx) {
             0.
         } else {
             (0.08 * (1. - self.reveal)).max(depth * 0.05)
