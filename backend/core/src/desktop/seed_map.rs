@@ -18,6 +18,7 @@ pub use axlauncher_seed_map::{
 };
 
 /// Recompile at the selected version before replacing the active map.
+// no-trace: both paths use the seed map owner's single data pack query.
 pub async fn add_data_pack(
     root: &DataRoot,
     packs: Option<&DataPacks>,
@@ -32,6 +33,7 @@ pub async fn add_data_pack(
     }
 }
 
+// no-trace: the imported world owns the query across file selection and worker calls.
 pub async fn world_data_packs(
     root: &DataRoot,
     folder: &Path,
@@ -48,6 +50,7 @@ impl Renderer {
         axlauncher_seed_map::Renderer::acquire(lane).map(Self)
     }
 
+    // no-trace: passes the shared snapshot to the renderer without starting a query.
     pub fn with_data_packs(self, packs: Option<Arc<DataPacks>>) -> Self {
         Self(self.0.with_data_packs(packs))
     }

@@ -16,6 +16,7 @@ macro_rules! layers {
         impl Feature {
             pub const ALL: [Self; 27] = [$(Self::$name,)+];
 
+            // no-trace: compile-time mapping from a feature to its worker bit.
             pub const fn mask(self) -> u32 {
                 match self {
                     $(Self::$name => 1 << $bit,)+
@@ -100,12 +101,15 @@ impl Feature {
 pub struct Layers(pub(super) u32);
 
 impl Layers {
+    // no-trace: reads a bit in the local layer mask.
     pub fn contains(self, feature: Feature) -> bool {
         self.0 & feature.mask() != 0
     }
+    // no-trace: flips a local bit without sending a marker request.
     pub fn toggle(&mut self, feature: Feature) {
         self.0 ^= feature.mask();
     }
+    // no-trace: edits the caller's mask while assembling a single query.
     pub fn set(&mut self, feature: Feature, on: bool) {
         if on {
             self.0 |= feature.mask();
@@ -117,6 +121,7 @@ impl Layers {
         self.0.count_ones()
     }
     /// Keeps the selected features whose markers remain readable at scale.
+    // no-trace: a scale filter computed inside the tile or marker query.
     pub fn at_scale(self, scale: i32) -> Self {
         let visible = Feature::ALL
             .into_iter()

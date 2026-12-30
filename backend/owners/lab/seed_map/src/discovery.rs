@@ -40,15 +40,14 @@ pub fn contains([min, max]: Rect, [x, z]: [i32; 2]) -> bool {
 
 impl Renderer {
     /// Advance the caller's search by a single region.
+    // no-trace: NearbySearch keeps one query open across all region scans.
     pub async fn scan_nearby(
         &self,
         root: &DataDir,
         world: World,
         search: &mut NearbySearch,
     ) -> Result<(), QueryError> {
-        search
-            .scan(&self.0, root, world, self.snapshot(world)?)
-            .await
+        search.scan(self, root, world).await
     }
 
     /// Starts of `kinds` in one discovery region that fall inside `rect`.
@@ -65,19 +64,11 @@ impl Renderer {
             layers.set(kind, true);
         }
         let world = world.with_layers(layers);
-        let snapshot = self.snapshot(world)?;
         let query = Query::start("seed_map.structures_in");
-        let markers = super::query_markers(
-            &self.0,
-            root,
-            world,
-            region,
-            kinds,
-            snapshot,
-            Some(&query.scope),
-        )
-        .await;
-        let mut markers = query.resolve(markers.map_err(QueryError::from))?;
+        let markers = self
+            .query_markers(root, world, region, kinds, &query.scope)
+            .await;
+        let mut markers = query.record_outcome(markers, |error| error.into())?;
         markers.retain(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at));
         Ok(markers)
     }

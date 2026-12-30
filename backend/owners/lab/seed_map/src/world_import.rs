@@ -5,7 +5,8 @@
 
 use super::{
     VERSIONS,
-    data_packs::{self, DataPacks, SavedGenerator},
+    data_packs::{self, DataPacks, PackResult, SavedGenerator, invalid_input},
+    query::{Query, QueryError},
 };
 use axlauncher_attributes::compat;
 use axlauncher_storage::{DataDir, ManagedFile};
@@ -197,6 +198,11 @@ fn version_of(data: &LevelData) -> Option<&'static str> {
 
 /// Blocking read of `level.dat`; call from a background task.
 pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
+    let query = Query::start("seed_map.read_world");
+    query.record_outcome(read_world_metadata(folder), |_| QueryError::InvalidInput)
+}
+
+fn read_world_metadata(folder: &Path) -> io::Result<ImportedWorld> {
     let Level { mut data } = read_nbt(&ManagedFile::WorldLevelData.path(folder))?;
     let (old_seed, old_large_biomes) = legacy_settings(&data);
     let mut settings = data.settings.take().unwrap_or_default();
@@ -261,13 +267,26 @@ impl ImportedWorld {
         root: &DataDir,
         folder: &Path,
     ) -> Result<Option<Arc<DataPacks>>, String> {
-        let paths = enabled_paths(folder, &self.enabled).map_err(|e| e.to_string())?;
+        let query = Query::start("seed_map.data_packs");
+        let result = self.load_enabled(root, folder, &query).await;
+        query
+            .record_outcome(result, |(kind, _)| *kind)
+            .map_err(|(_, message)| message)
+    }
+
+    async fn load_enabled(
+        &self,
+        root: &DataDir,
+        folder: &Path,
+        query: &Query,
+    ) -> PackResult<Option<Arc<DataPacks>>> {
+        let paths = enabled_paths(folder, &self.enabled).map_err(invalid_input)?;
         if paths.is_empty() && self.generator.dimensions.is_none() {
             return Ok(None);
         }
         let version = self
             .version
-            .ok_or("Cannot resolve the data pack version of this world")?;
+            .ok_or_else(|| invalid_input("Cannot resolve the data pack version of this world"))?;
         if super::version_code(version).is_some_and(|code| code < 11800) {
             return Ok(None);
         }
@@ -277,6 +296,7 @@ impl ImportedWorld {
             version,
             self.large_biomes,
             self.generator.clone(),
+            query,
         )
         .await
     }

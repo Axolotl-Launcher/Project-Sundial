@@ -5,9 +5,8 @@
 
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
 use crate::{
-    DataDir, Layers, WORLD_LIMIT, World,
+    DataDir, Layers, Renderer, WORLD_LIMIT, World,
     query::{Query, QueryError},
-    query_markers,
 };
 
 /// Search radii in blocks offered by the nearby structure picker.
@@ -31,10 +30,9 @@ impl NearbySearch {
     /// the observation even when the view closes between worker calls.
     pub(super) async fn scan(
         &mut self,
-        worker: &axlauncher_worker::seed_map::Renderer,
+        renderer: &Renderer,
         root: &DataDir,
         world: World,
-        snapshot: Option<&axlauncher_worker::seed_map::PackSnapshot>,
     ) -> Result<(), QueryError> {
         let Some(region) = self.next_region() else {
             return Ok(());
@@ -44,16 +42,15 @@ impl NearbySearch {
         let query = self
             .operation
             .get_or_insert_with(|| Query::start("seed_map.nearby"));
-        let markers = query_markers(
-            worker,
-            root,
-            world.with_layers(layers),
-            region,
-            &[self.kind],
-            snapshot,
-            Some(&query.scope),
-        )
-        .await;
+        let markers = renderer
+            .query_markers(
+                root,
+                world.with_layers(layers),
+                region,
+                &[self.kind],
+                &query.scope,
+            )
+            .await;
         let result = markers
             .map(|hits| self.accept(&hits))
             .map_err(QueryError::from);
