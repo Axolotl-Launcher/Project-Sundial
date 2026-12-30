@@ -119,6 +119,22 @@ the query. Replacing it drains old tiles and cancels discovery before
 using the new profile's IDs. See the [native contract](../../../../vendor/cubiomes/docs/datapacks.md)
 for registry precedence, climate support and accuracy limits.
 
+### Import and worker lifetime
+
+The importer keeps each indexed archive open until it finishes reading
+the selected entries. This prevents a replacement file at the same path
+from supplying different data after indexing. Only active layers contribute
+to the snapshot. A pack can replace a vanilla starting template without
+supplying a new structure definition. When a structure set changes, cubiomes
+uses its new dimension and spacing and skips the old set in the vanilla pass.
+
+A worker receives the snapshot in memory. The 16 MiB message limit leaves
+room for the tile request and trace metadata alongside a 12 MiB snapshot.
+The worker installs a replacement only after compilation succeeds. A search
+shares one query across regions, including retries after a worker restarts.
+On Windows, the MinGW build links its threading runtime into the worker DLL
+so the launcher can load it without an installed MinGW toolchain.
+
 ## Updating the engine and resources
 
 1. Integrate upstream changes in [Axolotl-Launcher/cubiomes](https://github.com/Axolotl-Launcher/cubiomes)

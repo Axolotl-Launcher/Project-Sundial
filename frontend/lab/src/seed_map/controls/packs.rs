@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the pack stack next to the version summary without adding another map row.
-
 use super::{SeedMap, data_packs::Input};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;

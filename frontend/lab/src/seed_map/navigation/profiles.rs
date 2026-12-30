@@ -10,7 +10,6 @@ use axlauncher_core::desktop::seed_map::{
 use axlauncher_ui::{App, AppContext, Context, Task};
 use std::collections::HashMap;
 
-/// A pending profile build leaves the last valid registry on screen.
 #[derive(Default)]
 pub(super) struct PackState {
     pub(super) active: ActivePacks,

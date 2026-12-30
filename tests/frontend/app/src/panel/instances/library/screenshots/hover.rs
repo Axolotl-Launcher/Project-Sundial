@@ -150,7 +150,6 @@ fn screenshot_caption_slides_and_reverses_while_images_zoom_in_place() {
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
     app.update(|cx| cx.set_reduce_motion(false));
-    // Sorting can reassign both slots and request fresh thumbnails.
     wait_for_both_thumbnails(&mut window);
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));

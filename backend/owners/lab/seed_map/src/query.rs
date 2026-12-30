@@ -57,7 +57,6 @@ impl Query {
         self.record_outcome(result, |&error| error)
     }
 
-    /// Keep the caller's error intact while reporting only its bounded category.
     pub(super) fn record_outcome<T, E>(
         self,
         result: Result<T, E>,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Decode only the bounds and named anchors needed by a starting pool.
-
 use super::{Layer, MAX_TEMPLATE_NBT_BYTES, bounded, invalid};
 use flate2::read::GzDecoder;
 use serde::Deserialize;
@@ -31,7 +29,6 @@ struct Jigsaw {
 }
 
 pub(super) fn template(bytes: Vec<u8>, named: bool, budget: &mut usize) -> io::Result<Value> {
-    // A small gzip file can describe a large volume of repeated block records.
     let limit = (*budget).min(MAX_TEMPLATE_NBT_BYTES);
     let raw = if bytes.starts_with(&[0x1f, 0x8b]) {
         bounded(GzDecoder::new(&bytes[..]), limit)?
@@ -62,8 +59,6 @@ fn path(id: &str, registry: &str, extension: &str) -> String {
     format!("data/{ns}/{registry}/{id}.{extension}")
 }
 
-// Replacing a starting pool does not require a structure JSON in the
-// same pack. Only these vanilla pools can be roots in the native engine.
 fn vanilla_root(key: &str) -> Option<bool> {
     let name = key
         .strip_prefix("data/minecraft/worldgen/template_pool/")?
@@ -80,8 +75,6 @@ fn vanilla_root(key: &str) -> Option<bool> {
     }
 }
 
-// Only load vanilla start templates here. A pack may replace their NBT
-// without defining a pool or structure of its own.
 fn builtin_template(name: &str) -> Option<bool> {
     match name {
         "bastion/units/air_base"
@@ -106,7 +99,6 @@ pub(super) fn roots<'a>(
     registry: &str,
     templates: impl Iterator<Item = &'a String>,
 ) -> BTreeMap<String, bool> {
-    // Only the highest-priority definition of a structure or pool is active.
     let active: BTreeMap<_, _> = layers.iter().flatten().collect();
     let mut pools = BTreeMap::<String, bool>::new();
     for (key, value) in &active {

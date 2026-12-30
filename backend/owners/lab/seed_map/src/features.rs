@@ -3,8 +3,6 @@
 
 //! Map features as engine bit flags, and the set of layers a map draws.
 
-// Keep the worker mask, reverse lookup and toolbar order in one table.
-// Data pack entries share one layer, with a profile-local index on each point.
 macro_rules! layers {
     ($($name:ident = $bit:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

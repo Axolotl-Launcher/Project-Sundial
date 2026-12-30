@@ -21,7 +21,6 @@ const ROWS: usize = 3;
 const SLOTS_PER_ROW: usize = 9;
 const CARD_WIDTH: f32 = 272.;
 const INSET: f32 = 8.;
-/// Preferred gap in logical pixels from the hovered pin to its preview card.
 const LEADER_LENGTH: f32 = 18.;
 const SLOT: f32 = 26.;
 const SLOT_ICON: f32 = 24.;
@@ -224,7 +223,6 @@ struct Callout {
 }
 
 impl Callout {
-    /// Measure the actual text and inventory again when an asynchronous loot result arrives.
     fn layout(
         hover: PinHit,
         preview: Bounds<Pixels>,
@@ -339,7 +337,6 @@ fn card_bounds(
     Bounds::new(origin.clamp(&area.origin, &last.max(&area.origin)), card)
 }
 
-/// Start at the outline and tuck the far end under the card, clear of its rounded corners.
 fn connector(
     hover: PinHit,
     pin: Point<Pixels>,

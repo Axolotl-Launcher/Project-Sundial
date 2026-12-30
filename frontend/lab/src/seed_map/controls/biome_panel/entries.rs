@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolve the dimension for a selection and show extra biomes by registry ID.
-
 use super::{super::Dimension, SeedMap};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;

@@ -213,7 +213,6 @@ fn archaeology(
 }
 
 fn camps(renderer: &Renderer, data: &DataRoot, world: World) {
-    // Tent 8 is in forest even though its chunk origin is in taiga.
     let marker = Marker {
         kind: Feature::AbandonedCamp,
         at: [2976, -1152],

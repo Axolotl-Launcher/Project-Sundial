@@ -26,8 +26,6 @@ pub struct NearbySearch {
 }
 
 impl Renderer {
-    /// Advance one region. The plan owns the query so dropping it between
-    /// worker calls still records cancellation.
     pub async fn scan_nearby(
         &self,
         root: &DataDir,

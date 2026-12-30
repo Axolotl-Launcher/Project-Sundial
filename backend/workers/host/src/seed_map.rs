@@ -44,7 +44,6 @@ pub(crate) fn reap() {
     }
 }
 
-/// An immutable snapshot. Workers cache the last key they successfully compiled.
 pub struct PackSnapshot {
     key: i32,
     contents: serde_json::Value,
@@ -67,7 +66,6 @@ pub struct Tile {
     pub flags: i32,
     pub feature: u32,
     pub markers_only: bool,
-    /// Narrow a discovery request while keeping the whole weighted set in the draw.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pack_structure: Option<u16>,
     pub version: i32,
@@ -161,7 +159,6 @@ impl Renderer {
         }
     }
 
-    /// Load and validate a snapshot before changing any map state.
     pub async fn prepare_pack(
         &self,
         data: &DataDir,
@@ -237,8 +234,6 @@ impl Renderer {
             snapshot: None,
         };
         let mut reply = self.tile_request(data, &command, parent).await?;
-        // A lane can restart or switch between two maps at any point.
-        // Resend the resources and the tile in one atomic request.
         if let Some(pack) = pack
             && matches!(&reply, Reply::Result { result } if result["need_pack"] == true)
         {

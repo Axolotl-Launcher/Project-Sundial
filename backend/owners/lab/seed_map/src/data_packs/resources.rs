@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Index packs in place. Archive entries never become filesystem paths.
-//! Only the templates reachable from a start pool need NBT metadata.
-
 mod source;
 mod templates;
 
@@ -19,19 +16,12 @@ use std::{
 use templates::{roots, template};
 
 const MIB: usize = 1024 * 1024;
-/// Maximum number of enabled data packs per map.
 const MAX_PACKS: usize = 64;
-/// Maximum number of version-specific overlays declared by one data pack.
 const MAX_OVERLAYS: usize = 64;
-/// Maximum number of resource layers accepted by a native profile.
 const MAX_LAYERS: usize = 256;
-/// Maximum file size of one world generation resource before inner gzip decoding.
 const MAX_ENTRY_BYTES: usize = 8 * MIB;
-/// Maximum uncompressed size of a single starting template.
 const MAX_TEMPLATE_NBT_BYTES: usize = 32 * MIB;
-/// Total byte budget for JSON resources across active layers.
 const MAX_JSON_BYTES: usize = 32 * MIB;
-/// Total uncompressed byte budget for structure start templates.
 const MAX_TEMPLATE_BYTES: usize = 192 * MIB;
 
 const REGISTRIES: &[&str] = &[
@@ -120,8 +110,6 @@ pub(super) struct Index<'a> {
     budget: usize,
 }
 
-// Hold the indexed archives open so the selected entries come from the same
-// files as their metadata. Only format selectors go to cubiomes.
 pub(super) fn index(
     paths: &[PathBuf],
     version: i32,

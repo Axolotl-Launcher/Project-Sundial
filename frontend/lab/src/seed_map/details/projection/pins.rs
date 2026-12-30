@@ -38,7 +38,6 @@ impl PinHit {
         if self.selected { 10 } else { 5 }
     }
 
-    /// Distance to the centre in the pin's diamond or square coordinates.
     pub fn extent(self, dx: f32, dy: f32) -> f32 {
         match self.target {
             Target::Landmark(_) => dx.abs() + dy.abs(),

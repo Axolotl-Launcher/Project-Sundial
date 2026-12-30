@@ -279,7 +279,6 @@ impl Renderer {
             .map_err(InvalidSlice::Engine)
     }
 
-    /// Associate this batch with an immutable snapshot shared by map and discovery jobs.
     // no-trace: only assigns a shared snapshot to the batch.
     pub fn with_data_packs(mut self, packs: Option<Arc<DataPacks>>) -> Self {
         self.1 = packs;

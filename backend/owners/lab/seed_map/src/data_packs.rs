@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Read-only inputs for the cubiomes registry. Only the worker interprets
-//! climate parameters, biome tags and structure placement.
-
 mod resources;
 
 use super::{
@@ -40,7 +37,6 @@ struct Catalog {
     warnings: u32,
 }
 
-/// An imported world can have a more precise data version than the map selector.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct SavedGenerator {
     pub data_version: Option<i32>,
@@ -48,7 +44,6 @@ pub(super) struct SavedGenerator {
 }
 
 impl SavedGenerator {
-    // These patch releases changed the overlay format within one engine preset.
     pub(super) fn resource_version(&self, version: i32) -> i32 {
         match (version, self.data_version) {
             (12106, Some(4438..4554)) => 12107,
@@ -59,7 +54,6 @@ impl SavedGenerator {
     }
 }
 
-/// The snapshot and its numeric IDs must always be installed together.
 pub struct DataPacks {
     paths: Vec<PathBuf>,
     saved: SavedGenerator,
@@ -84,7 +78,6 @@ impl DataPacks {
         self.catalog.structures.iter().any(|s| s.dimensions != 0)
     }
 
-    /// Includes vanilla IDs still reachable from each dimension's biome source.
     // no-trace: tests a single bit in the cached biome table.
     pub fn possible(&self, id: u8, dimension: Dimension) -> bool {
         self.catalog
@@ -136,7 +129,6 @@ impl DataPacks {
         }
     }
 
-    /// These correspond to DataPackWarnings in cubiomes/datapack.h.
     // no-trace: reads the prediction flags from the import result.
     pub fn estimated(&self) -> bool {
         self.catalog.warnings & 3 != 0
@@ -154,8 +146,6 @@ impl DataPacks {
             .map(|path| path.file_name().unwrap_or_default().to_string_lossy())
     }
 
-    /// Re-read the stack in order. Adding the same pack again promotes it
-    /// to highest priority without duplicating its additive biome tags.
     pub async fn add(&self, root: &DataDir, path: PathBuf) -> Result<Arc<Self>, String> {
         let query = Query::start("seed_map.data_packs");
         let mut paths = self.paths.clone();
@@ -196,7 +186,6 @@ pub(super) fn invalid_input(reason: impl ToString) -> (QueryError, String) {
     (QueryError::InvalidInput, reason.to_string())
 }
 
-// An empty selection is normal for a world but rejects a manual import.
 fn require_pack(
     query: Query,
     result: PackResult<Option<Arc<DataPacks>>>,
@@ -209,8 +198,6 @@ fn require_pack(
         .map_err(|(_, message)| message)
 }
 
-/// Load in increasing priority order. This includes archive and worker I/O,
-/// so callers should run the future on a background executor.
 pub async fn load(
     root: &DataDir,
     paths: &[PathBuf],

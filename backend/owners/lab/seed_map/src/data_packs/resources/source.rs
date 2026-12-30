@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded, read-only access to local folders and ZIP or JAR entries.
-
 use super::{MAX_ENTRY_BYTES, MIB, invalid};
 use serde_json::Value;
 use std::{
@@ -13,13 +11,9 @@ use std::{
 };
 use zip::ZipArchive;
 
-/// Maximum number of directory and archive entries indexed across enabled packs.
 const MAX_FILES: usize = 65_536;
-/// Maximum nesting depth when walking a data pack directory.
 const MAX_FOLDER_DEPTH: usize = 32;
-/// Maximum byte length of a relative data pack path.
 const MAX_PATH_BYTES: usize = 512;
-/// Maximum on-disk size of one seed map data pack archive.
 const MAX_ARCHIVE_BYTES: usize = 256 * MIB;
 
 pub(super) enum Source {

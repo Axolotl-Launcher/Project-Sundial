@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Use the same snapshot for tiles, marker-only queries and a second worker lane.
-
 use super::run;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -177,7 +175,6 @@ fn override_temperature(
 }
 
 fn nether_markers(data: &DataRoot, base: &DataPacks, renderer: &Renderer) {
-    // Sample the quadrant west of the origin. Region coordinates are in blocks.
     let region = Region { x: -1024, ..REGION };
     let world = World::new("12345", "26.4", Dimension::Nether, 64).unwrap();
     let mut layers = Layers::default();
@@ -286,8 +283,6 @@ fn other_dimensions(data: &DataRoot, base: &DataPacks) {
     }
 }
 
-// A replacement set is enumerated by the native pack engine, even when its
-// namespace is minecraft and the old vanilla config is Overworld-only.
 fn relocated_pyramids(data: &DataRoot) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -351,8 +346,8 @@ pub(super) fn verify(data: &DataRoot) {
     assert!(!packs.estimated() && !packs.incomplete());
     assert_eq!(packs.biomes(Dimension::Overworld).count(), 2);
     assert_eq!(packs.biomes(Dimension::Nether).count(), 0);
-    assert!(packs.possible(1, Dimension::Overworld)); // plains
-    assert!(!packs.possible(4, Dimension::Overworld)); // forest
+    assert!(packs.possible(1, Dimension::Overworld));
+    assert!(!packs.possible(4, Dimension::Overworld));
     let frost = packs
         .placed_biomes()
         .find(|b| b.name == "demo:frost")

@@ -33,7 +33,6 @@ pub struct ImportedWorld {
     generator: SavedGenerator,
 }
 
-/// Earliest data version for each supported generator preset, newest first.
 const DATA_VERSIONS: &[(i32, &str)] = &[
     (5136, "26.4"),
     (5023, "26.3"),
@@ -261,7 +260,6 @@ fn enabled_paths(folder: &Path, enabled: &[String]) -> io::Result<Vec<PathBuf>> 
 }
 
 impl ImportedWorld {
-    /// Honor the saved file order. Disabled or merely installed packs are ignored.
     pub async fn data_packs(
         &self,
         root: &DataDir,

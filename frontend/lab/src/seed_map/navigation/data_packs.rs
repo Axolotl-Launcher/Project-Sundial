@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! File selection and lifetime of the map's current registry.
-
 use super::{ActivePacks, Edition, Feature, SeedMap, layouts::MapLayouts, visits::Visits};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
@@ -192,7 +190,6 @@ impl SeedMap {
         }
     }
 
-    /// Profile-local IDs can be reused even if every World field is unchanged.
     fn replace_packs(&mut self, packs: ActivePacks, cx: &mut Context<'_, Self>) {
         if self.packs.active.is_none() && packs.is_none() {
             return;

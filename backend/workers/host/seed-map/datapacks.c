@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// One compiled snapshot per serial worker. No process receives paths or
-// opens an archive. A restarted worker asks the caller to resend its snapshot.
 #include "ops.h"
 #include "renderer.h"
 #include <stdlib.h>
@@ -17,8 +15,6 @@ void axl_drop_packs(void) {
     active.profile = NULL;
 }
 
-// Resolve all selectors in one request, without changing the active snapshot.
-// A null decision lets the host report an invalid range against its own path.
 cJSON *axl_pack_layout(const cJSON *command, int mc) {
     const char *registry = getDataPackTemplateDirectory(mc);
     const cJSON *entries = cJSON_GetObjectItemCaseSensitive(command, "overlays");
@@ -64,8 +60,6 @@ static cJSON *catalog(const DataPack *pack) {
     return result;
 }
 
-// Return a reply for an explicit load, a cache miss or a compilation error.
-// A tile with a matching key can use the profile immediately.
 cJSON *axl_resolve_packs(const cJSON *command, int mc, int flags, int inspect, DataPack **pack) {
     int key = number(command, "pack");
     const cJSON *snapshot = cJSON_GetObjectItemCaseSensitive(command, "snapshot");

@@ -17,7 +17,6 @@ pub use axlauncher_seed_map::{
     structure, underground, versions, world_import,
 };
 
-/// Recompile at the selected version before replacing the active map.
 // no-trace: both paths use the seed map owner's single data pack query.
 pub async fn add_data_pack(
     root: &DataRoot,
