@@ -58,6 +58,7 @@ function usage(): string {
   return [
     "Usage:",
     "  node scripts/ratchet.ts check [--json] [--explain] [--lcov=FILE]",
+    "    --lcov=FILE requires FILE.expected from cargo llvm-cov report --lcov --skip-functions",
     "  node scripts/ratchet.ts update [--dry-run] [--allow-debt]",
     "",
   ].join("\n");

@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { COVERAGE_METRICS } from "./ratchet-metrics.ts";
 import type { RepositorySnapshot } from "./ratchet-snapshot.ts";
@@ -36,33 +37,98 @@ function source(snapshot: RepositorySnapshot, name: string): string {
   return normalizePath(relative(snapshot.root, resolve(snapshot.root, normalizePath(name))));
 }
 
-function readLines(snapshot: RepositorySnapshot, report: string): Map<string, Lines> {
-  const files = new Map<string, Lines>();
-  let file: string | undefined;
+interface SourceRecord {
+  readonly file: string;
+  readonly lines: Lines;
+  LF?: number;
+  LH?: number;
+}
+
+function addLine(record: SourceRecord, row: string): void {
+  const match = /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/.exec(row);
+  const line = Number(match?.[1]);
+  const hits = Number(match?.[2]);
+  if (!Number.isSafeInteger(line) || !Number.isSafeInteger(hits)) {
+    throw new Error("invalid DA line in LCOV for " + record.file);
+  }
+  record.lines.set(line, record.lines.get(line) === true || hits > 0);
+}
+
+function addTotal(record: SourceRecord, key: "LF" | "LH", row: string): void {
+  const value = row.slice(key.length + 1);
+  if (record[key] !== undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error("invalid or repeated " + key + " in LCOV for " + record.file);
+  }
+  record[key] = Number(value);
+}
+
+function validateTotals({ file, lines, LF, LH }: SourceRecord): void {
+  if (LF === undefined || LH === undefined || LH > LF) {
+    throw new Error("missing or inconsistent LCOV LF/LH for " + file);
+  }
+  let hits = 0;
+  for (const hit of lines.values()) hits += Number(hit);
+  if (LF < lines.size || LH < hits || LF - LH < lines.size - hits || (LF > 0 && !lines.size)) {
+    throw new Error("LCOV LF/LH cannot account for DA lines in " + file);
+  }
+}
+
+function* records(snapshot: RepositorySnapshot, path: string): Generator<SourceRecord> {
+  let record: SourceRecord | undefined;
+  const report = readFileSync(resolve(snapshot.root, path), "utf8");
   for (const row of report.split(/\r?\n/)) {
     if (row.startsWith(SOURCE)) {
-      if (file !== undefined) throw new Error("unterminated LCOV record");
-      file = source(snapshot, row.slice(SOURCE.length));
-    } else if (row === "end_of_record") {
+      if (record) throw new Error("unterminated LCOV record for " + record.file);
+      const file = source(snapshot, row.slice(SOURCE.length));
       if (!file) throw new Error("LCOV record without a source");
-      file = undefined;
-    } else if (row.startsWith("DA:")) {
-      const match = /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/.exec(row);
-      const line = Number(match?.[1]);
-      if (!file || !match || !Number.isSafeInteger(line)) throw new Error("invalid DA line in LCOV");
-      if (!file.endsWith(".rs") || file.startsWith("tests/") || file === "shared/i18n/src/tests.rs"
-        || !snapshot.has(file)) continue;
-      const lines = files.get(file) ?? new Map<number, boolean>();
-      lines.set(line, lines.get(line) === true || Number(match[2]) > 0);
-      files.set(file, lines);
+      record = { file, lines: new Map() };
+    } else if (row === "end_of_record") {
+      if (!record) throw new Error("LCOV record without a source");
+      const { file } = record;
+      if (file.endsWith(".rs") && !file.startsWith("tests/") && file !== "shared/i18n/src/tests.rs"
+        && snapshot.has(file)) {
+        validateTotals(record);
+        yield record;
+      }
+      record = undefined;
+    } else if (/^(?:DA|LF|LH):/.test(row)) {
+      if (!record) throw new Error("LCOV line outside a source record");
+      if (row.startsWith("DA:")) {
+        addLine(record, row);
+      } else {
+        addTotal(record, row.startsWith("LF:") ? "LF" : "LH", row);
+      }
     }
   }
-  if (file !== undefined) throw new Error("unterminated LCOV record");
+  if (record) throw new Error("unterminated LCOV record for " + record.file);
+}
+
+function readLines(snapshot: RepositorySnapshot, path: string): Map<string, Lines> {
+  const expected = new Map<string, SourceRecord[]>();
+  for (const record of records(snapshot, path + ".expected")) {
+    const entries = expected.get(record.file) ?? [];
+    entries.push(record);
+    expected.set(record.file, entries);
+  }
+  const files = new Map<string, Lines>();
+  for (const record of records(snapshot, path)) {
+    const { file, lines } = record;
+    const entries = expected.get(file);
+    if (!entries) throw new Error("unexpected LCOV source record for " + file);
+    const index = entries.findIndex((other) => isDeepStrictEqual(other, record));
+    if (index < 0) throw new Error("LCOV DA lines or LF/LH totals differ from the inventory for " + file);
+    entries.splice(index, 1);
+    if (entries.length === 0) expected.delete(file);
+    const merged = files.get(file) ?? new Map<number, boolean>();
+    for (const [line, hit] of lines) merged.set(line, merged.get(line) === true || hit);
+    files.set(file, merged);
+  }
+  for (const file of expected.keys()) throw new Error("missing LCOV source record for " + file);
   return files;
 }
 
 export function coverage(snapshot: RepositorySnapshot, path: string): ReadonlyMap<CoverageMetric, number> {
-  const files = readLines(snapshot, readFileSync(resolve(snapshot.root, path), "utf8"));
+  const files = readLines(snapshot, path);
   return new Map(COVERAGE_METRICS.map((metric) => {
     let covered = 0;
     let total = 0;

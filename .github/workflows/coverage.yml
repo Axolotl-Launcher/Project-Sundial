@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       NEXTEST_PROFILE: ci
     steps:
@@ -42,16 +43,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: rustup component add llvm-tools-preview
       - name: Collect workspace library test coverage
-        env:
-          CARGO_INCREMENTAL: "0"
         run: >-
           node scripts/desktop.ts exec cargo llvm-cov nextest
           --locked --workspace --lib --no-tests=fail
           --lcov --output-path target/coverage.info
+      - name: Export the expected sources and lines from the same profiles
+        run: >-
+          node scripts/desktop.ts exec cargo llvm-cov report
+          --locked --lcov --skip-functions --output-path target/coverage.info.expected
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rust-line-coverage
-          path: target/coverage.info
+          path: |
+            target/coverage.info
+            target/coverage.info.expected
           if-no-files-found: error
       - name: Report coverage and check enabled floors
         run: pnpm ratchet:check --lcov=target/coverage.info
