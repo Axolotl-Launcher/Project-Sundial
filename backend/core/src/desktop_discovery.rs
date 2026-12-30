@@ -14,6 +14,7 @@ use super::events::DesktopEvents;
 /// Timeout for desktop content catalog queries.
 const CONTENT_CATALOG_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,
@@ -27,6 +28,13 @@ pub fn lookup(
         LookupRequest { paths, query },
     );
     let options = CallbackOptions::new("content-catalog", 0, CONTENT_CATALOG_TIMEOUT);
+    let stop = events.services_shutdown();
+    let cancelled = async move {
+        tokio::select! {
+            () = cancelled => {}
+            () = stop.cancelled() => {}
+        }
+    };
     events.query(envelope, options, move |request| async move {
         tokio::task::spawn_blocking(move || read_lookup(request.paths, request.query, cancelled))
             .await

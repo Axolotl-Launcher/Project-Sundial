@@ -5,7 +5,7 @@
 
 use std::num::NonZeroU16;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use axlauncher_event::{
     EventCategory, EventMetadata, EventOrigin, EventPayload, LifecyclePhase, Reservation,
@@ -13,7 +13,9 @@ use axlauncher_event::{
 use axlauncher_observability::metric;
 use axlauncher_storage::DataDir;
 
-use super::super::events::{DesktopEvents, RootEvents, RootScope, publish_reserved};
+use super::super::events::{
+    DesktopEvents, InstanceCommitOrder, RootEvents, RootScope, publish_reserved,
+};
 use super::super::instance_discovery::{discover_root, discover_workspace_entry};
 use super::super::instance_model::{Instance, InstanceDiscovery, InstanceId, InstanceRoot};
 use super::super::instance_snapshot::WorkspaceEntryStamp;
@@ -71,7 +73,7 @@ pub(in crate::desktop) struct InstanceCommits<'root> {
     pub(super) root: &'root RootEvents,
     pub(super) tree: &'root InstanceRoot,
     pub(super) data_root: RootScope,
-    pub(super) _order: MutexGuard<'root, ()>,
+    pub(super) _order: InstanceCommitOrder<'root>,
     pub(super) commit: Reservation,
     pub(super) selection: Option<InstanceSelectionSlot>,
 }
