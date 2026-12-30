@@ -4,6 +4,8 @@
 use super::*;
 use std::time::Duration;
 
+const THUMBNAIL_PAIR: &[&str] = &["thumbnail-0", "thumbnail-1"];
+
 #[test]
 fn screenshot_caption_animates_in_and_out_on_hover() {
     use axlauncher_ui::motion::{ENTER_DURATION, EXIT_DURATION};
@@ -15,7 +17,7 @@ fn screenshot_caption_animates_in_and_out_on_hover() {
     let photos = directory.join("screenshots");
     std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
     click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "screenshot:Frame.png");
+    wait_for_thumbnails(&mut window, &view, THUMBNAIL_PAIR);
     app.update(|cx| cx.set_reduce_motion(false));
     let card = window.debug_bounds("screenshot:Frame.png").unwrap();
     let outside = window.debug_bounds("page-title").unwrap().center();
@@ -51,14 +53,27 @@ fn open_two_thumbnails(
     let photos = directory.join("screenshots");
     std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
     click(window, "navigate-screenshots");
-    wait_for_both_thumbnails(window);
+    wait_for_thumbnails(window, view, THUMBNAIL_PAIR);
 }
 
-fn wait_for_both_thumbnails(window: &mut VisualTestContext) {
-    wait_until(window, "both screenshot thumbnails", |window| {
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        window.debug_bounds("thumbnail-0").is_some() && window.debug_bounds("thumbnail-1").is_some()
-    });
+fn wait_for_thumbnails(
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    selectors: &[&'static str],
+) {
+    wait_until(
+        window,
+        "screenshot thumbnails after gallery refresh",
+        |window| {
+            let checking = window.update(|w, cx| {
+                w.draw(cx).clear(cx);
+                view.read(cx).instances.checking_directories()
+            });
+            !checking
+                && window.debug_bounds("screenshots.loading").is_none()
+                && selectors.iter().all(|id| window.debug_bounds(id).is_some())
+        },
+    );
 }
 
 #[test]
@@ -150,7 +165,7 @@ fn screenshot_caption_slides_and_reverses_while_images_zoom_in_place() {
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
     app.update(|cx| cx.set_reduce_motion(false));
-    wait_for_both_thumbnails(&mut window);
+    wait_for_thumbnails(&mut window, &view, THUMBNAIL_PAIR);
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));
@@ -255,7 +270,7 @@ fn screenshot_hover_details_fit_below_the_image_and_open_the_right_preview() {
     click(&mut window, "navigate-screenshots");
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
-    wait_for(&mut window, "thumbnail-3");
+    wait_for_thumbnails(&mut window, &view, &["thumbnail-3"]);
     app.update(|cx| cx.set_reduce_motion(false));
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));

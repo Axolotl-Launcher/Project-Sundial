@@ -237,14 +237,21 @@ fn check_title_fit(window: &mut VisualTestContext, width: f32) {
     let drag = bounds(window, "shell-title-bar-drag");
     let title = bounds(window, "shell-title-bar");
     let centered = title.center().x;
-    let before_download = download.left() - px(8.) - menu.size.width / 2.;
+    let half_menu = menu.size.width / 2.;
+    let after_drag = drag.left() + px(54.) + half_menu;
+    let before_download = download.left() - px(8.) - half_menu;
+    let expected = centered.min(before_download).max(after_drag);
     assert!(
-        (menu.center().x - centered.min(before_download)).abs() <= px(1.),
+        (menu.center().x - expected).abs() <= px(1.),
         "{menu:?} / {download:?} at {width}"
     );
     assert_eq!(menu.top(), title.top());
     assert_eq!(menu.size.height, TITLE_BAR_HEIGHT);
     assert!(drag.size.width >= px(54.));
+    assert!(
+        drag.right() <= menu.left(),
+        "{drag:?} / {menu:?} at {width}"
+    );
     assert!(download.left() >= menu.right(), "{menu:?} / {download:?}");
     let tools = bounds(window, "shell-tools");
     assert!(tools.left() >= menu.right() || tools.right() <= menu.left());
