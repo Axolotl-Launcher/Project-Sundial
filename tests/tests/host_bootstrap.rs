@@ -32,13 +32,14 @@ fn host_dispatches_workers_before_desktop_logging() {
 
 #[test]
 fn host_owns_bootstrap_and_frontend_handoff() {
-    assert!(HOST_ENTRY.contains("bootstrap::start(paths)"));
+    assert!(HOST_ENTRY.contains("DesktopComposition::desktop(paths).start()"));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::prepare("));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::run("));
     assert!(HOST_ENTRY.contains("begin_shutdown"));
     assert!(HOST_ENTRY.contains("bootstrap::shutdown_logging"));
-    assert!(HOST_BOOTSTRAP.contains("DesktopLifecycle::start()?"));
-    assert!(HOST_BOOTSTRAP.contains("bootstrap::initialize(&mut lifecycle, paths)"));
+    assert!(HOST_BOOTSTRAP.contains("DesktopComposition::desktop(paths).start()"));
+    assert!(CORE_BOOTSTRAP.contains("DesktopLifecycle::start_with_drivers(drivers)?"));
+    assert!(CORE_BOOTSTRAP.contains("initialize(&mut lifecycle, paths)"));
     for stage in [
         "Stage::Config",
         "Stage::Secrets",

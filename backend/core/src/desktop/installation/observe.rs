@@ -10,7 +10,7 @@ use axlauncher_event::{
     EventCategory, EventEnvelope, EventMetadata, EventOrigin, EventPayload, EventScope,
     LifecyclePhase, Reservation,
 };
-use axlauncher_observability::{TraceContext, metric};
+use axlauncher_observability::{Outcome, TraceContext, metric, operation_span, record_outcome};
 
 use crate::desktop::events::publish_reserved;
 
@@ -44,7 +44,6 @@ pub enum InstallOutcome {
     Canceled,
 }
 
-/// One step of a desktop install, tied to the attempt by its envelope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstallEvent {
     pub purpose: InstallPurpose,
@@ -52,7 +51,6 @@ pub struct InstallEvent {
     pub state: InstallState,
 }
 
-/// A terminal in the shared desktop lane with its original attempt identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallTerminal {
     attempt: EventScope,
@@ -113,6 +111,7 @@ pub(super) struct Observation<'a> {
     terminal: Option<Reservation>,
     last_progress: Option<(Instant, Progress)>,
     started: Instant,
+    span: tracing::Span,
     cancelled: bool,
     finished: bool,
 }
@@ -136,6 +135,11 @@ impl<'a> Observation<'a> {
             },
         );
         let initial = *first.metadata();
+        let trace = TraceContext::from_parts(
+            initial.trace.trace_id,
+            initial.trace.span_id,
+            initial.trace.parent_span_id,
+        );
         events.publish(first);
         events.metrics().counter(metric::INSTALL_STARTED).inc();
         Self {
@@ -146,17 +150,14 @@ impl<'a> Observation<'a> {
             terminal: Some(terminal),
             last_progress: None,
             started: Instant::now(),
+            span: operation_span("install", trace),
             cancelled: false,
             finished: false,
         }
     }
 
-    pub(super) fn trace(&self) -> TraceContext {
-        TraceContext::from_parts(
-            self.initial.trace.trace_id,
-            self.initial.trace.span_id,
-            self.initial.trace.parent_span_id,
-        )
+    pub(super) fn enter(&self) -> tracing::span::EnteredSpan {
+        self.span.clone().entered()
     }
 
     pub(super) fn started(&self) {
@@ -200,13 +201,13 @@ impl<'a> Observation<'a> {
             return;
         };
         let metrics = self.events.metrics();
-        metrics
-            .counter(match outcome {
-                InstallOutcome::Ready => metric::INSTALL_READY,
-                InstallOutcome::Failed => metric::INSTALL_FAILED,
-                InstallOutcome::Canceled => metric::INSTALL_CANCELLED,
-            })
-            .inc();
+        let (counter, result) = match outcome {
+            InstallOutcome::Ready => (metric::INSTALL_READY, Outcome::Success),
+            InstallOutcome::Failed => (metric::INSTALL_FAILED, Outcome::Failure),
+            InstallOutcome::Canceled => (metric::INSTALL_CANCELLED, Outcome::Cancelled),
+        };
+        record_outcome(&self.span, self.started, result);
+        metrics.counter(counter).inc();
         metrics
             .histogram(metric::INSTALL_DURATION)
             .observe(self.started.elapsed());

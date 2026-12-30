@@ -147,8 +147,7 @@ impl SeedMap {
         self.items_loading = None;
         match loaded {
             Ok((items, art)) => {
-                self.items
-                    .update(cx, |catalog, _| *catalog = Arc::new(items));
+                self.items.write(cx, Arc::new(items));
                 self.ore_art = art;
                 self.refresh_ores(cx);
             }

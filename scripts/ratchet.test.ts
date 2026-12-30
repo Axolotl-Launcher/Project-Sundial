@@ -51,7 +51,6 @@ void test("reads tracked files only and normalises their CRLF content", () => {
   const root = createRepository({
     ...baseFiles(),
     "src/crlf.rs": "first\r\nsecond\r\n",
-    "vendor/zbus/src/lib.rs": "pub fn upstream() {}",
   });
   try {
     writeFixture(root, "untracked.txt", "not tracked\n");
@@ -60,7 +59,6 @@ void test("reads tracked files only and normalises their CRLF content", () => {
     assert.equal(snapshot.lineCount("src/crlf.rs"), CRLF_LINE_COUNT);
     assert.equal(snapshot.files.includes("src/crlf.rs"), true);
     assert.equal(snapshot.files.includes("untracked.txt"), false);
-    assert.equal(snapshot.has("vendor/zbus/src/lib.rs"), false);
     rmSync(join(root, "src/crlf.rs"));
     const afterDeletion = new RepositorySnapshot(root);
     assert.equal(afterDeletion.files.includes("src/crlf.rs"), false);

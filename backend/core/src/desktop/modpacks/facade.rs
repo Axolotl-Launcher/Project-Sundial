@@ -48,6 +48,7 @@ impl ModpackClient {
         super::catalog::has_archive(provider, version)
     }
 
+    // no-trace: constructs the modpack client and its shutdown hook; operations trace in the pipeline.
     pub(crate) fn new(events: &DesktopEvents) -> Self {
         let suspended = Suspended::default();
         let pipeline = events.command_pipeline(

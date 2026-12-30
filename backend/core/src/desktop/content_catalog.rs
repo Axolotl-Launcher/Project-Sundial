@@ -95,6 +95,11 @@ pub const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(25);
 
+/// Drops cached catalog clients when the desktop service terminates.
+pub(super) fn terminal() {
+    desktop_service::clear_caches();
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     Modrinth,

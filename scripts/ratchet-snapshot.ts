@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { countLines, isCodeFile, isVendoredZbus } from "./check-file-length.ts";
+import { countLines, isCodeFile } from "./check-file-length.ts";
 import { stripRust } from "./ratchet-rust.ts";
 
 /// Enough room for `git ls-files -z` in a large checkout.
@@ -60,9 +60,6 @@ function snapshotSources(root: string, revision: string | undefined): ReadonlyMa
       continue;
     }
     const file = normalizePath(path);
-    if (isVendoredZbus(file)) {
-      continue;
-    }
     if (sources.has(file) && (revision !== undefined || sources.get(file) !== path)) {
       throw new Error(`ratchet: tracked paths collide after normalisation at ${path}`);
     }

@@ -52,6 +52,7 @@ function serviceBlock(fields: Record<string, string> = {}): string {
     terminal: '["Widget::finish"]',
     deadline: '["STEP_TIMEOUT"]',
     status: '"wired"',
+    residency: '"resident"',
   };
   const lines = ["[[service]]"];
   for (const [key, value] of Object.entries({ ...base, ...fields })) {
@@ -145,6 +146,12 @@ void test("parseRegistry accepts a valid manifest and rejects structural mistake
       problem.includes("needs a gap explanation"),
     ),
   );
+  const missingResidency = parseRegistry(
+    manifest(serviceBlock()).replace('residency = "resident"\n', ""),
+  );
+  assert.ok(missingResidency.problems.some((problem) => problem.includes("needs a residency")));
+  const badResidency = parseRegistry(manifest(serviceBlock({ residency: '"cached"' })));
+  assert.ok(badResidency.problems.some((problem) => problem.includes("residency must be")));
 });
 
 void test("checkRepository accepts a wired service with matching source", () => {
@@ -153,6 +160,50 @@ void test("checkRepository accepts a wired service with matching source", () => 
   assert.equal(report.services, 1);
   assert.equal(report.exclusions, 0);
   assert.equal(report.unboundedWaits, 0);
+  assert.deepEqual(report.residency, { resident: 1, "on-demand": 0, transient: 0 });
+});
+
+void test("checkRepository requires releasing hooks for on-demand services", () => {
+  const onDemand = { residency: '"on-demand"' };
+  const released = check(
+    manifest(serviceBlock({ ...onDemand, status: '"partial"', gap: '"Loads on demand."', terminal: "[]" })),
+  );
+  assert.deepEqual(released.problems, []);
+  assert.equal(released.residency["on-demand"], 1);
+  const unreleased = check(
+    manifest(
+      serviceBlock({
+        ...onDemand,
+        status: '"partial"',
+        gap: '"Loads on demand."',
+        cancel: "[]",
+        shutdown: "[]",
+        terminal: "[]",
+      }),
+    ),
+  );
+  assert.ok(hasProblem(unreleased, "is on-demand but has no shutdown or terminal hook"));
+});
+
+void test("checkRepository rejects on-demand services started from the startup path", () => {
+  const onDemand = serviceBlock({ residency: '"on-demand"' });
+  const bootstrapped = check(manifest(onDemand), {
+    "backend/core/src/bootstrap.rs": "pub fn initialize() {\n    Widget::start();\n}\n",
+  });
+  assert.ok(hasProblem(bootstrapped, "is called from the desktop startup path"));
+  const unrelated = check(manifest(onDemand), {
+    "backend/core/src/bootstrap.rs": "pub fn initialize() {\n    other();\n}\n",
+  });
+  assert.deepEqual(unrelated.problems, []);
+});
+
+void test("checkRepository requires a terminal hook for transient services", () => {
+  const transient = { residency: '"transient"', status: '"partial"', gap: '"One-shot task."' };
+  const withoutTerminal = check(manifest(serviceBlock({ ...transient, terminal: "[]" })));
+  assert.ok(hasProblem(withoutTerminal, "is transient but has no terminal hook"));
+  const withTerminal = check(manifest(serviceBlock(transient)));
+  assert.deepEqual(withTerminal.problems, []);
+  assert.equal(withTerminal.residency.transient, 1);
 });
 
 void test("checkRepository rejects missing owners and uncovered desktop modules", () => {

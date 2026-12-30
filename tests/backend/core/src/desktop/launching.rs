@@ -85,6 +85,7 @@ fn a_saved_offline_player_does_not_bypass_account_resolution() {
     let session = crate::desktop::on_test_runtime(resolve_session(
         player,
         SettingsSnapshot::download_options(None),
+        crate::desktop::composition::DesktopDrivers::desktop(),
     ))
     .unwrap();
     assert!(matches!(session, Err(LaunchFailure::Failed(_))));
@@ -452,3 +453,6 @@ mod installation;
 
 #[path = "launching/runtime.rs"]
 mod runtime;
+
+#[path = "launching/shutdown.rs"]
+mod shutdown;

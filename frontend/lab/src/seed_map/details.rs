@@ -4,21 +4,27 @@
 //! A selected structure owns its request and view. Closing it drops late replies.
 
 mod actions;
+mod expanded;
 mod frame;
-mod labels;
+mod interaction;
+pub(super) mod labels;
 mod landmarks;
+mod loading;
 mod loot;
+pub(super) use loot::matches_item;
+mod orientation;
 mod parts;
 mod projection;
+mod rooms;
 mod sections;
 mod view;
 use super::SeedMap;
 use axlauncher_core::desktop::{
     data::DataRoot,
-    seed_map::{Layout, Marker, Renderer, World},
+    seed_map::{Layout, Marker, QueryError, World},
 };
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, SliderState, Window,
+    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, SliderState, Task, Window,
 };
 use projection::{Orbit, Preview};
 use std::sync::Arc;
@@ -35,6 +41,7 @@ pub(super) enum Tab {
 enum Action {
     Focus(Option<usize>),
     Close,
+    PreviewResized,
     Visited,
     Color(u32),
     Copy,
@@ -60,7 +67,9 @@ struct MarkerState {
 pub(super) struct Inspector {
     inputs: InspectorInputs,
     marker: Marker,
-    /// Absent only in tests that never query the engine.
+    /// Stable container ID for an inspector opened from a live area search.
+    area_source: Option<u32>,
+    /// Absent while the map is closed and in tests without a worker.
     source: Option<(DataRoot, World)>,
     tab: Tab,
     capabilities_open: bool,
@@ -68,16 +77,21 @@ pub(super) struct Inspector {
     loot: loot::LootPanel,
     hover: Option<projection::PinHit>,
     layout: Option<Arc<Layout>>,
+    filter: rooms::RoomFilter,
     part_order: Vec<usize>,
     part_scroll: axlauncher_ui::ListState,
+    /// Width of the fitted preview when it occupies the entire map workspace.
+    expanded_width: Option<Pixels>,
     compact: bool,
-    error: Option<String>,
+    error: Option<QueryError>,
+    loading: Option<Task<()>>,
+    restoring: bool,
     orbit: Orbit,
     slice: Option<Entity<SliderState>>,
-    drag: Option<(Point<Pixels>, Orbit, axlauncher_ui::MouseButton)>,
+    drag: Option<interaction::Drag>,
     preview: std::rc::Rc<std::cell::Cell<axlauncher_ui::Bounds<Pixels>>>,
     frame: Option<Preview>,
-    rendering: bool,
+    rendering: Option<Task<()>>,
 }
 
 impl SeedMap {
@@ -88,21 +102,38 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.selected_marker() == Some(marker) && self.details.is_some() {
+            return;
+        }
+        self.open_inspector(marker, None, window, cx);
+    }
+
+    pub(super) fn open_inspector(
+        &mut self,
+        marker: Marker,
+        area_source: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.clear_selection();
         self.pin = Some(marker.at);
-        self.details = None;
-        self.drafting = false;
         if marker.kind == axlauncher_core::desktop::seed_map::Feature::Spawn {
             self.pick = super::Pick::Spawn;
             return;
         }
         self.pick = super::Pick::Feature(marker);
-        self.part_focus = None;
+        if area_source.is_none() {
+            self.close_analysis();
+        }
         let (Some(root), Some(world)) = (self.root.clone(), self.world) else {
             return;
         };
+        if matches!(marker.kind, super::Feature::DataPack(_)) {
+            return;
+        }
         self.load_items(cx);
         let inputs = self.inspector_inputs(marker, cx);
-        let panel = cx.new(|cx| Inspector::new(inputs, marker, root, world, cx));
+        let panel = cx.new(|cx| Inspector::new(inputs, marker, area_source, root, world, cx));
         self.bind_inspector(panel, window, cx);
     }
 
@@ -154,10 +185,8 @@ impl SeedMap {
         let marker = panel.read(cx).marker;
         match *action {
             Action::Focus(index) => self.part_focus = index,
-            Action::Close => {
-                self.details = None;
-                self.pin = None;
-            }
+            Action::Close => self.clear_selection(),
+            Action::PreviewResized => window.focus(&self.focus, cx),
             Action::Visited => self.toggle_completed(marker, cx),
             Action::Color(color) => self.marker_color = color,
             Action::Copy => self.copy_teleport(marker.at, None, window, cx),
@@ -196,29 +225,20 @@ impl Inspector {
     fn new(
         inputs: InspectorInputs,
         marker: Marker,
+        area_source: Option<u32>,
         root: DataRoot,
         world: World,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let (job_root, job_world) = (root.clone(), world);
-        let job = cx.background_spawn(async move {
-            Renderer::acquire(0)
-                .map_err(|e| format!("{e:?}"))?
-                .structure(&job_root, job_world, marker)
-                .await
-        });
-        cx.spawn(async move |view, cx| {
-            let result = job.await;
-            view.update(cx, |panel, cx| panel.loaded(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error,"Structure inspector closed"));
-        })
-        .detach();
-        Self::pending(inputs, marker, Some((root, world)), cx)
+        let mut panel = Self::pending(inputs, marker, area_source, None, cx);
+        panel.resume(root, world, cx);
+        panel
     }
 
     fn pending(
         inputs: InspectorInputs,
         marker: Marker,
+        area_source: Option<u32>,
         source: Option<(DataRoot, World)>,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -226,6 +246,7 @@ impl Inspector {
         Self {
             inputs,
             marker,
+            area_source,
             source,
             tab: Tab::default(),
             capabilities_open: false,
@@ -233,25 +254,21 @@ impl Inspector {
             loot: loot::LootPanel::default(),
             hover: None,
             layout: None,
+            filter: rooms::RoomFilter::default(),
             part_order: Vec::new(),
-            part_scroll: parts::scroll(),
+            part_scroll: super::rows::state(),
+            expanded_width: None,
             compact: false,
             error: None,
+            loading: None,
+            restoring: false,
             orbit: Orbit::for_structure(marker.kind),
             slice: None,
             drag: None,
             preview: std::rc::Rc::default(),
             frame: None,
-            rendering: false,
+            rendering: None,
         }
-    }
-
-    fn loaded(&mut self, result: Result<Layout, String>, cx: &mut Context<'_, Self>) {
-        match result {
-            Ok(layout) => self.install_layout(layout, cx),
-            Err(error) => self.error = Some(error),
-        }
-        self.redraw(cx);
     }
 
     fn set_focus(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -266,8 +283,12 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if index.is_some_and(|id| !self.part_order.contains(&id)) {
+            self.clear_filter();
+        }
         self.reveal_part(index);
         self.orbit.focus = index;
+        self.orbit.tracked = None;
         self.orbit.zoom = 1.;
         self.orbit.pan = [0.; 3];
         self.tab = Tab::Layout;
@@ -287,24 +308,23 @@ impl Inspector {
         let Some(layout) = self.layout.clone() else {
             return;
         };
-        if self.rendering || layout.parts.is_empty() {
+        if self.rendering.is_some() || layout.parts.is_empty() {
             return;
         }
-        self.rendering = true;
         let orbit = self.orbit;
         let job = cx.background_spawn(async move { projection::render(&layout, orbit) });
-        cx.spawn(async move |view, cx| {
+        self.rendering = Some(cx.spawn(async move |view, cx| {
             let frame = job.await;
-            view.update(cx, |panel, cx| panel.present(orbit, frame, cx))
+            view.update(cx, |panel, cx| panel.present(frame, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error,"Structure preview released"));
-        })
-        .detach();
+        }));
     }
 
-    fn present(&mut self, orbit: Orbit, frame: Preview, cx: &mut Context<'_, Self>) {
+    fn present(&mut self, frame: Preview, cx: &mut Context<'_, Self>) {
         self.discard_image(cx);
+        let orbit = frame.orbit;
         self.frame = Some(frame);
-        self.rendering = false;
+        self.rendering = None;
         if self.orbit != orbit {
             self.redraw(cx);
         } else {
@@ -312,9 +332,34 @@ impl Inspector {
         }
     }
 
+    fn reset_slice(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.orbit.cut = None;
+        let Some(slider) = &self.slice else {
+            return;
+        };
+        slider.update(cx, |state, cx| {
+            state.set_value(state.max_value(), window, cx)
+        });
+    }
+
+    pub(super) fn set_expanded(&mut self, expanded: bool, cx: &mut Context<'_, Self>) {
+        if self.expanded_width.is_some() == expanded {
+            return;
+        }
+        if self.drag.is_some() {
+            self.end_drag(cx);
+        }
+        self.hover = None;
+        self.expanded_width = expanded.then(|| self.preview.get().size.width);
+        cx.emit(Action::PreviewResized);
+        cx.notify();
+    }
+
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<'_, Self>) {
         self.tab = tab;
-        self.load_loot(cx);
+        if tab != Tab::Loot || !self.loot.loaded() {
+            self.load_loot(cx);
+        }
         cx.notify();
     }
 

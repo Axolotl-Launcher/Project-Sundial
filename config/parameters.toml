@@ -25,6 +25,13 @@ value = "16"
 summary = "A maximum large enough for the JVM itself to initialize."
 
 [[parameter]]
+name = "MOJANG_MAVEN"
+owner = "backend/contracts/domain/src/minecraft_version/library.rs"
+kind = "url"
+value = "\"https://libraries.minecraft.net\""
+summary = "Mojang Maven repository."
+
+[[parameter]]
 name = "DEFAULT_CONCURRENCY"
 owner = "backend/contracts/download_spi/src/lib.rs"
 kind = "number"
@@ -142,6 +149,13 @@ owner = "backend/core/src/desktop/accounts/skin.rs"
 kind = "url"
 value = "\"https://sessionserver.mojang.com\""
 summary = "Origin of the Mojang session server."
+
+[[parameter]]
+name = "ROUTE_CACHE_LIMIT"
+owner = "backend/core/src/desktop/bootstrap/composition.rs"
+kind = "number"
+value = "8"
+summary = "Recently used route networks; each keeps its pooled connections warm."
 
 [[parameter]]
 name = "LOOKUP_TIMEOUT"
@@ -291,6 +305,20 @@ value = "Duration::from_secs(5)"
 summary = "Timeout for admitting a desktop event handler."
 
 [[parameter]]
+name = "COMMAND_DRAIN_TIMEOUT"
+owner = "backend/core/src/desktop/events.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for draining admitted desktop commands."
+
+[[parameter]]
+name = "REPORTER_STOP_TIMEOUT"
+owner = "backend/core/src/desktop/events.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for the desktop event diagnostics reporter to stop."
+
+[[parameter]]
 name = "FOLDER_RELEASE_TIMEOUT"
 owner = "backend/core/src/desktop/events/content.rs"
 kind = "duration"
@@ -368,6 +396,13 @@ value = "16"
 summary = "Hashes hashed per maintenance batch."
 
 [[parameter]]
+name = "ACCOUNT_JOIN_TIMEOUT"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for joining the stopped account service thread."
+
+[[parameter]]
 name = "EXIT_TIMEOUT"
 owner = "backend/core/src/desktop/events/lifecycle.rs"
 kind = "duration"
@@ -380,6 +415,13 @@ owner = "backend/core/src/desktop/events/lifecycle.rs"
 kind = "duration"
 value = "Duration::from_secs(2)"
 summary = "Timeout for stopping a desktop runtime."
+
+[[parameter]]
+name = "ROOM_DRAIN_TIMEOUT"
+owner = "backend/core/src/desktop/events/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for draining an active room attempt."
 
 [[parameter]]
 name = "CALLBACK_TIMEOUT"
@@ -641,11 +683,11 @@ value = "Duration::from_secs(30)"
 summary = "A cancelled preparation must release its locks even if an engine task stops reporting."
 
 [[parameter]]
-name = "ROUTE_CACHE_LIMIT"
-owner = "backend/core/src/downloads/transport.rs"
-kind = "number"
-value = "8"
-summary = "Recently used route networks; each keeps its pooled connections warm."
+name = "BUS_SHUTDOWN_TIMEOUT"
+owner = "backend/event/src/bus.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Timeout for draining active event bus scopes on shutdown."
 
 [[parameter]]
 name = "TIMEOUT"
@@ -1852,11 +1894,102 @@ value = "128_000_000"
 summary = "Maximum block volume in a schematic."
 
 [[parameter]]
+name = "MAX_ENTRY_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "8 * MIB"
+summary = "Maximum file size of one world generation resource before inner gzip decoding."
+
+[[parameter]]
+name = "MAX_JSON_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "32 * MIB"
+summary = "Total byte budget for JSON resources across active layers."
+
+[[parameter]]
+name = "MAX_LAYERS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "256"
+summary = "Maximum number of resource layers accepted by a native profile."
+
+[[parameter]]
+name = "MAX_OVERLAYS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of version-specific overlays declared by one data pack."
+
+[[parameter]]
+name = "MAX_PACKS"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of enabled data packs per map."
+
+[[parameter]]
+name = "MAX_TEMPLATE_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "192 * MIB"
+summary = "Total uncompressed byte budget for structure start templates."
+
+[[parameter]]
+name = "MAX_TEMPLATE_NBT_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+kind = "number"
+value = "32 * MIB"
+summary = "Maximum uncompressed size of a single starting template."
+
+[[parameter]]
+name = "MAX_ARCHIVE_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "256 * MIB"
+summary = "Maximum on-disk size of one seed map data pack archive."
+
+[[parameter]]
+name = "MAX_FILES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "65_536"
+summary = "Maximum number of directory and archive entries indexed across enabled packs."
+
+[[parameter]]
+name = "MAX_FOLDER_DEPTH"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "32"
+summary = "Maximum nesting depth when walking a data pack directory."
+
+[[parameter]]
+name = "MAX_PATH_BYTES"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources/source.rs"
+kind = "number"
+value = "512"
+summary = "Maximum byte length of a relative data pack path."
+
+[[parameter]]
 name = "DISCOVERY_SCALE"
 owner = "backend/owners/lab/seed_map/src/discovery.rs"
 kind = "number"
 value = "4"
 summary = "Every structure with loot stays readable at this scale, so one pass finds them all."
+
+[[parameter]]
+name = "NEARBY_RADII"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "array"
+value = "[1024, 4096, 16384]"
+summary = "Search radii in blocks offered by the nearby structure picker."
+
+[[parameter]]
+name = "RESULT_LIMIT"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "number"
+value = "8"
+summary = "Maximum number of nearby structure results to keep."
 
 [[parameter]]
 name = "TILE_SIZE"
@@ -1885,6 +2018,13 @@ owner = "backend/owners/lab/seed_map/src/structure.rs"
 kind = "number"
 value = "2_000_000"
 summary = "Maximum structure blocks analysed."
+
+[[parameter]]
+name = "LOOT_BATCH"
+owner = "backend/owners/lab/seed_map/src/structure/loot.rs"
+kind = "number"
+value = "64"
+summary = "Keep even the most verbose supported tables well below the worker frame limit."
 
 [[parameter]]
 name = "CHUNK_LIMIT"
@@ -2088,13 +2228,6 @@ owner = "backend/owners/launch/src/process/supervise.rs"
 kind = "duration"
 value = "Duration::from_secs(180)"
 summary = "Slow start window of process supervision."
-
-[[parameter]]
-name = "MOJANG_MAVEN"
-owner = "backend/owners/launch/src/version/library.rs"
-kind = "url"
-value = "\"https://libraries.minecraft.net\""
-summary = "Mojang Maven repository."
 
 [[parameter]]
 name = "BASE"
@@ -3252,6 +3385,13 @@ value = "Duration::from_secs(1)"
 summary = "Diagnostics timeout for the worker host client."
 
 [[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Maximum queue and execution time for a seed map request before the lane drains."
+
+[[parameter]]
 name = "STOP_TIMEOUT"
 owner = "backend/workers/host/src/client/lifetime.rs"
 kind = "duration"
@@ -3267,10 +3407,17 @@ summary = "Wait interval of the worker host client."
 
 [[parameter]]
 name = "MAX_FRAME"
-owner = "backend/workers/host/src/protocol.rs"
+owner = "backend/workers/host/src/limits.rs"
 kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum frame bytes of the worker protocol."
+
+[[parameter]]
+name = "MAX_SNAPSHOT_BYTES"
+owner = "backend/workers/host/src/limits.rs"
+kind = "number"
+value = "12 * 1024 * 1024"
+summary = "Maximum serialized world generation snapshot sent to a worker."
 
 [[parameter]]
 name = "OPTIONAL_PAGE_SIZE"
@@ -3427,13 +3574,6 @@ value = "6"
 summary = "Release pages read in the background so the version choices are complete."
 
 [[parameter]]
-name = "CHIP_EXPANSION_SPRING"
-owner = "frontend/app/src/discover/view/profile/chips.rs"
-kind = "duration"
-value = "Duration::from_millis(220)"
-summary = "Animation duration for expanding profile chips."
-
-[[parameter]]
 name = "BBSMC_ORIGIN"
 owner = "frontend/app/src/discover/view/results/links.rs"
 kind = "url"
@@ -3546,20 +3686,6 @@ value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
 
 [[parameter]]
-name = "ART_TRANSITION"
-owner = "frontend/app/src/panel/home/hero.rs"
-kind = "duration"
-value = "Duration::from_millis(220)"
-summary = "Transition duration for hero artwork."
-
-[[parameter]]
-name = "FOREGROUND_TRANSITION"
-owner = "frontend/app/src/panel/home/hero.rs"
-kind = "duration"
-value = "Duration::from_millis(100)"
-summary = "Transition duration for the hero foreground."
-
-[[parameter]]
 name = "SCAN_INTERVAL"
 owner = "frontend/app/src/panel/home/inventory.rs"
 kind = "duration"
@@ -3579,13 +3705,6 @@ owner = "frontend/app/src/panel/home/recent.rs"
 kind = "number"
 value = "5"
 summary = "Rows shown before opening the full list."
-
-[[parameter]]
-name = "ROW_TRANSITION"
-owner = "frontend/app/src/panel/home/recent/row.rs"
-kind = "duration"
-value = "std::time::Duration::from_millis(160)"
-summary = "Transition duration for recent instance rows."
 
 [[parameter]]
 name = "SCROLL"
@@ -3642,13 +3761,6 @@ owner = "frontend/app/src/panel/instances/content_index/reload.rs"
 kind = "duration"
 value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
-
-[[parameter]]
-name = "BANNER_TRANSITION"
-owner = "frontend/app/src/panel/instances/library/banner.rs"
-kind = "duration"
-value = "std::time::Duration::from_millis(220)"
-summary = "Transition duration for library banners."
 
 [[parameter]]
 name = "FRESH_WINDOW"
@@ -3854,6 +3966,13 @@ value = "\"https://www.youtube.com/watch?v=\""
 summary = "Base URL of a YouTube watch link."
 
 [[parameter]]
+name = "SEARCH_MIN_WIDTH"
+owner = "frontend/lab/src/lab_home.rs"
+kind = "number"
+value = "224."
+summary = "Minimum width of the lab search field before filters wrap."
+
+[[parameter]]
 name = "LOOT_MAX_CHUNKS"
 owner = "frontend/lab/src/seed_map/analysis.rs"
 kind = "number"
@@ -3938,13 +4057,6 @@ value = "1. / 16."
 summary = "Minimum seed map canvas scale."
 
 [[parameter]]
-name = "BADGE_MIN_Y"
-owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
-kind = "number"
-value = "32."
-summary = "Minimum y of a seed map badge."
-
-[[parameter]]
 name = "LAYOUT_LIMIT"
 owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
 kind = "number"
@@ -3957,6 +4069,13 @@ owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
 kind = "number"
 value = "2."
 summary = "Layouts appear at 2 blocks per pixel or closer, like the original map."
+
+[[parameter]]
+name = "MIN_FOOTPRINT"
+owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
+kind = "number"
+value = "18."
+summary = "Keep a single icon until the outline would make a practical target."
 
 [[parameter]]
 name = "CHUNK_LABEL_ROOM"
@@ -3987,6 +4106,13 @@ value = "28."
 summary = "The pin glyph is drawn this large; its tip marks the position."
 
 [[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/controls/popup/placement.rs"
+kind = "number"
+value = "10."
+summary = "Inset in logical pixels between the map popup and the viewport edge."
+
+[[parameter]]
 name = "KEY_STEP"
 owner = "frontend/lab/src/seed_map/controls/split.rs"
 kind = "number"
@@ -4008,11 +4134,25 @@ value = "9."
 summary = "Font size of the loot count text."
 
 [[parameter]]
+name = "LEADER_LENGTH"
+owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
+kind = "number"
+value = "18."
+summary = "Preferred gap in logical pixels from the hovered pin to its preview card."
+
+[[parameter]]
 name = "SLOTS_PER_ROW"
 owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
 kind = "number"
 value = "9"
 summary = "Loot slots per row."
+
+[[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/details/orientation.rs"
+kind = "number"
+value = "6."
+summary = "Inset in logical pixels for the structure preview orientation axes."
 
 [[parameter]]
 name = "GRID_LIMIT"
@@ -4029,11 +4169,25 @@ value = "4."
 summary = "A drag must travel this far before it selects an area instead of opening the marker draft."
 
 [[parameter]]
+name = "PASTE_LIMIT"
+owner = "frontend/lab/src/seed_map/navigation/coordinates/parse.rs"
+kind = "number"
+value = "512"
+summary = "Maximum bytes in a trimmed coordinate pair or teleport command."
+
+[[parameter]]
 name = "WHEEL_LIMIT"
 owner = "frontend/lab/src/seed_map/navigation/gestures.rs"
 kind = "number"
 value = "300."
 summary = "Wheel limit of seed map gestures."
+
+[[parameter]]
+name = "WHEEL_DURATION"
+owner = "frontend/lab/src/seed_map/navigation/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(150)"
+summary = "Duration of a mouse wheel zoom transition on the seed map."
 
 [[parameter]]
 name = "MIN_KEY_PAN"
@@ -4048,6 +4202,13 @@ owner = "frontend/lab/src/seed_map/navigation/tools.rs"
 kind = "number"
 value = "8."
 summary = "Nether coordinates map to Overworld coordinates at a ratio of one to eight."
+
+[[parameter]]
+name = "MAX_VISITS"
+owner = "frontend/lab/src/seed_map/navigation/visits.rs"
+kind = "number"
+value = "32"
+summary = "Maximum number of map positions in back navigation history."
 
 [[parameter]]
 name = "ORE_MAX_SCALE"
@@ -4274,18 +4435,18 @@ value = "Duration::from_millis(160)"
 summary = "How long a floating surface takes to leave; shorter so dismissal feels immediate."
 
 [[parameter]]
+name = "FADE_DURATION"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "How long a plain fade takes, such as a foreground crossfade."
+
+[[parameter]]
 name = "HORIZONTAL_EXIT"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
 value = "Duration::from_millis(100)"
 summary = "Exit duration of horizontal transitions."
-
-[[parameter]]
-name = "HORIZONTAL_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(280)"
-summary = "Slide duration of horizontal transitions."
 
 [[parameter]]
 name = "PAGE_EXIT"
@@ -4295,20 +4456,6 @@ value = "Duration::from_millis(70)"
 summary = "Exit duration of page transitions."
 
 [[parameter]]
-name = "PAGE_FADE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(100)"
-summary = "Fade duration of page transitions."
-
-[[parameter]]
-name = "PAGE_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(200)"
-summary = "Slide duration of page transitions."
-
-[[parameter]]
 name = "SWAP_DURATION"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
@@ -4316,11 +4463,25 @@ value = "Duration::from_millis(180)"
 summary = "How long swapped content takes to settle, such as a new preview or layout."
 
 [[parameter]]
-name = "NORMAL_MOTION_DURATION"
-owner = "frontend/ui/src/palette.rs"
+name = "HORIZONTAL_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
 kind = "duration"
-value = "std::time::Duration::from_millis(200)"
-summary = "Default motion duration for palette transitions."
+value = "Duration::from_millis(280)"
+summary = "Slide duration of horizontal transitions."
+
+[[parameter]]
+name = "HOVER_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(160)"
+summary = "How long hover, row and list-item state changes take."
+
+[[parameter]]
+name = "PAGE_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Slide duration of page transitions."
 
 [[parameter]]
 name = "MAX_BYTES"
@@ -4379,6 +4540,11 @@ reason = "Unit conversion factor, not a tunable."
 name = "CREATE_NO_WINDOW"
 owner = "backend/owners/installation/install_runtime/src/processors.rs"
 reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "MIB"
+owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
+reason = "Bytes in one mebibyte, a unit conversion."
 
 [[excluded]]
 name = "LARGE_BIOMES_MIN_CODE"
@@ -4449,6 +4615,11 @@ reason = "Unit conversion factor, not a tunable."
 name = "SVG_NAMESPACE"
 owner = "frontend/content-render/src/images/svg.rs"
 reason = "XML namespace identifier required by the SVG format."
+
+[[excluded]]
+name = "CHUNK"
+owner = "frontend/lab/src/seed_map/canvas/rulers.rs"
+reason = "Minecraft chunks span 16 blocks on each horizontal axis, a game format constant."
 
 [[excluded]]
 name = "BEACHED_STARTS"

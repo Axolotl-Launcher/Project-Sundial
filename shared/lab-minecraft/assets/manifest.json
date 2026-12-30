@@ -1,5 +1,5 @@
 {
-  "archive_sha256": "89672f815afb6cb6fd0c7e611654b4f3ff98cfe8ab2522a0c22ede87fea34e86",
+  "archive_sha256": "f14907af8cb581b1b1ba47960a1648883e6f3f0db5103d084b83ed09014c9482",
   "files": [
     {
       "path": "items/1.12.json",
@@ -203,8 +203,8 @@
     },
     {
       "path": "vanilla/item-name-index.json",
-      "bytes": 213626,
-      "sha256": "728916e81bfdb4ce0c41bf05dc948be6e884bc65e622902c28c5b9d73f7ec852"
+      "bytes": 219362,
+      "sha256": "d23db97330201046988e3753f16e7305ed34f71f11cd88276315d972cf3206ec"
     },
     {
       "path": "vanilla/potion-items.json",

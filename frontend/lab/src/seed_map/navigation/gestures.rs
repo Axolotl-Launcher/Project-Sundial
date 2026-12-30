@@ -23,10 +23,11 @@ impl SeedMap {
     pub(super) fn start(
         &mut self,
         event: &MouseDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.zoom_target = None;
+        window.focus(&self.focus, cx);
+        self.stop_camera(window, cx);
         self.drag = Some(Drag {
             start: event.position,
             center: self.camera.center,
@@ -43,6 +44,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let previous = self.cursor_block();
         self.pointer = Some(event.position);
         if self
             .drag
@@ -55,6 +57,8 @@ impl SeedMap {
         if self.drag.is_some() {
             self.drag = None;
             self.sync_center(window, cx);
+        } else if previous == self.cursor_block() {
+            return;
         }
         cx.notify();
     }
@@ -122,7 +126,12 @@ impl SeedMap {
             ScrollDelta::Lines(lines) => f64::from(lines.y) * WHEEL_LINE_PIXELS,
         };
         let zoom = pixels.clamp(-WHEEL_LIMIT, WHEEL_LIMIT) / WHEEL_PIXELS_PER_ZOOM;
-        self.zoom(event.position, 4_f64.powf(zoom), window, cx);
+        let factor = 4_f64.powf(zoom);
+        if matches!(event.delta, ScrollDelta::Pixels(_)) {
+            self.direct_zoom(event.position, factor, window, cx);
+        } else {
+            self.zoom(event.position, factor, window, cx);
+        }
         cx.stop_propagation();
     }
 
@@ -132,11 +141,24 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.zoom_target = None;
-        self.camera
-            .zoom(event.position, f64::from(1. + event.delta.max(-0.9)));
+        let factor = f64::from(1. + event.delta.max(-0.9));
+        self.direct_zoom(event.position, factor, window, cx);
+        cx.stop_propagation();
+    }
+
+    fn direct_zoom(
+        &mut self,
+        anchor: Point<Pixels>,
+        factor: f64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.drag.is_some() || factor == 1. {
+            return;
+        }
+        self.motion = None;
+        self.camera.zoom(anchor, factor);
         self.sync_center(window, cx);
         self.refresh(cx);
-        cx.stop_propagation();
     }
 }

@@ -341,7 +341,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
         let frame = protocol::encode(&Input::Request { id, command, trace })
             .map_err(|error| error.to_string())?;
         let (sender, receiver) = unbounded_channel();
-        state.requests.insert(id, Pending { sender });
+        state.requests.insert(id, Pending::new(sender, trace));
         if self.writer.send(WriteFrame::Data(frame)).is_err() {
             state.requests.remove(&id);
             return Err("The worker pipe is closed.".into());

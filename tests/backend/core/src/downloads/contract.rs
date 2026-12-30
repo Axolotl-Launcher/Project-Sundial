@@ -53,7 +53,11 @@ async fn dropping_an_unfinished_owner_marks_its_task_failed() {
 fn center() -> DownloadCenter {
     let bus = EventBus::new(BusConfig::default()).unwrap();
     let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
-    DownloadCenter::new(bus, &runtime)
+    DownloadCenter::new(
+        bus,
+        &runtime,
+        crate::desktop::composition::DesktopDrivers::desktop(),
+    )
 }
 
 fn begin(center: &DownloadCenter) -> TaskOwner {

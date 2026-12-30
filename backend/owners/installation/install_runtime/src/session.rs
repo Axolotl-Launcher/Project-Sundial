@@ -108,12 +108,10 @@ async fn run<'a, D: FileDownloader>(
     host: Host<'a, D>,
     cancel: &'a Cancellation,
 ) -> Result<String, String> {
-    let network = ReqwestNetwork::desktop_with_mirrors(command.mirrors, command.dns)
-        .map_err(|error| error.to_string())?;
     let target = command.target;
     let install = Install {
         data,
-        network,
+        network: command.network,
         host,
         concurrency: command.concurrency,
         cancel,

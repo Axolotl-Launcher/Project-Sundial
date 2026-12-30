@@ -10,7 +10,8 @@ use axlauncher_core::desktop::{
     seed_map::{Marker, versions},
 };
 use axlauncher_ui::{
-    AppContext, ClipboardItem, Context, NotificationType, Window, WindowExt, quiet_toast,
+    AppContext, ClipboardItem, Context, Entity, InputState, NotificationType, Window, WindowExt,
+    quiet_toast,
 };
 use std::collections::VecDeque;
 
@@ -71,6 +72,15 @@ impl HistoryQueue {
 }
 
 impl SeedMap {
+    pub(super) fn marker_field(
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<InputState> {
+        cx.new(|cx| {
+            InputState::new(window, cx).placeholder(crate::i18n::tr(cx, "seed-map.marker-name"))
+        })
+    }
+
     /// Copies `/tp` to the block; without a known height the player keeps their own Y.
     pub(super) fn copy_teleport(
         &self,
@@ -243,13 +253,16 @@ impl SeedMap {
             .is_some_and(|entry| entry.completed.contains(&key))
     }
 
-    pub(super) fn completed_set(&self) -> Vec<Completed> {
+    pub(super) fn completed_set(&self) -> &[Completed] {
         self.current_entry()
-            .map(|entry| entry.completed.clone())
+            .map(|entry| entry.completed.as_slice())
             .unwrap_or_default()
     }
 
     pub(super) fn toggle_completed(&mut self, marker: Marker, cx: &mut Context<'_, Self>) {
+        if matches!(marker.kind, super::Feature::DataPack(_)) {
+            return;
+        }
         let key = completed_key(marker);
         self.edit_generated_seed(move |entry| toggle_done(entry, key), cx);
     }
@@ -345,7 +358,7 @@ fn drop_marker(history: &mut SeedHistory, seed: &str, index: usize, marker: &Sav
 
 pub(super) fn completed_key(marker: Marker) -> Completed {
     Completed {
-        feature: marker.kind as u32,
+        feature: marker.kind.mask(),
         x: marker.at[0],
         z: marker.at[1],
     }

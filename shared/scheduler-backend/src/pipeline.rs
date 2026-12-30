@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axlauncher_scheduler::{
     CallbackOptions, EventEnvelope, EventId, EventMetadata, EventPayload, HandlerOutcome, Reply,
@@ -99,7 +99,6 @@ impl<C: Command, F: Finalizer<C>> Clone for Pipeline<C, F> {
         }
     }
 }
-
 impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
     pub fn builder(backend: &crate::BackendScheduler, finalizer: F) -> Builder<C, F> {
         Builder {
@@ -108,12 +107,14 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
             finalizer: Arc::new(finalizer),
         }
     }
-
     pub fn submit(&self, command: EventEnvelope<C>) -> Reply<C::Output, C::Error> {
         self.enqueue(command, Cancellation::default(), None)
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
-
+    /// Stops admitting commands when the owning desktop service shuts down.
+    pub fn shutdown(&self) {
+        self.backend.close();
+    }
     /// Admits a cancellable command only if its reliable slots are available.
     pub fn submit_cancellable(
         &self,
@@ -144,6 +145,7 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
         let id = command.metadata().id;
         let (sender, receiver) = futures::channel::oneshot::channel();
         let chain = Arc::new(Chain {
+            backend: self.backend.clone(),
             links: Arc::clone(&self.links),
             finalizer: Arc::clone(&self.finalizer),
         });
@@ -182,6 +184,7 @@ impl<C: Command, F: Finalizer<C>> Builder<C, F> {
 }
 
 pub(crate) struct Chain<C: Command, F: Finalizer<C>> {
+    backend: crate::BackendScheduler,
     links: Arc<[Link<C>]>,
     finalizer: Arc<F>,
 }
@@ -198,7 +201,7 @@ where
         slots: Option<F::Slots>,
         reply: futures::channel::oneshot::Sender<Result<C::Output, C::Error>>,
     ) {
-        let started = Instant::now();
+        let started = self.backend.now();
         let slot = match slots.map_or_else(|| reserve_slot(&*self.finalizer, &command), Ok) {
             Ok(slot) => slot,
             Err(error) => {
@@ -207,25 +210,16 @@ where
             }
         };
         let outcome = self.execute(&command, cancellation).await;
-        let (observation, result) = match outcome {
-            Ok((committed, handlers, stopped)) => (
-                DispatchObservation {
-                    event_id: command.metadata().id,
-                    handlers,
-                    stopped,
-                    elapsed: started.elapsed(),
-                },
-                Ok(committed),
-            ),
-            Err(error) => (
-                DispatchObservation {
-                    event_id: command.metadata().id,
-                    handlers: 0,
-                    stopped: false,
-                    elapsed: started.elapsed(),
-                },
-                Err(error),
-            ),
+        let elapsed = self.backend.now().saturating_duration_since(started);
+        let (result, handlers, stopped) = match outcome {
+            Ok((committed, handlers, stopped)) => (Ok(committed), handlers, stopped),
+            Err(error) => (Err(error), 0, false),
+        };
+        let observation = DispatchObservation {
+            event_id: command.metadata().id,
+            handlers,
+            stopped,
+            elapsed,
         };
         let (delivery, result) = publish_once(&*self.finalizer, slot, &command, result);
         if delivery.wait().await.is_err() {

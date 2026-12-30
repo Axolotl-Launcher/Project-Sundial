@@ -51,8 +51,14 @@ fn open_two_thumbnails(
     let photos = directory.join("screenshots");
     std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
     click(window, "navigate-screenshots");
-    wait_for(window, "thumbnail-0");
-    wait_for(window, "thumbnail-1");
+    wait_for_both_thumbnails(window);
+}
+
+fn wait_for_both_thumbnails(window: &mut VisualTestContext) {
+    wait_until(window, "both screenshot thumbnails", |window| {
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.debug_bounds("thumbnail-0").is_some() && window.debug_bounds("thumbnail-1").is_some()
+    });
 }
 
 #[test]
@@ -144,6 +150,7 @@ fn screenshot_caption_slides_and_reverses_while_images_zoom_in_place() {
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
     app.update(|cx| cx.set_reduce_motion(false));
+    wait_for_both_thumbnails(&mut window);
     let draw = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         window.update(|w, cx| w.draw(cx).clear(cx));

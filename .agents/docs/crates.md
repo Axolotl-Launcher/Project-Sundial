@@ -6,6 +6,7 @@
 Use this contract when adding a dependency, an I/O operation or a public API.
 The access rules apply to production code. Tests may create fixtures, inject
 doubles and instantiate concrete providers to verify their SPI contracts.
+The driver, adapter, core and module vocabulary is mapped in [architecture vocabulary](architecture-map.md).
 
 ## Resource owners
 
@@ -32,7 +33,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Minecraft version naming | `mc_version` classifies Mojang catalog entries and matches the Maven versions published for each Forge or NeoForge game line. It has no I/O. | Call `core::mc_version::classify_java` for catalog classification. The loader uses `MavenTarget` for listings and pinned Maven coordinates. `is_path_safe_version` validates pins used in profile URLs. Standalone tools may explicitly wrap `BuiltinJavaVersionParser` with the SPI fallback; the launcher installs no fallback parser. |
 | Native Minecraft instances | `minecraft_instances` validates registered roots, reads instances in the version tree, identifies games and loaders, and owns staged publication, native folder edits, content locations and the sidecar schema. State stores root registrations. | Core combines native discovery with State's profiles through `desktop::instance_model`. Desktop services dispatch native installation, edits and content access to the owning crate. The instances crate uses Storage for paths, Launch for version documents and inheritance, and the Maven rules in `mc_version` for Forge and NeoForge identification. |
 | Game windows | `game_window` owns enumeration and close requests for game-owned top-level windows. | Call through the launch watchdog. |
-| Game version documents, classpath, JARs and natives | `launch` reads version files and JARs, evaluates launch rules and extracts natives. | Use `flow::launch` for prepared installations. Installation planning reuses `version::Version`, the library model and `rules::Target` to decide what to download. |
+| Game version documents, classpath, JARs and natives | `domain` owns the pure `LaunchProfile` model, `loader` normalizes provider input, and `launch` reads persisted versions and JARs, evaluates launch rules and extracts natives. | SPI carries `LaunchProfile` and opaque `VersionDocument` bytes. Use `flow::launch` for prepared installations. Installation planning reuses the profile, library model and `rules::Target` to decide what to download. |
 | Run diagnostics and exported bundles | `crash_analysis` parses bounded run evidence, matches attributed rules, and redacts diagnostic text. `launch` collects only the current run's artifacts and writes ZIP bundles. `core::desktop::diagnostics` retains recent reports and exports them. | Use Core's desktop diagnostics facade. Analysis runs on the launch worker after an abnormal termination. |
 | Log sharing service | `log_share` owns fixed LogShare routes, request validation and response decoding. `network::auth` sends the requests. | Call through `core::desktop::log_share`, which prepares redacted previews and holds upload history in memory for the current session. |
 | Installation processors | `install_runtime` starts and waits for Java processors in a `launch::contained::ContainedChild`, which stops the whole process tree on exit, cancellation or drop. | Core holds the storage-owned game and workspace locks for the whole in-process installation, so no processor tree or download outlives them. Storage records unfinished processor passes per resolved version; local launch readiness rejects them. |
@@ -63,6 +64,15 @@ catalogs, game installation and launch. It wires providers, applies settings,
 and sequences the owner calls, but does not implement loader protocols, file
 preparation, profile writes, or process execution. GPUI workers and channels,
 progress redraw throttling, and view state stay in `frontend`.
+
+Run synchronous `InstallRequest` entry points such as `install` and
+`install_profile` off the UI thread. The desktop service drives the installation
+future to completion on the calling thread through `drive_owner_work`. GPUI
+callers use `cx.background_spawn` and deliver progress and terminal events
+back to the view. When a loader install fails, `state::profile::mark_failed`
+changes the status and preserves the last installed version ID. If saving
+that status also fails, the service reports the secondary failure on the
+install span and returns the original installer error.
 
 New instances are published after game installation succeeds. A launch checks
 local readiness before spawning and reuses the desktop installation service to
@@ -107,8 +117,8 @@ engine live in [download protocol behavior](download-protocol.md).
 
 | Cargo package | Source | Owns |
 | --- | --- | --- |
-| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, pack identities and validation rules. Keep these free of I/O. |
-| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. |
+| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, normalized Minecraft versions, pack identities and validation rules. Keep these free of I/O. `axlauncher_attributes` marks historical fields. |
+| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. It shares the pure `LaunchProfile` type from Domain. |
 | `axlauncher_install_marker` | [install_marker](../../backend/contracts/install_marker/src/lib.rs) | The `.axolotl-install.json` wire contract shared with the Axolotl installer: the document and its schema version, the 4096-byte read cap, the macOS bundle path rule, the channel and installer-kind token rules, and the Linux launcher-executable rule. The installer uses the contract independently of desktop startup and owns publication. |
 | `axlauncher_network_spi` | [network SPI](../../backend/contracts/network_spi/src/lib.rs) | Buffered network requests, incremental HTTP transfers and authenticated HTTP exchanges. This crate has no workspace dependencies. |
 | `axlauncher_download_spi` | [download SPI](../../backend/contracts/download_spi/src/lib.rs) | Integrity-checked file and batch downloads. Uses network SPI for the transfer protocol. |
@@ -251,6 +261,13 @@ Event payloads and diagnostics carry opaque identities, typed state and bounded
 failure reasons only; no credential, token, provider URL or account secret
 enters an envelope, receipt or trace.
 
+The seed map owner groups calls through the worker host's opaque `QueryScope`.
+The host owns the shared `OperationGuard` with cancellation on drop, the
+`SEED_MAP_*` request, outcome, active and duration metrics, and the child
+trace for each native call. Both the event and the terminal
+frame carry the same identity, with decimal strings for full-width span IDs.
+No seed, coordinate, inventory or raw engine error belongs in diagnostics.
+
 ## Desktop lifecycle and domain observations
 `core::desktop::events::DesktopLifecycle` owns one bus and its runtime for
 each desktop session. There is no optional or no-bus startup path and no fallback lifecycle:
@@ -290,10 +307,15 @@ event and dispatch outcome without I/O. State versions and generations remain
 part of the destination's update check.
 Windows, Linux and macOS have no shared native quit interception point in
 the current desktop shell. The bus streams failure diagnostics to Telemetry
-while the app runs, independently of its recent trace. Shutdown is one ordered
-sequence: stop worker intake and close event admission atomically with the
-`Shutdown` event, drain admitted callbacks and outstanding reservations, flush
-dispatch diagnostics, reap worker processes, flush and join the file sink, then release storage.
+while the app runs, independently of its recent trace. Shutdown is one ordered,
+bounded sequence: close command admission, run registered service shutdown
+hooks (cancelling active launches, installs, settings/modpack edits and
+workspace relocation), close background work, downloads, content and rooms,
+start worker shutdown, publish the `Shutdown` event, then drain rooms,
+accounts, commands, the event bus and diagnostics reporters with per-wait
+deadlines that warn and continue on expiry. After flushing dispatch
+diagnostics and catalog caches, reap worker processes, flush and join the file
+sink, then release storage.
 Workers release their storage handles and scratch directories during reaping,
 and the shell drops its `DataDir` snapshots when it exits. A worker lifecycle
 event is never published after intake closes. The diagnostic stream is bounded

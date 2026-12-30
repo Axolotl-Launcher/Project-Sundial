@@ -5,7 +5,10 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use axlauncher_event::EventOrigin;
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
@@ -15,7 +18,7 @@ use axlauncher_state::locations::{
 };
 use axlauncher_storage::{DataDir, Directory, Document};
 
-use super::events::DesktopEvents;
+use super::events::{DesktopEvents, ShutdownHook};
 
 #[path = "workspace_relocation/events.rs"]
 mod events;
@@ -35,6 +38,8 @@ pub struct WorkspaceRelocationClient {
     data: DataDir,
     pending: PendingWorkspace,
     events: DesktopEvents,
+    shutdown: Arc<AtomicBool>,
+    _shutdown: ShutdownHook,
 }
 
 pub enum WorkspaceRelocationResult {
@@ -49,11 +54,23 @@ pub enum WorkspaceRelocationResult {
 
 impl WorkspaceRelocationClient {
     pub(super) fn new(data: DataDir, pending: PendingWorkspace, events: DesktopEvents) -> Self {
+        let shutdown = Arc::new(AtomicBool::new(events.services_shutdown().is_cancelled()));
+        let hook = events.register_shutdown({
+            let shutdown = Arc::clone(&shutdown);
+            move || shutdown.store(true, Ordering::Release)
+        });
         Self {
             data,
             pending,
             events,
+            shutdown,
+            _shutdown: hook,
         }
+    }
+
+    /// Stops an in-flight relocation during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.shutdown.store(true, Ordering::Release);
     }
 
     pub fn destination(&self) -> &Path {
@@ -80,6 +97,9 @@ impl WorkspaceRelocationClient {
         keep_current: bool,
         cancel: Arc<AtomicBool>,
     ) -> Reply<WorkspaceRelocationResult, WorkspaceRelocationError> {
+        if self.events.services_shutdown().is_cancelled() {
+            self.shutdown();
+        }
         let reservation = match self
             .events
             .try_reserve(axlauncher_event::EventScope::System)
@@ -162,13 +182,20 @@ impl WorkspaceRelocationClient {
         }
         validate_pending_destination(&self.data, pending, locations)?;
         validate_move_paths(&self.data, pending, locations)?;
-        if !cancel.load(std::sync::atomic::Ordering::Acquire) {
+        let stopped = self.shutdown.load(Ordering::Acquire);
+        if !cancel.load(Ordering::Acquire) && !stopped {
             probe_game_lock(&self.data, pending.from())?;
         }
         let published = axlauncher_storage::workspace_move_published(pending.from(), pending.to())?;
         let mut report = ProgressReporter::new(&self.events);
         let ignore_cancel = AtomicBool::default();
-        let cancel = if published { &ignore_cancel } else { cancel };
+        let cancel = if published {
+            &ignore_cancel
+        } else if stopped {
+            self.shutdown.as_ref()
+        } else {
+            cancel
+        };
         match axlauncher_storage::relocate_tree(
             pending.from(),
             pending.to(),

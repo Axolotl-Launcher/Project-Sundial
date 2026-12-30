@@ -26,9 +26,27 @@ fn ceiling(part: &Part) -> Option<i32> {
     Some(part.max[1] - roof)
 }
 
+fn roof_cut(part: &Part) -> i32 {
+    if part.name == "monument/building" {
+        part.min[1]
+    } else if part.name.starts_with("woodland_mansion/roof") {
+        part.min[1] - 1
+    } else {
+        i32::MAX
+    }
+}
+
 /// Sub-templates such as platforms, vaults and hanging lights inherit the
 /// containing room's cut. Test all three axes to distinguish stacked rooms.
 pub(super) fn ceilings(parts: &[Part]) -> Vec<i32> {
+    // The monument shell surrounds every room. Removing it must not also
+    // cut the interior rooms via the containment rule for trial chambers.
+    if parts
+        .first()
+        .is_some_and(|p| p.name == "monument/building" || p.name == "woodland_mansion/entrance")
+    {
+        return parts.iter().map(roof_cut).collect();
+    }
     let rooms: Vec<_> = parts
         .iter()
         .filter_map(|p| Some((p, ceiling(p)?)))

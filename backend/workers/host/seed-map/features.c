@@ -96,6 +96,67 @@ static int8_t axolotl_end_city_has_ship(uint64_t seed, int block_x, int block_z)
     return 0;
 }
 
+// Each worker handles one request at a time. Keep only its last Overworld.
+// Older releases consume the biome search RNG while choosing the next position,
+// so their cursor has to advance in order even for a tile in an outer ring.
+enum { STRONGHOLDS = 128 };
+
+typedef struct {
+    uint64_t seed;
+    int mc;
+    uint32_t flags;
+    StrongholdIter cursor;
+    Pos positions[STRONGHOLDS];
+    uint8_t known[STRONGHOLDS];
+} Strongholds;
+
+static int add_strongholds(const Generator *g, int left, int top, int right, int bottom,
+                           AxolotlSeedMapFeature *out, size_t length, size_t *count) {
+    if (g->mc < MC_B1_8) return 1;
+    static Strongholds cache;
+    if (cache.seed != g->seed || cache.mc != g->mc || cache.flags != g->flags) {
+        cache = (Strongholds){.seed = g->seed, .mc = g->mc, .flags = g->flags};
+        initFirstStronghold(&cache.cursor, g->mc, g->seed);
+    }
+
+    const int independent = g->mc > MC_1_19_2;
+    const int total = g->mc >= MC_1_9 ? STRONGHOLDS : 3;
+    const int64_t far_x = -(int64_t)left > right ? -(int64_t)left : right;
+    const int64_t far_z = -(int64_t)top > bottom ? -(int64_t)top : bottom;
+    StrongholdIter it = cache.cursor;
+    for (int i = 0; i < total; i++) {
+        if (independent) {
+            // 1.19.3+ can skip a biome lookup without changing subsequent rings.
+            // Allow 112 blocks for relocation plus one chunk for alignment.
+            Pos p = it.nextapprox;
+            if (cache.known[i] || p.x < left - 128 || p.x > right + 128 ||
+                                  p.z < top - 128 || p.z > bottom + 128) {
+                nextStronghold(&it, NULL);
+                if (!cache.known[i]) continue;
+            } else {
+                nextStronghold(&it, g);
+                cache.positions[i] = it.pos;
+                cache.known[i] = 1;
+            }
+        } else if (!cache.known[i]) {
+            // Rings start at 128 chunks, spaced by 192, with up to 40 chunks
+            // of jitter. Leave 256 blocks for rounding and biome relocation.
+            int64_t radius = (128 + 192 * it.ringnum - 40) * 16 - 256;
+            if (g->mc >= MC_1_9 && radius * radius > far_x * far_x + far_z * far_z)
+                break;
+            nextStronghold(&it, g);
+            cache.cursor = it;
+            cache.positions[i] = it.pos;
+            cache.known[i] = 1;
+        }
+        Pos p = cache.positions[i];
+        if (p.x < left || p.x > right || p.z < top || p.z > bottom) continue;
+        if (!add_feature(out, length, count, p.x, p.z, AXOLOTL_FEATURE_STRONGHOLD, 0, -1))
+            return 0;
+    }
+    return 1;
+}
+
 size_t axolotl_seed_map_find_features(
     uint64_t seed,
     int32_t minecraft_version,
@@ -107,7 +168,8 @@ size_t axolotl_seed_map_find_features(
     int32_t max_z,
     uint32_t feature_mask,
     AxolotlSeedMapFeature *out,
-    size_t out_len
+    size_t out_len,
+    DataPack *pack
 ) {
     if (!out || out_len == 0) return 0;
     Generator generator;
@@ -137,7 +199,10 @@ size_t axolotl_seed_map_find_features(
         for (int region_x = min_region_x; region_x <= max_region_x; region_x++) {
             for (int region_z = min_region_z; region_z <= max_region_z; region_z++) {
                 Pos position;
-                if (!getStructurePos(definition.type, minecraft_version, seed, region_x, region_z, &position)) continue;
+                int candidate = pack
+                    ? getDataPackStructurePos(pack, definition.type, region_x, region_z, &position)
+                    : getStructurePos(definition.type, minecraft_version, seed, region_x, region_z, &position);
+                if (!candidate) continue;
                 if (definition.type == Nether_Fossil) {
                     StructureVariant variant;
                     if (!getVariant(&variant, Nether_Fossil, minecraft_version, seed, position.x, position.z, -1) ||
@@ -145,13 +210,19 @@ size_t axolotl_seed_map_find_features(
                         continue;
                     position.x += variant.x;
                     position.z += variant.z;
-                    if (!isViableFeatureBiome(minecraft_version, Nether_Fossil,
-                            getBiomeAt(&generator, 4, position.x >> 2, variant.y >> 2, position.z >> 2)))
-                        continue;
+                    int x = position.x >> 2, y = variant.y >> 2, z = position.z >> 2;
+                    int accepted = pack
+                        ? isViableDataPackFeatureBiome(pack, Nether_Fossil, getDataPackBiomeAt(pack, 4, x, y, z))
+                        : isViableFeatureBiome(minecraft_version, Nether_Fossil, getBiomeAt(&generator, 4, x, y, z));
+                    if (!accepted) continue;
                 }
                 if (position.x < min_x || position.x > max_x || position.z < min_z || position.z > max_z) continue;
-                if (definition.type != Nether_Fossil &&
-                    !isViableStructurePos(definition.type, &generator, position.x, position.z, 0)) continue;
+                if (definition.type != Nether_Fossil) {
+                    int viable = pack
+                        ? isViableDataPackStructurePos(pack, definition.type, position.x, position.z)
+                        : isViableStructurePos(definition.type, &generator, position.x, position.z, 0);
+                    if (!viable) continue;
+                }
                 if (definition.type == End_City &&
                     !isViableEndCityTerrain(&generator, &end_surface_noise, position.x, position.z))
                     continue;
@@ -168,17 +239,17 @@ size_t axolotl_seed_map_find_features(
         }
     }
 
-    if (dimension == DIM_OVERWORLD && feature_mask & AXOLOTL_FEATURE_STRONGHOLD) {
-        StrongholdIter stronghold;
-        initFirstStronghold(&stronghold, minecraft_version, seed);
-        for (int index = 0; index < 32; index++) {
-            if (nextStronghold(&stronghold, &generator) <= 0) break;
-            if (stronghold.pos.x >= min_x && stronghold.pos.x <= max_x && stronghold.pos.z >= min_z && stronghold.pos.z <= max_z) {
-                if (!add_feature(
-                        out, out_len, &count, stronghold.pos.x, stronghold.pos.z,
+    if (dimension == DIM_OVERWORLD && (feature_mask & AXOLOTL_FEATURE_STRONGHOLD)) {
+        if (pack) {
+            Pos positions[STRONGHOLDS];
+            int n = getDataPackStrongholds(pack, min_x, min_z, max_x, max_z,
+                positions, STRONGHOLDS);
+            for (int i = 0; i < n && i < STRONGHOLDS; i++) {
+                if (!add_feature(out, out_len, &count, positions[i].x, positions[i].z,
                         AXOLOTL_FEATURE_STRONGHOLD, 0, -1)) return count;
             }
-        }
+        } else if (!add_strongholds(&generator, min_x, min_z, max_x, max_z, out, out_len, &count))
+            return count;
     }
 
     if (dimension == DIM_OVERWORLD && feature_mask & AXOLOTL_FEATURE_SLIME_CHUNK) {

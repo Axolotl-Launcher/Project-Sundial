@@ -4,15 +4,17 @@
 use super::*;
 use axlauncher_install::loader::check_files;
 use axlauncher_network_spi::{FetchError, Network};
-use axlauncher_spi::LoaderFile;
+use axlauncher_spi::{LoaderCapabilities, LoaderFile};
 use axlauncher_storage::GameLayout;
 
 fn profile(id: &str) -> LoaderProfile {
     LoaderProfile {
-        installer_recipe: None,
         version_id: id.into(),
-        document: format!(r#"{{"id":"{id}"}}"#).into_bytes(),
-        files: Vec::new(),
+        launch: Version {
+            id: id.into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }
 
@@ -30,13 +32,14 @@ fn a_profile_lands_where_a_launch_looks_for_it() {
     let root = temp();
     let game = GameDir::new(&root, GameLayout::Axolotl);
     let parent = game.version_path("1.21.11", VersionPath::Document);
-    write(
-        &parent,
-        br#"{"id":"1.21.11","downloads":{"client":{"url":"https://example.com/client.jar"}}}"#,
-    )
-    .expect("parent");
+    let parent_doc =
+        br#"{"id":"1.21.11","downloads":{"client":{"url":"https://example.com/client.jar"}}}"#;
+    write(&parent, parent_doc).expect("parent");
     let mut profile = profile("1.21.11-0.20.1");
-    profile.document = br#"{"id":"fabric-loader-0.20.1-1.21.11","inheritsFrom":"1.21.11","mainClass":"net.example.Fabric"}"#.to_vec();
+    profile.launch.id = "fabric-loader-0.20.1-1.21.11".into();
+    profile.launch.inherits_from = Some("1.21.11".into());
+    profile.launch.main_class = "net.example.Fabric".into();
+    profile.launch.jar = Some("1.21 Pre-Release".into());
     let placed = place(&game, &profile).expect("place");
 
     assert_eq!(
@@ -47,14 +50,13 @@ fn a_profile_lands_where_a_launch_looks_for_it() {
         axlauncher_launch::version::load(&game, &placed.version_id).expect("read merged profile");
     assert_eq!(installed.main_class, "net.example.Fabric");
     assert_eq!(installed.inherits_from, None);
-    assert_eq!(
-        installed.jar_id(),
-        "1.21.11",
-        "the parent's client jar runs"
-    );
+    assert_eq!(installed.jar_id(), "1.21 Pre-Release");
     let client =
         axlauncher_install::assets::client_jar(&game, &installed, None).expect("client download");
-    assert_eq!(client.path, root.join("versions/1.21.11/1.21.11.jar"));
+    assert_eq!(
+        client.path,
+        root.join("versions/1.21 Pre-Release/1.21 Pre-Release.jar")
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -105,7 +107,7 @@ fn a_file_path_that_leaves_the_root_is_refused() {
 fn an_id_that_would_replace_the_vanilla_document_is_refused() {
     let root = temp();
     let mut inherited = profile("1.20.1");
-    inherited.document = br#"{"id":"1.20.1","inheritsFrom":"1.20.1"}"#.to_vec();
+    inherited.launch.inherits_from = Some("1.20.1".into());
 
     let error = place(&GameDir::new(&root, GameLayout::Axolotl), &inherited)
         .expect_err("would replace vanilla");
@@ -193,6 +195,9 @@ impl axlauncher_spi::ModLoader for FakeLoader {
     fn kind(&self) -> axlauncher_spi::LoaderKind {
         axlauncher_spi::LoaderKind::Fabric
     }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE)
+    }
 
     async fn versions(
         &self,
@@ -214,21 +219,15 @@ impl axlauncher_spi::ModLoader for FakeLoader {
                 game_version: request.game_version,
             });
         }
-        let processors = if self.processors {
-            r#","processors":[{"jar":"net.example:tool:1","classpath":[],"args":[]}]"#
-        } else {
-            ""
-        };
-        Ok(LoaderResolution::Profile(LoaderProfile {
-            installer_recipe: None,
-            version_id: format!("fabric-loader-0.20.1-{}", request.game_version),
-            document: format!(
-                r#"{{"id":"fabric-loader-0.20.1-{}","inheritsFrom":"{}","mainClass":"net.example.Fabric"{processors}}}"#,
-                request.game_version, request.game_version
-            )
-            .into_bytes(),
-            files: self.files.clone(),
-        }))
+        let mut profile = profile(&format!("fabric-loader-0.20.1-{}", request.game_version));
+        profile.launch.inherits_from = Some(request.game_version);
+        profile.launch.main_class = "net.example.Fabric".into();
+        if self.processors {
+            profile.launch.processors =
+                serde_json::from_str(r#"[{"jar":"net.example:tool:1"}]"#).unwrap();
+        }
+        profile.files = self.files.clone();
+        Ok(LoaderResolution::Profile(Box::new(profile)))
     }
 
     fn installer_profile(

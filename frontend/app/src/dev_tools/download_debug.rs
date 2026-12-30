@@ -88,7 +88,7 @@ impl DownloadDebug {
             options,
             url,
             batch,
-            stats: debug::stats(),
+            stats: debug::stats(&center),
             status: ProbeStatus::Idle,
             active: None,
             center,
@@ -114,7 +114,7 @@ impl DownloadDebug {
     }
 
     fn sample(&mut self) {
-        self.stats = debug::stats();
+        self.stats = debug::stats(&self.center);
     }
     fn batch_changed(&mut self, batch: Entity<batch::BatchDebug>, cx: &mut Context<'_, Self>) {
         if batch.read(cx).is_running() {

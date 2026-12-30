@@ -129,3 +129,24 @@ fn raw_translation_keys_fall_back_to_english() {
     );
     assert_eq!(index.translate("missing.key", "en-US"), None);
 }
+
+#[test]
+fn real_bundle_name_index_covers_english_simplified_and_traditional_chinese() {
+    let root = tempfile::tempdir().expect("temp dir");
+    crate::unpack_into(root.path()).expect("unpack bundle");
+    let bytes = crate::read_verified(root.path(), "vanilla/item-name-index.json")
+        .expect("name index file");
+    let index: NameIndex = serde_json::from_slice(&bytes).expect("valid name index");
+    assert_eq!(index.en_us.len(), index.zh_cn.len());
+    for (key, value) in &index.en_us {
+        assert!(
+            index.zh_cn.get(key).is_some_and(|translated| !translated.is_empty()),
+            "{key} (en: {value})"
+        );
+    }
+    assert!(!index.zh_tw.is_empty());
+    assert_eq!(
+        index.translate("block.minecraft.chiseled_soulshale", "zh-TW"),
+        Some("浮雕靈魂頁岩".to_owned())
+    );
+}

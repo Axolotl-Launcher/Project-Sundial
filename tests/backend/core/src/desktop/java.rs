@@ -51,7 +51,7 @@ fn scan_paths(
     only_if_empty: bool,
     scan: impl FnOnce() -> Vec<PathBuf>,
 ) -> Result<JavaCatalog, JavaCatalogError> {
-    discover_with(data, only_if_empty, scan, SystemJava::default)
+    discover_with(data, only_if_empty, || (scan(), SystemJava::default()))
 }
 
 #[test]
@@ -198,7 +198,8 @@ fn startup_scans_only_for_an_empty_saved_list() {
     .unwrap();
     assert_eq!(loaded.paths().collect::<Vec<_>>(), [runtime.path()]);
     assert!(loaded.available().is_empty());
-    assert!(super::startup(&data).unwrap() == loaded);
+    let drivers = crate::desktop::composition::DesktopDrivers::desktop();
+    assert!(super::startup(&data, &drivers).unwrap() == loaded);
     assert!(remove(&data, &lifecycle().events(), runtime.path()).unwrap());
     assert!(list(&data).unwrap().paths().next().is_none());
 }
@@ -374,12 +375,12 @@ fn a_successful_explicit_scan_merges_system_environment_and_completed_managed_pa
     let expected = [from_environment.as_path(), &managed_path, &supplied]
         .map(|path| JavaRuntime::inspect(path).unwrap());
 
-    let catalog = discover_with(
-        &data,
-        false,
-        || vec![from_environment, incomplete, supplied],
-        || SystemJava::with_environment(Some(from_home), None),
-    )
+    let catalog = discover_with(&data, false, || {
+        (
+            vec![from_environment, incomplete, supplied],
+            SystemJava::with_environment(Some(from_home), None),
+        )
+    })
     .unwrap();
     assert_eq!(
         catalog.preferred().collect::<Vec<_>>(),

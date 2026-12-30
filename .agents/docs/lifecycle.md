@@ -14,11 +14,11 @@ wired. Known violations are recorded as gaps instead of being hidden.
 Every implementation PR must confirm the checklists in the
 [special development standard](development-standard.md) item by item, with a
 reason for any item that does not apply.
-The registry schema does not yet have a residency field. Record an on-demand or
-non-resident service in `status`, `gap`, or explanatory text now, and add a
-dedicated residency field to the registry in a separate follow-up PR. Inactive
-or transient heavy modules stay behind a lightweight lib-style service and must
-not stay resident in memory.
+Every `[[service]]` also declares its `residency`: `resident` for a service that
+stays alive for the whole desktop session, `on-demand` for a non-resident
+capability that is constructed when called and released again, and `transient`
+for a one-shot task. Inactive or transient heavy modules stay behind a
+lightweight lib-style service and must not stay resident in memory.
 ## How the lifecycle is organized
 [`DesktopLifecycle`](../../backend/core/src/desktop/events/lifecycle.rs) owns one
 event bus and one runtime per desktop session. Services publish typed events
@@ -32,14 +32,21 @@ isolates frontend view subscriptions from backend service work, while terminal
 reservations and system shutdown observations use the system lane. Views bind
 exact scopes or terminal event IDs and drop their registrations with the view.
 The frontend does not own desktop service state. A launch requested by the shell
-runs as a detached task, which is why `launching` has a gap: nothing on desktop
-shutdown stops it.
-Shutdown is ordered. `DesktopLifecycle::begin_shutdown` closes admission with a
-`LifecycleEvent` in the `Shutdown` stage, then `Dispatch::drain` closes rooms,
-joins the account service, drains commands, closes and drains the bus, joins
-diagnostics reporters, and finally reaps workers and the runtime. Only the outer
-`DesktopShutdown` join uses `EXIT_TIMEOUT`; the runtime local-read drain uses
-`RUNTIME_STOP_TIMEOUT`.
+runs as a detached task, and `LaunchAttempt::begin` registers a shutdown hook
+that calls `LaunchControl::stop`, so desktop shutdown stops active launches
+without waiting for the view.
+Shutdown is ordered and bounded. `DesktopLifecycle::begin_shutdown` closes
+command admission, runs registered service shutdown hooks, closes background
+work, downloads, content and rooms, starts worker shutdown, and publishes the
+`LifecycleEvent` in the `Shutdown` stage before `Dispatch::drain` begins. The
+drain then waits for rooms (`ROOM_DRAIN_TIMEOUT`), joins the stopped account
+thread (`ACCOUNT_JOIN_TIMEOUT`), drains commands (`COMMAND_DRAIN_TIMEOUT`),
+closes and drains the bus (`BUS_SHUTDOWN_TIMEOUT`), and joins the diagnostics
+reporter (`REPORTER_STOP_TIMEOUT`) while aborting the instrumentation reporter.
+Every expired deadline logs a warning and continues; a stuck lower-level service
+never blocks the Shutdown broadcast or exit. After flushing, the catalog
+terminal hook clears cached clients, the runtime local-read drain uses
+`RUNTIME_STOP_TIMEOUT`, and the outer `DesktopShutdown` join uses `EXIT_TIMEOUT`.
 ## Registry layout
 The file holds `version = 1` and three arrays of tables, each sorted by `name`.
 `[[service]]` describes a service or event domain. `[[excluded]]` covers a
@@ -60,6 +67,7 @@ lists a wait point that has no deadline.
 | `deadline` | `service` | `duration` parameter names from [`config/parameters.toml`](../../config/parameters.toml) that bound the entry's work. |
 | `status` | `service` | `wired`, `partial`, or `gap`. |
 | `gap` | `service` | Required for `partial` and `gap`; states what is missing or unbounded. |
+| `residency` | `service` | `resident`, `on-demand`, or `transient`; see [Residency](#residency). |
 | `reason` | `excluded` | Why the module has no lifecycle hooks. |
 | `service` | `unbounded_wait` | Service entry that owns the impact of the wait. |
 | `symbol` | `unbounded_wait` | Function or method in the owner file, as `fn` or `Type::fn`. |
@@ -70,6 +78,29 @@ and no unbounded wait entries. A `partial` entry is a helper or domain without
 independent shutdown state; its gap explains what it does not own. A `gap` entry
 has an empty hook phase, no deadline, or at least one `[[unbounded_wait]]` entry,
 and its gap text states the concrete problem.
+## Residency
+`residency` records whether a service adds its own lifetime beyond the desktop
+session. `[[excluded]]` entries have no residency because they own no hooks.
+- `resident` is a service, event domain, or helper on the resident
+  `DesktopEvents` pipeline whose state or subscriptions live for the whole
+  desktop session. Stateless helpers and facades that hold no independent state
+  and run inside the resident pipeline (`delivery`, `launch-access`,
+  `subscription`, `instance-settings`) inherit the resident core and are
+  recorded as `resident`.
+- `on-demand` is a non-resident capability that is not initialized at desktop
+  startup. A caller acquires it when it is used, and its `shutdown` or
+  `terminal` hook releases the state, caches, tasks, and worker lanes it held.
+  The registered startup hook must not be called from the desktop startup path
+  (`desktop.rs`, `bootstrap.rs`, `host_bootstrap.rs`, `events.rs`, and
+  `events/lifecycle.rs`).
+- `transient` is a one-shot task or per-request object that is created for a
+  single operation and finished by its `terminal` hook.
+
+Current classification: 18 `resident`, 2 `on-demand` (`content-catalog`, which
+loads and caches the CurseForge catalog on first lookup and drops the caches at
+terminal, and `seed-map`, whose worker lanes are acquired per request and
+reaped on shutdown), and 5 `transient` (`bootstrap`, `completion`,
+`installation`, `launching`, and `workspace-relocation`).
 Hook symbols are `fn`, `Type::fn`, `path::fn`, or `path::Type::fn`. A relative
 symbol resolves in the entry's `owner` file; a path prefix resolves in that file.
 The check requires the function to exist, and the type to be declared or
@@ -114,31 +145,21 @@ implemented in the same file when one is named. Event names must match a
    exists, and a wait kind that appears in that function body.
 9. `[[excluded]]` entries have a tracked owner, resolvable modules, and a reason;
    an excluded module still covers its desktop path.
+10. Every `[[service]]` declares a `residency` of `resident`, `on-demand`, or
+    `transient`. An `on-demand` service has a `shutdown` or `terminal` hook that
+    releases its state, and its startup hook is not called from the desktop
+    startup path. A `transient` service has a `terminal` hook.
 ## Current gaps
-The registry records the following gaps rather than treating the shutdown path
-as fully bounded. Fixing the wait points themselves is tracked separately from
-this inventory.
-- `lifecycle`, `rooms`, `accounts`, and `commands` have unbounded waits in the
-  shutdown sequence: room draining uses `wait_while`, the account thread is
-  joined, account tasks drain with `join_next().await`, and
-  `BackendScheduler::drained` awaits replies with no deadline. The `Shutdown`
-  broadcast is published only after those waits, and `EventBus::shutdown` waits
-  for every active scope and reservation.
-- `downloads` cancels unfinished tasks in `DownloadCenter::close` but does not
-  wait for them to settle, and it publishes no per-task terminal event. A task
-  that ignores cancellation keeps its reservation alive and blocks
-  `EventBus::shutdown`.
-- `content` closes by flipping a flag and cancelling a token without joining
-  tasks; content reservations can keep the bus waiting. `workspace-relocation`
-  cancels through a caller-owned `AtomicBool` and runs its cleanup outside
-  `close_background` cancellation.
-- `launching` has no desktop shutdown hook that stops active launches, and the
-  frontend detaches launch tasks. `java`, `modpacks`, and `settings` cancel only
-  through per-request guards and drain through the scheduler and bus without a
-  deadline.
-- `bootstrap`, `content-catalog`, `installation`, `instance-settings`,
-  `instances`, `observability`, and `java` have no desktop cancel or shutdown
-  hook for in-flight work; their gap text states what is bounded per request and
-  what is not joined.
-- `observability` reporters run on the shutdown thread without their own
-  deadline; `EXIT_TIMEOUT` bounds only the final join.
+The registry no longer records any `[[unbounded_wait]]` entries. The remaining
+partial services are deliberate limitations, not unbounded shutdown waits:
+- `content` closes by cancelling its shared token without joining individual
+  refresh tasks, and its reservations drain through the bounded
+  `EventBus::shutdown` (`BUS_SHUTDOWN_TIMEOUT`), which warns on expiry.
+- `downloads` cancels unfinished tasks in `DownloadCenter::close` without
+  joining them and publishes no per-task terminal event; reservations drain
+  through the same bounded bus shutdown.
+- `instance-settings` has no service-owned startup hook; per-edit cancellation
+  and shared scheduler cancellation stop admitted edits, and shutdown drains
+  through bounded `BackendScheduler::drained`.
+- `completion`, `delivery`, `launch-access`, `subscription`, and `seed-map` are
+  helpers or worker-owned lanes without independent desktop shutdown state.

@@ -11,6 +11,10 @@ mod biome_panel;
 mod biomes;
 #[path = "seed_map/canvas/camera.rs"]
 mod camera;
+#[path = "seed_map/navigation/coordinates.rs"]
+mod coordinates;
+#[path = "seed_map/navigation/data_packs.rs"]
+mod data_packs;
 mod details;
 mod features;
 #[path = "seed_map/navigation/gestures.rs"]
@@ -29,6 +33,10 @@ mod layouts;
 mod markers;
 #[path = "seed_map/controls/mode.rs"]
 mod mode;
+#[path = "seed_map/navigation/motion.rs"]
+mod motion;
+#[path = "seed_map/overlays/nearby.rs"]
+mod nearby;
 #[path = "seed_map/ores/art.rs"]
 mod ore_art;
 #[path = "seed_map/ores/marks.rs"]
@@ -39,16 +47,25 @@ mod ore_picker;
 mod ore_scan;
 mod ores;
 mod overlays;
+#[path = "seed_map/controls/packs.rs"]
+mod packs;
 #[path = "seed_map/canvas/paint.rs"]
 mod paint;
+#[path = "seed_map/overlays/panels.rs"]
+mod panels;
 #[path = "seed_map/controls/pickers.rs"]
 mod pickers;
 #[path = "seed_map/controls/popup.rs"]
 mod popup;
 #[path = "seed_map/navigation/profiles.rs"]
 mod profiles;
+#[path = "seed_map/controls/rows.rs"]
+mod rows;
 #[path = "seed_map/canvas/rulers.rs"]
 mod rulers;
+mod session;
+#[path = "seed_map/overlays/settings.rs"]
+mod settings;
 #[path = "seed_map/canvas/sharp.rs"]
 mod sharp;
 #[path = "seed_map/controls/split.rs"]
@@ -68,6 +85,8 @@ mod tools;
 mod underground;
 #[path = "seed_map/controls/view.rs"]
 mod view;
+#[path = "seed_map/navigation/visits.rs"]
+mod visits;
 
 use crate::picker::Picker;
 use axlauncher_core::desktop::data::DataRoot;
@@ -80,22 +99,14 @@ use axlauncher_ui::{
     App, Context, Entity, FocusHandle, InputState, Pixels, Point, SelectState, Task, Window,
 };
 use camera::Camera;
+use panels::Chrome;
 use pickers::Edition;
 use tiles::Tiles;
 
-/// Map surface toggles that do not change the generated world.
-#[derive(Default)]
-struct Chrome {
-    names: bool,
-    layers_open: bool,
-    settings_open: bool,
-    grid: bool,
-    chunk_grid: bool,
-    expanded: bool,
-    measuring: bool,
-}
+type ActivePacks = Option<std::sync::Arc<axlauncher_core::desktop::seed_map::DataPacks>>;
 
 pub(super) struct SeedMap {
+    packs: profiles::PackState,
     root: Option<DataRoot>,
     layers: Layers,
     icons: icons::Icons,
@@ -106,6 +117,7 @@ pub(super) struct SeedMap {
     contours: bool,
     seed: Entity<InputState>,
     coordinates: [Entity<InputState>; 2],
+    destination: Option<Dimension>,
     version: Entity<SelectState<Vec<&'static str>>>,
     edition: Picker<Edition>,
     depth: Picker<i32>,
@@ -125,7 +137,7 @@ pub(super) struct SeedMap {
     pick: Pick,
     part_focus: Option<usize>,
     ruler: Vec<[i32; 2]>,
-    zoom_target: Option<(Point<Pixels>, f64)>,
+    motion: Option<motion::Motion>,
     highlight: biome_panel::Highlight,
     biome_search: Entity<InputState>,
     history: SeedHistory,
@@ -139,6 +151,7 @@ pub(super) struct SeedMap {
     drafting: bool,
     spawn: Option<[i32; 2]>,
     linked: Option<tools::Linked>,
+    visits: visits::Visits,
     profiles: profiles::Profiles,
     mode: Mode,
     surface_mode: Mode,
@@ -174,7 +187,36 @@ enum Pick {
     Ore(ores::Hit),
 }
 
+fn query_message(error: axlauncher_core::desktop::seed_map::QueryError) -> &'static str {
+    use axlauncher_core::desktop::seed_map::QueryError;
+    match error {
+        QueryError::InvalidInput => "seed-map.query.invalid-input",
+        QueryError::Unavailable => "seed-map.query.unavailable",
+        QueryError::MissingLoot => "seed-map.query.missing-loot",
+        QueryError::InvalidReply => "seed-map.query.invalid-reply",
+    }
+}
+
 impl SeedMap {
+    /// Whether the split shows a side pane: structure details or area analysis.
+    fn side_open(&self) -> bool {
+        self.details.is_some() || self.area.panel.is_some()
+    }
+
+    /// Clears the selection and its pane when the world it analyzed changes.
+    fn close_analysis(&mut self) {
+        self.area.selected = None;
+        self.area.panel = None;
+    }
+
+    fn clear_selection(&mut self) {
+        self.pin = None;
+        self.drafting = false;
+        self.details = None;
+        self.part_focus = None;
+        self.pick = Pick::Point;
+    }
+
     fn select_dimension(
         &mut self,
         dimension: Dimension,
@@ -184,6 +226,7 @@ impl SeedMap {
         if dimension == self.dimension {
             return;
         }
+        self.remember_view();
         self.link_dimension(self.dimension, dimension);
         self.sync_center(window, cx);
         self.dimension = dimension;
@@ -208,11 +251,9 @@ impl SeedMap {
     }
 
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let marker_name = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(crate::i18n::tr(cx, "seed-map.marker-name"))
-        });
         Self {
             root: None,
+            packs: profiles::PackState::default(),
             highlight: biome_panel::Highlight::default(),
             biome_search: Self::search_field(window, cx),
             history: SeedHistory::default(),
@@ -221,7 +262,7 @@ impl SeedMap {
             seed_source: None,
             seed_label: None,
             notice: None,
-            marker_name,
+            marker_name: Self::marker_field(window, cx),
             marker_color: journal::MARKER_COLORS[0],
             drafting: false,
             layers: features::default_layers(),
@@ -231,8 +272,9 @@ impl SeedMap {
             details: None,
             terrain: true,
             contours: false,
-            seed: Self::field("10292992", window, cx),
-            coordinates: [Self::field("0", window, cx), Self::field("0", window, cx)],
+            seed: Self::seed_field(window, cx),
+            coordinates: std::array::from_fn(|_| Self::coordinate_field(window, cx)),
+            destination: None,
             version: Self::version_picker(window, cx),
             edition: Self::edition_picker(window, cx),
             depth: Self::depth_picker(window, cx),
@@ -252,9 +294,10 @@ impl SeedMap {
             pick: Pick::Point,
             part_focus: None,
             ruler: Vec::new(),
-            zoom_target: None,
+            motion: None,
             spawn: None,
             linked: None,
+            visits: visits::Visits::default(),
             profiles: profiles::Profiles::default(),
             mode: Mode::default(),
             surface_mode: Mode::default(),
@@ -270,66 +313,14 @@ impl SeedMap {
         }
     }
 
-    pub(super) fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
-        self.root = root;
-        self.hold_workers();
-        self.load_history(cx);
-        self.load_icons(cx);
-        if self.surface_mode == Mode::Ores || self.side_open() {
-            self.load_items(cx);
-        }
-        if self.world.is_none() || self.error.is_some() {
-            self.generate(cx);
-        } else {
-            self.refresh(cx);
-        }
-    }
-
-    pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
-        self.cancel_analysis(cx);
-        self.root = None;
-        self.underground = None;
-        self.layouts = layouts::MapLayouts::default();
-        self.leases.clear();
-        self.tiles.clear(cx);
-        self.request_sharp(cx);
-        self.ores.release();
-        self.release_items(cx);
-        self.release_icons(cx);
-        self.drag = None;
-        self.pointer = None;
-        self.zoom_target = None;
-    }
-
-    pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.refresh_configuration_labels(window, cx);
-        cx.notify();
-        let Some(inspector) = &self.details else {
-            return;
-        };
-        inspector.update(cx, |inspector, cx| {
-            inspector.refresh_loot_labels(window, cx)
-        });
-    }
-
-    fn hold_workers(&mut self) {
-        if !self.leases.is_empty() {
-            return;
-        }
-        let acquired = (0..axlauncher_core::desktop::seed_map::LANES)
-            .map(axlauncher_core::desktop::seed_map::Renderer::acquire);
-        match acquired.collect::<Result<Vec<_>, _>>() {
-            Ok(leases) => self.leases = leases,
-            Err(error) => tracing::warn!(?error, "Could not hold the seed map workers"),
-        }
-    }
-
     fn generate(&mut self, cx: &mut Context<'_, Self>) {
+        self.fit_packs(cx);
         self.fit_dimension(cx);
         self.fit_mode(cx);
-        let (world, center) = match self.request(cx) {
-            Ok(request) => request,
+        let world = match self.configured_world(self.dimension, cx) {
+            Ok(world) => world,
             Err(error) => {
+                self.chrome.nearby.close();
                 self.error = Some(error);
                 self.tiles.stop();
                 cx.notify();
@@ -341,26 +332,34 @@ impl SeedMap {
             cx.notify();
             return;
         }
-        let previous = self.world;
-        if previous.is_some_and(|old| !old.same_ores(world)) {
-            self.close_analysis();
-        }
-        let new_seed = !previous.is_some_and(|old| old.same_seed(world));
-        if previous != Some(world) {
-            self.invalidate(world, cx);
-            self.details = None;
-            self.world = Some(world);
-            self.ruler.clear();
-            self.pin = self.pin.filter(|_| !new_seed);
-            self.load_spawn(previous, cx);
-        }
+        self.activate_world(world, cx);
+        self.refresh(cx);
+    }
+
+    fn activate_world(&mut self, world: World, cx: &mut Context<'_, Self>) {
+        let new_seed = !self.world.is_some_and(|old| old.same_seed(world));
+        self.apply_world(world, cx);
         self.record_generated_seed(new_seed, cx);
         self.load_profile(cx);
-        self.error = None;
-        self.zoom_target = None;
-        self.camera.move_to(center.map(f64::from));
+    }
+
+    fn apply_world(&mut self, world: World, cx: &mut Context<'_, Self>) {
+        let previous = self.world;
+        if previous != Some(world) {
+            self.reconcile_selection(world);
+            self.invalidate(world, cx);
+            self.world = Some(world);
+            self.load_spawn(previous, cx);
+        }
+        if self.root.is_some() {
+            self.error = None;
+        }
+        // A search belongs to one generator, independent of visible layers.
+        if !previous.is_some_and(|old| old.same_ores(world)) {
+            self.chrome.nearby.close();
+            self.motion = None;
+        }
         self.apply_tint(cx);
-        self.refresh(cx);
     }
     fn invalidate(&mut self, world: World, cx: &mut App) {
         let same_map = self.world.is_some_and(|old| old.same_map(world));
