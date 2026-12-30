@@ -72,6 +72,7 @@ impl PreparedIcon {
 }
 
 impl IndexSession<'_> {
+    // no-trace: index-session icon reuse check; refresh callers own the catalog and network spans.
     pub fn icon_needs(
         &self,
         projects: &[(ProjectRef, String)],
@@ -95,49 +96,47 @@ impl IndexSession<'_> {
             .into_iter()
             .filter_map(|(project, state)| state.invalid().map(|item| item.with_project(project)))
             .collect();
-        let _ = self.discard_icons(invalid);
+        self.discard_icons(invalid);
         Ok(needed)
     }
 
+    // no-trace: index-session metadata lookup; the list renderer owns the caller span.
     pub fn project_icons(
         &self,
         projects: &[ProjectRef],
     ) -> Result<BTreeMap<ProjectRef, PathBuf>, IndexError> {
         let mut query = self.connection.prepare_cached(ICON_QUERY)?;
-        let states = projects
+        let cached = projects
             .iter()
             .map(|project| -> rusqlite::Result<_> {
-                let cached = icon(&mut query, project)?;
-                let state = check_cached_icon(self.icons(), project, cached.as_ref(), None);
-                Ok((project.clone(), state))
+                let format = icon(&mut query, project)?.and_then(|cached| cached.format);
+                Ok((project.clone(), format))
             })
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(query);
-        let paths = states
-            .iter()
-            .filter_map(|(project, state)| {
-                state
-                    .valid()
-                    .map(|format| (project.clone(), icon_path(self.icons(), project, format)))
-            })
-            .collect();
-        let invalid = states
+        Ok(cached
             .into_iter()
-            .filter_map(|(project, state)| state.invalid().map(|item| item.with_project(project)))
-            .collect();
-        let _ = self.discard_icons(invalid);
-        Ok(paths)
+            .filter_map(|(project, format)| icon_entry(self.icons(), project, format))
+            .collect())
     }
 
-    fn discard_icons(&self, invalid: Vec<InvalidIcon>) -> Result<(), IndexError> {
-        if invalid.is_empty() {
-            return Ok(());
+    fn discard_icons(&self, invalid: Vec<InvalidIcon>) {
+        for item in invalid {
+            self.discard_and_log(item);
         }
-        self.write(|transaction, _| {
-            invalid
-                .iter()
-                .try_for_each(|item| discard_icon(transaction, self.icons(), item))
-        })
+    }
+
+    fn discard_and_log(&self, item: InvalidIcon) {
+        if let Err(error) = self.discard_icon(item) {
+            tracing::warn!(
+                error_kind = error.kind(),
+                "failed to discard an invalid cached icon"
+            );
+        }
+    }
+
+    fn discard_icon(&self, item: InvalidIcon) -> Result<(), IndexError> {
+        self.write(|transaction, _| discard_icon(transaction, self.icons(), &item))
     }
 
     pub fn store_icon(
@@ -168,24 +167,31 @@ pub(crate) fn commit(
     prepared: PreparedIcon,
     now: i64,
 ) -> Result<(), IndexError> {
-    let extension = match prepared {
+    let (extension, digest) = match prepared {
         PreparedIcon::Image(format, bytes) => {
             let destination = icon_path(root, project, format);
+            let digest = hex::encode(Md5::digest(&bytes));
             let mut stage = AtomicFile::new(&destination)?;
             stage.file().write_all(&bytes)?;
             stage.commit(&destination)?;
-            Some(format.extension())
+            (Some(format.extension()), Some(digest))
         }
-        PreparedIcon::Refused => None,
+        PreparedIcon::Refused => (None, None),
     };
     connection
-        .prepare_cached("INSERT OR REPLACE INTO project_icon VALUES (?1, ?2, ?3, ?4)")?
-        .execute(params![project.as_str(), url, extension, now])?;
+        .prepare_cached(
+            "INSERT INTO project_icon (project_ref, source_url, extension, fetched_at, generation, digest) \
+             VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT generation + 1 FROM project_icon WHERE project_ref = ?1), 1), ?5) \
+             ON CONFLICT(project_ref) DO UPDATE SET source_url = excluded.source_url, \
+             extension = excluded.extension, fetched_at = excluded.fetched_at, \
+             digest = excluded.digest, generation = project_icon.generation + 1",
+        )?
+        .execute(params![project.as_str(), url, extension, now, digest])?;
     Ok(())
 }
 
 const ICON_QUERY: &str =
-    "SELECT source_url, extension, fetched_at FROM project_icon WHERE project_ref = ?1";
+    "SELECT source_url, extension, generation, digest FROM project_icon WHERE project_ref = ?1";
 
 fn icon(
     query: &mut rusqlite::Statement<'_>,
@@ -197,7 +203,8 @@ fn icon(
             Ok(CachedIcon {
                 source_url: row.get(0)?,
                 format: extension.as_deref().and_then(IconFormat::stored),
-                fetched_at: row.get(2)?,
+                generation: row.get(2)?,
+                digest: row.get(3)?,
             })
         })
         .optional()
@@ -253,6 +260,15 @@ fn remove_unreferenced(entry: std::fs::DirEntry, kept: &BTreeSet<PathBuf>) -> io
         return Ok(());
     }
     remove_icon(path)
+}
+
+fn icon_entry(
+    root: &Path,
+    project: ProjectRef,
+    format: Option<IconFormat>,
+) -> Option<(ProjectRef, PathBuf)> {
+    let path = format.map(|format| icon_path(root, &project, format));
+    path.map(|path| (project, path))
 }
 
 fn remove_icon(path: PathBuf) -> io::Result<()> {

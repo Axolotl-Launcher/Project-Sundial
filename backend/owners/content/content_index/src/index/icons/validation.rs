@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use axlauncher_domain::content::ProjectRef;
+use md5::{Digest, Md5};
 use rusqlite::{Transaction, params};
 
 use super::{IconFormat, icon_path, remove_icon};
@@ -15,7 +16,8 @@ use crate::IndexError;
 pub(super) struct CachedIcon {
     pub(super) source_url: String,
     pub(super) format: Option<IconFormat>,
-    pub(super) fetched_at: i64,
+    pub(super) generation: i64,
+    pub(super) digest: Option<String>,
 }
 
 enum IconFile {
@@ -29,44 +31,25 @@ pub(super) struct InvalidIcon {
     pub(super) project: ProjectRef,
     pub(super) format: IconFormat,
     pub(super) source_url: String,
-    pub(super) fetched_at: i64,
+    pub(super) generation: i64,
 }
 
 pub(super) enum CachedIconState {
-    Valid(IconFormat),
+    Valid,
     NotNeeded,
     Missing,
-    Invalid {
-        format: IconFormat,
-        source_url: String,
-        fetched_at: i64,
-    },
+    Invalid(InvalidIconData),
     Unavailable,
 }
 
 impl CachedIconState {
-    pub(super) fn valid(&self) -> Option<IconFormat> {
-        match *self {
-            Self::Valid(format) => Some(format),
-            _ => None,
-        }
-    }
-
     pub(super) fn needed(&self) -> bool {
-        matches!(self, Self::Missing | Self::Invalid { .. })
+        !matches!(self, Self::Valid | Self::NotNeeded)
     }
 
     pub(super) fn invalid(self) -> Option<InvalidIconData> {
         match self {
-            Self::Invalid {
-                format,
-                source_url,
-                fetched_at,
-            } => Some(InvalidIconData {
-                format,
-                source_url,
-                fetched_at,
-            }),
+            Self::Invalid(data) => Some(data),
             _ => None,
         }
     }
@@ -75,7 +58,7 @@ impl CachedIconState {
 pub(super) struct InvalidIconData {
     format: IconFormat,
     source_url: String,
-    fetched_at: i64,
+    generation: i64,
 }
 
 impl InvalidIconData {
@@ -84,7 +67,7 @@ impl InvalidIconData {
             project,
             format: self.format,
             source_url: self.source_url,
-            fetched_at: self.fetched_at,
+            generation: self.generation,
         }
     }
 }
@@ -95,12 +78,12 @@ pub(super) fn discard_icon(
     item: &InvalidIcon,
 ) -> Result<(), IndexError> {
     let removed = transaction.execute(
-        "DELETE FROM project_icon WHERE project_ref = ?1 AND source_url = ?2 AND extension IS ?3 AND fetched_at = ?4",
+        "DELETE FROM project_icon WHERE project_ref = ?1 AND source_url = ?2 AND extension IS ?3 AND generation = ?4",
         params![
             item.project.as_str(),
             item.source_url,
             item.format.extension(),
-            item.fetched_at
+            item.generation
         ],
     )?;
     if removed == 1 {
@@ -124,37 +107,65 @@ pub(super) fn check_cached_icon(
     let Some(format) = cached.format else {
         return CachedIconState::NotNeeded;
     };
-    match inspect_icon_file(root, project, format) {
-        IconFile::Valid => CachedIconState::Valid(format),
-        IconFile::Missing | IconFile::Corrupt => CachedIconState::Invalid {
+    let Some(digest) = cached.digest.as_deref() else {
+        return CachedIconState::Invalid(InvalidIconData {
             format,
             source_url: cached.source_url.clone(),
-            fetched_at: cached.fetched_at,
-        },
+            generation: cached.generation,
+        });
+    };
+    match inspect_icon_file(root, project, format, digest) {
+        IconFile::Valid => CachedIconState::Valid,
+        IconFile::Missing | IconFile::Corrupt => CachedIconState::Invalid(InvalidIconData {
+            format,
+            source_url: cached.source_url.clone(),
+            generation: cached.generation,
+        }),
         IconFile::Unavailable => CachedIconState::Unavailable,
     }
 }
 
-fn inspect_icon_file(root: &Path, project: &ProjectRef, format: IconFormat) -> IconFile {
+fn inspect_icon_file(
+    root: &Path,
+    project: &ProjectRef,
+    format: IconFormat,
+    expected_digest: &str,
+) -> IconFile {
     let path = icon_path(root, project, format);
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return IconFile::Missing,
         Err(_) => return IconFile::Unavailable,
     };
+    let mut hasher = Md5::new();
     let mut prefix = [0u8; 12];
-    let mut read = 0;
-    while read < prefix.len() {
-        match file.read(&mut prefix[read..]) {
+    let mut total = 0usize;
+    let mut buffer = [0u8; 8192];
+    loop {
+        match file.read(&mut buffer) {
             Ok(0) => break,
-            Ok(count) => read += count,
+            Ok(count) => {
+                copy_prefix(&mut prefix, total, &buffer[..count]);
+                total += count;
+                hasher.update(&buffer[..count]);
+            }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => return IconFile::Unavailable,
         }
     }
-    if IconFormat::sniff(&prefix[..read]) == Some(format) {
-        IconFile::Valid
-    } else {
-        IconFile::Corrupt
+    let prefix_len = total.min(prefix.len());
+    if IconFormat::sniff(&prefix[..prefix_len]) != Some(format) {
+        return IconFile::Corrupt;
+    }
+    if hex::encode(hasher.finalize()) != expected_digest {
+        return IconFile::Corrupt;
+    }
+    IconFile::Valid
+}
+
+fn copy_prefix(prefix: &mut [u8], total: usize, bytes: &[u8]) {
+    if total < prefix.len() {
+        let copy = (prefix.len() - total).min(bytes.len());
+        prefix[total..total + copy].copy_from_slice(&bytes[..copy]);
     }
 }

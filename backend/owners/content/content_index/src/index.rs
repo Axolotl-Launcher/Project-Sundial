@@ -41,6 +41,18 @@ pub enum IndexError {
     Incomplete,
 }
 
+impl IndexError {
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Unavailable(_) => "unavailable",
+            Self::Sql(_) => "sql",
+            Self::Io(_) => "io",
+            Self::Json(_) => "json",
+            Self::Incomplete => "incomplete",
+        }
+    }
+}
+
 /// Shared content metadata in the machine cache.
 #[derive(Clone)]
 pub struct ContentIndex {

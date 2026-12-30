@@ -108,7 +108,7 @@ fn verify_icon_replacement(
 }
 
 #[test]
-fn unreadable_cached_icon_is_preserved_for_a_later_read() {
+fn unreadable_cached_icon_is_preserved_and_retried() {
     let directory = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(directory.path()).unwrap();
     let index = ContentIndex::new(&data);
@@ -125,16 +125,22 @@ fn unreadable_cached_icon_is_preserved_for_a_later_read() {
         .unwrap();
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
-    assert!(index.project_icons(projects).unwrap().is_empty());
+    assert!(
+        index
+            .icon_needs(&[(project.clone(), URL.into())])
+            .unwrap()
+            .contains(&project)
+    );
     assert!(path.is_dir());
+    assert_eq!(icon_rows(&index, &project), 1);
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, PNG).unwrap();
     assert!(
         !index
             .icon_needs(&[(project.clone(), URL.into())])
             .unwrap()
             .contains(&project)
     );
-    std::fs::remove_dir(&path).unwrap();
-    std::fs::write(&path, PNG).unwrap();
     assert!(
         index
             .project_icons(projects)
@@ -163,20 +169,21 @@ fn stale_cleanup_does_not_remove_a_newer_icon() {
         project: project.clone(),
         format: IconFormat::Png,
         source_url: URL.into(),
-        fetched_at: i64::MIN,
+        generation: 0,
     };
-    index.discard_icons(vec![stale]).unwrap();
+    index.discard_icons(vec![stale]);
     assert!(path.exists());
+    assert_eq!(icon_rows(&index, &project), 1);
     assert!(
-        index
-            .project_icons(projects)
+        !index
+            .icon_needs(&[(project.clone(), URL.into())])
             .unwrap()
-            .contains_key(&project)
+            .contains(&project)
     );
 }
 
 #[test]
-fn failed_cleanup_keeps_returning_valid_list_icons() {
+fn failed_cleanup_keeps_valid_icons_available() {
     let directory = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(directory.path()).unwrap();
     let index = ContentIndex::new(&data);
@@ -202,10 +209,19 @@ fn failed_cleanup_keeps_returning_valid_list_icons() {
              BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
         )
         .unwrap();
-    let icons = index.project_icons(&[good.clone(), bad.clone()]).unwrap();
-    assert!(icons.contains_key(&good));
-    assert!(!icons.contains_key(&bad));
+    let needed = index
+        .icon_needs(&[(good.clone(), URL.into()), (bad.clone(), URL.into())])
+        .unwrap();
+    assert!(!needed.contains(&good));
+    assert!(needed.contains(&bad));
+    assert_eq!(icon_rows(&index, &bad), 1);
     assert!(bad_path.exists());
+    assert!(
+        index
+            .project_icons(std::slice::from_ref(&good))
+            .unwrap()
+            .contains_key(&good)
+    );
 }
 
 #[test]
@@ -225,14 +241,15 @@ fn corrupt_cached_icons_are_discarded_before_reuse() {
         .remove(&project)
         .unwrap();
     std::fs::write(&path, b"<svg/>").unwrap();
-    assert!(index.project_icons(projects).unwrap().is_empty());
-    assert!(!path.exists());
     assert!(
         index
             .icon_needs(&[(project.clone(), URL.into())])
             .unwrap()
             .contains(&project)
     );
+    assert!(!path.exists());
+    assert_eq!(icon_rows(&index, &project), 0);
+    assert!(index.project_icons(projects).unwrap().is_empty());
     index
         .store_icon(&project, URL, PreparedIcon::from_bytes(PNG.to_vec()))
         .unwrap();
@@ -241,7 +258,7 @@ fn corrupt_cached_icons_are_discarded_before_reuse() {
         .unwrap()
         .remove(&project)
         .unwrap();
-    std::fs::write(&replacement, b"\xff\xd8\xffjpeg").unwrap();
+    std::fs::write(&replacement, &PNG[..8]).unwrap();
     assert!(
         index
             .icon_needs(&[(project.clone(), URL.into())])
@@ -249,6 +266,18 @@ fn corrupt_cached_icons_are_discarded_before_reuse() {
             .contains(&project)
     );
     assert!(!replacement.exists());
+    assert_eq!(icon_rows(&index, &project), 0);
+}
+
+fn icon_rows(index: &IndexSession<'_>, project: &ProjectRef) -> i64 {
+    index
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM project_icon WHERE project_ref = ?1",
+            [project.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap()
 }
 
 #[test]
