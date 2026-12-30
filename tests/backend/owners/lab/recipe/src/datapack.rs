@@ -32,7 +32,10 @@ fn creates_pack_mcmeta_with_legacy_and_ranged_pack_formats() {
     .unwrap();
     assert_eq!(legacy["pack"]["pack_format"], json!(48));
     let ranged: Value = serde_json::from_str(&create_pack_mcmeta(
-        PackFormatVersion::Split(107, 1),
+        PackFormatVersion::MajorMinor {
+            major: 107,
+            minor: 1,
+        },
         PACK_DESCRIPTION,
     ))
     .unwrap();

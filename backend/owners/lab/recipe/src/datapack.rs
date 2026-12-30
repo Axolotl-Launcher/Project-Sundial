@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Datapack layout, pack metadata and zip encoding.
-
 use std::fmt;
 use std::io::{Cursor, Write};
 
@@ -12,12 +10,10 @@ use serde_json::{Map, Value};
 use crate::identifier::ItemRef;
 use crate::model::{CustomTag, TagEntryKind};
 
-/// The default datapack description.
 pub const PACK_DESCRIPTION: &str = "Axolotl Recipe Generator";
 const PACK_ICON: &[u8] = include_bytes!("../assets/datapack.png");
 const RECIPE_NAMESPACE: &str = "crafting";
 
-/// The content of one file inside a datapack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PackContent {
     Text(String),
@@ -25,7 +21,7 @@ pub enum PackContent {
 }
 
 impl PackContent {
-    /// The bytes written into the archive.
+    // no-trace: in-memory datapack layout and zip byte encoding.
     pub fn as_bytes(&self) -> &[u8] {
         match self {
             Self::Text(text) => text.as_bytes(),
@@ -34,21 +30,18 @@ impl PackContent {
     }
 }
 
-/// One file of a datapack archive.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackFile {
     pub path: String,
     pub content: PackContent,
 }
 
-/// A generated recipe ready to be written under `data/<namespace>/<recipe_dir>`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DatapackRecipe {
     pub name: String,
     pub json: Value,
 }
 
-/// A tag file to write under `data/<namespace>/<tag_dir>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatapackTag {
     pub namespace: String,
@@ -56,7 +49,6 @@ pub struct DatapackTag {
     pub values: Vec<String>,
 }
 
-/// Why a datapack could not be produced.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DatapackError {
     Unavailable(JavaVersionId),
@@ -82,7 +74,6 @@ impl fmt::Display for DatapackError {
 
 impl std::error::Error for DatapackError {}
 
-/// The local wall-clock time used in archive names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DatapackTimestamp {
     pub year: i16,
@@ -94,7 +85,7 @@ pub struct DatapackTimestamp {
 }
 
 impl DatapackTimestamp {
-    /// The current local time.
+    // no-trace: in-memory datapack layout and zip byte encoding.
     pub fn now() -> Self {
         let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
         Self {
@@ -107,7 +98,7 @@ impl DatapackTimestamp {
         }
     }
 
-    /// `YYYYMMDD-HHMMSS`.
+    // no-trace: in-memory datapack layout and zip byte encoding.
     pub fn format(&self) -> String {
         format!(
             "{:04}{:02}{:02}-{:02}{:02}{:02}",
@@ -116,7 +107,7 @@ impl DatapackTimestamp {
     }
 }
 
-/// The default archive name for `version` at `timestamp`.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_datapack_file_name(version: JavaVersionId, timestamp: DatapackTimestamp) -> String {
     format!(
         "axolotl-recipes-{}-{}.zip",
@@ -125,12 +116,12 @@ pub fn create_datapack_file_name(version: JavaVersionId, timestamp: DatapackTime
     )
 }
 
-/// The default archive name for `version` now.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn current_datapack_file_name(version: JavaVersionId) -> String {
     create_datapack_file_name(version, DatapackTimestamp::now())
 }
 
-/// The pack description with one bracketed product name per recipe.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_datapack_description(product_names: &[String]) -> String {
     let names: Vec<String> = product_names
         .iter()
@@ -145,7 +136,7 @@ pub fn create_datapack_description(product_names: &[String]) -> String {
     }
 }
 
-/// `pack.mcmeta` text for a pack format and description.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_pack_mcmeta(pack_format: PackFormatVersion, description: &str) -> String {
     let mut pack = Map::new();
     pack.insert(
@@ -156,7 +147,7 @@ pub fn create_pack_mcmeta(pack_format: PackFormatVersion, description: &str) -> 
         PackFormatVersion::Single(format) => {
             pack.insert("pack_format".to_string(), Value::from(format));
         }
-        PackFormatVersion::Split(major, minor) => {
+        PackFormatVersion::MajorMinor { major, minor } => {
             let range = Value::Array(vec![Value::from(major), Value::from(minor)]);
             pack.insert("min_format".to_string(), range.clone());
             pack.insert("max_format".to_string(), range);
@@ -167,7 +158,7 @@ pub fn create_pack_mcmeta(pack_format: PackFormatVersion, description: &str) -> 
     serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default()
 }
 
-/// The file list of a datapack for `version`.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_datapack_files(
     version: JavaVersionId,
     recipes: &[DatapackRecipe],
@@ -210,7 +201,7 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
-/// Custom tags converted into datapack tag files, with `#` prefixes for nested tags.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_tag_files(custom_tags: &[CustomTag]) -> Vec<DatapackTag> {
     custom_tags
         .iter()
@@ -233,7 +224,7 @@ pub fn create_tag_files(custom_tags: &[CustomTag]) -> Vec<DatapackTag> {
         .collect()
 }
 
-/// Zips the datapack files into an archive.
+// no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_datapack_zip(files: &[PackFile]) -> Result<Vec<u8>, DatapackError> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()
