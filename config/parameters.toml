@@ -291,6 +291,13 @@ value = "Duration::from_secs(5)"
 summary = "Timeout for admitting a desktop event handler."
 
 [[parameter]]
+name = "COMMAND_DRAIN_TIMEOUT"
+owner = "backend/core/src/desktop/events.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for draining admitted desktop commands."
+
+[[parameter]]
 name = "FOLDER_RELEASE_TIMEOUT"
 owner = "backend/core/src/desktop/events/content.rs"
 kind = "duration"
@@ -368,6 +375,13 @@ value = "16"
 summary = "Hashes hashed per maintenance batch."
 
 [[parameter]]
+name = "ACCOUNT_JOIN_TIMEOUT"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for joining the stopped account service thread."
+
+[[parameter]]
 name = "EXIT_TIMEOUT"
 owner = "backend/core/src/desktop/events/lifecycle.rs"
 kind = "duration"
@@ -375,11 +389,25 @@ value = "Duration::from_secs(30)"
 summary = "Timeout for a desktop runtime to exit."
 
 [[parameter]]
+name = "REPORTER_STOP_TIMEOUT"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for the desktop event diagnostics reporter to stop."
+
+[[parameter]]
 name = "RUNTIME_STOP_TIMEOUT"
 owner = "backend/core/src/desktop/events/lifecycle.rs"
 kind = "duration"
 value = "Duration::from_secs(2)"
 summary = "Timeout for stopping a desktop runtime."
+
+[[parameter]]
+name = "ROOM_DRAIN_TIMEOUT"
+owner = "backend/core/src/desktop/events/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for draining an active room attempt."
 
 [[parameter]]
 name = "CALLBACK_TIMEOUT"
@@ -646,6 +674,13 @@ owner = "backend/core/src/downloads/transport.rs"
 kind = "number"
 value = "8"
 summary = "Recently used route networks; each keeps its pooled connections warm."
+
+[[parameter]]
+name = "BUS_SHUTDOWN_TIMEOUT"
+owner = "backend/event/src/bus.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Timeout for draining active event bus scopes on shutdown."
 
 [[parameter]]
 name = "TIMEOUT"
