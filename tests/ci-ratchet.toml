@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "3ada4e60fd1acb9dd0b0732257d77a566ca2c9a0"
+measured_at = "380c0fb69124dd075dbd308b84aedca068c041dc"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -51,8 +51,8 @@ shutdown_owners_missing_deadlines = 0
 desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2867
-node_test_count = 286
+rust_test_count = 2873
+node_test_count = 338
 policy_test_count = 103
 frontend_test_count = 515
 ui_component_test_count = 63

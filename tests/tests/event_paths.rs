@@ -241,16 +241,17 @@ fn profile_install_path_has_no_progress_callback() {
 
 #[test]
 fn terminal_reliability_and_progress_coalescing_are_documented() {
+    let crate_guide = CRATE_GUIDE.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         "Progress observations are sampled at most once per 250 ms per attempt",
         "Repeating progress and snapshot notifications use a latest-value mailbox",
         "Ordered committed state keeps its bounded channel",
         "exactly one terminal outcome for every attempt",
-        "dispatch diagnostics, reap worker processes, flush and join the file sink, then release storage",
+        "After flushing dispatch diagnostics and catalog caches, reap worker processes, flush and join the file sink, then release storage",
         "Workers never publish desktop events",
     ] {
         assert!(
-            CRATE_GUIDE.contains(phrase),
+            crate_guide.contains(phrase),
             "document event boundary: {phrase}"
         );
     }

@@ -9,6 +9,21 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pin the changed-code checkers independently of the pull request checkout.
+  # Never update a hash in the same pull request that changes its checker:
+  # merge the checker change first, then update its pins from main separately.
+  #   git hash-object scripts/check-instrumentation.ts
+  INSTRUMENTATION_CHECKER_BLOB: f155636c1f5ee577ba27f1a30c17613ea20fc476
+  #   git hash-object scripts/check-redaction.ts
+  REDACTION_CHECKER_BLOB: b5f4347b7a413b3e4f4bf9637b6949ef6385fd8b
+  #   git hash-object scripts/diff-lines.ts
+  DIFF_LINES_BLOB: c3bbb4dbbc6eaec8784e6c0843f70eeb383b9023
+  #   git hash-object scripts/rust-scan.ts
+  RUST_SCAN_BLOB: 2f80d0205e03976044022363471c6a644f4aab2d
+  #   git hash-object scripts/lifecycle-rust.ts
+  LIFECYCLE_RUST_BLOB: ea6c728ec5e9fcb05e102ab28beb20903cf54979
+
 jobs:
   guardrails:
     name: Guardrails
@@ -18,6 +33,7 @@ jobs:
       - name: Check out workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check spelling
@@ -58,6 +74,29 @@ jobs:
 
       - name: Check lifecycle registry
         run: pnpm lifecycle:check
+
+      - name: Prepare pinned gate checkers
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/gates"
+          mkdir -p "$dir"
+          git cat-file blob "$INSTRUMENTATION_CHECKER_BLOB" > "$dir/check-instrumentation.ts"
+          git cat-file blob "$REDACTION_CHECKER_BLOB" > "$dir/check-redaction.ts"
+          git cat-file blob "$DIFF_LINES_BLOB" > "$dir/diff-lines.ts"
+          git cat-file blob "$RUST_SCAN_BLOB" > "$dir/rust-scan.ts"
+          git cat-file blob "$LIFECYCLE_RUST_BLOB" > "$dir/lifecycle-rust.ts"
+
+      - name: Check instrumentation of changed code
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node "$RUNNER_TEMP/gates/check-instrumentation.ts" --root "$GITHUB_WORKSPACE"
+
+      - name: Check log redaction
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node "$RUNNER_TEMP/gates/check-redaction.ts" --root "$GITHUB_WORKSPACE"
 
       - name: Check development standard
         run: pnpm standard:check

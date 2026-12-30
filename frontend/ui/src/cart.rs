@@ -205,10 +205,11 @@ pub fn cart_header_action(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
         .foreground(cx.theme().muted_foreground)
         .hover(hover)
-        .active(hover);
+        .active(active);
     Button::new(id)
         .custom(style)
         .disabled(disabled)
@@ -307,10 +308,11 @@ pub fn cart_remove_button(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
         .foreground(cx.theme().muted_foreground)
         .hover(hover)
-        .active(hover);
+        .active(active);
     let label = label.into();
     Button::new(id)
         .custom(style)

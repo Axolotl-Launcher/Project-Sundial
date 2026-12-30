@@ -5,6 +5,7 @@
 //! normal events, accessibility, and state ownership.
 
 mod button;
+mod code;
 mod file_picker;
 mod input;
 mod select;
@@ -17,6 +18,7 @@ mod tooltip;
 mod tests;
 
 pub use button::Button;
+pub use code::{code_block, code_tag, field_row};
 pub use file_picker::{choose_directory, choose_file};
 pub(crate) use input::menu_search_box;
 pub use input::{search_input, text_input};
@@ -31,7 +33,7 @@ pub use tooltip::quiet_tooltip;
 
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{Colorize, Selectable, button::ButtonCustomVariant},
+    component::{Selectable, button::ButtonCustomVariant},
     prelude::FluentBuilder,
 };
 
@@ -169,11 +171,13 @@ pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
 fn soft_variant(cx: &App) -> ButtonCustomVariant {
     let colors = Palette::current(cx).colors();
     let fill: crate::Hsla = rgb(colors.accent_soft).into();
+    let hover: crate::Hsla = rgb(colors.accent_soft_hover).into();
+    let active: crate::Hsla = rgb(colors.accent_soft_active).into();
     ButtonCustomVariant::new(cx)
         .color(fill)
         .foreground(rgb(colors.accent_text).into())
-        .hover(cx.theme().foreground.mix_oklab(fill, 0.04))
-        .active(cx.theme().background.mix_oklab(fill, 0.16))
+        .hover(hover)
+        .active(active)
 }
 
 /// Builds the translucent button for controls floating over page content.
@@ -210,13 +214,14 @@ pub fn square_icon_button(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = if selected {
         soft_variant(cx)
     } else {
         ButtonCustomVariant::new(cx)
             .foreground(cx.theme().muted_foreground)
             .hover(hover)
-            .active(hover)
+            .active(active)
     };
     icon_action(
         Button::new(id).custom(style),

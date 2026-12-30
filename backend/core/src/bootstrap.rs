@@ -194,6 +194,7 @@ impl EventPayload for DataRootRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Resolves the directory and reads its snapshot off the desktop event executor.
 pub fn load_data_root(
     events: &DesktopEvents,
@@ -202,13 +203,18 @@ pub fn load_data_root(
     let DataRootRequest::Reload(data) = &request;
     let scope = events.root_events(data.identity()).scope().event_scope();
     let worker = events.clone();
+    let stop = events.services_shutdown();
     events.query(
         EventEnvelope::new(scope, EventOrigin::User, request),
         CallbackOptions::new("load-data-root", 0, LOAD_DATA_ROOT_TIMEOUT),
         move |request| async move {
-            tokio::task::spawn_blocking(move || read_data_root(request, &worker))
-                .await
-                .map_err(io::Error::other)?
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => Err(SchedulerError::Cancelled.into()),
+                result = tokio::task::spawn_blocking(move || read_data_root(request, &worker)) => {
+                    result.map_err(io::Error::other)?
+                }
+            }
         },
     )
 }

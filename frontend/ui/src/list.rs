@@ -177,6 +177,7 @@ pub fn list_icon_button(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let (side, glyph) = match kind {
         ListRowKind::Instance => (list::INSTANCE_ACTION_SIZE, list::INSTANCE_ACTION_ICON),
         ListRowKind::Content | ListRowKind::Resource => (list::ACTION_SIZE, list::ACTION_ICON),
@@ -184,7 +185,7 @@ pub fn list_icon_button(
     let style = ButtonCustomVariant::new(cx)
         .foreground(rgb(colors.icon_button_foreground).into())
         .hover(hover)
-        .active(hover);
+        .active(active);
     let label = label.into();
     Button::new(id)
         .custom(style)
@@ -260,6 +261,7 @@ pub fn list_group_toggle(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let label = label.into();
     let id = id.into();
     let chevron = if expanded {
@@ -270,7 +272,7 @@ pub fn list_group_toggle(
     let style = ButtonCustomVariant::new(cx)
         .foreground(cx.theme().foreground)
         .hover(hover)
-        .active(hover);
+        .active(active);
     Button::new(id.clone())
         .custom(style)
         .h(list::GROUP_ACTION)
