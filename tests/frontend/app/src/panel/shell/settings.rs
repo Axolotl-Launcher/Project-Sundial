@@ -27,6 +27,16 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
     let settings = element_bounds(&mut window, "navigate-settings");
     click_point(&mut window, settings.center());
     assert!(overridden(&mut window).is_some());
+    for width in [640., 1128.] {
+        window.simulate_resize(size(px(width), px(560.)));
+        let motion = element_bounds(&mut window, "settings.motion.standard");
+        let save = element_bounds(&mut window, "settings-save");
+        let notice = overridden(&mut window).unwrap();
+        assert!(motion.right() <= px(width));
+        assert!(save.right() <= px(width));
+        assert!(notice.right() <= px(width));
+    }
+    window.simulate_resize(size(px(720.), px(560.)));
     let motion_standard = element_bounds(&mut window, "settings.motion.standard");
     click_point(&mut window, motion_standard.center());
     app.read(|cx| {
