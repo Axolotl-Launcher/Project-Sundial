@@ -198,3 +198,72 @@ fn a_loader_is_complete_only_after_its_version_is_recorded() {
     assert!(persist_loader_result(&missing, Ok(version.to_owned())).is_err());
     assert!(!missing.exists());
 }
+
+#[derive(Clone, Default)]
+struct InstallDiagnostics(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+impl tracing::Subscriber for InstallDiagnostics {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut fields = self.0.lock().unwrap();
+        event.record(
+            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
+                fields.push(format!("{}={value:?}", field.name()));
+            },
+        );
+    }
+}
+
+#[test]
+fn failed_loader_status_write_reports_only_its_kind_and_preserves_the_install_error() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("private-path");
+    std::fs::write(&directory, b"not a profile directory").unwrap();
+    let diagnostics = InstallDiagnostics::default();
+    let result = tracing::subscriber::with_default(diagnostics.clone(), || {
+        persist_loader_result(&directory, Err("original installer error".into()))
+    });
+    assert_eq!(result.unwrap_err(), "original installer error");
+    let events = diagnostics.0.lock().unwrap().join(" ");
+    assert!(
+        events.contains("error_kind=\"install_status_write\""),
+        "{events}"
+    );
+    assert!(!events.contains("private-path"));
+    assert!(!events.contains("original installer error"));
+}
+
+#[test]
+fn recording_a_failed_loader_does_not_report_a_status_write_error_on_success() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = profile::create(root.path(), "Fixture", Game::new("1.21.11")).unwrap();
+    let diagnostics = InstallDiagnostics::default();
+    let result = tracing::subscriber::with_default(diagnostics.clone(), || {
+        persist_loader_result(&directory, Err("installer failed".into()))
+    });
+    assert_eq!(result.unwrap_err(), "installer failed");
+    assert_eq!(
+        profile::read(&directory).unwrap().unwrap().install.status,
+        profile::InstallStatus::Failed
+    );
+    assert!(
+        !diagnostics
+            .0
+            .lock()
+            .unwrap()
+            .join(" ")
+            .contains("install_status_write")
+    );
+}

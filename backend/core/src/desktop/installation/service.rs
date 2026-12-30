@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop orchestration for vanilla and mod-loader installations.
-
 use std::fs::File;
 use std::path::Path;
 
@@ -45,7 +43,6 @@ pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
 
-/// What a profile asks to install, independent of the version ID produced by a loader.
 pub struct InstallTarget(session::Target, Option<String>);
 
 impl InstallTarget {
@@ -79,7 +76,6 @@ impl InstallTarget {
         ))
     }
 
-    /// A loader slot follows the requested game, loader kind and selected build.
     pub fn key(&self) -> String {
         if let Some(folder) = &self.1 {
             return format!("minecraft-instance:{folder}");
@@ -100,7 +96,6 @@ impl InstallTarget {
     }
 }
 
-/// A desktop install attempt with the current paths and download policy.
 pub struct InstallRequest {
     data: DataDir,
     target: InstallTarget,
@@ -163,7 +158,6 @@ impl InstallRequest {
         self
     }
 
-    /// Cancels the in-flight install during desktop shutdown.
     pub(super) fn shutdown(&self) {
         self.cancellation.cancel();
     }
@@ -189,8 +183,6 @@ impl InstallRequest {
         self
     }
 
-    /// Installs shared vanilla files or writes the completed loader version to the profile.
-    /// Call off the UI thread.
     pub fn install(self, directory: &Path) -> Result<Option<String>, String> {
         if self.events.services_shutdown().is_cancelled() {
             self.shutdown();
@@ -208,7 +200,6 @@ impl InstallRequest {
         )
     }
 
-    /// Prepares a shared game version for a staged modpack before it can publish.
     pub fn prepare(self, report: impl FnMut(Progress)) -> Result<String, String> {
         self.run(
             InstallPurpose::GamePreparation,
@@ -419,8 +410,15 @@ fn persist_loader_result(
         profile::mark_installed(directory, &version).map_err(|error| error.to_string())?;
         Ok(version)
     });
-    if recorded.is_err() {
-        let _ = profile::mark_failed(directory);
+    if recorded.is_err()
+        && let Err(error) = profile::mark_failed(directory)
+    {
+        let kind = match error {
+            profile::ProfileUpdateError::MissingProfile(_) => "install_status_missing_profile",
+            profile::ProfileUpdateError::Read(_) => "install_status_read",
+            _ => "install_status_write",
+        };
+        axlauncher_observability::record_error(&tracing::Span::current(), kind);
     }
     recorded
 }

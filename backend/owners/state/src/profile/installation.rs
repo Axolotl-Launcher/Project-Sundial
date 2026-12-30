@@ -8,7 +8,6 @@ use super::{
     update::{ProfileUpdateError, update},
 };
 
-/// The newly installed version belongs to the current profile on disk.
 pub fn mark_installed(directory: &Path, version_id: &str) -> Result<(), ProfileUpdateError> {
     update(directory, |profile| {
         if !profile.set_ready(version_id) {
@@ -20,7 +19,6 @@ pub fn mark_installed(directory: &Path, version_id: &str) -> Result<(), ProfileU
     Ok(())
 }
 
-/// Records an installation only if the profile still requests the same game.
 pub fn mark_installed_if_current(
     directory: &Path,
     expected: &Profile,
@@ -82,16 +80,15 @@ impl Profile {
     }
 }
 
-/// A failed attempt leaves the last installed version ID in place.
 pub fn mark_failed(directory: &Path) -> Result<(), ProfileUpdateError> {
     update(directory, |profile| {
         profile.set_failed();
         Ok(())
-    })?;
+    })?
+    .ok_or_else(|| ProfileUpdateError::MissingProfile(directory.to_owned()))?;
     Ok(())
 }
 
-/// Only the instance that actually ran may receive this session.
 pub fn record_playtime(
     directory: &Path,
     id: &str,
