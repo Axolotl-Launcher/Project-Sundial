@@ -55,7 +55,6 @@ members = [
   "tests",
   "tools/mmc-convert",
 ]
-exclude = ["vendor/zbus"]
 
 [workspace.package]
 version = "0.1.0"
@@ -173,8 +172,6 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
-# Exercise the 5.x security backport in the Linux policy tests.
-zbus = "5.19.0"
 
 axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
@@ -324,7 +321,3 @@ opt-level = 0
 debug = false
 lto = "off"
 codegen-units = 16
-
-# RUSTSEC-2026-0724 has no 5.x release. GPUI and keyring still require zbus 5.
-[patch.crates-io]
-zbus = { path = "vendor/zbus" }
