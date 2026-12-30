@@ -33,12 +33,14 @@ pub struct LabMinecraft {
 
 impl LabMinecraft {
     /// The directory holding `items/`, `tags/`, `vanilla/` and the atlas files.
+    // no-trace: Pure accessor for the extracted bundle root.
     pub fn root(&self) -> &Path {
         &self.root
     }
 }
 
 /// Verified extraction of the embedded Minecraft data bundle, with scratch fallback.
+// no-trace: On-demand cache extraction with bounded diagnostics, not a business command.
 pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
     match cached(data) {
         Ok((root, lease)) => Ok(LabMinecraft {

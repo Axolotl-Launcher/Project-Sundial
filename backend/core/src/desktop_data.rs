@@ -102,6 +102,7 @@ impl DataRoot {
         self.0.game().root()
     }
 
+    // no-trace: Pure DataRoot path accessor with no business operation.
     pub fn cache(&self) -> &Path {
         self.0.path(DataPath::Cache)
     }

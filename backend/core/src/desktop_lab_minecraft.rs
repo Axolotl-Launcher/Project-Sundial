@@ -19,6 +19,7 @@ pub struct Bundle {
 
 impl Bundle {
     /// The shared document access for this data root.
+    // no-trace: Pure accessor over an already opened bundle.
     pub fn resources(&self) -> &Resources {
         &self.resources
     }
@@ -31,6 +32,7 @@ static LIVE: Mutex<Vec<((PathBuf, PathBuf), Weak<Bundle>)>> = Mutex::new(Vec::ne
 /// Live bundles are reused across callers in the same process; a bundle is
 /// extracted again after its last handle is dropped. The key includes the
 /// cache root because two data roots can share an identity with separate caches.
+// no-trace: On-demand cache facade with bounded diagnostics, not a business command.
 pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
     let key = (root.identity().to_path_buf(), root.cache().to_path_buf());
     if let Some(existing) = live_bundle(&key) {
