@@ -26,6 +26,7 @@ pub struct BannerColorReplaceOptions {
 }
 
 /// The colors a design paints, in dye order, with how often each one appears.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn describe_color_usage(design: &BannerDesign) -> Vec<BannerColorUsage> {
     DyeColor::ALL
         .into_iter()
@@ -45,6 +46,7 @@ pub fn describe_color_usage(design: &BannerDesign) -> Vec<BannerColorUsage> {
 /// Rewrites every layer painted in one of `colors` to `target`. The base
 /// follows the same rule unless `include_base` is off. Returns `None` when
 /// nothing changes, so callers can skip a history entry for a no-op.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn replace_banner_colors(
     design: &BannerDesign,
     options: &BannerColorReplaceOptions,

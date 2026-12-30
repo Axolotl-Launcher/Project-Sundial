@@ -12,11 +12,13 @@ pub use axlauncher_state::banner_designer::{
 };
 
 /// Blocking read; call from a background task.
+// no-trace: synchronous banner designer state facade over State; no events or waits.
 pub fn load(root: &DataRoot) -> Result<BannerDesignerState, BannerDesignerError> {
     axlauncher_state::banner_designer::load(&root.0)
 }
 
 /// Blocking locked edit; returns the published document.
+// no-trace: synchronous banner designer state facade over State; no events or waits.
 pub fn update(
     root: &DataRoot,
     edit: impl FnOnce(&mut BannerDesignerState),
@@ -31,6 +33,7 @@ pub enum ImportFileError {
 }
 
 /// Reads a user-chosen design file, rejecting anything past the import limit.
+// no-trace: bounded banner import file read; no events or waits.
 pub fn read_import(path: &Path) -> Result<String, ImportFileError> {
     let file = axlauncher_storage::open_for_read(path)
         .map_err(|error| ImportFileError::Unreadable(error.to_string()))?;
@@ -61,6 +64,7 @@ fn read_bounded(file: File, text: &mut String) -> Result<(), ImportFileError> {
 }
 
 /// Writes exported item data or design JSON to a user-chosen path.
+// no-trace: bounded banner export file write; no events or waits.
 pub fn save_export(path: &Path, text: &str) -> Result<(), String> {
     axlauncher_storage::write_atomic(path, text.as_bytes()).map_err(|error| error.to_string())
 }

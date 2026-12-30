@@ -23,6 +23,7 @@ pub struct BannerDesign {
 }
 
 impl BannerDesign {
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn new(base_color: DyeColor) -> Self {
         Self {
             base_color,
@@ -30,15 +31,18 @@ impl BannerDesign {
         }
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn layer_count(&self) -> usize {
         self.layers.len()
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn at_layer_limit(&self) -> bool {
         self.layers.len() >= MAX_BANNER_LAYERS
     }
 
     /// Drops layers past the survival limit.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn clamp_layers(&mut self) {
         self.layers.truncate(MAX_BANNER_LAYERS);
     }
@@ -46,6 +50,7 @@ impl BannerDesign {
     /// The design as it will look once `replacement` stands in for the layer at
     /// `index`. The slot is kept so a layer under other layers previews under
     /// them too. A missing index appends, which is where a new layer lands.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn with_layer_replaced(&self, index: Option<usize>, replacement: BannerLayer) -> Self {
         let mut layers = self.layers.clone();
         match index {

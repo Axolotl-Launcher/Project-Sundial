@@ -64,6 +64,7 @@ fn load_masks() -> Result<HashMap<BannerPattern, Vec<u8>>, String> {
 
 /// Alpha coverage of a pattern mask, or `None` for `base`, which paints the
 /// whole face instead of using a texture.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn pattern_mask(pattern: BannerPattern) -> Option<&'static [u8]> {
     MASKS.get(&pattern).map(Vec::as_slice)
 }

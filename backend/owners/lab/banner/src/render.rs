@@ -10,6 +10,7 @@ use crate::masks::{MASK_LEN, pattern_mask};
 ///
 /// The base color fills the face and every pattern layer is tinted with its
 /// dye color and painted over the result with its mask alpha.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn render_banner_pixels(design: &BannerDesign) -> Vec<u8> {
     let mut pixels = vec![0_u8; MASK_LEN * 4];
     let [red, green, blue] = design.base_color.rgb();
@@ -48,6 +49,7 @@ fn blend_pixel(pixel: &mut [u8; 4], color: [u8; 3], coverage: f32) {
 }
 
 /// Pixels of a single layer painted over the base color, used for layer cards.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn render_layer_pixels(design: &BannerDesign, layer_index: usize) -> Vec<u8> {
     let single = BannerDesign {
         base_color: design.base_color,

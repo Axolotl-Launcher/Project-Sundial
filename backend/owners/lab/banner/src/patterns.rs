@@ -165,11 +165,13 @@ const DEFINITIONS: [BannerPatternDefinition; 43] = [
     pattern!(Guster, "guster", Icons, Some(ITEM_GUSTER), None, Some("1.20.5")),
 ];
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn pattern_definition(pattern: BannerPattern) -> &'static BannerPatternDefinition {
     &DEFINITIONS[pattern as usize]
 }
 
 /// Accepts `stripe_bottom`, `minecraft:stripe_bottom`, a 1.12 short code and mixed case.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn normalize_banner_pattern(value: &str) -> Option<BannerPattern> {
     let normalized = value.trim().to_ascii_lowercase();
     let normalized = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
@@ -179,6 +181,7 @@ pub fn normalize_banner_pattern(value: &str) -> Option<BannerPattern> {
         .map(|definition| definition.pattern)
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn patterns_in_category(category: BannerPatternCategory) -> Vec<BannerPattern> {
     DEFINITIONS
         .iter()

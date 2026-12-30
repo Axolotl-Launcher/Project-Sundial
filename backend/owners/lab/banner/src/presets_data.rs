@@ -38,6 +38,7 @@ pub struct BannerPreset {
 }
 
 impl BannerPreset {
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn design(&self) -> BannerDesign {
         BannerDesign {
             base_color: self.base,

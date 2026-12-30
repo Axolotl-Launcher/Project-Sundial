@@ -143,11 +143,13 @@ impl DyeColor {
     }
 
     /// Registry id without the `minecraft:` namespace.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn id(self) -> &'static str {
         self.definition().id
     }
 
     /// Index stored in the pre-1.20.5 `Base` and `Color` NBT fields.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn nbt_index(self) -> u8 {
         self as u8
     }
@@ -157,10 +159,12 @@ impl DyeColor {
         reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
         remove_when = "Classic 1.12 banner import and export are dropped"
     )]
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn dye_damage(self) -> u8 {
         15 - self as u8
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     /// Diffuse hex color used to tint banner textures.
     pub fn hex(self) -> &'static str {
         self.definition().hex
@@ -170,21 +174,25 @@ impl DyeColor {
         hex_to_rgb(self.hex())
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn banner_item(self) -> String {
         format!("minecraft:{}_banner", self.id())
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn dye_item(self) -> String {
         format!("minecraft:{}_dye", self.id())
     }
 
     /// Accepts `red`, `minecraft:red` and mixed case.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn normalize(value: &str) -> Option<Self> {
         let normalized = value.trim().to_ascii_lowercase();
         let normalized = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
         Self::from_id(normalized)
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn from_id(id: &str) -> Option<Self> {
         DEFINITIONS
             .iter()
@@ -192,6 +200,7 @@ impl DyeColor {
             .map(|definition| definition.color)
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn from_nbt_index(index: i64) -> Option<Self> {
         usize::try_from(index)
             .ok()
@@ -204,6 +213,7 @@ impl DyeColor {
         reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
         remove_when = "Classic 1.12 banner import and export are dropped"
     )]
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn from_dye_damage(damage: i64) -> Option<Self> {
         Self::from_nbt_index(15 - damage)
     }

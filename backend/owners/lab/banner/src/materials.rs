@@ -26,6 +26,7 @@ pub struct BannerMaterials {
     pub layer_count: usize,
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn describe_banner_materials(design: &BannerDesign) -> BannerMaterials {
     let mut totals = [0_usize; 16];
     for layer in &design.layers {

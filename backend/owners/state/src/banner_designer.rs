@@ -37,6 +37,7 @@ pub struct BannerDesignerState {
 
 impl BannerDesignerState {
     /// Drops entries past the document limits: the recent cap and the six-layer limit.
+    // no-trace: in-memory banner designer state edit; no I/O or span context.
     pub fn normalize(&mut self) {
         self.recent.truncate(RECENT_LIMIT);
         for record in &mut self.recent {
@@ -45,6 +46,7 @@ impl BannerDesignerState {
     }
 
     /// Puts `design` at the top of the list, replacing an identical banner if there is one.
+    // no-trace: in-memory recent design list update; no I/O or span context.
     pub fn record_recent(&mut self, id: String, saved_at: u64, mut design: BannerDesign) {
         design.clamp_layers();
         self.recent.retain(|entry| entry.design != design);
@@ -59,14 +61,17 @@ impl BannerDesignerState {
         self.recent.truncate(RECENT_LIMIT);
     }
 
+    // no-trace: in-memory recent design list update; no I/O or span context.
     pub fn remove_recent(&mut self, id: &str) {
         self.recent.retain(|record| record.id != id);
     }
 
+    // no-trace: in-memory recent design list update; no I/O or span context.
     pub fn clear_recent(&mut self) {
         self.recent.clear();
     }
 
+    // no-trace: in-memory export preference update; no I/O or span context.
     pub fn set_export(&mut self, preference: ExportPreference) {
         self.export = Some(preference);
     }
@@ -97,6 +102,7 @@ pub enum BannerDesignerError {
 }
 
 /// Reads the banner designer document; a missing document is an empty state.
+// no-trace: synchronous banner designer document read; bounded file IO without a business operation span.
 pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> {
     let path = data.document(Document::BannerDesigner);
     let bytes = match fs::read(&path) {
@@ -126,6 +132,7 @@ pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> 
 }
 
 /// Edits the latest document under the document lock and publishes it atomically.
+// no-trace: synchronous banner designer document edit; bounded atomic write without a business operation span.
 pub fn update<T>(
     data: &DataDir,
     edit: impl FnOnce(&mut BannerDesignerState) -> T,

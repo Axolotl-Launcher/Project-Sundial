@@ -105,6 +105,7 @@ struct LayerEntry<'a> {
     color: &'a DyeColor,
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn to_design_json(design: &BannerDesign) -> String {
     let file = DesignFile {
         format: BANNER_DESIGN_FORMAT,
@@ -132,6 +133,7 @@ pub fn to_design_json(design: &BannerDesign) -> String {
 }
 
 /// `[{pattern:"minecraft:stripe_bottom",color:"red"}]`, empty when the banner is plain.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn to_patterns_component(design: &BannerDesign) -> String {
     if design.layers.is_empty() {
         return "[]".into();
@@ -166,6 +168,7 @@ pub struct BannerCommandOptions {
 
 /// Patterns the chosen export target cannot carry. Unknown pattern ids are
 /// skipped by the game, so the caller warns before copying the command.
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn unsupported_patterns(
     design: &BannerDesign,
     version: BannerGameVersion,
@@ -206,6 +209,7 @@ pub(super) fn compare_game_versions(left: &str, right: &str) -> std::cmp::Orderi
     std::cmp::Ordering::Equal
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn to_give_command(design: &BannerDesign, options: &BannerCommandOptions) -> String {
     let target = options
         .target
@@ -223,6 +227,7 @@ pub fn to_give_command(design: &BannerDesign, options: &BannerCommandOptions) ->
     format!("/give {target} {item}{data} {count}")
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn to_item_data(design: &BannerDesign, version: BannerGameVersion) -> String {
     match version {
         BannerGameVersion::Modern => {
@@ -240,6 +245,7 @@ pub fn to_item_data(design: &BannerDesign, version: BannerGameVersion) -> String
     }
 }
 
+// no-trace: pure banner domain computation; no I/O or span context.
 pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {

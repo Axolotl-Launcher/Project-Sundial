@@ -17,15 +17,18 @@ pub struct DesignHistory {
 }
 
 impl DesignHistory {
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn can_undo(&self) -> bool {
         !self.past.is_empty()
     }
 
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn can_redo(&self) -> bool {
         !self.future.is_empty()
     }
 
     /// Records `snapshot` as the state to return to; a new edit drops the redo stack.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn record(&mut self, snapshot: BannerDesign) {
         self.past.push(snapshot);
         trim_oldest(&mut self.past);
@@ -33,6 +36,7 @@ impl DesignHistory {
     }
 
     /// Steps back one state, pushing `current` onto the redo stack.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn undo(&mut self, current: BannerDesign) -> Option<BannerDesign> {
         let previous = self.past.pop()?;
         self.future.insert(0, current);
@@ -41,6 +45,7 @@ impl DesignHistory {
     }
 
     /// Steps forward one state, pushing `current` back onto the undo stack.
+    // no-trace: pure banner domain computation; no I/O or span context.
     pub fn redo(&mut self, current: BannerDesign) -> Option<BannerDesign> {
         if self.future.is_empty() {
             return None;
