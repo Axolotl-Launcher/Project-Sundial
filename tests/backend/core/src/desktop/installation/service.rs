@@ -267,3 +267,54 @@ fn recording_a_failed_loader_does_not_report_a_status_write_error_on_success() {
             .contains("install_status_write")
     );
 }
+
+#[test]
+fn rejected_profile_updates_distinguish_invalid_data_from_a_removed_profile() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("private-instance");
+    let diagnostics = InstallDiagnostics::default();
+    tracing::subscriber::with_default(diagnostics.clone(), || {
+        assert!(persist_loader_result(&path, Ok("loader".into())).is_err());
+        std::fs::create_dir(&path).unwrap();
+        let marker = axlauncher_storage::DirectoryDocument::Profile.path(&path);
+        std::fs::write(&marker, b"{").unwrap();
+        assert!(persist_loader_result(&path, Ok("loader".into())).is_err());
+        assert_eq!(std::fs::read(marker).unwrap(), b"{");
+    });
+    let events = diagnostics.0.lock().unwrap().join(" ");
+    assert!(events.contains("install_profile_missing"), "{events}");
+    assert!(events.contains("install_profile_parse"), "{events}");
+    assert!(!events.contains("private-instance"));
+}
+
+#[tokio::test]
+async fn install_diagnostics_record_one_bounded_outcome_per_terminal() {
+    use axlauncher_event::{BusConfig, EventBus};
+    let bus = EventBus::new(BusConfig::default()).unwrap();
+    let events = DesktopEvents::with_bus(bus.clone(), &tokio::runtime::Handle::current());
+    for (outcome, expected) in [
+        (InstallOutcome::Canceled, "cancelled"),
+        (InstallOutcome::Ready, "success"),
+        (InstallOutcome::Failed, "failure"),
+    ] {
+        let diagnostics = InstallDiagnostics::default();
+        let _capture = tracing::subscriber::set_default(diagnostics.clone());
+        let attempt = Observation::new(
+            &events,
+            EventScope::Installation(Uuid::new_v4()),
+            events.try_reserve(EventScope::System).unwrap(),
+            InstallPurpose::Profile,
+            None,
+            false,
+        );
+        attempt.finish(outcome, None, Some("private reason".into()));
+        let fields = diagnostics.0.lock().unwrap().join(" ");
+        assert_eq!(fields.matches("operation finished").count(), 1, "{fields}");
+        assert!(
+            fields.contains(&format!("outcome=\"{expected}\"")),
+            "{fields}"
+        );
+        assert!(!fields.contains("private reason"));
+    }
+    bus.shutdown().await;
+}

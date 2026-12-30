@@ -80,6 +80,7 @@ impl Profile {
     }
 }
 
+// no-trace: The install service records secondary status failures on the original install span.
 pub fn mark_failed(directory: &Path) -> Result<(), ProfileUpdateError> {
     update(directory, |profile| {
         profile.set_failed();

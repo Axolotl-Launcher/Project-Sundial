@@ -7,7 +7,7 @@ use std::path::Path;
 use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
 use axlauncher_install_runtime::session;
-use axlauncher_observability::operation_span;
+use axlauncher_observability::record_error;
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
@@ -237,7 +237,7 @@ impl InstallRequest {
             self.instance,
             false,
         );
-        let _span = operation_span("install", observation.trace()).entered();
+        let _span = observation.enter();
         if self.cancellation.is_cancelled() {
             let error = "Installation cancelled.".to_owned();
             observation.finish(InstallOutcome::Canceled, None, Some(error.clone()));
@@ -402,12 +402,32 @@ fn finish_profile(
     installed.map(|_| None)
 }
 
+fn record_profile_failure(error: &profile::ProfileUpdateError) {
+    use profile::{DiscoveryError as Discovery, ProfileUpdateError as Update};
+
+    let kind = match error {
+        Update::Read(Discovery::Parse { .. }) => "install_profile_parse",
+        Update::Read(Discovery::UnsupportedSchema { .. }) => "install_profile_schema",
+        Update::Read(Discovery::InvalidManifest { .. }) => "install_profile_invalid",
+        Update::Read(Discovery::Read { .. }) => "install_profile_read",
+        Update::Write(_) => "install_profile_write",
+        Update::MissingProfile(_) => "install_profile_missing",
+        Update::MissingGame(_) => "install_game_missing",
+        Update::ChangedProfile(_) | Update::ChangedField(_) => "install_profile_changed",
+        Update::PackLockCleanup { .. } => "install_pack_cleanup",
+        Update::Cancelled => return,
+    };
+    record_error(&tracing::Span::current(), kind);
+}
+
 fn persist_loader_result(
     directory: &Path,
     installed: Result<String, String>,
 ) -> Result<String, String> {
     let recorded = installed.and_then(|version| {
-        profile::mark_installed(directory, &version).map_err(|error| error.to_string())?;
+        profile::mark_installed(directory, &version)
+            .inspect_err(record_profile_failure)
+            .map_err(|error| error.to_string())?;
         Ok(version)
     });
     if recorded.is_err()
@@ -418,7 +438,7 @@ fn persist_loader_result(
             profile::ProfileUpdateError::Read(_) => "install_status_read",
             _ => "install_status_write",
         };
-        axlauncher_observability::record_error(&tracing::Span::current(), kind);
+        record_error(&tracing::Span::current(), kind);
     }
     recorded
 }
