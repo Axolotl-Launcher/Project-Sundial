@@ -67,12 +67,11 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
         };
         let trace = crate::desktop::events::trace(*command.metadata());
         let instance = instance.clone();
+        let commit = move || commit_with_trace(writer, &instance, prepared, trace);
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                commit_with_trace(writer, &instance, prepared, trace)
-            })
-            .await
-            .map_err(|_| OperationError::Runtime)?
+            tokio::task::spawn_blocking(commit)
+                .await
+                .map_err(|_| OperationError::Runtime)?
         })
     }
 
