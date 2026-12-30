@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Composes a recipe preview PNG from its layout background and slot icons.
-
 use std::fmt;
 
 use image::{Rgba, RgbaImage, imageops};
@@ -12,7 +10,6 @@ use crate::layouts::{
 };
 use crate::model::{RecipeSlot, RecipeType};
 
-/// The export scale of a preview image relative to the 696x292 layout.
 pub const PREVIEW_EXPORT_SCALE: u32 = 4;
 
 const DISABLED_OVERLAY: u8 = 148;
@@ -29,7 +26,6 @@ const DIGIT_ROWS: [[u8; 5]; 10] = [
     [0b111, 0b101, 0b111, 0b001, 0b111],
 ];
 
-/// Why a preview could not be rendered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreviewError {
     Background,
@@ -49,7 +45,6 @@ impl fmt::Display for PreviewError {
 
 impl std::error::Error for PreviewError {}
 
-/// One slot icon to draw on the preview.
 pub struct PreviewSlot {
     pub slot: RecipeSlot,
     pub image: Option<RgbaImage>,
@@ -68,7 +63,7 @@ fn disabled(recipe_type: RecipeType, slot: RecipeSlot) -> bool {
         )
 }
 
-/// Renders the preview image at [`PREVIEW_EXPORT_SCALE`] for a recipe layout.
+// no-trace: in-memory preview image composition and PNG encoding.
 pub fn render_preview(
     recipe_type: RecipeType,
     two_by_two: bool,
@@ -180,7 +175,7 @@ fn paint_glyph_cell(canvas: &mut RgbaImage, x: i64, y: i64, pixel: u32, color: R
     }
 }
 
-/// Encodes a preview image as PNG bytes.
+// no-trace: in-memory preview image composition and PNG encoding.
 pub fn encode_preview_png(image: &RgbaImage) -> Result<Vec<u8>, PreviewError> {
     let mut bytes = Vec::new();
     image

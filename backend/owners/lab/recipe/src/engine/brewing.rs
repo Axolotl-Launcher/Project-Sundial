@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Brewing recipe JSON with potion overrides and raw predicates.
-
 use serde_json::{Map, Value};
 
 use super::{RecipeError, parse_recipe_json_object};
@@ -79,7 +77,6 @@ fn output(
     Ok(Value::Object(map))
 }
 
-/// Builds a brewing recipe JSON object.
 pub(super) fn build(
     state: &RecipeState,
     context: &SlotContext,

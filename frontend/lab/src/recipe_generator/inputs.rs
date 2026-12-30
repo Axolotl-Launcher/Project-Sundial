@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Text fields and picker construction shared by the recipe panels.
-
 use super::*;
 
-/// Example texture address shown as the custom item placeholder.
 const CUSTOM_TEXTURE_PLACEHOLDER: &str = "https://example.com/texture.png";
 
 pub(super) fn text_input(
@@ -16,7 +13,6 @@ pub(super) fn text_input(
     cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
 }
 
-/// Every text field the tool edits, kept alive for the tool's lifetime.
 pub(super) struct Inputs {
     pub(super) group: Entity<InputState>,
     pub(super) name: Entity<InputState>,

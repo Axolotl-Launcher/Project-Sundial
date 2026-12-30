@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Saving recipe JSON, datapack archives and preview images.
-
 use std::path::PathBuf;
 
 use super::*;
@@ -22,7 +20,6 @@ impl RecipeGenerator {
             .map(|root| root.workspace().to_path_buf())
     }
 
-    /// Saves the selected recipe as a JSON file.
     pub(super) fn save_json(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(value) = self.generated_json() else {
             return;
@@ -37,7 +34,6 @@ impl RecipeGenerator {
         self.prompt_and_write(file_name, bytes, "recipe-generator.json-saved", window, cx);
     }
 
-    /// Saves a datapack archive containing every recipe and custom tag.
     pub(super) fn save_datapack(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.all_valid() {
             window.push_notification(
@@ -89,14 +85,15 @@ impl RecipeGenerator {
                     cx,
                 );
             }
-            Err(error) => {
-                self.error = Some(error.to_string());
+            Err(_) => {
+                let key = "recipe-generator.error.datapack";
+                tracing::warn!(error_kind = key, "Recipe generator datapack export failed");
+                self.error = Some(tr(cx, key).to_string());
                 cx.notify();
             }
         }
     }
 
-    /// Saves the composed preview image as a PNG file.
     pub(super) fn save_preview(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(recipe) = self.recipe().cloned() else {
             return;
@@ -131,8 +128,10 @@ impl RecipeGenerator {
                     cx,
                 );
             }
-            Err(error) => {
-                self.error = Some(error.to_string());
+            Err(_) => {
+                let key = "recipe-generator.error.preview";
+                tracing::warn!(error_kind = key, "Recipe generator preview export failed");
+                self.error = Some(tr(cx, key).to_string());
                 cx.notify();
             }
         }
@@ -169,12 +168,14 @@ impl RecipeGenerator {
                 let message = tr(cx, success_key).to_string();
                 self.notify_success(&message, window, cx);
             }
-            Err(error) => self.report_error(error, cx),
+            Err(_) => self.report_error(cx),
         }
     }
 
-    fn report_error(&mut self, error: String, cx: &mut Context<'_, Self>) {
-        self.error = Some(error);
+    fn report_error(&mut self, cx: &mut Context<'_, Self>) {
+        let key = "recipe-generator.error.export";
+        tracing::warn!(error_kind = key, "Recipe generator export write failed");
+        self.error = Some(tr(cx, key).to_string());
         cx.notify();
     }
 }

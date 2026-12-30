@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Item and tag palette with search, custom entries and click-to-place.
-
 use super::*;
 use axlauncher_recipe::{RecipeType, SlotValue};
 use axlauncher_ui::prelude::*;
@@ -11,12 +9,10 @@ use axlauncher_ui::{
     RenderImage, SurfaceLevels, WindowExt, div, h_flex, img, px, quiet_toast, search_input, v_flex,
 };
 
-/// Upper bound of palette rows rendered at once; search narrows the rest.
 const PALETTE_RENDER_LIMIT: usize = 400;
 const PALETTE_ICON: f32 = 20.;
 
 impl RecipeGenerator {
-    /// The palette column.
     pub(super) fn palette_section(
         &mut self,
         _window: &mut Window,
@@ -201,7 +197,6 @@ impl RecipeGenerator {
         })
     }
 
-    /// Places a palette value into the first empty slot the recipe accepts.
     pub(super) fn place_from_palette(
         &mut self,
         value: SlotValue,
@@ -233,7 +228,6 @@ impl RecipeGenerator {
     }
 }
 
-/// The editable slots a palette click fills, in placement order.
 fn auto_place_slots(recipe: &axlauncher_recipe::RecipeState) -> Vec<RecipeSlot> {
     match recipe.recipe_type {
         RecipeType::Crafting => [

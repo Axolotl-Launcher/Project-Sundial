@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolves slot values against the version manifests and custom resources.
-
 use std::collections::HashMap;
 
 use axlauncher_lab_minecraft::{ItemInfo, LoadedVersionResources, VanillaTags};
@@ -10,14 +8,12 @@ use axlauncher_lab_minecraft::{ItemInfo, LoadedVersionResources, VanillaTags};
 use crate::identifier::ItemRef;
 use crate::model::{CustomItem, CustomTag, SlotValue};
 
-/// A slot value resolved to its identifier and tag flag.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedSlot {
     pub reference: ItemRef,
     pub is_tag: bool,
 }
 
-/// The item names, tags and custom resources available while editing a project.
 #[derive(Clone, Debug, Default)]
 pub struct SlotContext {
     items_by_id: HashMap<String, ItemInfo>,
@@ -27,7 +23,7 @@ pub struct SlotContext {
 }
 
 impl SlotContext {
-    /// Builds a context from one version's resources and the project's custom resources.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn new(
         resources: &LoadedVersionResources,
         custom_items: &[CustomItem],
@@ -41,7 +37,7 @@ impl SlotContext {
         )
     }
 
-    /// Builds a context from loose manifest entries and tags.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn from_parts(
         items: impl IntoIterator<Item = ItemInfo>,
         vanilla_tags: VanillaTags,
@@ -65,37 +61,37 @@ impl SlotContext {
         }
     }
 
-    /// An empty context, useful for recipes built only from raw identifiers.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn empty() -> Self {
         Self::default()
     }
 
-    /// The manifest entry for a vanilla item id.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn item(&self, id: &str) -> Option<&ItemInfo> {
         self.items_by_id.get(id)
     }
 
-    /// A custom item by uid.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn custom_item(&self, uid: &str) -> Option<&CustomItem> {
         self.custom_items.get(uid)
     }
 
-    /// A custom tag by uid.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn custom_tag(&self, uid: &str) -> Option<&CustomTag> {
         self.custom_tags.get(uid)
     }
 
-    /// The members of a vanilla item tag.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn tag_members(&self, id: &str) -> &[String] {
         self.vanilla_tags.get(id).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    /// Every vanilla tag id, sorted.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn vanilla_tag_ids(&self) -> Vec<&str> {
         self.vanilla_tags.keys().map(String::as_str).collect()
     }
 
-    /// Resolves a slot value to the identifier written into recipe JSON.
+    // no-trace: in-memory lookup over already loaded version resources.
     pub fn resolve(&self, value: &SlotValue) -> Option<ResolvedSlot> {
         match value {
             SlotValue::Item { id, .. } => Some(ResolvedSlot {

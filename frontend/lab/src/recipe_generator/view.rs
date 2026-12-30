@@ -1,16 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page layout: recipe list, editor column and palette column.
-
 use super::dialogs::{issue_label, open_copyright};
 use super::*;
 use axlauncher_recipe::default_cooking_time;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Div, FontWeight, IntoElement, Label, NotificationType, PageLayout,
-    Render, SurfaceLevels, WindowExt, compact_select, div, h_flex, primary_button, px, quiet_toast,
-    secondary_button, v_flex,
+    Render, SurfaceLevels, WindowExt, code_block, compact_select, div, h_flex, primary_button, px,
+    quiet_toast, secondary_button, v_flex,
 };
 
 const PALETTE_WIDTH: f32 = 300.;
@@ -255,10 +253,7 @@ impl RecipeGenerator {
                 .text_color(cx.theme().muted_foreground)
                 .into_any_element()
         } else {
-            div()
-                .text_xs()
-                .child(Label::new(text).text_xs())
-                .into_any_element()
+            code_block("recipe-json", text, cx).into_any_element()
         };
         v_flex()
             .p_3()
@@ -276,7 +271,6 @@ impl RecipeGenerator {
             .into_any_element()
     }
 
-    /// Clears every slot of the selected recipe.
     pub(super) fn clear_slots(&mut self, cx: &mut Context<'_, Self>) {
         if let Some(recipe) = self.recipe_mut() {
             recipe.slots.clear();
@@ -284,7 +278,6 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
-    /// Shows a success toast after an export finished.
     pub(super) fn notify_success(&self, message: &str, window: &mut Window, cx: &mut App) {
         window.push_notification(
             quiet_toast(NotificationType::Success, message.to_string(), cx),
@@ -342,7 +335,6 @@ fn format_experience(value: f64) -> String {
     }
 }
 
-/// The palette column width, shared with the view tests.
 pub(super) fn palette_width() -> f32 {
     PALETTE_WIDTH
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe issue labels and the copyright dialog.
-
 use super::*;
 use axlauncher_recipe::RecipeIssueCode;
 use axlauncher_ui::prelude::*;
@@ -30,7 +28,6 @@ pub(super) fn issue_label(issue: &RecipeIssue, cx: &App) -> String {
     tr(cx, key).to_string()
 }
 
-/// The dialog body for copyright and attribution.
 pub(super) fn open_copyright(window: &mut Window, cx: &mut App) {
     open_quiet_dialog(window, cx, |dialog, _, cx| {
         dialog

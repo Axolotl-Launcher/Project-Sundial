@@ -1,18 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe generator projects persist through the State owner's document API.
-
 use super::data::DataRoot;
 pub use axlauncher_state::recipe_generator::RecipeGeneratorError;
 
-/// Blocking read; call from a background task. A missing document yields the
-/// default project.
+// no-trace: blocking facade over the State document owner; callers own operation tracing.
 pub fn load(root: &DataRoot) -> Result<axlauncher_recipe::RecipeProject, RecipeGeneratorError> {
     axlauncher_state::recipe_generator::load(&root.0)
 }
 
-/// Blocking locked write; call from a background task.
+// no-trace: blocking facade over the State document owner; callers own operation tracing.
 pub fn save(
     root: &DataRoot,
     project: &axlauncher_recipe::RecipeProject,

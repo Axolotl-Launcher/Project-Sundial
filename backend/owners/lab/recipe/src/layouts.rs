@@ -1,16 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preview background images and slot boxes, copied from the first-generation generator.
-
 use crate::model::{RecipeSlot, RecipeType};
 
-/// Width of every preview background in pixels.
 pub const RECIPE_IMAGE_WIDTH: u32 = 696;
-/// Height of every preview background in pixels.
 pub const RECIPE_IMAGE_HEIGHT: u32 = 292;
 
-/// A slot's rectangle inside the preview background, in background pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlotBox {
     pub x1: f32,
@@ -24,23 +19,22 @@ impl SlotBox {
         Self { x1, y1, x2, y2 }
     }
 
-    /// Width of the box in background pixels.
+    // no-trace: static layout table lookup and hit testing.
     pub fn width(&self) -> f32 {
         self.x2 - self.x1
     }
 
-    /// Height of the box in background pixels.
+    // no-trace: static layout table lookup and hit testing.
     pub fn height(&self) -> f32 {
         self.y2 - self.y1
     }
 
-    /// The shorter side of the box.
+    // no-trace: static layout table lookup and hit testing.
     pub fn side(&self) -> f32 {
         self.width().min(self.height())
     }
 }
 
-/// A recipe preview layout: background image and the slot box for each position.
 #[derive(Clone, Copy, Debug)]
 pub struct RecipeLayout {
     pub recipe_type: RecipeType,
@@ -150,7 +144,7 @@ fn layout(
     }
 }
 
-/// The layout for a recipe type.
+// no-trace: static layout table lookup and hit testing.
 pub fn get_recipe_layout(recipe_type: RecipeType) -> RecipeLayout {
     match recipe_type {
         RecipeType::Brewing => layout(RecipeType::Brewing, BREWING_IMAGE, BREWING_SLOTS),
@@ -178,7 +172,7 @@ pub fn get_recipe_layout(recipe_type: RecipeType) -> RecipeLayout {
     }
 }
 
-/// The recipe slot a layout box edits; trim layouts draw the base item in the result box.
+// no-trace: static layout table lookup and hit testing.
 pub fn layout_target_slot(recipe_type: RecipeType, layout_slot: RecipeSlot) -> RecipeSlot {
     if recipe_type == RecipeType::SmithingTrim && layout_slot == RecipeSlot::SmithingResult {
         RecipeSlot::SmithingBase
@@ -187,7 +181,7 @@ pub fn layout_target_slot(recipe_type: RecipeType, layout_slot: RecipeSlot) -> R
     }
 }
 
-/// The layout slot whose box contains a point in background pixels.
+// no-trace: static layout table lookup and hit testing.
 pub fn hit_slot(recipe_type: RecipeType, x: f32, y: f32) -> Option<RecipeSlot> {
     let layout = get_recipe_layout(recipe_type);
     layout

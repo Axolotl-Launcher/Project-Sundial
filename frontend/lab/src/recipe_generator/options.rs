@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe options: type, naming, cooking, smithing and brewing settings.
-
 use super::*;
 use axlauncher_recipe::{
     RecipeType, default_cooking_time, supports_recipe_category, supports_show_notification,
@@ -17,7 +15,6 @@ use axlauncher_ui::{
 const FIELD_MIN_WIDTH: f32 = 140.;
 
 impl RecipeGenerator {
-    /// The options card above the stage.
     pub(super) fn options_section(&self, cx: &Context<'_, Self>) -> AnyElement {
         let levels = SurfaceLevels::current(cx);
         let Some(recipe) = self.recipe() else {

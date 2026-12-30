@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Legacy smithing, smithing trim and smithing transform JSON.
-
 use axlauncher_lab_minecraft::JavaVersionId;
 use serde_json::{Map, Value};
 
@@ -31,7 +29,6 @@ fn result(state: &RecipeState, context: &SlotContext, formatter: &JavaRecipeForm
     }
 }
 
-/// Builds a smithing family recipe JSON object.
 pub(super) fn build(
     state: &RecipeState,
     version: JavaVersionId,

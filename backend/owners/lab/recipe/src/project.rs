@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Project defaults, migration of older schemas and version switching.
-
 use axlauncher_lab_minecraft::{JavaVersionId, LATEST_JAVA_VERSION};
 use serde_json::Value;
 
@@ -59,7 +57,7 @@ fn migrate_list<T: serde::de::DeserializeOwned>(value: Option<&Value>) -> Vec<T>
         .unwrap_or_default()
 }
 
-/// Reads a schema 1 or 2 project without changing the game version or recipe types.
+// no-trace: pure project schema parsing and migration.
 pub fn migrate_recipe_project(value: &Value) -> RecipeProject {
     let Some(object) = value.as_object() else {
         return RecipeProject::default();
@@ -94,7 +92,7 @@ pub fn migrate_recipe_project(value: &Value) -> RecipeProject {
     }
 }
 
-/// Parses saved project bytes; malformed documents fall back to a default project.
+// no-trace: pure project schema parsing and migration.
 pub fn parse_recipe_project(bytes: &[u8]) -> RecipeProject {
     match serde_json::from_slice::<Value>(bytes) {
         Ok(value) => migrate_recipe_project(&value),
@@ -102,12 +100,12 @@ pub fn parse_recipe_project(bytes: &[u8]) -> RecipeProject {
     }
 }
 
-/// Serializes a project as pretty JSON.
+// no-trace: pure project schema parsing and migration.
 pub fn serialize_recipe_project(project: &RecipeProject) -> Result<String, String> {
     serde_json::to_string_pretty(project).map_err(|error| error.to_string())
 }
 
-/// Switches the selected game version and converts explicit cooking times.
+// no-trace: pure project schema parsing and migration.
 pub fn switch_project_version(project: &mut RecipeProject, version: JavaVersionId) {
     let previous = JavaVersionId::parse(&project.selected_version).unwrap_or(LATEST_JAVA_VERSION);
     if previous == version {

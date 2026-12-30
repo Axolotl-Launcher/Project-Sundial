@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe generator documents: recipe types, slots, slot values and saved projects.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The Java recipe kinds the generator can build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecipeType {
@@ -23,7 +20,6 @@ pub enum RecipeType {
     SmithingTransform,
 }
 
-/// Every editable or result position of a recipe layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum RecipeSlot {
     #[serde(rename = "crafting.1")]
@@ -70,7 +66,6 @@ pub enum RecipeSlot {
     BrewingResult,
 }
 
-/// A value placed in a slot: a vanilla item, a custom item, or an item tag.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SlotValue {
@@ -93,12 +88,12 @@ pub enum SlotValue {
 }
 
 impl SlotValue {
-    /// Whether the value expands to an item tag in the recipe JSON.
+    // no-trace: pure recipe model accessor.
     pub fn is_tag(&self) -> bool {
         matches!(self, Self::VanillaTag { .. } | Self::CustomTag { .. })
     }
 
-    /// The stack count for item values.
+    // no-trace: pure recipe model accessor.
     pub fn count(&self) -> Option<u32> {
         match self {
             Self::Item { count, .. } | Self::CustomItem { count, .. } => *count,
@@ -106,7 +101,7 @@ impl SlotValue {
         }
     }
 
-    /// Sets the stack count on item values; tags ignore counts.
+    // no-trace: pure recipe model accessor.
     pub fn set_count(&mut self, value: u32) {
         match self {
             Self::Item { count, .. } | Self::CustomItem { count, .. } => *count = Some(value),
@@ -114,7 +109,7 @@ impl SlotValue {
         }
     }
 
-    /// The custom resource uid referenced by the value, when it is custom.
+    // no-trace: pure recipe model accessor.
     pub fn custom_uid(&self) -> Option<&str> {
         match self {
             Self::CustomItem { uid, .. } | Self::CustomTag { uid } => Some(uid),
@@ -123,7 +118,6 @@ impl SlotValue {
     }
 }
 
-/// A user-defined item that is not part of the vanilla manifest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomItem {
@@ -136,7 +130,6 @@ pub struct CustomItem {
     pub created_at: String,
 }
 
-/// The kind of entry listed in a custom tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TagEntryKind {
@@ -144,7 +137,6 @@ pub enum TagEntryKind {
     Tag,
 }
 
-/// One item or tag reference inside a custom tag.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TagValue {
     #[serde(rename = "type")]
@@ -152,7 +144,6 @@ pub struct TagValue {
     pub id: String,
 }
 
-/// A user-defined item tag exported as a datapack tag file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomTag {
     pub uid: String,
@@ -161,7 +152,6 @@ pub struct CustomTag {
     pub values: Vec<TagValue>,
 }
 
-/// Brewing conditions: potion overrides and raw JSON predicates.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrewingState {
@@ -196,7 +186,6 @@ fn empty_object() -> String {
     "{}".to_string()
 }
 
-/// Crafting-only switches.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CraftingOptions {
@@ -208,7 +197,6 @@ pub struct CraftingOptions {
     pub two_by_two: bool,
 }
 
-/// Cooking time and experience shared by smelting, blasting, smoking and campfires.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CookingOptions {
@@ -218,7 +206,6 @@ pub struct CookingOptions {
     pub experience: f64,
 }
 
-/// Smithing trim pattern selection.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SmithingOptions {
@@ -226,7 +213,6 @@ pub struct SmithingOptions {
     pub trim_pattern: String,
 }
 
-/// Whether a recipe uses its automatic file name or a manual one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NameMode {
@@ -235,7 +221,6 @@ pub enum NameMode {
     Manual,
 }
 
-/// One recipe being edited.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecipeState {
@@ -268,7 +253,7 @@ fn default_true() -> bool {
 }
 
 impl RecipeState {
-    /// A fresh recipe with default options for `recipe_type`.
+    // no-trace: pure recipe model accessor.
     pub fn new(recipe_type: RecipeType) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
@@ -287,10 +272,8 @@ impl RecipeState {
     }
 }
 
-/// The saved project schema written by this crate.
 pub const PROJECT_VERSION: u32 = 2;
 
-/// A recipe generator project as stored on disk.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecipeProject {

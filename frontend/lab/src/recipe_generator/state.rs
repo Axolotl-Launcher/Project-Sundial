@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Event handlers and project mutations for the recipe generator.
-
 use super::*;
 
 impl RecipeGenerator {
@@ -190,7 +188,6 @@ impl RecipeGenerator {
         }
     }
 
-    /// Copies edited field values into the selected recipe.
     fn apply_fields(&mut self, cx: &mut Context<'_, Self>) {
         let group = self.inputs.group.read(cx).value().to_string();
         let name = self.inputs.name.read(cx).value().to_string();
@@ -246,7 +243,6 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    /// Marks the project changed after a slot or option edit.
     pub(super) fn recipe_edited(&mut self, cx: &mut Context<'_, Self>) {
         self.schedule_save(cx);
         self.pending_sync = true;
@@ -278,7 +274,9 @@ impl RecipeGenerator {
         cx: &mut Context<'_, Self>,
     ) {
         if let Err(error) = result {
-            self.error = Some(error.to_string());
+            let key = project_error_key(&error);
+            tracing::warn!(error_kind = key, "Recipe generator project save failed");
+            self.error = Some(tr(cx, key).to_string());
             cx.notify();
         }
     }

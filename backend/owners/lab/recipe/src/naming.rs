@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Automatic and manual recipe names, uniqueness and sidebar titles.
-
 use std::collections::{HashMap, HashSet};
 
 use crate::context::SlotContext;
@@ -11,7 +9,6 @@ use crate::model::{NameMode, RecipeSlot, RecipeState, RecipeType, SlotValue};
 
 const FALLBACK_NAME: &str = "recipe";
 
-/// The names resolved for one recipe.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedRecipeNaming {
     pub auto_name: String,
@@ -19,7 +16,7 @@ pub struct ResolvedRecipeNaming {
     pub sidebar_title: String,
 }
 
-/// Lowercases and replaces every run of unsupported characters with one `_`.
+// no-trace: pure recipe name derivation over in-memory state.
 pub fn sanitize_recipe_name(value: &str) -> String {
     let lowered = value.trim().to_lowercase();
     let mut output = String::with_capacity(lowered.len());
@@ -112,7 +109,7 @@ fn cooking_candidates(recipe: &RecipeState, context: &SlotContext) -> Vec<String
     ])
 }
 
-/// Every name candidate for `recipe`, best first.
+// no-trace: pure recipe name derivation over in-memory state.
 pub fn get_auto_name_candidates(recipe: &RecipeState, context: &SlotContext) -> Vec<String> {
     match recipe.recipe_type {
         RecipeType::Brewing => {
@@ -170,7 +167,7 @@ pub fn get_auto_name_candidates(recipe: &RecipeState, context: &SlotContext) -> 
     }
 }
 
-/// The preferred automatic name.
+// no-trace: pure recipe name derivation over in-memory state.
 pub fn get_auto_recipe_name(recipe: &RecipeState, context: &SlotContext) -> String {
     get_auto_name_candidates(recipe, context)
         .into_iter()
@@ -261,7 +258,7 @@ fn assign_unique_names(entries: &[NameEntry]) -> HashMap<String, String> {
     names
 }
 
-/// Resolves unique file names, automatic names and sidebar titles for every recipe.
+// no-trace: pure recipe name derivation over in-memory state.
 pub fn resolve_recipe_names(
     recipes: &[RecipeState],
     context: &SlotContext,
@@ -300,7 +297,7 @@ pub fn resolve_recipe_names(
         .collect()
 }
 
-/// The names of one recipe within its project.
+// no-trace: pure recipe name derivation over in-memory state.
 pub fn get_current_recipe_name(
     recipe: &RecipeState,
     recipes: &[RecipeState],

@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe generator domain: Java recipe JSON, naming, validation, datapack
-//! encoding and preview rendering. Pure data work with no UI, filesystem or
-//! network access.
-
 #![forbid(unsafe_code)]
 
 mod context;

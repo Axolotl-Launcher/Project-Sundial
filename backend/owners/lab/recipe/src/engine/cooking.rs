@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Smelting, blasting, smoking, campfire cooking and stonecutting JSON.
-
 use axlauncher_lab_minecraft::{JavaVersionId, is_version_at_least};
 use serde_json::{Map, Value};
 
@@ -13,7 +11,6 @@ use crate::identifier::ItemRef;
 use crate::model::{RecipeSlot, RecipeState};
 use crate::versions::{default_cooking_time, supports_recipe_category, supports_show_notification};
 
-/// Builds a cooking recipe JSON object.
 pub(super) fn build(
     state: &RecipeState,
     version: JavaVersionId,
@@ -79,7 +76,6 @@ fn ingredient_or_empty(
     }
 }
 
-/// Builds a stonecutting recipe JSON object.
 pub(super) fn build_stonecutter(
     state: &RecipeState,
     version: JavaVersionId,

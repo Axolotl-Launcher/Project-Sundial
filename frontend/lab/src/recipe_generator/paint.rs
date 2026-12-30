@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stage painting: background, slot icons, hover highlight and drag ghost.
-
 use super::RecipeGenerator;
 use super::drag::{self, DragSource, DropTarget, HoverKind};
 use super::stage::{ActiveDrag, GHOST_SIDE, ICON_SCALE, box_rect};
@@ -213,14 +211,12 @@ impl RecipeGenerator {
         )
     }
 
-    /// Whether a window position lies inside the painted stage.
     pub(super) fn pointer_in_stage(&self, position: Option<Point<Pixels>>) -> bool {
         position.is_some_and(|position| {
             self.stage.bounds.size.width > px(0.) && self.stage.bounds.contains(&position)
         })
     }
 
-    /// The drop target under a window position while dragging.
     pub(super) fn drag_target(
         &self,
         recipe: &RecipeState,
@@ -242,7 +238,6 @@ fn shows_hint(source: &DragSource, target: drag::DropTarget) -> bool {
     target != drag::DropTarget::Slot(*from)
 }
 
-/// The theme colour of a drag outcome: primary for placement, danger for removal or rejection.
 fn accent_color(kind: HoverKind, cx: &App) -> Hsla {
     if matches!(kind, HoverKind::Delete | HoverKind::Blocked) {
         cx.theme().danger

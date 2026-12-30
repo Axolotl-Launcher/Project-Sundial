@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shaped and shapeless crafting JSON with pattern key assignment.
-
 use std::collections::{HashMap, HashSet};
 
 use axlauncher_lab_minecraft::JavaVersionId;
@@ -14,7 +12,6 @@ use crate::formatter::JavaRecipeFormatter;
 use crate::model::{RecipeSlot, RecipeState, SlotValue};
 use crate::versions::{supports_recipe_category, supports_show_notification};
 
-/// The nine crafting grid slots in row-major order.
 pub const CRAFTING_GRID_SLOTS: [RecipeSlot; 9] = [
     RecipeSlot::Crafting1,
     RecipeSlot::Crafting2,
@@ -46,7 +43,6 @@ const DINNERBONE_RULES: [(&str, &[&str]); 8] = [
     ("u", &["bucket", "bottle"]),
 ];
 
-/// The grid values with the 2x2 restriction applied.
 pub(super) fn grid_values(state: &RecipeState) -> Vec<Option<SlotValue>> {
     CRAFTING_GRID_SLOTS
         .iter()
@@ -116,7 +112,7 @@ fn key_info(value: &SlotValue, context: &SlotContext) -> (String, String) {
     (format!("{kind}:{uid}"), uid.to_string())
 }
 
-/// Assigns a pattern key to every distinct ingredient in `grid`.
+// no-trace: pure crafting pattern computation over in-memory state.
 pub fn assign_crafting_keys(
     grid: &[Option<SlotValue>],
     context: &SlotContext,
@@ -156,8 +152,7 @@ pub fn assign_crafting_keys(
     Ok((key, reverse))
 }
 
-/// Builds the shaped pattern rows, trimmed to the used area unless exact
-/// positions are kept.
+// no-trace: pure crafting pattern computation over in-memory state.
 pub fn build_pattern(
     grid: &[Option<SlotValue>],
     reverse: &HashMap<String, char>,
@@ -244,7 +239,6 @@ fn ingredient_value(
     Ok(formatter.ingredient(&resolved.reference, resolved.is_tag))
 }
 
-/// Builds the crafting recipe JSON.
 pub(super) fn build(
     state: &RecipeState,
     version: JavaVersionId,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The recipe generator tool: recipes, slot layouts and datapack export.
-
 mod custom;
 mod dialogs;
 mod drag;
@@ -47,30 +45,25 @@ use resources::{
 };
 use stage::Stage;
 
-/// How the saved project is written.
 enum Persistence {
     Ready,
     ReadOnly,
 }
 
-/// One resolved palette entry for the selected version.
 pub(super) struct PaletteItem {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) texture: Option<String>,
 }
 
-/// Which palette tab is showing.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PaletteTab {
     Items,
     Tags,
 }
 
-/// The custom item or tag form being edited: `None` hidden, `Some(None)` new, `Some(Some(uid))` edit.
 type Editing = Option<Option<String>>;
 
-/// The recipe generator tool view.
 pub struct RecipeGenerator {
     root: Option<DataRoot>,
     pub(super) project: RecipeProject,
@@ -104,7 +97,6 @@ pub struct RecipeGenerator {
 }
 
 impl RecipeGenerator {
-    /// Builds the tool with default state; data loads once a root is opened.
     pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let project = RecipeProject::default();
         let version = JavaVersionId::parse(&project.selected_version)
@@ -167,7 +159,6 @@ impl RecipeGenerator {
         this
     }
 
-    /// Opens the tool for a data root and loads the saved project.
     pub fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
         self.root = root.clone();
         let Some(root) = root else {
@@ -175,7 +166,13 @@ impl RecipeGenerator {
         };
         match lab_minecraft::bundle(&root) {
             Ok(bundle) => self.bundle = Some(bundle),
-            Err(error) => self.error = Some(error),
+            Err(_) => {
+                tracing::warn!(
+                    error_kind = "resources",
+                    "Recipe generator resource load failed"
+                );
+                self.error = Some(tr(cx, "recipe-generator.error.resources").to_string());
+            }
         }
         let task =
             cx.background_spawn(
@@ -203,7 +200,9 @@ impl RecipeGenerator {
                 self.persistence = Persistence::Ready;
             }
             Err(error) => {
-                self.error = Some(error.to_string());
+                let key = project_error_key(&error);
+                tracing::warn!(error_kind = key, "Recipe generator project load failed");
+                self.error = Some(tr(cx, key).to_string());
                 self.persistence = Persistence::ReadOnly;
             }
         }
@@ -212,7 +211,6 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    /// Releases cached data when leaving the tool.
     pub fn close(&mut self, _: &mut Context<'_, Self>) {
         self.bundle = None;
         self.resources = None;
@@ -221,20 +219,17 @@ impl RecipeGenerator {
         self.palette_items.clear();
     }
 
-    /// Re-resolves localized names after the interface language changed.
     pub fn refresh_language(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         self.pending_sync = true;
         self.load_resources(cx);
         cx.notify();
     }
 
-    /// The selected version as parsed from the project.
     pub(super) fn selected_version(&self) -> JavaVersionId {
         JavaVersionId::parse(&self.project.selected_version)
             .unwrap_or(axlauncher_lab_minecraft::LATEST_JAVA_VERSION)
     }
 
-    /// The currently edited recipe.
     pub(super) fn recipe(&self) -> Option<&RecipeState> {
         self.project
             .recipes
@@ -243,7 +238,6 @@ impl RecipeGenerator {
             .or_else(|| self.project.recipes.first())
     }
 
-    /// Mutable access to the currently edited recipe.
     pub(super) fn recipe_mut(&mut self) -> Option<&mut RecipeState> {
         let id = self.project.selected_recipe_id.clone();
         let recipes = &mut self.project.recipes;
@@ -253,20 +247,17 @@ impl RecipeGenerator {
         recipes.first_mut()
     }
 
-    /// Generated recipe JSON for the selected recipe, when valid enough to build.
     pub(super) fn generated_json(&self) -> Option<serde_json::Value> {
         let recipe = self.recipe()?;
         axlauncher_recipe::generate_java_recipe(recipe, self.selected_version(), &self.context).ok()
     }
 
-    /// Validation issues for the selected recipe.
     pub(super) fn issues(&self) -> Vec<RecipeIssue> {
         self.recipe()
             .map(|recipe| validate_recipe(recipe, self.selected_version(), &self.context))
             .unwrap_or_default()
     }
 
-    /// Resolved file name and sidebar title for the selected recipe.
     pub(super) fn naming(&self) -> Option<ResolvedRecipeNaming> {
         let recipe = self.recipe()?;
         Some(get_current_recipe_name(
@@ -276,7 +267,6 @@ impl RecipeGenerator {
         ))
     }
 
-    /// Whether every recipe passes validation and can be exported.
     pub(super) fn all_valid(&self) -> bool {
         let version = self.selected_version();
         self.project
@@ -326,12 +316,17 @@ impl RecipeGenerator {
                 self.potion_labels = potion_names;
                 self.error = None;
             }
-            Err(error) => self.error = Some(error),
+            Err(_) => {
+                tracing::warn!(
+                    error_kind = "resources",
+                    "Recipe generator resource load failed"
+                );
+                self.error = Some(tr(cx, "recipe-generator.error.resources").to_string());
+            }
         }
         cx.notify();
     }
 
-    /// Rebuilds the slot context after resources or custom entries changed.
     pub(super) fn rebuild_context(&mut self) {
         if let Some(resources) = &self.resources {
             self.context = Arc::new(SlotContext::new(
@@ -340,6 +335,17 @@ impl RecipeGenerator {
                 &self.project.custom_tags,
             ));
         }
+    }
+}
+
+fn project_error_key(
+    error: &axlauncher_core::desktop::recipe_generator::RecipeGeneratorError,
+) -> &'static str {
+    use axlauncher_core::desktop::recipe_generator::RecipeGeneratorError;
+    match error {
+        RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.newer-schema",
+        RecipeGeneratorError::Write { .. } => "recipe-generator.error.save",
+        _ => "recipe-generator.error.load",
     }
 }
 

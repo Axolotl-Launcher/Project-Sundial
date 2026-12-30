@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recipe list column: rows, selection and recipe actions.
-
 use super::*;
 use axlauncher_recipe::{ResolvedRecipeNaming, resolve_recipe_names};
 use axlauncher_ui::prelude::*;

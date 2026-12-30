@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Background loading of version resources, palette entries and icon textures.
-
 use super::*;
 
-/// Everything a version load resolves for the tool.
 pub(super) type LoadedResources = (
     Arc<LoadedVersionResources>,
     HashMap<String, image::RgbaImage>,
@@ -15,7 +12,6 @@ pub(super) type LoadedResources = (
     Vec<PotionItem>,
 );
 
-/// The recipe type translation key.
 pub(super) fn type_key(recipe_type: RecipeType) -> &'static str {
     match recipe_type {
         RecipeType::Brewing => "recipe-generator.type.brewing",
@@ -82,7 +78,6 @@ pub(super) fn trim_options(cx: &App) -> Vec<OptionLabel<String>> {
     options
 }
 
-/// The result slot whose stack count is editable, if any.
 pub(super) fn result_count_slot(recipe_type: RecipeType) -> Option<RecipeSlot> {
     match recipe_type {
         RecipeType::Crafting => Some(RecipeSlot::CraftingResult),
@@ -92,7 +87,6 @@ pub(super) fn result_count_slot(recipe_type: RecipeType) -> Option<RecipeSlot> {
     }
 }
 
-/// The largest stack count a result slot accepts.
 pub(super) fn result_count_max(recipe_type: RecipeType) -> u32 {
     if recipe_type == RecipeType::Brewing {
         99
@@ -164,7 +158,6 @@ fn potion_names(
     names
 }
 
-/// Crops every item texture of the loaded version for the icon cache.
 fn build_textures(
     resources: &axlauncher_lab_minecraft::Resources,
     loaded: &LoadedVersionResources,

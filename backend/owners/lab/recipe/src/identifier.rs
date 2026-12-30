@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resource identifier parsing, including legacy numeric data values.
-
-/// A namespaced item or tag identifier with an optional legacy data value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemRef {
     pub namespace: String,
@@ -12,7 +9,7 @@ pub struct ItemRef {
 }
 
 impl ItemRef {
-    /// Parses `namespace:path` or the legacy `namespace:path:data` form.
+    // no-trace: pure item identifier parsing and normalization.
     pub fn parse(raw: &str) -> Self {
         let Some((namespace, rest)) = raw.split_once(':') else {
             return Self {
@@ -35,12 +32,12 @@ impl ItemRef {
         }
     }
 
-    /// `namespace:path`, without the legacy data suffix.
+    // no-trace: pure item identifier parsing and normalization.
     pub fn raw_id(&self) -> String {
         format!("{}:{}", self.namespace, self.id)
     }
 
-    /// `namespace:path[:data]`, the identity used to match cells in a pattern.
+    // no-trace: pure item identifier parsing and normalization.
     pub fn full_id(&self) -> String {
         match self.data {
             Some(data) => format!("{}:{}:{}", self.namespace, self.id, data),

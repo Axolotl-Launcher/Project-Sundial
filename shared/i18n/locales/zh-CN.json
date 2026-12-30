@@ -2700,5 +2700,12 @@
   "recipe-generator.copyright.textures-body": "物品标识符、可读名称和图标来自 destruc7i0n 的 minecraft-textures，按 GNU 通用公共许可证第 3 版提供。",
   "recipe-generator.copyright.disclaimer-heading": "非官方工具",
   "recipe-generator.copyright.disclaimer-body": "Minecraft 资产版权归 Mojang Studios / Microsoft 所有，仅用于识别兼容内容。Axolotl 启动器与 Mojang Studios 或 Microsoft 无关联，也未获其认可。",
-  "lab.recipe-generator.description": "构建 Java 版合成、烹饪、锻造与酿造配方，并导出为数据包。"
+  "lab.recipe-generator.description": "构建 Java 版合成、烹饪、锻造与酿造配方，并导出为数据包。",
+  "recipe-generator.error.load": "无法加载已保存的配方工程。",
+  "recipe-generator.error.newer-schema": "该配方工程由更新版本的启动器保存，当前为只读。",
+  "recipe-generator.error.save": "无法保存配方工程。",
+  "recipe-generator.error.resources": "无法加载 Minecraft 版本数据。",
+  "recipe-generator.error.export": "无法写入文件。",
+  "recipe-generator.error.datapack": "无法生成数据包压缩包。",
+  "recipe-generator.error.preview": "无法生成预览图。"
 }

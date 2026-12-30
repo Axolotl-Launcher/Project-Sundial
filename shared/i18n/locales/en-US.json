@@ -2700,5 +2700,12 @@
   "recipe-generator.copyright.textures-body": "Item identifiers, readable names, and icons are sourced from minecraft-textures by destruc7i0n, provided under the GNU General Public License v3.",
   "recipe-generator.copyright.disclaimer-heading": "Unofficial tool",
   "recipe-generator.copyright.disclaimer-body": "Minecraft assets are Copyright Mojang Studios / Microsoft and are used only to identify compatible content. Axolotl Launcher is not affiliated with or endorsed by Mojang Studios or Microsoft.",
-  "lab.recipe-generator.description": "Build Java crafting, cooking, smithing and brewing recipes and export them as a datapack."
+  "lab.recipe-generator.description": "Build Java crafting, cooking, smithing and brewing recipes and export them as a datapack.",
+  "recipe-generator.error.load": "Could not load the saved recipe project.",
+  "recipe-generator.error.newer-schema": "This recipe project was saved by a newer launcher version and is read-only.",
+  "recipe-generator.error.save": "Could not save the recipe project.",
+  "recipe-generator.error.resources": "Could not load Minecraft version data.",
+  "recipe-generator.error.export": "Could not write the file.",
+  "recipe-generator.error.datapack": "Could not build the datapack archive.",
+  "recipe-generator.error.preview": "Could not render the preview image."
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Export-blocking issues for a recipe in one game version.
-
 use axlauncher_lab_minecraft::JavaVersionId;
 
 use crate::context::SlotContext;
@@ -14,7 +12,6 @@ use crate::versions::{
     supports_smithing_trim_pattern,
 };
 
-/// Why a recipe cannot be exported as-is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecipeIssueCode {
     UnsupportedType,
@@ -33,7 +30,6 @@ pub enum RecipeIssueCode {
     TagsNotSupported,
 }
 
-/// One validation issue, optionally tied to a slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecipeIssue {
     pub code: RecipeIssueCode,
@@ -254,7 +250,7 @@ fn type_issues(state: &RecipeState, version: JavaVersionId) -> Vec<RecipeIssue> 
     }
 }
 
-/// Validates a recipe for export in `version`.
+// no-trace: pure recipe validation over in-memory state.
 pub fn validate_recipe(
     state: &RecipeState,
     version: JavaVersionId,

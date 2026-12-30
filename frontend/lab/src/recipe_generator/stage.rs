@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The recipe stage: painted layout, slot hit testing and drag interaction.
-
 use super::RecipeGenerator;
 use super::drag::DRAG_THRESHOLD;
 use super::drag::{self, DragSource, DropEffect};
@@ -17,23 +15,18 @@ use axlauncher_ui::{
     point, px, size,
 };
 
-/// The side of the dragged ghost icon in logical pixels.
 pub(super) const GHOST_SIDE: f32 = 40.;
-/// The shortest side of a slot icon relative to its slot box.
 pub(super) const ICON_SCALE: f32 = 0.9;
 
-/// A press on a filled editable slot before the drag threshold is crossed.
 pub(super) struct Press {
     pub(super) slot: RecipeSlot,
     pub(super) start: Point<Pixels>,
 }
 
-/// An in-flight drag carrying its source slot.
 pub(super) struct ActiveDrag {
     pub(super) source: DragSource,
 }
 
-/// Retained stage interaction state.
 #[derive(Default)]
 pub(super) struct Stage {
     pub(super) bounds: Bounds<Pixels>,
@@ -43,14 +36,12 @@ pub(super) struct Stage {
 }
 
 impl Stage {
-    /// Whether a press or drag is in progress.
     pub(super) fn is_active(&self) -> bool {
         self.press.is_some() || self.drag.is_some()
     }
 }
 
 impl RecipeGenerator {
-    /// The stage canvas element with its pointer handlers.
     pub(super) fn stage_element(&self, cx: &Context<'_, Self>) -> AnyElement {
         let view = cx.entity();
         let resize = cx.listener(Self::stage_resize);
@@ -89,7 +80,6 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    /// The layout slot under a window position, when the pointer is inside the stage.
     pub(super) fn slot_under(&self, position: Option<Point<Pixels>>) -> Option<RecipeSlot> {
         let position = position?;
         let recipe = self.recipe()?;
@@ -103,7 +93,6 @@ impl RecipeGenerator {
         hit_slot(recipe.recipe_type, x, y)
     }
 
-    /// The slot a pointer position addresses, resolving trim layouts to their target.
     fn target_under(&self, position: Option<Point<Pixels>>) -> Option<RecipeSlot> {
         let recipe = self.recipe()?;
         self.slot_under(position)
@@ -163,7 +152,6 @@ impl RecipeGenerator {
         };
         let effect = match self.stage.drag.take() {
             Some(active) => self.drop_effect(&active, event.position),
-            // A click without movement clears the slot, as in the first-generation editor.
             None => DropEffect::Delete { from: press.slot },
         };
         self.stage.pointer = None;
@@ -186,7 +174,6 @@ impl RecipeGenerator {
         cx.stop_propagation();
     }
 
-    /// The result count a wheel notch over a result slot requests.
     fn wheel_count(&self, event: &ScrollEvent) -> Option<(RecipeSlot, u32)> {
         let slot = self.target_under(Some(event.position))?;
         let recipe = self.recipe()?;
@@ -207,7 +194,6 @@ impl RecipeGenerator {
         (next != current).then_some((slot, next))
     }
 
-    /// Applies a drag or click effect to the selected recipe.
     pub(super) fn commit_effect(&mut self, effect: DropEffect, cx: &mut Context<'_, Self>) {
         if effect == DropEffect::None {
             return;
@@ -219,7 +205,6 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
-    /// Sets the stack count of a slot that holds an item.
     pub(super) fn set_slot_count(
         &mut self,
         slot: RecipeSlot,
@@ -234,7 +219,6 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
-    /// Warms the GPU icon cache for every texture the stage shows.
     pub(super) fn warm_icons(&mut self) {
         self.icons.ensure_backgrounds();
         let Some(recipe) = self.recipe() else {
@@ -261,7 +245,6 @@ impl RecipeGenerator {
         }
     }
 
-    /// The texture key shown for a slot's current value, including potion variants.
     pub(super) fn slot_texture(&self, slot: RecipeSlot) -> Option<String> {
         let recipe = self.recipe()?;
         let value = recipe.slots.get(&slot)?;

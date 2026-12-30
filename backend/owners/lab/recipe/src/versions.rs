@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Per-version recipe capabilities, defaults and slot sets.
-
 use axlauncher_lab_minecraft::{JavaVersionId, is_version_at_least};
 
 use crate::model::{RecipeSlot, RecipeType};
 
-/// Every recipe type in display order.
 pub const ALL_RECIPE_TYPES: [RecipeType; 10] = [
     RecipeType::Crafting,
     RecipeType::Brewing,
@@ -21,7 +18,6 @@ pub const ALL_RECIPE_TYPES: [RecipeType; 10] = [
     RecipeType::SmithingTransform,
 ];
 
-/// The smithing trim patterns offered by the pattern picker.
 pub const TRIM_PATTERNS: [&str; 18] = [
     "coast",
     "sentry",
@@ -43,10 +39,8 @@ pub const TRIM_PATTERNS: [&str; 18] = [
     "bolt",
 ];
 
-/// Cooking time defaults before 26.3 halved blasting and smoking.
 pub const DEFAULT_COOKING_TIME: [u32; 4] = [200, 100, 100, 100];
 
-/// The earliest version that accepts each recipe type and, for smithing, its last.
 fn type_range(recipe_type: RecipeType) -> (&'static str, Option<&'static str>) {
     match recipe_type {
         RecipeType::Crafting => ("1.12", None),
@@ -61,7 +55,7 @@ fn type_range(recipe_type: RecipeType) -> (&'static str, Option<&'static str>) {
     }
 }
 
-/// Whether `version` can represent `recipe_type`.
+// no-trace: static version capability lookup and conversion.
 pub fn is_recipe_type_available(version: JavaVersionId, recipe_type: RecipeType) -> bool {
     let (minimum, maximum) = type_range(recipe_type);
     if !is_version_at_least(version, minimum) {
@@ -73,7 +67,7 @@ pub fn is_recipe_type_available(version: JavaVersionId, recipe_type: RecipeType)
     }
 }
 
-/// Every recipe type available in `version`, in display order.
+// no-trace: static version capability lookup and conversion.
 pub fn get_supported_recipe_types(version: JavaVersionId) -> Vec<RecipeType> {
     ALL_RECIPE_TYPES
         .into_iter()
@@ -81,7 +75,7 @@ pub fn get_supported_recipe_types(version: JavaVersionId) -> Vec<RecipeType> {
         .collect()
 }
 
-/// Keeps a recipe type when the version supports it, otherwise the first supported type.
+// no-trace: static version capability lookup and conversion.
 pub fn coerce_recipe_type_for_version(
     recipe_type: Option<RecipeType>,
     version: JavaVersionId,
@@ -95,7 +89,7 @@ pub fn coerce_recipe_type_for_version(
     supported.first().copied().unwrap_or(RecipeType::Crafting)
 }
 
-/// The `category` values each recipe type accepts, when the field exists.
+// no-trace: static version capability lookup and conversion.
 pub fn get_recipe_category_options(recipe_type: RecipeType) -> Option<&'static [&'static str]> {
     match recipe_type {
         RecipeType::Crafting => Some(&["equipment", "building", "misc", "redstone"]),
@@ -106,12 +100,12 @@ pub fn get_recipe_category_options(recipe_type: RecipeType) -> Option<&'static [
     }
 }
 
-/// Whether the recipe type accepts a `category` field in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_recipe_category(version: JavaVersionId, recipe_type: RecipeType) -> bool {
     is_version_at_least(version, "1.19") && get_recipe_category_options(recipe_type).is_some()
 }
 
-/// Whether the recipe type accepts `show_notification` in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_show_notification(
     version: JavaVersionId,
     recipe_type: RecipeType,
@@ -133,27 +127,26 @@ pub fn supports_show_notification(
         )
 }
 
-/// Whether `smithing_trim` accepts a `pattern` field in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_smithing_trim_pattern(version: JavaVersionId) -> bool {
     is_version_at_least(version, "1.21.5")
 }
 
-/// Whether item tags can be referenced in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_item_tags(version: JavaVersionId) -> bool {
     is_version_at_least(version, "1.13")
 }
 
-/// Whether custom tags can be defined in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_custom_tags(version: JavaVersionId) -> bool {
     is_version_at_least(version, "1.13")
 }
 
-/// Whether vanilla tags are listed for `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn supports_vanilla_tag_list(version: JavaVersionId) -> bool {
     is_version_at_least(version, "1.14")
 }
 
-/// The cooking appliances whose default time and units depend on the version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CookingAppliance {
     Smelting,
@@ -163,7 +156,7 @@ pub enum CookingAppliance {
 }
 
 impl CookingAppliance {
-    /// The appliance for a cooking recipe type.
+    // no-trace: static version capability lookup and conversion.
     pub fn from_recipe_type(recipe_type: RecipeType) -> Option<Self> {
         match recipe_type {
             RecipeType::Smelting => Some(Self::Smelting),
@@ -174,7 +167,7 @@ impl CookingAppliance {
         }
     }
 
-    /// The default cooking time in `version`.
+    // no-trace: static version capability lookup and conversion.
     pub fn default_time(self, version: JavaVersionId) -> u32 {
         match self {
             Self::Blasting | Self::Smoking => processing_ticks(self.legacy_time(), version),
@@ -200,17 +193,14 @@ fn processing_ticks(legacy: u32, version: JavaVersionId) -> u32 {
     }
 }
 
-/// The default cooking time for a cooking recipe type in `version`.
+// no-trace: static version capability lookup and conversion.
 pub fn default_cooking_time(recipe_type: RecipeType, version: JavaVersionId) -> u32 {
     CookingAppliance::from_recipe_type(recipe_type)
         .map(|appliance| appliance.default_time(version))
         .unwrap_or(DEFAULT_COOKING_TIME[0])
 }
 
-/// Converts an explicit cooking time when the user switches versions.
-///
-/// Blasting and smoking times double in 26.3 because the stored value is the
-/// total processing ticks; other recipe types keep their time unchanged.
+// no-trace: static version capability lookup and conversion.
 pub fn convert_cooking_time(
     time: Option<u32>,
     recipe_type: RecipeType,
@@ -238,7 +228,7 @@ pub fn convert_cooking_time(
     Some(ticks * to_multiplier)
 }
 
-/// The result slots each recipe type writes, if any.
+// no-trace: static version capability lookup and conversion.
 pub fn result_slots_for_type(recipe_type: RecipeType) -> &'static [RecipeSlot] {
     match recipe_type {
         RecipeType::Crafting => &[RecipeSlot::CraftingResult],
@@ -253,7 +243,7 @@ pub fn result_slots_for_type(recipe_type: RecipeType) -> &'static [RecipeSlot] {
     }
 }
 
-/// The ingredient slots each recipe type reads.
+// no-trace: static version capability lookup and conversion.
 pub fn slot_keys_for_type(recipe_type: RecipeType) -> &'static [RecipeSlot] {
     match recipe_type {
         RecipeType::Brewing => &[RecipeSlot::BrewingInput, RecipeSlot::BrewingReagent],

@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The saved recipe generator project document.
-//!
-//! The project body belongs to `axlauncher_recipe`; this module owns the
-//! versioned envelope, the writer lock and atomic replacement.
-
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -23,7 +18,6 @@ struct Envelope {
     project: serde_json::Value,
 }
 
-/// Why the recipe generator project could not be read or written.
 #[derive(Debug, Error)]
 pub enum RecipeGeneratorError {
     #[error("Could not read the recipe project at {path}: {source}")]
@@ -48,7 +42,7 @@ pub enum RecipeGeneratorError {
     },
 }
 
-/// Reads the saved project, migrating older recipe schemas.
+// no-trace: blocking State document persistence; callers own operation tracing.
 pub fn load(data: &DataDir) -> Result<RecipeProject, RecipeGeneratorError> {
     let path = data.document(Document::RecipeGenerator);
     let bytes = match fs::read(&path) {
@@ -72,7 +66,7 @@ pub fn load(data: &DataDir) -> Result<RecipeProject, RecipeGeneratorError> {
     Ok(axlauncher_recipe::migrate_recipe_project(&envelope.project))
 }
 
-/// Replaces the saved project under the document lock.
+// no-trace: blocking State document persistence; callers own operation tracing.
 pub fn save(data: &DataDir, project: &RecipeProject) -> Result<(), RecipeGeneratorError> {
     let path = data.document(Document::RecipeGenerator);
     let failure = |source| RecipeGeneratorError::Write {

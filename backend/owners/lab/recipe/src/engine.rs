@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Generates Java recipe JSON from a recipe state.
-
 mod brewing;
 mod cooking;
 mod crafting;
@@ -18,7 +16,6 @@ use crate::formatter::JavaRecipeFormatter;
 use crate::model::{RecipeSlot, RecipeState, SlotValue};
 use crate::versions::is_recipe_type_available;
 
-/// Why a recipe could not be generated.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecipeError {
     UnsupportedType,
@@ -44,7 +41,7 @@ impl fmt::Display for RecipeError {
 
 impl std::error::Error for RecipeError {}
 
-/// Parses a JSON object source; an empty string is the empty object.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub fn parse_recipe_json_object(source: &str) -> Result<Map<String, Value>, RecipeError> {
     let trimmed = source.trim();
     let value: Value = serde_json::from_str(if trimmed.is_empty() { "{}" } else { trimmed })
@@ -57,7 +54,7 @@ pub fn parse_recipe_json_object(source: &str) -> Result<Map<String, Value>, Reci
     }
 }
 
-/// The ingredient and result value of a slot, resolved for output.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub(crate) fn resolved_slot(
     state: &RecipeState,
     slot: RecipeSlot,
@@ -69,7 +66,7 @@ pub(crate) fn resolved_slot(
         .and_then(|value| context.resolve(value))
 }
 
-/// Generates the recipe JSON object for `state` in `version`.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub fn generate_java_recipe(
     state: &RecipeState,
     version: JavaVersionId,
@@ -100,19 +97,19 @@ pub fn generate_java_recipe(
     Ok(Value::Object(map))
 }
 
-/// The crafting grid values after applying the 2x2 restriction.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub fn get_crafting_grid_values(state: &RecipeState) -> Vec<Option<SlotValue>> {
     crafting::grid_values(state)
 }
 
-/// Inserts a string entry when it is not empty.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub(crate) fn insert_non_empty(map: &mut Map<String, Value>, key: &str, value: &str) {
     if !value.is_empty() {
         map.insert(key.to_string(), Value::String(value.to_string()));
     }
 }
 
-/// Adds `show_notification: false` when the version supports the field.
+// no-trace: pure recipe JSON generation over in-memory state.
 pub(crate) fn insert_show_notification(
     map: &mut Map<String, Value>,
     supported: bool,

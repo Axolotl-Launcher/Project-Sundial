@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version-specific Java recipe JSON shapes.
-
 use axlauncher_lab_minecraft::{JavaVersionId, is_version_at_least};
 use serde_json::{Map, Value};
 
@@ -17,14 +15,13 @@ enum Shape {
     V1212,
 }
 
-/// Formats ingredients, results and type names for one Java version.
 #[derive(Clone, Copy, Debug)]
 pub struct JavaRecipeFormatter {
     shape: Shape,
 }
 
 impl JavaRecipeFormatter {
-    /// The formatter for `version`.
+    // no-trace: pure versioned JSON value formatting.
     pub fn for_version(version: JavaVersionId) -> Self {
         let shape = if version == JavaVersionId::V1p12 {
             Shape::V112
@@ -40,7 +37,7 @@ impl JavaRecipeFormatter {
         Self { shape }
     }
 
-    /// The `type` value for a recipe kind, namespaced from 1.14 onwards.
+    // no-trace: pure versioned JSON value formatting.
     pub fn type_name(&self, base: &str) -> String {
         if self.shape == Shape::V112 || self.shape == Shape::V113 {
             base.to_string()
@@ -49,7 +46,7 @@ impl JavaRecipeFormatter {
         }
     }
 
-    /// An ingredient: an item object, a tag object or, from 1.21.2, a plain string.
+    // no-trace: pure versioned JSON value formatting.
     pub fn ingredient(&self, reference: &ItemRef, is_tag: bool) -> Value {
         let raw = reference.raw_id();
         match self.shape {
@@ -59,7 +56,7 @@ impl JavaRecipeFormatter {
         }
     }
 
-    /// A crafting, smithing or brewing output object.
+    // no-trace: pure versioned JSON value formatting.
     pub fn result(&self, reference: &ItemRef, count: Option<u32>) -> Value {
         let mut map = match self.shape {
             Shape::V112 => item_map(reference, true),
@@ -70,7 +67,7 @@ impl JavaRecipeFormatter {
         Value::Object(map)
     }
 
-    /// A cooking result: a bare id before 1.20, then an `{ id, count }` object.
+    // no-trace: pure versioned JSON value formatting.
     pub fn cooking_result(&self, reference: &ItemRef, count: Option<u32>) -> Value {
         match self.shape {
             Shape::V112 | Shape::V113 | Shape::V114 => Value::String(reference.raw_id()),
@@ -78,7 +75,7 @@ impl JavaRecipeFormatter {
         }
     }
 
-    /// The `{ result, count }` fields of a stonecutting recipe.
+    // no-trace: pure versioned JSON value formatting.
     pub fn stonecutter_result(
         &self,
         reference: &ItemRef,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Custom item and tag forms shown inside the palette.
-
 use super::*;
 use axlauncher_recipe::{CustomItem, TagEntryKind};
 use axlauncher_ui::prelude::*;
