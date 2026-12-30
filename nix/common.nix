@@ -11,7 +11,6 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../vendor/cubiomes
-      ../vendor/zbus/README.md
       ../backend/owners/lab/seed_map/src/assets
       ../frontend/lab/src/seed_map/icons
       ../frontend/lab/src/workshop/assets
@@ -54,12 +53,6 @@ let
 in
 {
   inherit src;
-
-  # Crane stubs every local crate for the dependency build. Registry crates
-  # such as secret-service need the real patched zbus API even in this stage.
-  extraDummyScript = ''
-    cp -R --remove-destination ${../vendor/zbus}/. "$out/vendor/zbus/"
-  '';
 
   version = manifest.workspace.package.version;
 
