@@ -39,17 +39,6 @@ pub fn contains([min, max]: Rect, [x, z]: [i32; 2]) -> bool {
 }
 
 impl Renderer {
-    /// Advance the caller's search by a single region.
-    // no-trace: NearbySearch keeps one query open across all region scans.
-    pub async fn scan_nearby(
-        &self,
-        root: &DataDir,
-        world: World,
-        search: &mut NearbySearch,
-    ) -> Result<(), QueryError> {
-        search.scan(self, root, world).await
-    }
-
     /// Starts of `kinds` in one discovery region that fall inside `rect`.
     pub async fn structures_in(
         &self,

@@ -25,39 +25,52 @@ pub struct NearbySearch {
     operation: Option<Query>,
 }
 
-impl NearbySearch {
-    /// Keep one logical search open across regions. Dropping the plan cancels
-    /// the observation even when the view closes between worker calls.
-    pub(super) async fn scan(
-        &mut self,
-        renderer: &Renderer,
+impl Renderer {
+    /// Advance one region. The plan owns the query so dropping it between
+    /// worker calls still records cancellation.
+    pub async fn scan_nearby(
+        &self,
         root: &DataDir,
         world: World,
+        search: &mut NearbySearch,
     ) -> Result<(), QueryError> {
-        let Some(region) = self.next_region() else {
+        let Some((region, kind, query)) = search.begin_region() else {
             return Ok(());
         };
         let mut layers = Layers::default();
-        layers.set(self.kind, true);
-        let query = self
-            .operation
-            .get_or_insert_with(|| Query::start("seed_map.nearby"));
-        let markers = renderer
+        layers.set(kind, true);
+        let markers = self
             .query_markers(
                 root,
                 world.with_layers(layers),
                 region,
-                &[self.kind],
+                &[kind],
                 &query.scope,
             )
-            .await;
-        let result = markers
-            .map(|hits| self.accept(&hits))
+            .await
             .map_err(QueryError::from);
+        search.finish_region(markers)
+    }
+}
+
+impl NearbySearch {
+    fn begin_region(&mut self) -> Option<(Region, Feature, &Query)> {
+        let region = self.next_region()?;
+        let query = self
+            .operation
+            .get_or_insert_with(|| Query::start("seed_map.nearby"));
+        Some((region, self.kind, query))
+    }
+
+    fn finish_region(
+        &mut self,
+        markers: Result<Vec<Marker>, QueryError>,
+    ) -> Result<(), QueryError> {
+        let result = markers.map(|hits| self.accept(&hits));
         if (result.is_err() || self.next_region().is_none())
             && let Some(operation) = self.operation.take()
         {
-            return operation.resolve(result);
+            return operation.record_outcome(result, |&error| error);
         }
         result
     }
