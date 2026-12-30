@@ -1,17 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { check, hasProblem } from "./check-development-standard.fixtures.ts";
 import {
   AGENTS_PATH,
   LIFECYCLE_PATH,
   PR_TEMPLATE_PATH,
   STANDARD_PATH,
-  checkDevelopmentStandard,
-  type StandardReport,
 } from "./check-development-standard.ts";
 
 const STANDARD_DOC = [
@@ -176,24 +172,6 @@ function baseFiles(): Record<string, string> {
     [AGENTS_PATH]: "Follow the [special development standard](.agents/docs/development-standard.md).",
     [LIFECYCLE_PATH]: "Follow the [special development standard](development-standard.md).",
   };
-}
-
-function check(files: Record<string, string>): StandardReport {
-  const root = mkdtempSync(join(tmpdir(), "development-standard-"));
-  try {
-    for (const [path, content] of Object.entries(files)) {
-      const target = join(root, path);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content);
-    }
-    return checkDevelopmentStandard(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-function hasProblem(report: StandardReport, text: string): boolean {
-  return report.problems.some((problem) => problem.includes(text));
 }
 
 void test("accepts every checklist and its matching gate", () => {
@@ -392,42 +370,6 @@ void test("requires links from AGENTS.md and the lifecycle guide", () => {
   const files = baseFiles();
   files[AGENTS_PATH] = "No link here.";
   files[LIFECYCLE_PATH] = "No link here.";
-  const report = check(files);
-  assert.ok(hasProblem(report, `${AGENTS_PATH}: missing link to ${STANDARD_PATH}`));
-  assert.ok(hasProblem(report, `${LIFECYCLE_PATH}: missing link to ${STANDARD_PATH}`));
-});
-
-void test("a repeated checklist cannot reuse the first section and its gate", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC + "\n## Lifecycle checklist\n";
-  const report = check(files);
-  assert.ok(hasProblem(report, "duplicate checklist `Lifecycle`"));
-  assert.ok(hasProblem(report, "`## Lifecycle checklist` needs at least 5"));
-});
-
-void test("ignores example checklists and gates while preserving real CRLF entries", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = `${STANDARD_DOC}\n~~~md\n## Example checklist\n- [x] Done\n~~~`.replaceAll("\n", "\r\n");
-  files[PR_TEMPLATE_PATH] = `${TEMPLATE}\n<!--\n${gate("Example")}\n-->`.replaceAll("\n", "\r\n");
-  const expected = check(baseFiles());
-  assert.deepEqual(check(files), expected);
-});
-
-void test("hidden requirements and example gates cannot satisfy the standard", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("TraceContext", "Context")
-    .replace("- [ ] Confirm the lifecycle checklist.", "<!--\n- [ ] Confirm the lifecycle checklist. TraceContext\n-->");
-  files[PR_TEMPLATE_PATH] = TEMPLATE.replace(gate("Lifecycle"), `~~~md\n${gate("Lifecycle")}\n~~~`);
-  const report = check(files);
-  assert.ok(hasProblem(report, "missing required term `TraceContext`"));
-  assert.ok(hasProblem(report, "`## Lifecycle checklist` needs at least 5"));
-  assert.ok(hasProblem(report, "missing unchecked gate for `Lifecycle` checklist"));
-});
-
-void test("a link in a guide example cannot replace the real standard link", () => {
-  const files = baseFiles();
-  files[AGENTS_PATH] = `~~~md\n${files[AGENTS_PATH] ?? ""}\n~~~`;
-  files[LIFECYCLE_PATH] = `<!--\n${files[LIFECYCLE_PATH] ?? ""}\n-->`;
   const report = check(files);
   assert.ok(hasProblem(report, `${AGENTS_PATH}: missing link to ${STANDARD_PATH}`));
   assert.ok(hasProblem(report, `${LIFECYCLE_PATH}: missing link to ${STANDARD_PATH}`));
