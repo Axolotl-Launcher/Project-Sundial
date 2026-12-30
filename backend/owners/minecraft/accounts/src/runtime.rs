@@ -120,7 +120,21 @@ async fn run(mut receiver: mpsc::Receiver<Request>, stop: Cancellation) {
     }
     stop.cancel();
     drop(receiver);
-    while tasks.join_next().await.is_some() {}
+    let deadline = tokio::time::Instant::now() + RUNTIME_STOP_TIMEOUT;
+    while !tasks.is_empty() {
+        match tokio::time::timeout_at(deadline, tasks.join_next()).await {
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(_) => {
+                tracing::warn!(
+                    timeout = ?RUNTIME_STOP_TIMEOUT,
+                    "account tasks did not stop within the shutdown budget"
+                );
+                tasks.abort_all();
+                break;
+            }
+        }
+    }
 }
 
 async fn execute(accounts: Session, request: Request, stop: Cancellation) {

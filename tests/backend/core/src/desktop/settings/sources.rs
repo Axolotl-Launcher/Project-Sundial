@@ -6,7 +6,10 @@ use axlauncher_network_spi::Network;
 
 #[test]
 fn desktop_downloads_can_route_to_each_built_in_mirror() {
-    let network = SettingsSnapshot::download_options(None).network().unwrap();
+    let drivers = crate::desktop::composition::DesktopDrivers::desktop();
+    let network = SettingsSnapshot::download_options(None)
+        .network(&drivers)
+        .unwrap();
     for (official, expected) in [
         (
             "https://libraries.minecraft.net/test/artifact.jar",

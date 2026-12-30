@@ -42,6 +42,7 @@ const CONTENT_ACTIONS: &str =
     include_str!("../../frontend/app/src/panel/instances/content_index/actions.rs");
 const HOST_ENTRY: &str = include_str!("../../host/entry/src/lib.rs");
 const HOST_BOOTSTRAP: &str = include_str!("../../backend/core/src/host_bootstrap.rs");
+const CORE_BOOTSTRAP: &str = include_str!("../../backend/core/src/bootstrap.rs");
 
 #[test]
 fn content_refreshes_keep_progress_and_reserved_terminals_out_of_the_root_lane() {
@@ -179,12 +180,13 @@ fn only_core_composes_and_publishes_the_desktop_bus() {
 
 #[test]
 fn desktop_startup_requires_the_event_bus() {
-    assert!(HOST_BOOTSTRAP.contains("DesktopLifecycle::start()?"));
-    assert!(HOST_ENTRY.contains("bootstrap::start(paths)"));
+    assert!(HOST_BOOTSTRAP.contains("DesktopComposition::desktop(paths).start()"));
+    assert!(CORE_BOOTSTRAP.contains("DesktopLifecycle::start_with_drivers(drivers)?"));
+    assert!(HOST_ENTRY.contains("DesktopComposition::desktop(paths).start()"));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::prepare("));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::run("));
     assert!(HOST_ENTRY.contains("std::process::ExitCode::FAILURE"));
-    for source in [HOST_BOOTSTRAP, HOST_ENTRY] {
+    for source in [CORE_BOOTSTRAP, HOST_BOOTSTRAP, HOST_ENTRY] {
         assert_text_absent(
             source,
             &[
@@ -241,16 +243,17 @@ fn profile_install_path_has_no_progress_callback() {
 
 #[test]
 fn terminal_reliability_and_progress_coalescing_are_documented() {
+    let crate_guide = CRATE_GUIDE.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         "Progress observations are sampled at most once per 250 ms per attempt",
         "Repeating progress and snapshot notifications use a latest-value mailbox",
         "Ordered committed state keeps its bounded channel",
         "exactly one terminal outcome for every attempt",
-        "dispatch diagnostics, reap worker processes, flush and join the file sink, then release storage",
+        "After flushing dispatch diagnostics and catalog caches, reap worker processes, flush and join the file sink, then release storage",
         "Workers never publish desktop events",
     ] {
         assert!(
-            CRATE_GUIDE.contains(phrase),
+            crate_guide.contains(phrase),
             "document event boundary: {phrase}"
         );
     }

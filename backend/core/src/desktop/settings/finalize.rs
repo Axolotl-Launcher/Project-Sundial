@@ -142,7 +142,10 @@ impl SettingsFinalizer {
         settings: &SettingsSnapshot,
     ) {
         self.events.apply_network_commit(scope, || {
-            SettingsSnapshot::apply_network_settings(Some(settings));
+            SettingsSnapshot::apply_network_settings(
+                Some(settings),
+                &self.events.session_drivers(),
+            );
         });
     }
 }

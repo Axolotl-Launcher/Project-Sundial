@@ -202,7 +202,10 @@ fn a_profile_for_the_named_version_is_returned_verbatim() {
     let profile = expect_profile(block_on(api.resolve(request(Some("0.20.1")))).expect("profile"));
 
     assert_eq!(profile.version_id, "1.21.11-0.20.1");
-    assert_eq!(profile.document, FABRIC_PROFILE.as_bytes());
+    assert_eq!(
+        profile.document.persistence_bytes(),
+        FABRIC_PROFILE.as_bytes()
+    );
     assert!(profile.files.is_empty());
     assert_eq!(api.network.asked(), [FABRIC_PROFILE_URL]);
 }
@@ -361,13 +364,15 @@ fn legacy_fabric_resolves_a_historical_profile_under_its_own_id() {
 
     assert_eq!(api.kind(), LoaderKind::LegacyFabric);
     assert_eq!(profile.version_id, "legacy-fabric-loader-0.13.0-1.3.1");
-    let document: serde_json::Value = serde_json::from_slice(&profile.document).expect("document");
-    let native = &document["libraries"][0];
-    assert!(native.get("url").is_none());
-    assert!(native["downloads"].get("artifact").is_none());
+    let native = &profile.launch.libraries[0];
+    assert!(native.url.is_none());
+    assert!(native.download().is_none());
+    let classifier = native.classifier_artifact("natives-windows").unwrap();
     assert_eq!(
-        native["downloads"]["classifiers"]["natives-windows"]["url"],
-        "https://maven.legacyfabric.net/org/lwjgl/lwjgl/lwjgl-platform/2.9.4+legacyfabric.17/lwjgl-platform-2.9.4+legacyfabric.17-natives-windows.jar"
+        classifier.url.as_deref(),
+        Some(
+            "https://maven.legacyfabric.net/org/lwjgl/lwjgl/lwjgl-platform/2.9.4+legacyfabric.17/lwjgl-platform-2.9.4+legacyfabric.17-natives-windows.jar"
+        )
     );
     assert_eq!(api.network.asked(), vec![versions_url, profile_url]);
 }
@@ -376,7 +381,7 @@ fn expect_profile(resolution: LoaderResolution) -> LoaderProfile {
     let LoaderResolution::Profile(profile) = resolution else {
         panic!("expected a profile")
     };
-    profile
+    *profile
 }
 
 #[test]

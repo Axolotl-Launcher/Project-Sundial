@@ -9,7 +9,8 @@ use axlauncher_core::desktop::seed_history::{SavedMarker, SeedEntry, SeedSource}
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Label, ScrollableElement, SurfaceLevels,
-    div, h_flex, px, quiet_popover_at, rgb, secondary_button, square_icon_button, v_flex,
+    TagKind, code_tag, div, h_flex, px, quiet_popover_at, rgb, secondary_button,
+    square_icon_button, tag, v_flex,
 };
 
 /// The pin glyph is drawn this large; its tip marks the position.
@@ -85,31 +86,29 @@ impl SeedMap {
     }
 
     fn history_text(&self, entry: &SeedEntry, cx: &Context<'_, Self>) -> AnyElement {
-        let surfaces = SurfaceLevels::current(cx);
         let detail = entry
             .label
             .clone()
             .unwrap_or_else(|| tr(cx, source_key(entry)).into());
         let progress = entry.completed.len();
         let badge = (progress > 0).then(|| {
-            div()
-                .px_1()
-                .rounded_sm()
-                .text_xs()
-                .font_weight(axlauncher_ui::FontWeight::BOLD)
-                .bg(surfaces.accent_soft)
-                .text_color(surfaces.accent_text)
-                .child(format!("✓ {progress}"))
+            tag(
+                format!("map-history-progress-{}", entry.seed),
+                TagKind::Primary,
+                format!("✓ {progress}"),
+                cx,
+            )
         });
-        let meta = Label::new(format!("{} · {detail}", entry.version))
-            .text_xs()
+        let meta = Label::new(detail)
+            .min_w_0()
             .truncate()
+            .text_xs()
             .text_color(cx.theme().muted_foreground);
         v_flex()
             .flex_1()
             .min_w_0()
-            .gap(px(2.))
-            .px(px(10.))
+            .gap_0p5()
+            .px_2()
             .py_2()
             .child(
                 Label::new(entry.seed.clone())
@@ -117,7 +116,18 @@ impl SeedMap {
                     .font_weight(axlauncher_ui::FontWeight::BOLD)
                     .truncate(),
             )
-            .child(h_flex().gap_1().child(meta).children(badge))
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(code_tag(
+                        format!("map-history-version-{}", entry.seed),
+                        entry.version.clone(),
+                        cx,
+                    ))
+                    .child(meta)
+                    .children(badge),
+            )
             .into_any_element()
     }
 
@@ -187,14 +197,14 @@ impl SeedMap {
         let at = [marker.x, marker.z];
         let surfaces = SurfaceLevels::current(cx);
         h_flex()
-            .gap(px(5.))
+            .gap_1()
             .child(
                 h_flex()
                     .id(("map-saved-marker", index))
                     .flex_1()
                     .min_w_0()
-                    .gap(px(7.))
-                    .p(px(5.))
+                    .gap_1p5()
+                    .p_1p5()
                     .rounded_sm()
                     .cursor_pointer()
                     .hover(|row| row.bg(surfaces.overlay))
@@ -214,11 +224,11 @@ impl SeedMap {
                             .truncate()
                             .flex_1(),
                     )
-                    .child(
-                        Label::new(format!("{}, {}", marker.x, marker.z))
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground),
-                    ),
+                    .child(code_tag(
+                        ("map-saved-marker-coords", index),
+                        format!("{}, {}", marker.x, marker.z),
+                        cx,
+                    )),
             )
             .child(
                 square_icon_button(

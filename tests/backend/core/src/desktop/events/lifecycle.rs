@@ -328,6 +328,33 @@ fn shutdown_stops_intake_drains_flushes_diagnostics_then_reaps_before_storage_re
 }
 
 #[test]
+fn shutdown_hooks_run_once_and_dropped_guards_unregister() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let kept = events.register_shutdown({
+        let calls = Arc::clone(&calls);
+        move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let removed = events.register_shutdown({
+        let calls = Arc::clone(&calls);
+        move || {
+            calls.fetch_add(100, Ordering::SeqCst);
+        }
+    });
+    drop(removed);
+    lifecycle.begin_shutdown().unwrap().join().unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(events.services_shutdown().is_cancelled());
+    drop(kept);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn initialization_failure_cannot_construct_a_desktop_lifecycle() {
     let failure = DesktopEventStartupError::Runtime;
     let result = DesktopLifecycle::with_dispatch(Err(failure));

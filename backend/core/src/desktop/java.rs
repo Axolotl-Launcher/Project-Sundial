@@ -32,7 +32,7 @@ mod runtime_view;
 pub use commands::{JavaOperation, JavaOperationError, JavaRequestSettled, submit};
 #[cfg(test)]
 use discovery::discover_with;
-pub use discovery::{discover, startup};
+use discovery::{discover, startup};
 pub(super) use portable::relocate_portable;
 pub use runtime_view::JavaRuntimeView;
 

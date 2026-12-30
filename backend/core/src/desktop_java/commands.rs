@@ -99,8 +99,12 @@ impl JavaOperation {
     ) -> Result<JavaCatalog, JavaOperationError> {
         match self {
             Self::Refresh => return super::list(data).map_err(Into::into),
-            Self::Startup => return super::startup(data).map_err(Into::into),
-            Self::Discover => return super::discover(data).map_err(Into::into),
+            Self::Startup => {
+                return super::startup(data, &events.session_drivers()).map_err(Into::into);
+            }
+            Self::Discover => {
+                return super::discover(data, &events.session_drivers()).map_err(Into::into);
+            }
             Self::Add(path) => super::add(data, &path).map(|_| ()),
             Self::Remove(path) => super::remove(data, events, &path).map(|_| ()),
             Self::Prefer { major, path } => super::set_preferred(data, major, &path),

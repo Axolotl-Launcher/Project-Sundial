@@ -20,6 +20,15 @@ backend/workers, frontend/*, shared/*, host/* and tools/*, and the product
 modules in .github/docs/feature-inventory.md.
 -->
 
+## Dependency change
+
+<!--
+Required only when this PR changes Cargo.toml, Cargo.lock, package.json or
+pnpm-lock.yaml, or adds `#[allow(deprecated)]`, a `[patch.` override, or a
+`*.patch` file. State the evaluation conclusion, and name the reason for any
+deprecated allowance or patch. Leave this section empty when nothing changes.
+-->
+
 ## Testing
 
 <!--
