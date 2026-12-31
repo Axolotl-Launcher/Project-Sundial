@@ -24,7 +24,7 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
     window.simulate_resize(size(px(720.), px(560.)));
     let settings = element_bounds(&mut window, "navigate-settings");
     click_point(&mut window, settings.center());
-    assert!(motion_override_bounds(&mut window).is_some());
+    assert!(motion_override_bounds(&mut window).is_none());
     check_motion_widths(&mut window);
     select_standard_motion(&app, &mut window);
     select_light_theme(&mut window);
@@ -49,10 +49,11 @@ fn check_motion_widths(window: &mut VisualTestContext) {
         window.simulate_resize(size(px(width), px(560.)));
         let motion = element_bounds(window, "settings.motion.standard");
         let save = element_bounds(window, "settings-save");
-        let notice = motion_override_bounds(window).unwrap();
         assert!(motion.right() <= px(width));
         assert!(save.right() <= px(width));
-        assert!(notice.right() <= px(width));
+        if let Some(notice) = motion_override_bounds(window) {
+            assert!(notice.right() <= px(width));
+        }
     }
     window.simulate_resize(size(px(720.), px(800.)));
 }
@@ -65,8 +66,8 @@ fn select_standard_motion(app: &TestAppContext, window: &mut VisualTestContext) 
             axlauncher_ui::mode::motion_preference(cx),
             axlauncher_mode::MotionPreference::Standard
         );
-        assert!(axlauncher_ui::mode::mode_forces_reduced_motion(cx));
-        assert!(axlauncher_ui::mode::reduced_motion(cx));
+        assert!(!axlauncher_ui::mode::mode_forces_reduced_motion(cx));
+        assert!(!axlauncher_ui::mode::reduced_motion(cx));
     });
 }
 

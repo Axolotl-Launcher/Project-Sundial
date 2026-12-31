@@ -166,9 +166,11 @@ fn repeated_subscribe_and_drop_does_not_leak_or_duplicate_callbacks() {
 }
 
 #[test]
-fn default_source_and_preference_match_development_defaults() {
+fn default_source_uses_balanced_mode_with_system_motion() {
     let source = ModeSource::default();
-    assert!(source.api().capabilities().motion_forced_reduced());
+    assert_eq!(Mode::default(), Mode::Balanced);
+    assert!(!source.api().capabilities().motion_forced_reduced());
+    assert!(source.api().capabilities().allows_full_motion());
     assert_eq!(MotionPreference::default(), MotionPreference::System);
     assert!(MotionPreference::default().follows_system());
 }
