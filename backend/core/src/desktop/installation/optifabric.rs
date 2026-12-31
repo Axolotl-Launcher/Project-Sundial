@@ -11,7 +11,7 @@ use super::session::Target;
 
 pub(in crate::desktop) const PROJECT_ID: u32 = 322385;
 
-const PAGE_SIZE: u8 = 50;
+const FILE_PAGE_SIZE: u8 = 50;
 
 const OPTIFABRIC_KIND: &str = "optifabric";
 
@@ -46,7 +46,7 @@ pub(in crate::desktop) async fn resolve(
     let page = catalog
         .list_files_filtered(
             PROJECT_ID,
-            PageRequest::new(0, PAGE_SIZE).map_err(|error| error.to_string())?,
+            PageRequest::new(0, FILE_PAGE_SIZE).map_err(|error| error.to_string())?,
             &FileFilters {
                 game_version: Some(game_version.to_owned()),
                 loader: None,
