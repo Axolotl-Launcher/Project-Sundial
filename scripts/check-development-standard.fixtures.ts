@@ -22,3 +22,18 @@ export function check(files: Record<string, string>): StandardReport {
 export function hasProblem(report: StandardReport, text: string): boolean {
   return report.problems.some((problem) => problem.includes(text));
 }
+
+export const EXTRA_CHECKLISTS = [
+  "## Failure boundary tests checklist",
+  "- [ ] Turn every problem met during development into a boundary test in the same change, or into a tracked fix with an owner, priority, and trigger condition.",
+  "- [ ] Reproduce the failing boundary in the test, including a re-entrant update inside an active lease, with a negative case that fails before the fix and a positive case for the allowed path.",
+  "- [ ] Cover the whole failure class with one shared guard, policy test, or lint instead of only the observed call site.",
+  "- [ ] Record a deferred remediation with its identifier, priority, trigger condition, and owning follow-up, and never leave it as an unrecorded known risk.",
+  "- [ ] Keep the evidence of a problem that did not reproduce so it is not re-investigated from scratch.",
+  "## Yoda conditions checklist",
+  "- [ ] Keep the variable or computed expression on the left and the constant on the right, never a Yoda condition.",
+  "- [ ] Keep range checks in natural order with range.contains.",
+  "- [ ] Enable the ESLint yoda rule at error level.",
+  "- [ ] Avoid a Yoda condition: keep a constant pattern off the left of if let.",
+  "- [ ] Cover a comparison guard with a positive and a negative case.",
+];

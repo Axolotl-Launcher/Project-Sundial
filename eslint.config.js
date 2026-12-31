@@ -21,6 +21,7 @@ const projectRules = {
   "max-depth": ["error", 3],
   "no-magic-numbers": ["error", { ignore: [0, 1], ignoreArrayIndexes: true }],
   "no-else-return": "error",
+  "yoda": ["error", "never", { "exceptRange": true }],
   "consistent-return": "error",
   "@typescript-eslint/explicit-function-return-type": "error",
 };

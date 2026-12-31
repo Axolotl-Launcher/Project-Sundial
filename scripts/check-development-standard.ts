@@ -112,6 +112,14 @@ const REQUIRED_TERMS = [
   "mode-aware API",
   "motion preference",
   "reduced and standard",
+  "boundary test",
+  "failure class",
+  "deferred remediation",
+  "trigger condition",
+  "known risk",
+  "Yoda condition",
+  "variable or computed expression",
+  "range.contains",
 ] as const;
 
 export interface StandardReport {

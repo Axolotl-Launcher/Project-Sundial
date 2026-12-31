@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 20 checklists. All of them
+an observability file. This document currently has 22 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -34,7 +34,12 @@ checklist records the loaded OS shell module re-export boundary and the shared
 foundation used by reusable capabilities and assets. The Performance and motion
 modes checklist records the performance and balanced modes, their mode-aware
 API branches, and the reduced and standard motion preference linked to the
-performance mode.
+performance mode. The Failure boundary tests checklist records that every
+problem met during development becomes a boundary test that prevents the same
+crash or failure from returning, and that a remediation which cannot land now is
+tracked instead of left as an unrecorded risk. The Yoda conditions checklist
+records that comparisons keep the variable or computed expression on the left
+and the constant on the right.
 
 ## Lifecycle checklist
 
@@ -443,3 +448,31 @@ selecting the performance mode forces the reduced motion behavior.
 - [ ] Expose the motion preference as an explicit user setting with reduced and standard choices that follows the system setting by default, read through one shared accessor instead of per-widget system checks; the reduced mode uses the existing reduced-motion paths and the standard mode keeps the full standard motion transitions and feedback.
 - [ ] Selecting the performance mode forces the reduced motion behavior regardless of the stored motion preference or the system setting, the settings page states that the preference is overridden while the performance mode is active instead of silently ignoring it, and leaving the performance mode restores the stored or system-derived preference.
 - [ ] Tests cover both modes and the linkage in both directions: a positive case proves the balanced mode and the standard motion path render their full feedback, a negative case proves the performance mode and the reduced motion path skip animation, long timers, and expensive effects, and mode-dependent tests never depend on the developer's machine setting.
+
+## Failure boundary tests checklist
+Every problem encountered during development, investigation, review, CI, or in a
+sibling project or dependency is a boundary to pin down with a test, not an
+anecdote. A crash such as a re-entrant update of an entity that is already
+leased, or a panic crossing a non-unwinding callback boundary, shows the
+pattern: without a boundary test the next refactor brings the same failure back
+silently. Fix the class of failure and pin it with a test in the same change;
+never defer the test or the fix into an unrecorded risk.
+- [ ] Every problem met while developing, investigating, reviewing, or watching CI, including a crash seen in a sibling project, dependency, or upstream, is recorded and turned into a boundary test in the same change, or into a tracked fix with an owner, priority, and trigger condition; nothing is left as a known risk that nobody is watching.
+- [ ] The boundary test reproduces the failing boundary itself (for example a re-entrant update of an entity that is already leased, a panic crossing a non-unwinding callback boundary, a deferred callback running after the lease is released, or a state changed between check and use) and includes a negative case that fails before the fix or under mutation verification, alongside a positive case for the allowed path.
+- [ ] A recurring failure class gets one shared guard, policy test, or lint covering every call site of that class, not only the single site where the problem was observed.
+- [ ] A remediation that cannot land in this change is recorded honestly with its identifier, priority, trigger condition, and owning follow-up in the project backlog (the execution checklist and the follow-up backlog), is linked from the PR description, and is not dismissed as unlikely or postponed without a record.
+- [ ] The PR description names the problem encountered, whether it reproduced locally, the boundary test added, and any deferred remediation with the reason it is deferred.
+- [ ] A problem that turns out not to exist after investigation still leaves the evidence in the PR or the backlog entry, so the same question is not re-investigated from scratch.
+
+## Yoda conditions checklist
+Comparisons read left to right as subject then expected value: the variable or
+computed expression stays on the left and the constant, literal, or expected
+value stays on the right. A constant on the left is a Yoda condition and is
+rejected. ESLint enforces this for TypeScript and JavaScript through the `yoda`
+rule; Rust and other sources are enforced by review and tests. P-41 in
+[review-lessons.md](review-lessons.md) records the rule.
+- [ ] Write comparisons with the variable or computed expression on the left and the constant, literal, or expected value on the right, such as `value == 0` or `name == "release"`, never a Yoda condition such as `0 == value`.
+- [ ] Keep range checks in the natural order, such as `value >= min && value <= max` or `range.contains(&value)`, instead of reversing the bounds around the variable.
+- [ ] Use the ESLint `yoda` rule at error level with `never` for TypeScript and JavaScript, and keep `pnpm eslint` at `--max-warnings=0` so a reversed comparison fails the check.
+- [ ] Do not use a constant pattern on the left of a match arm or `if let` when equality expresses it, such as `if let Some(2) = value`; write `if value == Some(2)` instead.
+- [ ] Cover a new or changed comparison guard with a positive case for the natural order and a negative case that rejects the reversed constant-first form, and cite this checklist in review when a finding repeats it.

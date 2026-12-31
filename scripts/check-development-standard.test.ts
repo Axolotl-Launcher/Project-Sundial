@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { check, hasProblem } from "./check-development-standard.fixtures.ts";
+import { EXTRA_CHECKLISTS, check, hasProblem } from "./check-development-standard.fixtures.ts";
 import {
   AGENTS_PATH,
   LIFECYCLE_PATH,
@@ -135,6 +135,7 @@ const STANDARD_DOC = [
   "- [ ] Expose the reduced and standard motion preference, which the performance mode forces to reduced.",
   "- [ ] State the experience difference of both modes in the PR description.",
   "- [ ] Test both modes with positive and negative cases.",
+  ...EXTRA_CHECKLISTS,
 ].join("\n");
 
 const CHECKLIST_NAMES = [
@@ -158,6 +159,8 @@ const CHECKLIST_NAMES = [
   "Unsafe memory",
   "Platform and shared layer",
   "Performance and motion modes",
+  "Failure boundary tests",
+  "Yoda conditions",
 ] as const;
 
 function gate(name: string): string {
@@ -310,15 +313,15 @@ void test("requires the projection, companion file, content store, blocking task
   }
 });
 
-void test("requires the performance and motion modes vocabulary", () => {
+void test("requires the performance, motion, boundary and yoda vocabulary", () => {
   const files = baseFiles();
-  const modeTerms = "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard".split("|");
+  const terms = "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard|boundary test|failure class|deferred remediation|trigger condition|known risk|Yoda condition|variable or computed expression|range.contains".split("|");
   files[STANDARD_PATH] = STANDARD_DOC;
-  for (const term of modeTerms) {
-    files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll(term, "mode substitute");
+  for (const term of terms) {
+    files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll(term, "substitute");
   }
   const report = check(files);
-  for (const term of modeTerms) {
+  for (const term of terms) {
     assert.ok(hasProblem(report, `missing required term \`${term}\``));
   }
 });

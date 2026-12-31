@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-38`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-41`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1214,6 +1214,68 @@ affected settings and surfaces consistent across both modes.
 Source: maintainer direction for Axolotl-2.0.
 Owning documents: Performance and motion modes checklist and UI consistency
 checklist.
+## K. Failure boundary tests, deferred remediation and Yoda conditions
+Every problem met during development, investigation, review, or CI is a boundary
+to pin with a test, a fix that cannot land now is tracked instead of left as a
+silent risk, and comparisons read subject first.
+### P-39 Every problem met becomes a boundary test, not an anecdote
+- **Proposal.** A problem met while developing, investigating, reviewing, or
+  watching CI, including a crash reproduced in a sibling project, dependency, or
+  upstream, is turned into a boundary test in the same change that reproduces
+  the failing boundary, with a negative case that fails before the fix or under
+  mutation verification and a positive case for the allowed path. A recurring
+  failure class gets one shared guard, policy test, or lint covering every call
+  site rather than only the observed one.
+- **Why.** A crash that is fixed without a test, such as a re-entrant update
+  of an entity that is already leased, returns silently with the next refactor.
+- **Benefit.** The boundary stays guarded and the next contributor can see what
+  was broken and how it is prevented.
+- **Recommended decision.** MUST for a boundary test in the same change; SHOULD
+  for covering the whole failure class with one shared guard, policy test, or
+  lint.
+Source: maintainer direction that problems met during development are pinned
+with a boundary test in the same change.
+Owning documents: Failure boundary tests checklist, Tests and reproduction
+checklist, and P-24.
+### P-40 No silent deferral of remediation
+- **Proposal.** A remediation that cannot land in the current change is
+  recorded with its identifier, priority, trigger condition, and owning
+  follow-up in the project backlog, is linked from the PR description, and is
+  not dismissed as unlikely or postponed without a record. A problem that turns
+  out not to exist still leaves its evidence in the PR or the backlog entry.
+- **Why.** An unrecorded risk becomes a latent defect nobody knows about, and a
+  question already investigated is re-investigated from scratch.
+- **Benefit.** Every known risk has an owner and a trigger, and investigation
+  evidence is reused.
+- **Recommended decision.** MUST for recording a deferred remediation and its
+  trigger condition; SHOULD for linking it from the PR description.
+Source: maintainer direction that problems met during development are never left
+as potential risks nobody watches.
+Owning documents: Failure boundary tests checklist, Delivery and review
+checklist.
+### P-41 No Yoda conditions
+- **Proposal.** Write every comparison with the variable or computed expression
+  on the left and the constant, literal, or expected value on the right
+  (`value == 0`, `name == "release"`), never reversed (`0 == value`). Keep
+  range checks in natural order (`value >= min && value <= max` or
+  `range.contains(&value)`). Do not use a constant pattern on the left of a
+  match arm or `if let` when equality expresses it (`if value == Some(2)`, not
+  `if let Some(2) = value`). ESLint enforces the rule for TypeScript and
+  JavaScript through the `yoda` rule at error level; Rust and other sources
+  are enforced by review and tests.
+- **Why.** A constant-first comparison hides the subject of the condition,
+  reads against the order of thought, and the assignment-safety argument that
+  motivated it does not apply here: Rust and TypeScript reject accidental
+  assignment in a condition. A range written around a variable also inverts
+  the natural reading of the bounds.
+- **Benefit.** Conditions read consistently, the changed value is always the
+  first thing a reviewer sees, and the rule is mechanical for scripts instead
+  of a style debate.
+- **Recommended decision.** MUST for comparisons, range checks, and match
+  patterns; SHOULD for citing this rule when a review finding repeats it.
+Source: maintainer direction for Axolotl-2.0.
+Owning documents: Yoda conditions checklist, Code comments and tests checklist,
+and [development-standard.md](development-standard.md).
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its

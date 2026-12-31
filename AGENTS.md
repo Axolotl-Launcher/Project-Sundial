@@ -70,8 +70,11 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   verification and disk I/O reuse, unsafe memory pointer validation, OS shell
   re-exports and shared-layer reuse, shared foundation assets, performance and
   balanced modes behind one mode-aware API, the explicit motion preference
-  linked to the performance mode, and code comment prohibition with positive
-  and negative behavior tests.
+  linked to the performance mode, failure boundary tests for every problem
+  encountered with deferred remediation tracked rather than left as an
+  unrecorded risk, Yoda conditions with the variable on the left and the
+  constant on the right, and code comment prohibition with positive and
+  negative behavior tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
@@ -88,6 +91,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Validate external input at the boundary. Trust invariants established by types
   and constructors. Recheck mutable facts when they can change between steps,
   such as the active instance or a file about to be replaced.
+- Write comparisons with the variable or computed expression on the left and the
+  constant on the right (`value == 0`, never `0 == value`); a constant-first Yoda
+  condition fails ESLint `yoda` for scripts and is rejected in review for Rust.
 - Prefer early returns and direct expressions. Use `?` for fallible Rust calls.
   Handle unexpected errors explicitly. Avoid speculative retries, duplicate guards,
   silent `let _ =` error drops and panics. Show actionable failures to the user.
