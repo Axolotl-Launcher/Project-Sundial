@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use axlauncher_core::desktop::{
     downloads::TaskState,
     events::{DesktopLifecycle, ScopedSubscription, UiDelivery},
+    installation::CreationArtwork,
     installation::{
         InstallEvent, InstallOutcome, InstallRequest, InstallState, InstallTarget, InstallTerminal,
     },
@@ -284,4 +285,36 @@ fn cancelling_an_inflight_download_releases_the_game_lock() {
     )));
     fixture.assert_unpublished();
     assert!(fixture.data.game().lock(GameAccess::Launch).is_ok());
+}
+
+const PNG: [u8; 100] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 32, 0, 0, 0, 32, 8, 2,
+    0, 0, 0, 252, 24, 237, 163, 0, 0, 0, 43, 73, 68, 65, 84, 120, 156, 99, 224, 18, 145, 163, 41,
+    98, 24, 181, 96, 212, 130, 81, 11, 70, 45, 24, 181, 96, 212, 130, 81, 11, 70, 45, 24, 181, 96,
+    212, 130, 81, 11, 68, 134, 136, 5, 0, 17, 97, 240, 1, 204, 189, 174, 102, 0, 0, 0, 0, 73, 69,
+    78, 68, 174, 66, 96, 130,
+];
+
+#[test]
+fn a_creation_install_publishes_the_chosen_icon() {
+    let fixture = Fixture::new();
+    let server = fixture.serve();
+    let source = fixture._root.path().join("chosen.png");
+    fs::write(&source, PNG).unwrap();
+    let request = fixture.request().with_creation_artwork(CreationArtwork {
+        icon: Some(source.clone()),
+        cover: Some(source),
+    });
+    let observed = fixture.observe(&request);
+    let directory = std::thread::scope(|scope| {
+        let install = scope.spawn(move || request.install_new_workspace("Artwork instance"));
+        let mut client = client_request(&server);
+        client.write_all(b"abc").unwrap();
+        install.join().unwrap()
+    });
+    let directory = directory.expect("install");
+    observed.assert_outcome(InstallOutcome::Ready);
+    let icon = axlauncher_storage::InstanceArt::Icon.path(&directory);
+    let written = fs::read(&icon).unwrap_or_else(|error| panic!("{icon:?}: {error}"));
+    assert!(written.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]));
 }

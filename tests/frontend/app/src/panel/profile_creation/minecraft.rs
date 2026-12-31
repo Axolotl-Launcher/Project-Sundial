@@ -4,7 +4,9 @@
 use super::super::choices::VersionCategory;
 use super::super::{CatalogStatus, ProfileRequested};
 use super::{LauncherLanguage, MinecraftCatalog, ProfileCreation, choices, initial_value};
-use axlauncher_core::desktop::{events::DesktopLifecycle, settings::SettingsSnapshot};
+use axlauncher_core::desktop::{
+    events::DesktopLifecycle, installation::CompanionMod, settings::SettingsSnapshot,
+};
 use axlauncher_ui::{
     AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString,
     WindowOptions, accessibility_snapshots, kit, px, size,
@@ -230,5 +232,20 @@ fn manual_loader_and_workspace_name_reach_the_create_request() -> gpui::Result<(
         click(window, "creation-loader-forge");
         let game = app.read(|cx| form.read(cx).game_selection(cx).unwrap());
         assert_eq!(game.loader(), Some(("forge", None)));
+    })
+}
+
+#[test]
+fn choosing_fabric_offers_fabric_api_until_another_loader_is_chosen() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        click(window, "creation-version-1.20.1");
+        click(window, "creation-loader-fabric");
+        app.read(|cx| {
+            assert_eq!(form.read(cx).companions(cx), vec![CompanionMod::FabricApi]);
+        });
+        click(window, "creation-loader-forge");
+        app.read(|cx| {
+            assert!(form.read(cx).companions(cx).is_empty());
+        });
     })
 }
