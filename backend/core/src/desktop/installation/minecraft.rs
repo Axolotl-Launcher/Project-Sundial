@@ -70,7 +70,7 @@ impl StagedMinecraftPack {
         data: &DataDir,
         command: session::Command,
     ) -> Result<session::Command, String> {
-        let lock = self.target.lock(data)?;
+        let lock = self.target.lock(data, None)?;
         Ok(command.with_minecraft(self.target.install_target(), lock))
     }
 
@@ -87,7 +87,7 @@ impl StagedMinecraftPack {
         let commit = instances
             .begin_change(CommitSelection::MayChange)
             .map_err(|error| error.to_string())?;
-        let _lock = staged.lock(data)?;
+        let _lock = staged.lock(data, None)?;
         let instance = staged.instance();
         if let Some((link, lock)) = pack {
             staged.set_pack(link, lock)?;
@@ -188,31 +188,10 @@ impl NativeStage {
         .id()
     }
 
-    fn lock(&self, data: &DataDir) -> Result<Arc<[File]>, String> {
-        self.acquire(data, |tree| {
-            tree.lock(GameAccess::Install)
-                .map_err(|error| error.to_string())
-        })
-    }
-
-    fn lock_waiting(
+    fn lock(
         &self,
         data: &DataDir,
-        cancel: &InstallCancellation,
-    ) -> Result<Arc<[File]>, String> {
-        self.acquire(data, |tree| {
-            tree.lock_install(|| cancel.is_cancelled())
-                .map_err(|error| match error.kind() {
-                    std::io::ErrorKind::Interrupted => "Installation cancelled.".to_owned(),
-                    _ => error.to_string(),
-                })
-        })
-    }
-
-    fn acquire(
-        &self,
-        data: &DataDir,
-        lock: impl FnOnce(&GameDir) -> Result<File, String>,
+        cancel: Option<&InstallCancellation>,
     ) -> Result<Arc<[File]>, String> {
         if self.data_root != data.identity() {
             return Err("The launcher data directory changed while staging the instance.".into());
@@ -221,7 +200,14 @@ impl NativeStage {
         self.stage
             .check_destination()
             .map_err(|error| error.to_string())?;
-        let lock = lock(&self.tree)?;
+        let lock = match cancel {
+            Some(cancel) => self.tree.lock_install(|| cancel.is_cancelled()),
+            None => self.tree.lock(GameAccess::Install),
+        }
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::Interrupted => "Installation cancelled.".to_owned(),
+            _ => error.to_string(),
+        })?;
         self.stage
             .check_destination()
             .map_err(|error| error.to_string())?;
@@ -278,6 +264,7 @@ impl InstallRequest {
         )
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn install_minecraft(
         self,
         root: &MinecraftRoot,
@@ -331,7 +318,7 @@ impl InstallRequest {
             Ok(commit) => commit,
             Err(error) => return self.reject_new_instance(error.to_string()),
         };
-        let lock = match staged.lock_waiting(&self.data, &self.cancellation) {
+        let lock = match staged.lock(&self.data, Some(&self.cancellation)) {
             Ok(lock) => lock,
             Err(error) => return self.reject_new_instance(error),
         };
