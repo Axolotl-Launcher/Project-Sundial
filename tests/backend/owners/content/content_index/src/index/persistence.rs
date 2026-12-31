@@ -31,7 +31,54 @@ fn cache_creates_wal_schema_and_recreates_unknown_versions() {
         .unwrap();
     assert_eq!(remaining, 0);
 }
-
+#[test]
+fn unknown_version_rebuild_discards_hostile_schema_objects() {
+    let (root, index, _) = fixture();
+    let path = DataDir::isolated(root.path()).unwrap();
+    let database = path.path(DataPath::ContentIndex);
+    std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+    let connection = Connection::open(database).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE \"odd\"\"name\" (x);
+         CREATE INDEX \"idx\"\"quoted\" ON \"odd\"\"name\"(x);
+         CREATE VIEW \"view\"\"quoted\" AS SELECT x FROM \"odd\"\"name\";
+         INSERT INTO \"odd\"\"name\" VALUES (1);
+         PRAGMA user_version = 13;",
+        )
+        .unwrap();
+    drop(connection);
+    let session = index.session().unwrap();
+    let connection = &session.connection;
+    let objects: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name LIKE '%quoted%' OR name = 'odd\"name'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(objects, 0);
+    let leftovers: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name IN ('meta', 'version', 'project_icon', 'update_check')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(leftovers, 4);
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 8);
+    let tables: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'reachable%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 9);
+}
 #[test]
 fn version_five_rebuild_removes_unconfirmed_project_equivalences() {
     let (root, index, _) = fixture();
