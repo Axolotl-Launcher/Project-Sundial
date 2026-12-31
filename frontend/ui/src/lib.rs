@@ -145,7 +145,7 @@ pub use shell::{
     navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
     title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
     title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
-    title_popup_row, title_popup_row_name,
+    title_popup_row, title_popup_row_name, window_content_size,
 };
 pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 

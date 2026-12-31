@@ -85,7 +85,7 @@ pub fn shell_window_options(
     }
 }
 
-pub(crate) fn window_content_size(window: &Window) -> crate::gpui::Size<crate::Pixels> {
+pub fn window_content_size(window: &Window) -> crate::gpui::Size<crate::Pixels> {
     let mut size = window.viewport_size();
     if let Decorations::Client { tiling } = window.window_decorations() {
         let padding = gpui_kit::component::window_paddings(window);

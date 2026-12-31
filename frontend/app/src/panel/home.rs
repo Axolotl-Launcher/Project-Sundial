@@ -166,7 +166,7 @@ impl Geometry {
     }
 
     fn new(window: &Window) -> Self {
-        let size = window.viewport_size();
+        let size = axlauncher_ui::window_content_size(window);
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
         } else {
