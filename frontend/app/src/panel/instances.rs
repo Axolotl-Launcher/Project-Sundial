@@ -38,7 +38,7 @@ pub(super) use content_index::{
 pub(in crate::panel) use export::ExportRun;
 mod folders;
 mod instance_row;
-pub(super) use instance_row::{loader_kind, loader_label};
+pub(super) use instance_row::{loader_kind, loader_label, loader_row};
 #[cfg(feature = "dev-tools")]
 pub(super) mod launch;
 mod library;

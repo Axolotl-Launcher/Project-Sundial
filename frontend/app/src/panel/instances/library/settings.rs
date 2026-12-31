@@ -160,12 +160,12 @@ impl RootView {
         }
         let rows = game
             .loader()
-            .map(|loader| loader_row(loader.kind(), loader.build()))
+            .map(|loader| super::super::loader_row(loader.kind(), loader.build()))
             .into_iter()
             .chain(
                 adjuncts
                     .iter()
-                    .map(|adjunct| loader_row(adjunct.kind(), adjunct.build())),
+                    .map(|adjunct| super::super::loader_row(adjunct.kind(), adjunct.build())),
             );
         Some(
             library::settings_group(tr(cx, "instance-settings.loaders"), DesignIcon::Layers, cx)
@@ -309,18 +309,6 @@ impl RootView {
             b.disabled(true).tooltip(tr(cx, "instances.memory.finish"))
         })
     }
-}
-
-fn loader_row(kind: &str, build: Option<&str>) -> Div {
-    let label = super::super::loader_label(kind);
-    let value = build.map_or_else(|| label.clone(), str::to_owned);
-    h_flex()
-        .w_full()
-        .min_w_0()
-        .gap_3()
-        .justify_between()
-        .child(div().text_sm().min_w_0().flex_1().child(label))
-        .child(div().text_sm().flex_shrink_0().child(value))
 }
 
 fn dialog_body(
