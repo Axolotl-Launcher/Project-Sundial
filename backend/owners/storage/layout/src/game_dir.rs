@@ -167,14 +167,14 @@ impl GameDir {
     }
 
     pub fn lock_install(&self, cancelled: impl Fn() -> bool) -> Result<File, LockError> {
-        loop {
+        while !cancelled() {
             match self.lock(GameAccess::Install) {
                 Ok(file) => return Ok(file),
                 Err(error) if !error.contended() => return Err(error),
-                Err(error) if cancelled() => return Err(error.cancelled()),
                 Err(_) => std::thread::sleep(INSTALL_LOCK_POLL_INTERVAL),
             }
         }
+        Err(file_lock::cancelled(self.install_lock_path()))
     }
 
     pub fn lock(&self, access: GameAccess<'_>) -> Result<File, LockError> {

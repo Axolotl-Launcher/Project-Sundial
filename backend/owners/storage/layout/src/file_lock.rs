@@ -97,15 +97,15 @@ impl LockError {
     pub(super) fn contended(&self) -> bool {
         self.kind() == io::ErrorKind::WouldBlock
     }
+}
 
-    pub(super) fn cancelled(&self) -> Self {
-        Self {
-            path: self.path.clone(),
-            source: io::Error::new(
-                io::ErrorKind::Interrupted,
-                "cancelled while waiting for the shared game files",
-            ),
-        }
+pub(super) fn cancelled(path: PathBuf) -> LockError {
+    LockError {
+        path,
+        source: io::Error::new(
+            io::ErrorKind::Interrupted,
+            "cancelled while waiting for the shared game files",
+        ),
     }
 }
 
