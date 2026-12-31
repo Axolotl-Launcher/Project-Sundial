@@ -15,6 +15,7 @@ use axlauncher_ui::{
 use crate::i18n::{language, text};
 use crate::modpacks::destination::Destination;
 
+mod adjuncts;
 mod choices;
 mod configuration;
 mod destination;
@@ -24,6 +25,7 @@ mod modpack_import;
 mod versions;
 mod view;
 
+use adjuncts::Adjuncts;
 use choices::{Choice, loader_build_choices, loader_choices};
 
 const AUTOMATIC: &str = "";
@@ -115,6 +117,7 @@ pub(super) struct ProfileCreation {
     minecraft_catalog: Option<MinecraftCatalog>,
     loader_catalog: LoaderCatalog,
     destination: Destination,
+    adjuncts: Adjuncts,
     directory_editing: bool,
     install_progress: Option<InstallState>,
     enabled: bool,
@@ -192,6 +195,7 @@ impl ProfileCreation {
             minecraft_catalog: None,
             loader_catalog: LoaderCatalog::default(),
             destination,
+            adjuncts: Adjuncts::default(),
             directory_editing: false,
             install_progress: None,
             enabled,
@@ -208,6 +212,7 @@ impl ProfileCreation {
         cx: &mut Context<'_, Self>,
     ) {
         self.upgrading = true;
+        self.adjuncts.clear();
         self.manual_game.update(cx, |input, cx| {
             input.set_value(game.minecraft().to_owned(), window, cx);
         });
@@ -335,6 +340,7 @@ impl ProfileCreation {
     }
 
     fn load_loader_versions(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.refresh_adjuncts(window, cx);
         let revision = self.loader_catalog.restart();
         self.loader_version.update(cx, |picker, cx| {
             picker.set_items(SearchableVec::new(vec![]), window, cx);

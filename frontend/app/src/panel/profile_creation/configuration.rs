@@ -53,7 +53,7 @@ impl ProfileCreation {
         None
     }
 
-    fn minecraft_value(&self, cx: &App) -> Option<SharedString> {
+    pub(super) fn minecraft_value(&self, cx: &App) -> Option<SharedString> {
         if self.manual {
             Some(self.manual_game.read(cx).value())
         } else {
@@ -147,7 +147,17 @@ impl ProfileCreation {
             return Some(game);
         };
         let build = self.loader_build(cx)?;
-        Some(game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)))
+        let game = game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned));
+        if self.upgrading {
+            return Some(game);
+        }
+        Some(self.adjuncts.selected().iter().fold(game, |game, kind| {
+            if self.adjunct_enabled(*kind, cx) {
+                game.with_adjunct(kind.as_str(), None)
+            } else {
+                game
+            }
+        }))
     }
 
     fn submit(&self, cx: &mut Context<'_, Self>) {
@@ -166,7 +176,7 @@ impl ProfileCreation {
     pub(super) fn creation_fields(
         &self,
         disabled: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let has_loader = self.loader_kind(cx).is_some();
@@ -208,6 +218,7 @@ impl ProfileCreation {
                     .w_full(),
                 )
             })
+            .children(self.adjunct_section(disabled, window, cx))
             .when(!self.manual, |column| {
                 column.children(Self::loader_feedback(&self.loader_catalog, cx))
             })

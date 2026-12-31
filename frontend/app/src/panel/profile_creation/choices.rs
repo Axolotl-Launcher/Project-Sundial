@@ -62,16 +62,19 @@ pub(super) fn loader_options(language: LauncherLanguage) -> impl Iterator<Item =
         text(language, "instances.create.loader.vanilla"),
     ))
     .chain(launching::supported_loaders().map(|kind| {
-        let label = match kind {
-            LoaderKind::Fabric => "Fabric",
-            LoaderKind::LegacyFabric => "Legacy Fabric",
-            LoaderKind::Quilt => "Quilt",
-            LoaderKind::Forge => "Forge",
-            LoaderKind::NeoForge => "NeoForge",
-            LoaderKind::OptiFine => "OptiFine",
-        };
-        Choice::new(kind.as_str(), label)
+        Choice::new(kind.as_str(), kind_label(kind))
     }))
+}
+
+pub(super) fn kind_label(kind: LoaderKind) -> &'static str {
+    match kind {
+        LoaderKind::Fabric => "Fabric",
+        LoaderKind::LegacyFabric => "Legacy Fabric",
+        LoaderKind::Quilt => "Quilt",
+        LoaderKind::Forge => "Forge",
+        LoaderKind::NeoForge => "NeoForge",
+        LoaderKind::OptiFine => "OptiFine",
+    }
 }
 
 pub(super) fn loader_build_choices(
