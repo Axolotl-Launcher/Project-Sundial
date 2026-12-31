@@ -15,10 +15,10 @@ fn unchanged_choices_do_not_submit_and_a_reversal_stays_visible_until_both_repli
     ));
     assert!(field.begin(ThemeChoice::Light, &saved).is_none());
     assert!(field.begin(ThemeChoice::Dark, &saved).is_some());
-    assert!(!field.finish(false, &saved));
+    assert_eq!(field.finish(false, &saved), SaveOutcome::Pending);
     assert!(!field.idle());
     assert_eq!(field.value(Some(&saved)), ThemeChoice::Dark);
-    assert!(!field.finish(true, &saved));
+    assert_eq!(field.finish(true, &saved), SaveOutcome::Saved);
     assert!(saves.idle());
 }
 
@@ -29,9 +29,9 @@ fn a_rejected_latest_choice_is_reported_even_if_an_older_reply_arrives_last() {
     let field = &mut saves.motion;
     assert!(field.begin(MotionPreference::Standard, &saved).is_some());
     assert!(field.begin(MotionPreference::Reduced, &saved).is_some());
-    assert!(!field.finish(true, &saved));
+    assert_eq!(field.finish(true, &saved), SaveOutcome::Pending);
     assert_eq!(field.value(Some(&saved)), MotionPreference::Reduced);
-    assert!(field.finish(false, &saved));
+    assert_eq!(field.finish(false, &saved), SaveOutcome::Reverted);
     assert_eq!(field.value(Some(&saved)), MotionPreference::System);
     assert!(saves.idle());
 }

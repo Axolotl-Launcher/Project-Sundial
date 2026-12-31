@@ -7,10 +7,12 @@ use axlauncher_core::desktop::settings::{
     LauncherLanguage, MotionPreference, NavigationPosition, NavigationPreferences, SettingsRequest,
     SettingsSnapshot, ThemeChoice,
 };
-use axlauncher_ui::{App, Context, NavigationLayout, Window};
+use axlauncher_ui::{
+    App, Context, NavigationLayout, NotificationType, Window, WindowExt, quiet_toast,
+};
 
 use super::RootView;
-use crate::i18n::{language, set_language, tr};
+use crate::i18n::{interpolate, language, set_language, tr};
 use crate::palette_for;
 
 pub(in crate::panel) struct AppearanceSaves {
@@ -30,13 +32,23 @@ impl AppearanceSaves {
 impl Default for AppearanceSaves {
     fn default() -> Self {
         Self {
-            theme: Pending::new(SettingsSnapshot::theme, SettingsRequest::Theme),
-            navigation: Pending::new(SettingsSnapshot::navigation, SettingsRequest::Navigation),
+            theme: Pending::new(
+                "settings.theme",
+                SettingsSnapshot::theme,
+                SettingsRequest::Theme,
+            ),
+            navigation: Pending::new(
+                "settings.navigation.title",
+                SettingsSnapshot::navigation,
+                SettingsRequest::Navigation,
+            ),
             motion: Pending::new(
+                "settings.motion.label",
                 SettingsSnapshot::motion_preference,
                 SettingsRequest::MotionPreference,
             ),
             language: Pending::new(
+                "settings.launcher-language.label",
                 SettingsSnapshot::launcher_language,
                 SettingsRequest::LauncherLanguage,
             ),
@@ -44,7 +56,15 @@ impl Default for AppearanceSaves {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SaveOutcome {
+    Pending,
+    Saved,
+    Reverted,
+}
+
 pub(super) struct Pending<T> {
+    label: &'static str,
     read: fn(&SettingsSnapshot) -> T,
     request: fn(T) -> SettingsRequest,
     latest: Option<T>,
@@ -53,8 +73,13 @@ pub(super) struct Pending<T> {
 }
 
 impl<T: Copy + Eq + Default> Pending<T> {
-    fn new(read: fn(&SettingsSnapshot) -> T, request: fn(T) -> SettingsRequest) -> Self {
+    fn new(
+        label: &'static str,
+        read: fn(&SettingsSnapshot) -> T,
+        request: fn(T) -> SettingsRequest,
+    ) -> Self {
         Self {
+            label,
             read,
             request,
             latest: None,
@@ -83,14 +108,18 @@ impl<T: Copy + Eq + Default> Pending<T> {
         Some((self.request)(value))
     }
 
-    fn finish(&mut self, failed: bool, stored: &SettingsSnapshot) -> bool {
+    fn finish(&mut self, failed: bool, stored: &SettingsSnapshot) -> SaveOutcome {
         self.failed |= failed;
         self.outstanding -= 1;
         if self.outstanding != 0 {
-            return false;
+            return SaveOutcome::Pending;
         }
         let latest = self.latest.take();
-        std::mem::take(&mut self.failed) && latest != Some((self.read)(stored))
+        if std::mem::take(&mut self.failed) && latest != Some((self.read)(stored)) {
+            SaveOutcome::Reverted
+        } else {
+            SaveOutcome::Saved
+        }
     }
 }
 
@@ -139,10 +168,22 @@ impl RootView {
         let Some(saved) = &self.settings else {
             return;
         };
-        let reverted = field(&mut self.appearance_saves).finish(failed, saved);
+        let pending = field(&mut self.appearance_saves);
+        let outcome = pending.finish(failed, saved);
+        let label = pending.label;
         self.sync_appearance(window, cx);
-        if reverted {
-            self.show_operation_error(tr(cx, "settings.save-error"));
+        match outcome {
+            SaveOutcome::Pending => {}
+            SaveOutcome::Saved => window.remove_notification1::<AppearanceSaves>(label, cx),
+            SaveOutcome::Reverted => {
+                let message = interpolate(
+                    tr(cx, "settings.appearance.save-error"),
+                    &[("setting", tr(cx, label))],
+                );
+                let toast =
+                    quiet_toast(NotificationType::Error, message, cx).id1::<AppearanceSaves>(label);
+                window.push_notification(toast, cx);
+            }
         }
     }
 

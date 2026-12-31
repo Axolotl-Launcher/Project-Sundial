@@ -3,7 +3,7 @@
 
 use super::*;
 use axlauncher_core::desktop::settings::{SettingsClient, ThemeChoice};
-use axlauncher_ui::FontWeight;
+use axlauncher_ui::{FontWeight, WindowExt};
 
 #[test]
 fn navigation_labels_filter_the_registered_sections_in_both_languages() -> gpui::Result<()> {
@@ -87,6 +87,7 @@ fn rapid_changes_survive_navigation_and_persist_the_last_choice() -> gpui::Resul
                 && settings.navigation() == navigation
                 && settings.theme() == ThemeChoice::Dark
         });
+        window.update(|w, cx| assert!(w.notifications(cx).is_empty()));
         let saved = SettingsClient::load(data).unwrap();
         assert_eq!(saved.navigation(), navigation);
         assert_eq!(saved.theme(), ThemeChoice::Dark);
@@ -171,9 +172,16 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
         wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Dark);
         assert_eq!(app.read(|cx| view.read(cx).theme), ThemeChoice::Dark);
         assert_eq!(std::fs::read(&path).unwrap(), unsupported);
+        window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
         std::fs::write(&path, original).unwrap();
+        click(window, "navigation-labels");
+        wait_for_save(app, view, |saved| !saved.navigation().show_labels);
+        window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
         click(window, "settings.theme.light");
         wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Light);
+        app.executor().advance_clock(Duration::from_secs(1));
+        window.run_until_parked();
+        window.update(|w, cx| assert!(w.notifications(cx).is_empty()));
         assert_eq!(
             SettingsClient::load(data).unwrap().theme(),
             ThemeChoice::Light
