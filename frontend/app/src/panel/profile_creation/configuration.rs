@@ -199,7 +199,7 @@ impl ProfileCreation {
             ),
             cx,
         );
-        self.created_names.push(name);
+        self.pending_names.push(name);
         self.name_edited = false;
         self.refresh_auto_name(window, cx);
         cx.notify();

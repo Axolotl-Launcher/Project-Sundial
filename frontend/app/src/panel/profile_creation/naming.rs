@@ -51,9 +51,16 @@ impl ProfileCreation {
         Some(self.unique_name(base))
     }
 
+    pub(in crate::panel) fn release_name(&mut self, name: &str, cx: &mut Context<'_, Self>) {
+        if let Some(index) = self.pending_names.iter().position(|held| held == name) {
+            self.pending_names.remove(index);
+            cx.notify();
+        }
+    }
+
     fn unique_name(&self, base: String) -> String {
         let taken =
-            |name: &String| self.taken_names.contains(name) || self.created_names.contains(name);
+            |name: &String| self.taken_names.contains(name) || self.pending_names.contains(name);
         if !taken(&base) {
             return base;
         }

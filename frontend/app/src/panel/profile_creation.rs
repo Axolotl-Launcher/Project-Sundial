@@ -132,7 +132,7 @@ pub(super) struct ProfileCreation {
     name_edited: bool,
     writing_name: bool,
     taken_names: Vec<String>,
-    created_names: Vec<String>,
+    pending_names: Vec<String>,
     enabled: bool,
     upgrading: bool,
     options: DownloadOptions,
@@ -190,7 +190,7 @@ impl ProfileCreation {
             name_edited: false,
             writing_name: false,
             taken_names: Vec::new(),
-            created_names: Vec::new(),
+            pending_names: Vec::new(),
             enabled,
             upgrading: false,
             options,
@@ -314,6 +314,7 @@ impl ProfileCreation {
     fn version_changed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.manual {
             self.clear_manual_loader_build(window, cx);
+            self.refresh_auto_name(window, cx);
             return;
         }
         self.load_loader_versions(window, cx);
@@ -329,6 +330,7 @@ impl ProfileCreation {
     ) {
         if matches!(event, InputEvent::Change) {
             self.clear_manual_loader_build(window, cx);
+            self.refresh_auto_name(window, cx);
         }
     }
 

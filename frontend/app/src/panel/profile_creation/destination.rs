@@ -204,6 +204,8 @@ impl RootView {
                 .with_creation_artwork(profile.artwork.clone())
                 .with_companions(profile.companions.clone()),
             Err(error) => {
+                self.profile_creation
+                    .update(cx, |form, cx| form.release_name(&profile.name, cx));
                 self.show_operation_error(error.to_string());
                 cx.notify();
                 return;

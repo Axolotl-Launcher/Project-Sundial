@@ -299,3 +299,49 @@ fn creating_an_instance_keeps_the_form_ready_for_the_next_name() -> gpui::Result
         );
     })
 }
+
+#[test]
+fn a_typed_manual_version_updates_the_generated_name() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        window.simulate_resize(size(px(1080.), px(820.)));
+        click(window, "new-profile-version-mode");
+        window.update(|win, cx| {
+            let manual = form.read(cx).manual_game.clone();
+            manual.update(cx, |input, cx| input.set_value("", win, cx));
+        });
+        window.simulate_input("1.20.1");
+        window.run_until_parked();
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1"));
+        window.update(|win, cx| {
+            let manual = form.read(cx).manual_game.clone();
+            manual.update(cx, |input, cx| input.set_value("", win, cx));
+        });
+        window.simulate_input("1.21");
+        window.run_until_parked();
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.21"));
+    })
+}
+
+#[test]
+fn a_released_name_is_generated_again_after_a_failure() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let record = move |_: Entity<ProfileCreation>,
+                           request: &ProfileRequested,
+                           _: &mut axlauncher_ui::App| {
+            send.send(request.name.clone()).unwrap();
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, record));
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        app.update(|cx| form.update(cx, |form, cx| form.release_name("1.20.1", cx)));
+        window.update(|win, cx| {
+            let name = form.read(cx).name.clone();
+            name.update(cx, |input, cx| input.set_value("1.20.1", win, cx));
+        });
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1 2"));
+    })
+}

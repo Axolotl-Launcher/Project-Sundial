@@ -214,7 +214,11 @@ impl RootView {
             Ok(directory) => {
                 self.show_operation_success(format!("Created {name} at {}", directory.display()))
             }
-            Err(error) => self.show_operation_error(error),
+            Err(error) => {
+                self.profile_creation
+                    .update(cx, |form, cx| form.release_name(name, cx));
+                self.show_operation_error(error);
+            }
         }
         cx.notify();
     }
