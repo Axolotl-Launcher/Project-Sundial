@@ -45,8 +45,7 @@ impl InstallRequest {
                     .map_err(|error| error.to_string())?;
                 commit.publish(Some(instance.id()), InstanceChange::Installed);
                 Ok(version)
-            },
-        )
+            })
     }
 
     pub fn install_new_workspace(self, name: &str) -> Result<PathBuf, String> {
@@ -86,16 +85,18 @@ impl InstallRequest {
         let options = self.options.clone();
         let events = self.events.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
-        let stage = StagedProfile::new(data.path(DataPath::Profiles))
-            .map_err(|error| error.to_string())?;
+        let stage =
+            StagedProfile::new(data.path(DataPath::Profiles)).map_err(|error| error.to_string())?;
         let mods = stage.directory().join("mods");
         let pending = pending.map(|file| PendingOptiFabric {
             file,
             mods: mods.clone(),
         });
-        self.with_instance(instance)
-            .with_mods_directory(mods)
-            .run(InstallPurpose::NewInstance, drop, Ok, |installed, stages| {
+        self.with_instance(instance).with_mods_directory(mods).run(
+            InstallPurpose::NewInstance,
+            drop,
+            Ok,
+            |installed, stages| {
                 let version = installed?;
                 axlauncher_install::prepare::prepare_instance_assets(
                     data.game(),

@@ -61,9 +61,7 @@ pub(super) fn loader_options(language: LauncherLanguage) -> impl Iterator<Item =
         GameSelection::VANILLA_KIND,
         text(language, "instances.create.loader.vanilla"),
     ))
-    .chain(launching::supported_loaders().map(|kind| {
-        Choice::new(kind.as_str(), kind_label(kind))
-    }))
+    .chain(launching::supported_loaders().map(|kind| Choice::new(kind.as_str(), kind_label(kind))))
 }
 
 pub(super) fn kind_label(kind: LoaderKind) -> &'static str {

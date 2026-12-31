@@ -321,8 +321,7 @@ fn carry_adjuncts(source: Option<&Game>, mut target: Game) -> Game {
     for adjunct in source.adjuncts() {
         let carried = match axlauncher_spi::LoaderKind::parse(&adjunct.kind) {
             Some(kind) => {
-                kind.is_adjunct()
-                    && primary.is_some_and(|primary| primary.supports_adjunct(kind))
+                kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))
             }
             None => {
                 adjunct.kind == super::optifabric::kind_name()

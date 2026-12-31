@@ -244,7 +244,9 @@ pub fn complete(jar: &[u8]) -> bool {
         return false;
     };
     let mut bytes = Vec::new();
-    entry.read_to_end(&mut bytes).is_ok_and(|_| !bytes.is_empty())
+    entry
+        .read_to_end(&mut bytes)
+        .is_ok_and(|_| !bytes.is_empty())
 }
 
 fn archive(bytes: &[u8]) -> Option<zip::ZipArchive<Cursor<&[u8]>>> {

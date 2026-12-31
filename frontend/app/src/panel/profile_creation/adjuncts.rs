@@ -96,15 +96,9 @@ impl ProfileCreation {
         Some((game, primary))
     }
 
-    pub(super) fn refresh_adjuncts(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(super) fn refresh_adjuncts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let options = self.adjunct_options(cx);
-        self.adjuncts
-            .selected
-            .retain(|kind| options.contains(kind));
+        self.adjuncts.selected.retain(|kind| options.contains(kind));
         let Some(target) = self.adjunct_target(cx) else {
             self.adjuncts.clear();
             cx.notify();
@@ -129,7 +123,10 @@ impl ProfileCreation {
                 }
                 let reply =
                     launching::adjunct_versions(&events, options.clone(), kind, game.to_string());
-                checks.push((kind, compatibility(reply.await.map(|versions| !versions.is_empty()))));
+                checks.push((
+                    kind,
+                    compatibility(reply.await.map(|versions| !versions.is_empty())),
+                ));
             }
             let optifabric = if optifabric {
                 compatibility(
@@ -234,19 +231,13 @@ impl ProfileCreation {
         if primary.optifabric_required(kind) {
             match self.adjuncts.optifabric {
                 Compatibility::Pending => {
-                    return Some(
-                        tr(cx, "instances.create.adjunct.checking-compatibility").into(),
-                    );
+                    return Some(tr(cx, "instances.create.adjunct.checking-compatibility").into());
                 }
                 Compatibility::Incompatible => {
-                    return Some(
-                        tr(cx, "instances.create.adjunct.optifabric-unsupported").into(),
-                    );
+                    return Some(tr(cx, "instances.create.adjunct.optifabric-unsupported").into());
                 }
                 Compatibility::Failed => {
-                    return Some(
-                        tr(cx, "instances.create.adjunct.optifabric-load-failed").into(),
-                    );
+                    return Some(tr(cx, "instances.create.adjunct.optifabric-load-failed").into());
                 }
                 Compatibility::Compatible => {}
             }
@@ -277,11 +268,7 @@ impl ProfileCreation {
             v_flex()
                 .gap_2()
                 .w_full()
-                .child(
-                    Label::new(label)
-                        .id("profile-adjunct-label")
-                        .text_sm(),
-                )
+                .child(Label::new(label).id("profile-adjunct-label").text_sm())
                 .child(
                     h_flex()
                         .w_full()
@@ -350,9 +337,7 @@ impl ProfileCreation {
     }
 
     fn set_adjunct(&mut self, kind: LoaderKind, checked: bool) {
-        self.adjuncts
-            .selected
-            .retain(|selected| *selected != kind);
+        self.adjuncts.selected.retain(|selected| *selected != kind);
         if checked {
             self.adjuncts.selected.push(kind);
         }

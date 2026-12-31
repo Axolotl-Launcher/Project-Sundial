@@ -28,12 +28,13 @@ pub(in crate::desktop) fn kind_name() -> &'static str {
 }
 
 pub(in crate::desktop) fn needed(target: &Target) -> bool {
-    target.loader().is_some_and(|(primary, _)| {
-        primary.optifabric_required(LoaderKind::OptiFine)
-    }) && target
-        .adjuncts()
-        .iter()
-        .any(|adjunct| adjunct.kind == LoaderKind::OptiFine)
+    target
+        .loader()
+        .is_some_and(|(primary, _)| primary.optifabric_required(LoaderKind::OptiFine))
+        && target
+            .adjuncts()
+            .iter()
+            .any(|adjunct| adjunct.kind == LoaderKind::OptiFine)
 }
 
 pub(in crate::desktop) async fn resolve(

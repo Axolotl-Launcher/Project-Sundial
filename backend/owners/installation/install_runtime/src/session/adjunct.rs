@@ -67,9 +67,7 @@ impl<D: FileDownloader> Install<'_, D> {
             .await
             .map_err(|error| error.to_string())?;
         let release = axlauncher_loader::optifine::select(game_version, &releases, requested)
-            .ok_or_else(|| {
-                format!("No OptiFine version supports Minecraft {game_version}.")
-            })?;
+            .ok_or_else(|| format!("No OptiFine version supports Minecraft {game_version}."))?;
         let plan = axlauncher_loader::optifine::plan(game_version, &release);
         let module = mods.join(&plan.module);
         if installed(&module) {
@@ -120,8 +118,8 @@ impl<D: FileDownloader> Install<'_, D> {
         game_version: &str,
         java: &SystemJava,
     ) -> Result<Vec<u8>, String> {
-        let version = chain::load_resolved(game, game_version)
-            .map_err(|error| error.to_string())?;
+        let version =
+            chain::load_resolved(game, game_version).map_err(|error| error.to_string())?;
         let executable = self.patch_java(&version, java).await?;
         self.host.progress(Progress::Processors);
         let client = game.version_path(game_version, VersionPath::ClientJar);
