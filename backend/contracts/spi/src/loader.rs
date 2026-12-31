@@ -44,6 +44,22 @@ impl LoaderKind {
         let value = value.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
+
+    pub const ADJUNCTS: [Self; 1] = [Self::OptiFine];
+
+    pub fn is_adjunct(self) -> bool {
+        Self::ADJUNCTS.contains(&self)
+    }
+
+    pub fn supports_adjunct(self, adjunct: Self) -> bool {
+        match adjunct {
+            Self::OptiFine => matches!(
+                self,
+                Self::Forge | Self::NeoForge | Self::Fabric | Self::LegacyFabric
+            ),
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for LoaderKind {
@@ -124,6 +140,12 @@ impl fmt::Display for LoaderCapabilities {
 pub struct LoaderVersion {
     pub version: String,
     pub stable: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjunctLoader {
+    pub kind: LoaderKind,
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
