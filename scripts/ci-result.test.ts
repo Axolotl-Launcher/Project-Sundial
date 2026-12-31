@@ -137,7 +137,7 @@ void test("missing Desktop Rust result variables fail CI result", () => {
   assert.ok(result.failures.some((failure) => failure.includes("unknown result missing")));
 });
 
-void test("runCiResult writes the summary and warning and returns zero when tolerated", () => {
+void test("runCiResult writes the summary and warning and returns zero when tolerated", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "ci-result-"));
   try {
     const summaryPath = join(directory, "summary.md");
@@ -150,7 +150,11 @@ void test("runCiResult writes the summary and warning and returns zero when tole
         ],
       }),
     );
+    const log = t.mock.method(console, "log", () => undefined);
     assert.equal(runCiResult({ ...env, GITHUB_STEP_SUMMARY: summaryPath }), 0);
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+      ["::warning::Desktop Rust neutral: 2/3 OS checks passed; tolerated Desktop Rust (macos-15) (cancelled)"],
+    ]);
     const summary = readFileSync(summaryPath, "utf8");
     assert.match(summary, /\| Desktop Rust \| 2\/3 passed \(neutral\)/u);
   } finally {

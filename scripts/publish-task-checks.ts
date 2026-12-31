@@ -40,7 +40,6 @@ interface Check {
 const SHA = /^[a-f0-9]{40}$/u;
 const WRITE_INTERVAL_MS = 1000;
 const REQUEST_TIMEOUT_MS = 30000;
-// Never allow a PR to choose arbitrary check names or impersonate a required job.
 const sources = new Map([
   [".github/workflows/ci.yml", "CI"],
   [".github/workflows/pr-standard.yml", "PR standard"],
@@ -117,7 +116,6 @@ function target(run: Run, job: Job): { group: string; head: string } | undefined
   const source = sources.get(run.path);
   if (!source) return undefined;
   if (source === "PR impact") {
-    // Only this trusted workflow runs against main on behalf of a different SHA.
     if (run.event !== "workflow_run") return undefined;
     const match = /(?:^| \/ )(Analyze impact|Publish impact artifact) @ ([a-f0-9]{40})$/u.exec(job.name);
     const [, label, head] = match ?? [];
@@ -138,7 +136,6 @@ export function taskChecks(repository: string, run: Run, jobs: readonly Job[]): 
     for (const step of job.steps ?? []) {
       const result = step.conclusion;
       if (!allowed.includes(step.name) || !positive(step.number)) continue;
-      // The non-applicable push/PR variant and platform-specific steps are skipped.
       if (result !== "success" && result !== "failure" && result !== "cancelled" && result !== "timed_out") continue;
       const label = commitLabels.get(step.name) ?? step.name;
       const name = `Task / ${group} / ${label}`;
