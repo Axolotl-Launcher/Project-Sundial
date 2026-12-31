@@ -19,6 +19,10 @@ export function workspaceVersion(): string {
   return version;
 }
 
+export function distributionVersion(version = workspaceVersion()): string {
+  return version.replace("-", "~");
+}
+
 export function copyInto(source: string, target: string, mode: number): void {
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(source, target);

@@ -204,6 +204,6 @@ pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .expect("decode the embedded Axolotl-2.0 icon");
+        .expect("decode the embedded Axolotl icon");
     std::sync::Arc::new(image.into_rgba8())
 }

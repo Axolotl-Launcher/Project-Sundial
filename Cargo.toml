@@ -59,7 +59,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0-dev"
 edition = "2024"
 # The minimum supported Rust, kept equal to rust-toolchain.toml's channel and
 # clippy.toml's msrv. 1.100.0 is the oldest version this workspace has actually

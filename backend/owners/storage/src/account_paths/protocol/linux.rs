@@ -66,7 +66,7 @@ fn desktop(exe: &Path) -> io::Result<String> {
         }
     }
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=Axolotl-2.0\nNoDisplay=true\nExec=\"{quoted}\" %u\nMimeType=x-scheme-handler/axolotl;\n"
+        "[Desktop Entry]\nType=Application\nName=Axolotl\nNoDisplay=true\nExec=\"{quoted}\" %u\nMimeType=x-scheme-handler/axolotl;\n"
     ))
 }
 

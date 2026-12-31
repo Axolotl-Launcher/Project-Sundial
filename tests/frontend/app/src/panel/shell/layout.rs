@@ -63,7 +63,7 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
         cx.set_reduce_motion(true);
         let options = crate::main_window_options(cx);
         let titlebar = options.titlebar.as_ref().unwrap();
-        assert_eq!(titlebar.title.as_deref(), Some("Axolotl 2"));
+        assert_eq!(titlebar.title.as_deref(), Some("Axolotl"));
         kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })

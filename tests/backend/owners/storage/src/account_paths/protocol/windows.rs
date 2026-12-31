@@ -14,11 +14,18 @@ fn repairs_an_old_launcher_command_without_modifying_protected_choices() {
     let choice = user.create(CHOICE).unwrap();
     choice.set_string("ProgId", "OldApp").unwrap();
     for exe in [
-        r"C:\Axolotl 2\axlauncher.exe",
+        r"C:\Axolotl Launcher\axlauncher.exe",
         r"D:\portable\axlauncher.exe",
     ] {
         install(&user, exe).unwrap();
         assert_eq!(command.get_string("").unwrap(), format!(r#""{exe}" "%1""#));
+        assert_eq!(
+            user.open(CAPABILITIES)
+                .unwrap()
+                .get_string("ApplicationName")
+                .unwrap(),
+            "Axolotl"
+        );
         assert!(needs_choice(&user));
         assert_eq!(choice.get_string("ProgId").unwrap(), "OldApp");
     }

@@ -46,7 +46,7 @@ const WINDOW_HEIGHT: f32 = 840.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
-const DISPLAY_NAME: &str = "Axolotl 2";
+const DISPLAY_NAME: &str = "Axolotl";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
@@ -291,7 +291,7 @@ fn finish_main_window_opening(
         }
         Err(error) => error,
     };
-    tracing::error!(%error, "failed to open the Axolotl-2.0 window");
+    tracing::error!(%error, "failed to open the Axolotl window");
     let reaper = {
         let mut lifecycle = lifecycle.borrow_mut();
         lifecycle.observe(Stage::Ready, StageStatus::Failed);

@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { distributionVersion } from "../packaging/linux/package.ts";
 import { mismatches, packageManifestVersion, plistVersions, workspaceVersion } from "./check-version.ts";
+void test("Linux packages sort development builds before the release", () => {
+  assert.equal(distributionVersion("2.0.0-dev"), "2.0.0~dev");
+  assert.equal(distributionVersion("2.0.0"), "2.0.0");
+});
 const CARGO = `[workspace]
 members = ["host/linux"]
 [workspace.package]

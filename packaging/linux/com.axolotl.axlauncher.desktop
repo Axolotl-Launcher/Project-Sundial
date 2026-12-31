@@ -3,7 +3,7 @@
 
 [Desktop Entry]
 Type=Application
-Name=Axolotl-2.0
+Name=Axolotl
 Exec=axlauncher %u
 MimeType=x-scheme-handler/axolotl;
 Icon=axolotl-launcher
