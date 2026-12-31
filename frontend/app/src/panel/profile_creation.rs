@@ -175,6 +175,8 @@ impl ProfileCreation {
         });
         let destination = Destination::new(window, cx);
         destination.observe(cx);
+        cx.observe(destination.picker(), |form, _, cx| form.destination_changed(cx))
+            .detach();
         for input in [&name, &manual_build] {
             cx.subscribe(input, Self::profile_text_changed).detach();
         }

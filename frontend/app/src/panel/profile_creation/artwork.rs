@@ -119,6 +119,25 @@ impl ProfileCreation {
         self.destination.selected(cx).is_some()
     }
 
+    #[cfg(test)]
+    pub(super) fn seed_artwork_for_test(&mut self, kind: InstanceArt, source: PathBuf) {
+        let slot = self.artwork.slot_mut(kind);
+        slot.revision += 1;
+        slot.source = Some(source);
+    }
+
+    #[cfg(test)]
+    pub(super) fn artwork_source_for_test(&self, kind: InstanceArt) -> Option<&PathBuf> {
+        self.artwork.slot(kind).source.as_ref()
+    }
+
+    pub(super) fn destination_changed(&mut self, cx: &mut Context<'_, Self>) {
+        if self.artwork_locked(cx) {
+            self.artwork.clear();
+        }
+        cx.notify();
+    }
+
     pub(super) fn artwork_fields(&self, disabled: bool, cx: &mut Context<'_, Self>) -> Div {
         let busy = disabled || self.artwork_locked(cx);
         h_flex()

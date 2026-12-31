@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_core::desktop::{
     bootstrap::{content_client, load_startup_with_events, modpack_client},
     events::{DesktopEvents, DesktopLifecycle},
@@ -79,6 +80,31 @@ fn a_directory_added_from_creation_is_registered_and_selected() {
                 .minecraft_roots()
                 .any(|root| root == &selected)
         );
+    });
+    fixture.app.quit();
+}
+
+#[test]
+fn choosing_a_minecraft_root_clears_the_chosen_artwork() {
+    let fixture = Fixture::new();
+    let form = fixture
+        .app
+        .update(|cx| fixture.root.read(cx).profile_creation.clone());
+    fixture.app.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.seed_artwork_for_test(InstanceArt::Icon, "icon.png".into());
+            form.seed_artwork_for_test(InstanceArt::Cover, "cover.png".into());
+            cx.notify();
+        });
+    });
+    let directory = fixture.scratch.path().join("external");
+    fs::create_dir(&directory).unwrap();
+    fixture.choose(directory);
+    fixture.wait_for_directory_edit();
+    fixture.app.update(|cx| {
+        let form = fixture.root.read(cx).profile_creation.read(cx);
+        assert!(form.artwork_source_for_test(InstanceArt::Icon).is_none());
+        assert!(form.artwork_source_for_test(InstanceArt::Cover).is_none());
     });
     fixture.app.quit();
 }
