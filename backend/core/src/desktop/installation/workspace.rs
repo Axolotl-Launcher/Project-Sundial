@@ -27,11 +27,9 @@ impl InstallRequest {
         let directory = instance.location().directory();
         let data = self.data.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
-        self.with_instance(Some(instance.id())).run(
-            InstallPurpose::Profile,
-            drop,
-            Ok,
-            |installed, stages| {
+        self.with_instance(Some(instance.id()))
+            .with_mods_directory(directory.join("mods"))
+            .run(InstallPurpose::Profile, drop, Ok, |installed, stages| {
                 let version = installed?;
                 let commit = instances
                     .begin_change(CommitSelection::Preserve)
@@ -95,11 +93,9 @@ impl InstallRequest {
             file,
             mods: mods.clone(),
         });
-        self.with_instance(instance).run(
-            InstallPurpose::NewInstance,
-            drop,
-            |command| Ok(command.with_mods_directory(mods)),
-            |installed, stages| {
+        self.with_instance(instance)
+            .with_mods_directory(mods)
+            .run(InstallPurpose::NewInstance, drop, Ok, |installed, stages| {
                 let version = installed?;
                 axlauncher_install::prepare::prepare_instance_assets(
                     data.game(),

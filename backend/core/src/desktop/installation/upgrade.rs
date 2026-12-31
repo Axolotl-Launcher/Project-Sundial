@@ -135,6 +135,7 @@ impl DesktopInstanceUpgrade {
         let _hold = content.hold_upgrade_source(&source).map_err(message)?;
         let expected = UpgradeSource::capture(content, &source)?;
         validate_target(&expected, &target)?;
+        let target = carry_adjuncts(expected.game().as_ref(), target);
         let (mods, catalog_incomplete) = self
             .events
             .runtime()
@@ -211,6 +212,7 @@ impl DesktopInstanceUpgrade {
             .map_err(message)?
             .with_instance(instance)
             .with_task(stages.clone())
+            .with_mods_directory(staged.directory().join("mods"))
             .prepare(|_| {})?;
         if !stages.begin_commit() {
             return Err("Upgrade cancelled.".into());
@@ -306,6 +308,34 @@ impl DesktopInstanceUpgrade {
         commits.publish(Some(id), InstanceChange::Upgraded);
         Ok(plan.source.directory().to_path_buf())
     }
+}
+
+fn carry_adjuncts(source: Option<&Game>, mut target: Game) -> Game {
+    let Some(source) = source else {
+        return target;
+    };
+    let primary = target
+        .loader
+        .as_ref()
+        .and_then(|loader| axlauncher_spi::LoaderKind::parse(&loader.kind));
+    for adjunct in source.adjuncts() {
+        let carried = match axlauncher_spi::LoaderKind::parse(&adjunct.kind) {
+            Some(kind) => {
+                kind.is_adjunct()
+                    && primary.is_some_and(|primary| primary.supports_adjunct(kind))
+            }
+            None => {
+                adjunct.kind == super::optifabric::kind_name()
+                    && primary.is_some_and(|primary| {
+                        primary.optifabric_required(axlauncher_spi::LoaderKind::OptiFine)
+                    })
+            }
+        };
+        if carried {
+            target = target.with_adjunct(adjunct.kind.clone(), adjunct.version.clone());
+        }
+    }
+    target
 }
 
 fn validate_target(expected: &UpgradeSource, game: &Game) -> Result<InstallTarget, String> {

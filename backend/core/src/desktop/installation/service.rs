@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
@@ -106,6 +106,7 @@ pub struct InstallRequest {
     task: Option<TaskStages>,
     scope: EventScope,
     instance: Option<InstanceId>,
+    mods: Option<PathBuf>,
     cancellation: InstallCancellation,
     _shutdown: ShutdownHook,
 }
@@ -142,6 +143,7 @@ impl InstallRequest {
             task: None,
             scope,
             instance: None,
+            mods: None,
             cancellation,
             _shutdown: shutdown,
         })
@@ -181,6 +183,11 @@ impl InstallRequest {
 
     pub fn with_instance(mut self, instance: Option<InstanceId>) -> Self {
         self.instance = instance;
+        self
+    }
+
+    pub(in crate::desktop) fn with_mods_directory(mut self, mods: PathBuf) -> Self {
+        self.mods = Some(mods);
         self
     }
 
@@ -333,6 +340,10 @@ impl InstallRequest {
             java::install_snapshot(&self.data),
         ))?
         .with_workspace_lock(workspace)?;
+        let command = match &self.mods {
+            Some(mods) => command.with_mods_directory(mods.clone()),
+            None => command,
+        };
         crate::desktop::system_access::check_install()?;
         self.events.runtime().drive_owner_work(session::install(
             &self.data,
