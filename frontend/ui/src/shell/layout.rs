@@ -84,10 +84,14 @@ impl NavigationLayout {
         }
     }
 
-    pub fn frame(self, window: &mut Window, cx: &mut App) -> NavigationFrame {
+    pub fn frame(self, show_labels: bool, window: &mut Window, cx: &mut App) -> NavigationFrame {
         let resize = Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MIN);
         let reveal = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID);
-        let compact = self == Self::CompactSidebar;
+        let compact = match self {
+            Self::Sidebar => false,
+            Self::CompactSidebar => true,
+            Self::TitleBar => !show_labels,
+        };
         let top = transition("menu-top", f32::from(self.is_top()), resize, window, cx);
         let labels = transition("rail-labels", f32::from(!compact), reveal, window, cx);
         NavigationFrame {

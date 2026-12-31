@@ -228,6 +228,7 @@ impl RootView {
 
     fn page_sections(
         &mut self,
+        layout: PageLayout,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
@@ -248,7 +249,7 @@ impl RootView {
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],
-            Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
+            Page::Settings => vec![self.settings_page(layout, window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
@@ -281,7 +282,7 @@ impl Render for RootView {
         self.flush_toasts(window, cx);
         self.collect_artwork(window, cx);
         let layout = NavigationLayout::current(cx);
-        let mut frame = layout.frame(window, cx);
+        let mut frame = layout.frame(self.navigation_preferences.show_labels, window, cx);
         let account = self.accounts.read(cx).title_account(cx, window);
         frame.prepare_account(
             account,
@@ -330,7 +331,7 @@ impl Render for RootView {
                     .w_full()
                     .child(self.render_sidebar(frame, window, cx))
                     .child(
-                        self.render_page(window, cx)
+                        self.render_page(frame, window, cx)
                             .rounded_br(radii.bottom_right)
                             .when(layout.is_top(), |page| page.rounded_bl(radii.bottom_left)),
                     ),
@@ -342,10 +343,10 @@ impl Render for RootView {
 impl RootView {
     fn render_page_content(
         &mut self,
+        layout: PageLayout,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
-        let layout = PageLayout::new(window, cx);
         let page = v_flex().size_full().min_h_0().min_w_0().children(
             self.render_notices(cx)
                 .map(|notices| notices.px(layout.inset()).py_2()),
@@ -356,14 +357,14 @@ impl RootView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .children(self.page_sections(window, cx)),
+                    .children(self.page_sections(layout, window, cx)),
             );
         }
         if matches!(self.page, Page::NewInstance(_)) {
             let tools = h_flex().justify_end().child(self.import_modpack_button(cx));
             return page
                 .child(layout.header(self.page.label(cx), tools, cx))
-                .children(self.page_sections(window, cx));
+                .children(self.page_sections(layout, window, cx));
         }
         let page = page.child(layout.header(self.page.label(cx), div(), cx));
         page.child(page_scroll(
@@ -371,7 +372,7 @@ impl RootView {
             layout
                 .body()
                 .gap_5()
-                .children(self.page_sections(window, cx)),
+                .children(self.page_sections(layout, window, cx)),
         ))
     }
 }

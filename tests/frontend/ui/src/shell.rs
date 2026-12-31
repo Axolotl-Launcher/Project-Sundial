@@ -79,7 +79,7 @@ impl crate::Render for TitleBarFixture {
             }),
             Vec::new(),
             [CLOSE_WINDOW, EXIT_FULL_SCREEN],
-            (NavigationLayout::Sidebar.frame(window, cx), None),
+            (NavigationLayout::Sidebar.frame(true, window, cx), None),
             window,
             cx,
         )

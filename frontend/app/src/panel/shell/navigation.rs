@@ -8,7 +8,8 @@ use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
-    Focusable, IntoElement, NavigationLayout, Render, Window, WindowExt, div, motion, v_flex,
+    Focusable, IntoElement, NavigationFrame, NavigationLayout, PageLayout, Render, Window,
+    WindowExt, div, motion, v_flex,
 };
 
 pub(super) struct SettingsNavigation {
@@ -332,7 +333,12 @@ impl RootView {
         cx.notify();
     }
 
-    pub(super) fn render_page(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn render_page(
+        &mut self,
+        frame: NavigationFrame,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
         let key = match self.page {
             Page::InstanceExport(id) => ElementId::from(format!("export-page-{id:?}")),
             Page::InstanceUpgrade(id) => ElementId::from(format!("upgrade-page-{id:?}")),
@@ -340,7 +346,8 @@ impl RootView {
             page => ElementId::from((ElementId::from("page-content"), page.navigation_id())),
         };
         let exit = self.navigation.pending.map(|(_, slide)| slide);
-        let content = self.render_page_content(window, cx);
+        let page_layout = PageLayout::with_sidebar(window, frame.sidebar_width());
+        let content = self.render_page_content(page_layout, window, cx);
         let home = self.page == Page::Home;
         let layout = NavigationLayout::current(cx);
         let (left, right) = layout.page_top_corners();

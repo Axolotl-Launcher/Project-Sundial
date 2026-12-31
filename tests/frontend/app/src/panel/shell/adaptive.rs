@@ -370,3 +370,6 @@ fn check_detail_controls(window: &mut VisualTestContext) {
 
 #[path = "adaptive/motion.rs"]
 mod motion;
+
+#[path = "adaptive/rail.rs"]
+mod rail;

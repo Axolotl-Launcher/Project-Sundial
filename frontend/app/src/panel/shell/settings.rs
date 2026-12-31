@@ -77,8 +77,12 @@ impl RootView {
         }
     }
 
-    pub(super) fn settings_page(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
-        let layout = PageLayout::new(window, cx);
+    pub(super) fn settings_page(
+        &self,
+        layout: PageLayout,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
         let gap = px(14.);
         let width = (layout.content_width() - gap) * 0.3;
         let nav = &self.navigation.settings;

@@ -352,7 +352,7 @@ pub fn navigation_rail(
         v_flex()
             .w(frame.tile_width())
             .relative()
-            .left(-frame.tile_width() * frame.top)
+            .left(frame.sidebar_width() - frame.tile_width() - tokens::SIDEBAR_INSET_X)
             .gap(tokens::SIDEBAR_GROUP_GAP)
     };
     v_flex()
@@ -362,7 +362,8 @@ pub fn navigation_rail(
         .w(frame.sidebar_width())
         .opacity(1. - frame.top)
         .flex_shrink_0()
-        .px(tokens::SIDEBAR_INSET_X)
+        .min_w_0()
+        .overflow_x_hidden()
         .pt(tokens::SIDEBAR_TOP)
         .pb(tokens::SIDEBAR_BOTTOM)
         .overflow_y_scroll()

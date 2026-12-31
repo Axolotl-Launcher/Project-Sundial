@@ -40,7 +40,7 @@ impl SidebarFixture {
 
 impl Render for SidebarFixture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(window, cx);
+        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(true, window, cx);
         let primary = PRIMARY.map(|page| self.tile(page, cx));
         let footer = FOOTER.iter().map(|page| self.tile(*page, cx));
         h_flex()

@@ -124,9 +124,13 @@ impl PageLayout {
     }
 
     pub fn new(window: &Window, cx: &App) -> Self {
+        Self::with_sidebar(window, crate::NavigationLayout::current(cx).sidebar_width())
+    }
+
+    pub fn with_sidebar(window: &Window, sidebar: Pixels) -> Self {
         Self {
             width: window.viewport_size().width,
-            sidebar: crate::NavigationLayout::current(cx).sidebar_width(),
+            sidebar,
         }
     }
 
