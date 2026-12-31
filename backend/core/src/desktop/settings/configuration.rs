@@ -100,6 +100,11 @@ impl SettingsSnapshot {
         self.data.theme()
     }
 
+    // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
+    pub fn navigation(&self) -> super::NavigationPreferences {
+        self.data.navigation()
+    }
+
     pub fn launcher_language(&self) -> LauncherLanguage {
         self.data.launcher_language()
     }

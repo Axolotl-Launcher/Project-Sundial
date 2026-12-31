@@ -27,7 +27,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let (section, width) = g.section(window);
+        let (section, width) = g.section(window, cx);
         let today = TimeZone::system().to_datetime(Timestamp::now()).date();
         let prefs = self.home_preferences();
         let mut grid = h_flex().items_stretch().w_full().gap(px(20.)).flex_wrap();

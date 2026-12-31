@@ -36,6 +36,7 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
     let Some(task) = panel.featured_task() else {
         return title_download_idle(open, cx)
             .id("download-center-trigger")
+            .debug_selector(|| "download-center-trigger".into())
             .cursor_pointer()
             .into_any_element();
     };
@@ -49,6 +50,7 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
         cx,
     )
     .id("download-center-trigger")
+    .debug_selector(|| "download-center-trigger".into())
     .cursor_pointer()
     .into_any_element()
 }

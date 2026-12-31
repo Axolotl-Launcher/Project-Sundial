@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use super::Page;
+use super::{
+    Page,
+    sidebar::{FOOTER, PRIMARY},
+};
 use axlauncher_ui::{
     AppContext, Button, Context, ElementId, IntoElement, Palette, ParentElement, Pixels, Point,
     Render, Role, Styled, Window, WindowOptions, accessibility_snapshots, div, h_flex, kit,
@@ -36,19 +39,13 @@ impl SidebarFixture {
 }
 
 impl Render for SidebarFixture {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let primary = super::primary_tiles(|page| self.tile(page, cx));
-        let footer = [
-            Page::Settings,
-            #[cfg(feature = "dev-tools")]
-            Page::Debug,
-            #[cfg(feature = "dev-tools")]
-            Page::ComponentPreview,
-        ]
-        .map(|page| self.tile(page, cx));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(window, cx);
+        let primary = PRIMARY.map(|page| self.tile(page, cx));
+        let footer = FOOTER.iter().map(|page| self.tile(*page, cx));
         h_flex()
             .size_full()
-            .child(navigation_rail("main-sidebar", primary, footer))
+            .child(navigation_rail("main-sidebar", frame, primary, footer))
     }
 }
 
@@ -164,19 +161,18 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (mut window, view) =
+        crate::panel::home::home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     view.update(&mut window, |root, cx| {
         root.page = Page::Settings;
+        root.navigation_preferences.position =
+            axlauncher_core::desktop::settings::NavigationPosition::Left;
+        root.apply_navigation_layout(cx);
         cx.notify();
     });
     window.update(|w, cx| w.draw(cx).clear(cx));
+    app.update(|cx| cx.set_reduce_motion(false));
+    element_bounds(&mut window, "main-sidebar");
     let sidebar = window.debug_bounds("settings-sidebar").unwrap();
     let initial = layout::background_alpha(&mut window, sidebar);
     let settings = element_bounds(&mut window, "navigate-settings");
@@ -209,6 +205,10 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     app.quit();
     Ok(())
 }
+
+#[cfg(debug_assertions)]
+#[path = "shell/adaptive.rs"]
+mod adaptive;
 
 #[cfg(debug_assertions)]
 #[path = "shell/layout.rs"]

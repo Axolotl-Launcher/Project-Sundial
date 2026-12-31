@@ -16,7 +16,7 @@ const TAB_RULE: axlauncher_ui::Pixels = px(3.);
 
 impl Render for AccountsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let inset = layout.inset();
         let section = self.appearance.section;
         let mut content = v_flex().flex_1().min_h_0();

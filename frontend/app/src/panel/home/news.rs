@@ -147,7 +147,7 @@ impl RootView {
             view.home.news.toggle_releases();
             cx.notify();
         });
-        let (section, width) = g.section(window);
+        let (section, width) = g.section(window, cx);
         let size = Grid::new(width);
         let section = section.min_h(g.page).gap(GAP).child(news_heading(cx));
         let feed = &self.home.news;

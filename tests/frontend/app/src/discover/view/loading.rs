@@ -161,7 +161,7 @@ fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Resul
 fn verify_placeholders(window: &mut VisualTestContext, width: f32) {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let inset = PageLayout::new(window).inset();
+        let inset = PageLayout::new(window, cx).inset();
         let nodes = accessibility_snapshots(window);
         let loading = tr(cx, "discover.loading");
         assert!(nodes.iter().all(|node| node.value() != Some(loading)));

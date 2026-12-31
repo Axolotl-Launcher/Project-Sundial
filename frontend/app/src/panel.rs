@@ -11,8 +11,8 @@ use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoo
 use axlauncher_core::desktop::launching::{LaunchJob, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    MinecraftRoot, SettingsClient, SettingsCommandError, SettingsCommitted, SettingsReply,
-    SettingsSnapshot, ThemeChoice, fallen_proxy,
+    MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError, SettingsCommitted,
+    SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{AppContext, Context, Entity, InputState, NotificationType, Task, Window};
@@ -77,6 +77,7 @@ pub(crate) struct RootView {
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,
+    navigation_preferences: NavigationPreferences,
     workspace_input: Entity<InputState>,
     root_editing: bool,
     accounts: Entity<accounts::AccountsPanel>,

@@ -300,7 +300,7 @@ impl Screenshots {
 
 impl Render for Screenshots {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let compact = layout.content_width() < px(760.);
         let message = self.message();
         let empty = message.is_none() && self.gallery.screenshots.is_empty();

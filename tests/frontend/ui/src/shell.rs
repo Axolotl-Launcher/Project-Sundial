@@ -65,7 +65,7 @@ impl crate::Render for TitleBarFixture {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
             "Axolotl 2",
-            TitleNavigation {
+            Some(TitleNavigation {
                 back: self.detail.then(|| {
                     crate::square_icon_button(
                         "go-back",
@@ -76,10 +76,10 @@ impl crate::Render for TitleBarFixture {
                     )
                 }),
                 trail,
-            },
+            }),
             Vec::new(),
-            CLOSE_WINDOW,
-            EXIT_FULL_SCREEN,
+            [CLOSE_WINDOW, EXIT_FULL_SCREEN],
+            (NavigationLayout::Sidebar.frame(window, cx), None),
             window,
             cx,
         )

@@ -12,17 +12,17 @@ use crate::panel::shell::rooms::ManageConnections;
 impl RootView {
     pub(in crate::panel) const SETTINGS_FEATURE: FeatureModule<Self> = FeatureModule {
         settings_bodies: [
-            |view, cx| view.render_environment(cx),
-            Self::render_directories,
-            Self::room_connections,
-            |view, cx| {
+            Self::render_environment,
+            |view, _, cx| view.render_directories(cx),
+            |view, _, cx| view.room_connections(cx),
+            |view, _, cx| {
                 v_flex()
                     .gap_3()
                     .child(view.render_memory(cx))
                     .child(view.java.clone())
                     .into_any_element()
             },
-            |view, cx| {
+            |view, _, cx| {
                 v_flex()
                     .gap_3()
                     .child(view.render_download_limits(cx))

@@ -214,7 +214,7 @@ fn go_to(
         view.update(cx, |root, cx| {
             root.home_scroll(
                 super::super::scroll::Input::Section(section),
-                Geometry::new(window),
+                Geometry::new(window, cx),
                 cx,
             )
         });

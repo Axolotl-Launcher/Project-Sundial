@@ -19,6 +19,41 @@ pub enum ThemeChoice {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NavigationPosition {
+    Left,
+    #[default]
+    Top,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct NavigationPreferences {
+    pub position: NavigationPosition,
+    pub show_labels: bool,
+    pub separate_row: bool,
+}
+
+impl Default for NavigationPreferences {
+    fn default() -> Self {
+        Self {
+            position: NavigationPosition::default(),
+            show_labels: true,
+            separate_row: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct NavigationDocument {
+    #[serde(flatten)]
+    preferences: NavigationPreferences,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourcePreference {
     #[default]
@@ -40,6 +75,7 @@ pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
+    Navigation(NavigationPreferences),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadSource(DownloadSource, SourcePreference),
@@ -55,6 +91,8 @@ pub struct SettingsData {
     memory: MemoryAllocation,
     #[serde(default)]
     theme: ThemeChoice,
+    #[serde(default, deserialize_with = "document::read_preference")]
+    navigation: NavigationDocument,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
     #[serde(default, deserialize_with = "document::read_preference")]
@@ -147,6 +185,12 @@ impl SettingsData {
     pub const fn theme(&self) -> ThemeChoice {
         self.theme
     }
+
+    // no-trace: Copies the navigation preferences from the in-memory settings document.
+    pub const fn navigation(&self) -> NavigationPreferences {
+        self.navigation.preferences
+    }
+
     pub fn default_game_language(&self) -> &str {
         &self.default_game_language
     }
@@ -172,6 +216,7 @@ impl SettingsData {
         self.use_doh
     }
 
+    // no-trace: The settings.commit span covers this in-memory mutation of the prepared document.
     pub fn apply_change(&mut self, change: SettingsChange) -> bool {
         match change {
             SettingsChange::InstanceFavorite(key, true) => {
@@ -182,6 +227,7 @@ impl SettingsData {
             }
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
+            SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
             }
@@ -227,6 +273,7 @@ impl Default for SettingsData {
         Self {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
+            navigation: NavigationDocument::default(),
             launcher_language: LauncherLanguagePreference::default(),
             default_game_language: String::new(),
             download_connections: default_download_connections(),

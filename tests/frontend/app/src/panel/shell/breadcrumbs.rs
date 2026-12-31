@@ -26,6 +26,7 @@ fn with_shell(
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     window.simulate_resize(size(px(720.), px(620.)));
     check(&mut window, view);
     app.quit();

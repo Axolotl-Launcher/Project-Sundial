@@ -284,7 +284,7 @@ fn observation(event: EventMetadata, outcome: Outcome) -> EventObservation {
     }
 }
 
-fn trace(event: EventMetadata) -> TraceContext {
+pub(in crate::desktop) fn trace(event: EventMetadata) -> TraceContext {
     TraceContext::from_parts(
         event.trace.trace_id,
         event.trace.span_id,

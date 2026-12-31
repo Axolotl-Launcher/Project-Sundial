@@ -69,6 +69,7 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     for width in [720., 899., 900., 1440.] {
         assert_page_layout(&mut window, &view, width);
     }
