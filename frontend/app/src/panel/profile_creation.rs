@@ -26,7 +26,7 @@ mod versions;
 mod view;
 
 use adjuncts::Adjuncts;
-use choices::{Choice, loader_build_choices, loader_choices};
+use choices::{Choice, category_choices, loader_build_choices, loader_choices};
 
 const AUTOMATIC: &str = "";
 
@@ -280,6 +280,9 @@ impl ProfileCreation {
                 window,
                 cx,
             );
+        });
+        self.versions.category.update(cx, |picker, cx| {
+            picker.set_items(category_choices(language), window, cx);
         });
         self.filter_versions(cx);
         self.refresh_loader_build_labels(language, window, cx);

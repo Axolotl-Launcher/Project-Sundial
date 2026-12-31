@@ -19,10 +19,81 @@ pub(super) fn category_key(kind: MinecraftVersionKind) -> &'static str {
         MinecraftVersionKind::ReleaseCandidate => {
             "instances.create.minecraft.type.release-candidate"
         }
-        MinecraftVersionKind::OldBeta => "instances.create.minecraft.type.old_beta",
-        MinecraftVersionKind::OldAlpha => "instances.create.minecraft.type.old_alpha",
+        MinecraftVersionKind::AprilFools => "instances.create.minecraft.type.fools",
+        MinecraftVersionKind::Ancient => "instances.create.minecraft.type.ancient",
         MinecraftVersionKind::Other => "instances.create.minecraft.type.other",
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum VersionCategory {
+    #[default]
+    All,
+    Release,
+    Snapshot,
+    Candidates,
+    Fools,
+    Ancient,
+}
+
+impl VersionCategory {
+    const ALL: [Self; 6] = [
+        Self::All,
+        Self::Release,
+        Self::Snapshot,
+        Self::Candidates,
+        Self::Fools,
+        Self::Ancient,
+    ];
+
+    pub(super) fn id(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Release => "release",
+            Self::Snapshot => "snapshot",
+            Self::Candidates => "candidates",
+            Self::Fools => "fools",
+            Self::Ancient => "ancient",
+        }
+    }
+
+    pub(super) fn parse(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|category| category.id() == id)
+    }
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Self::All => "library.all",
+            Self::Release => "instances.create.minecraft.type.release",
+            Self::Snapshot => "instances.create.minecraft.type.snapshot",
+            Self::Candidates => "instances.create.minecraft.type.candidates",
+            Self::Fools => "instances.create.minecraft.type.fools",
+            Self::Ancient => "instances.create.minecraft.type.ancient",
+        }
+    }
+
+    pub(super) fn accepts(self, kind: MinecraftVersionKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Release => kind == MinecraftVersionKind::Release,
+            Self::Snapshot => kind == MinecraftVersionKind::Snapshot,
+            Self::Candidates => matches!(
+                kind,
+                MinecraftVersionKind::PreRelease | MinecraftVersionKind::ReleaseCandidate
+            ),
+            Self::Fools => kind == MinecraftVersionKind::AprilFools,
+            Self::Ancient => kind == MinecraftVersionKind::Ancient,
+        }
+    }
+}
+
+pub(super) fn category_choices(language: LauncherLanguage) -> SearchableVec<Choice> {
+    SearchableVec::new(
+        VersionCategory::ALL
+            .into_iter()
+            .map(|category| Choice::new(category.id(), text(language, category.label_key())))
+            .collect::<Vec<_>>(),
+    )
 }
 
 #[derive(Clone)]

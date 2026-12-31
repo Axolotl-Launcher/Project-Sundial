@@ -5,14 +5,16 @@ use axlauncher_core::desktop::launching::MinecraftVersionKind;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, AppContext, Context, DesignIcon, Disableable, Div, ElementId,
-    Entity, Focusable, Icon, InputEvent, InputState, IntoElement, KeyDownEvent, Modifiers,
-    ScrollStrategy, Scrollbar, SharedString, UniformListScrollHandle, Window, div, h_flex,
+    Entity, Focusable, Icon, IndexPath, InputEvent, InputState, IntoElement, KeyDownEvent,
+    Modifiers, ScrollStrategy, Scrollbar, SelectState, SharedString, UniformListScrollHandle,
+    Window, compact_select, div, h_flex,
     library::{self, Tone},
     px, search_input, uniform_list, v_flex,
 };
 
-use super::{ProfileCreation, choices::category_key};
-use crate::i18n::tr;
+use super::choices::{VersionCategory, category_choices, category_key};
+use super::{ChoiceEvent, Picker, ProfileCreation};
+use crate::i18n::{language, tr};
 use axlauncher_ui::{Image, ImageFormat, Pixels, img};
 use std::sync::{Arc, LazyLock};
 
@@ -30,26 +32,10 @@ pub(super) fn meadow(size: Pixels) -> AnyElement {
         .into_any_element()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Filter {
-    All,
-    Releases,
-    Snapshots,
-}
-
-impl Filter {
-    fn accepts(self, kind: MinecraftVersionKind) -> bool {
-        match self {
-            Self::All => true,
-            Self::Releases => matches!(kind, MinecraftVersionKind::Release),
-            Self::Snapshots => matches!(kind, MinecraftVersionKind::Snapshot),
-        }
-    }
-}
-
 pub(super) struct VersionBrowser {
     pub(super) search: Entity<InputState>,
-    filter: Filter,
+    pub(super) category: Entity<Picker>,
+    filter: VersionCategory,
     rows: Vec<(SharedString, MinecraftVersionKind)>,
     scroll: UniformListScrollHandle,
 }
@@ -71,9 +57,22 @@ impl ProfileCreation {
             _ => {}
         })
         .detach();
+        let category = cx.new(|cx| {
+            SelectState::new(
+                category_choices(language(cx)),
+                Some(IndexPath::default()),
+                window,
+                cx,
+            )
+        });
+        cx.subscribe_in(&category, window, |form, _, _: &ChoiceEvent, _, cx| {
+            form.apply_version_category(cx)
+        })
+        .detach();
         VersionBrowser {
             search,
-            filter: Filter::All,
+            category,
+            filter: VersionCategory::All,
             rows: Vec::new(),
             scroll: UniformListScrollHandle::new(),
         }
@@ -121,11 +120,10 @@ impl ProfileCreation {
     pub(super) fn reveal_version(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let selected = self.minecraft.read(cx).selected_value();
         if selected.is_some() && self.versions.position(selected).is_none() {
-            self.versions.filter = Filter::All;
             self.versions
                 .search
                 .update(cx, |input, cx| input.set_value("", window, cx));
-            self.filter_versions(cx);
+            self.set_version_category(VersionCategory::All, window, cx);
         } else if let Some(index) = self.versions.position(selected) {
             self.versions
                 .scroll
@@ -208,25 +206,10 @@ impl ProfileCreation {
             .id("creation-version-search")
             .aria_label(tr(cx, "instances.create.minecraft.search"))
             .cleanable(true);
-        let mut filters = library::track(cx).w_full().flex_shrink_0();
-        for (filter, key) in [
-            (Filter::All, "library.all"),
-            (Filter::Releases, "instances.create.minecraft.type.release"),
-            (
-                Filter::Snapshots,
-                "instances.create.minecraft.type.snapshot",
-            ),
-        ] {
-            filters = filters.child(
-                library::choice(key, self.versions.filter == filter, cx)
-                    .debug_selector(move || key.into())
-                    .label(tr(cx, key))
-                    .px_1()
-                    .flex_1()
-                    .disabled(disabled)
-                    .on_click(cx.listener(move |form, _, _, cx| form.set_filter(filter, cx))),
-            );
-        }
+        let category = compact_select(&self.versions.category, disabled, cx)
+            .id("creation-version-category")
+            .accessibility_label(tr(cx, "instances.create.minecraft.type.label"))
+            .w_full();
         v_flex()
             .gap_2()
             .flex_1()
@@ -237,12 +220,36 @@ impl ProfileCreation {
                     .capture_key_down(cx.listener(Self::version_key))
                     .child(input),
             )
-            .child(filters)
+            .child(category)
             .child(self.version_list(cx))
     }
 
-    fn set_filter(&mut self, filter: Filter, cx: &mut Context<'_, Self>) {
-        self.versions.filter = filter;
+    fn apply_version_category(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(id) = self.versions.category.read(cx).selected_value().cloned() else {
+            return;
+        };
+        let Some(category) = VersionCategory::parse(&id) else {
+            return;
+        };
+        if category == self.versions.filter {
+            return;
+        }
+        self.versions.filter = category;
+        self.filter_versions(cx);
+        cx.notify();
+    }
+
+    fn set_version_category(
+        &mut self,
+        category: VersionCategory,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.versions.filter = category;
+        let id = SharedString::from(category.id());
+        self.versions.category.update(cx, |picker, cx| {
+            picker.set_selected_value(&id, window, cx);
+        });
         self.filter_versions(cx);
         cx.notify();
     }
@@ -350,7 +357,8 @@ fn version_icon(kind: MinecraftVersionKind, cx: &App) -> AnyElement {
         MinecraftVersionKind::PreRelease | MinecraftVersionKind::ReleaseCandidate => {
             DesignIcon::Package
         }
-        MinecraftVersionKind::OldAlpha | MinecraftVersionKind::OldBeta => DesignIcon::Clock,
+        MinecraftVersionKind::AprilFools => DesignIcon::Sparkles,
+        MinecraftVersionKind::Ancient => DesignIcon::Clock,
         MinecraftVersionKind::Other => DesignIcon::Box,
     };
     Icon::new(icon)
