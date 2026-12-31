@@ -171,7 +171,7 @@ impl RootView {
         if self.page == Page::Article && page == Page::Home {
             return self.navigate(page, window, cx);
         }
-        if self.page == page || cx.reduce_motion() {
+        if self.page == page || axlauncher_ui::mode::reduced_motion(cx) {
             self.activate_page(page, motion::PageSlide::Still, window, cx);
             return;
         }
@@ -264,7 +264,7 @@ impl RootView {
             }
             _ => (Up, false),
         };
-        if wait_for_exit && !cx.reduce_motion() {
+        if wait_for_exit && !axlauncher_ui::mode::reduced_motion(cx) {
             self.navigation.pending = Some((page, slide));
             cx.notify();
             return;

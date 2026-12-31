@@ -107,6 +107,11 @@ const REQUIRED_TERMS = [
   "shared foundation",
   "shared base",
   "like a class",
+  "performance mode",
+  "balanced mode",
+  "mode-aware API",
+  "motion preference",
+  "reduced and standard",
 ] as const;
 
 export interface StandardReport {

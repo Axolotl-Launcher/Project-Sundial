@@ -90,8 +90,13 @@ impl RootView {
             self.navigation_preferences = saved.navigation();
             self.apply_navigation_layout(cx);
         }
+        if previous.is_none_or(|snapshot| self.motion_preference == snapshot.motion_preference())
+            && self.motion_preference != saved.motion_preference()
+        {
+            self.motion_preference = saved.motion_preference();
+            axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
+        }
     }
-
     fn apply_settings_snapshot(
         &mut self,
         saved: &SettingsSnapshot,
@@ -141,12 +146,7 @@ impl RootView {
             .map(|settings| settings.launcher_language())
             .unwrap_or_default();
         self.set_settings(loaded.settings, cx);
-        self.navigation_preferences = self
-            .settings
-            .as_ref()
-            .map(|s| s.navigation())
-            .unwrap_or_default();
-        self.apply_navigation_layout(cx);
+        self.sync_navigation_preferences(cx);
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
         self.apply_launcher_language(language, window, cx);
@@ -159,6 +159,7 @@ impl RootView {
             .as_ref()
             .map(|settings| settings.theme())
             .unwrap_or_default();
+        self.sync_stored_motion_preference(cx);
         self.environment_feedback.clear();
         self.java
             .update(cx, |panel, cx| panel.reload(self.paths.clone(), cx));
@@ -172,6 +173,24 @@ impl RootView {
         self.instances.rebind(roots, same_data, same_instances);
         self.finish_loaded(previous_selection, window, cx);
         self.check_instance_directories(cx);
+    }
+
+    fn sync_navigation_preferences(&mut self, cx: &mut Context<'_, Self>) {
+        self.navigation_preferences = self
+            .settings
+            .as_ref()
+            .map(|s| s.navigation())
+            .unwrap_or_default();
+        self.apply_navigation_layout(cx);
+    }
+
+    fn sync_stored_motion_preference(&mut self, cx: &mut Context<'_, Self>) {
+        self.motion_preference = self
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
     }
 
     fn finish_loaded(

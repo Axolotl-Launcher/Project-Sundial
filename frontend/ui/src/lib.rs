@@ -28,6 +28,8 @@ mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
 mod menu;
+#[path = "motion/mode.rs"]
+pub mod mode;
 pub mod motion;
 #[path = "motion/curves.rs"]
 mod motion_tokens;

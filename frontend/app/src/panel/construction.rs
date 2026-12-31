@@ -34,6 +34,28 @@ impl DebugTools {
 }
 
 impl RootView {
+    fn navigation_preferences(loaded: &crate::Loaded) -> NavigationPreferences {
+        loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.navigation())
+            .unwrap_or_default()
+    }
+
+    fn install_mode(
+        loaded: &crate::Loaded,
+        mode: axlauncher_mode::ModeSource,
+        cx: &mut Context<'_, Self>,
+    ) -> axlauncher_mode::MotionPreference {
+        let preference = loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::install_mode_runtime(cx, mode, preference);
+        preference
+    }
+
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let Startup {
             palette: _,
@@ -43,7 +65,9 @@ impl RootView {
             settings,
             modpacks,
             content,
+            mode,
         } = startup;
+        let motion_preference = Self::install_mode(&loaded, mode, cx);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
@@ -72,6 +96,7 @@ impl RootView {
                 workspace_input,
                 profile_creation,
                 theme,
+                motion_preference,
                 game_language,
                 modpacks,
                 modpack_attempts,
@@ -129,6 +154,7 @@ impl RootView {
     }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
+        let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
@@ -156,15 +182,12 @@ impl RootView {
             notice: loaded.notice,
             pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
-            navigation_preferences: loaded
-                .settings
-                .as_ref()
-                .map(|s| s.navigation())
-                .unwrap_or_default(),
+            navigation_preferences,
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
+            motion_preference: init.motion_preference,
             workspace_input: init.workspace_input,
             root_editing: false,
             accounts: init.accounts,

@@ -134,6 +134,7 @@ fn data_root_reload_keeps_its_scope_and_reads_the_latest_version() {
     let commit = futures::executor::block_on(settings.submit(SettingsRequest::Environment {
         theme: Some(ThemeChoice::Light),
         navigation: None,
+        motion_preference: None,
         default_game_language: None,
     }))
     .unwrap()

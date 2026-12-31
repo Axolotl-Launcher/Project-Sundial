@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use axlauncher_domain::memory::MemoryAllocation;
 use axlauncher_state::locations::{Locations, PendingWorkspace, load_locations};
 use axlauncher_state::{
-    self as state, DownloadSource, LauncherLanguage, MinecraftRoot, SettingsData, SettingsError,
-    SettingsOrigin, SourcePreference, ThemeChoice,
+    self as state, DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference, SettingsData,
+    SettingsError, SettingsOrigin, SourcePreference, ThemeChoice,
 };
 use axlauncher_storage::DataDir;
 
@@ -103,6 +103,11 @@ impl SettingsSnapshot {
     // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
     pub fn navigation(&self) -> super::NavigationPreferences {
         self.data.navigation()
+    }
+
+    // no-trace: reads the cached settings snapshot field for startup and UI consumers.
+    pub fn motion_preference(&self) -> MotionPreference {
+        self.data.motion_preference()
     }
 
     pub fn launcher_language(&self) -> LauncherLanguage {

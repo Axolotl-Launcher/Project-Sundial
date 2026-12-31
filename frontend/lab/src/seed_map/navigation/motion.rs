@@ -88,7 +88,7 @@ impl SeedMap {
         if motion.advance(
             &mut self.camera,
             cx.background_executor().now(),
-            cx.reduce_motion(),
+            axlauncher_ui::mode::reduced_motion(cx),
         ) {
             self.motion = None;
             self.sync_center(window, cx);
@@ -112,7 +112,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !animate || cx.reduce_motion() {
+        if !animate || axlauncher_ui::mode::reduced_motion(cx) {
             self.motion = None;
             movement.apply(&mut self.camera, 1.);
             self.sync_center(window, cx);

@@ -3,11 +3,11 @@
 
 use axlauncher_core::desktop::launching::DEFAULT_GAME_LANGUAGE;
 use axlauncher_core::desktop::settings::{
-    SettingsCommandError, SettingsRequest, SettingsSnapshot, ThemeChoice,
+    MotionPreference, SettingsCommandError, SettingsRequest, SettingsSnapshot, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Disableable, Entity, InputEvent, InputState, IntoElement,
+    AnyElement, Context, DesignIcon, Disableable, Div, Entity, InputEvent, InputState, IntoElement,
     Palette, Window, h_flex, library, v_flex,
 };
 
@@ -67,6 +67,7 @@ impl RootView {
             || self.settings.as_ref().is_some_and(|settings| {
                 settings.theme() == self.theme
                     && settings.navigation() == self.navigation_preferences
+                    && settings.motion_preference() == self.motion_preference
                     && language.trim() == settings.default_game_language()
             });
         library::button("settings-save", library::Tone::Primary, cx)
@@ -96,6 +97,7 @@ impl RootView {
             themes = themes.child(option);
         }
         let game = self.game_language.render(read_only, cx).w_48();
+        let motion = self.motion_settings(read_only, cx);
         v_flex()
             .id("environment")
             .gap_3()
@@ -106,6 +108,7 @@ impl RootView {
                 library::settings_group(tr(cx, "settings.theme"), DesignIcon::Palette, cx)
                     .child(themes),
             )
+            .child(motion)
             .child(
                 library::settings_group(tr(cx, "settings.languages"), DesignIcon::Languages, cx)
                     .pb_2()
@@ -157,12 +160,15 @@ impl RootView {
         let theme = (settings.theme() != self.theme).then_some(self.theme);
         let navigation = (settings.navigation() != self.navigation_preferences)
             .then_some(self.navigation_preferences);
+        let motion_preference = (settings.motion_preference() != self.motion_preference)
+            .then_some(self.motion_preference);
         let language = language_changed.then(|| raw_language.to_string());
         self.submit_settings(
             settings_commands::ENVIRONMENT,
             service.submit(SettingsRequest::Environment {
                 theme,
                 navigation,
+                motion_preference,
                 default_game_language: language,
             }),
             Self::apply_environment_save,
@@ -200,6 +206,65 @@ impl RootView {
                 self.activity.error(message);
             }
         }
+        cx.notify();
+    }
+
+    fn motion_settings(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
+        let notice = axlauncher_ui::mode::mode_forces_reduced_motion(cx).then(|| {
+            h_flex()
+                .debug_selector(|| "settings.motion.overridden".into())
+                .child(tr(cx, "settings.motion.overridden"))
+        });
+        library::settings_group(tr(cx, "settings.motion.label"), DesignIcon::Palette, cx)
+            .child(library::preference_row(
+                tr(cx, "settings.motion.label"),
+                self.motion_controls(read_only, cx),
+                cx,
+            ))
+            .when_some(notice, |group, notice| group.child(notice))
+    }
+
+    fn motion_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
+        h_flex().gap_2().children(
+            [
+                (MotionPreference::System, "settings.motion.system"),
+                (MotionPreference::Reduced, "settings.motion.reduced"),
+                (MotionPreference::Standard, "settings.motion.standard"),
+            ]
+            .map(|(preference, key)| self.motion_button(preference, key, read_only, cx)),
+        )
+    }
+
+    fn motion_button(
+        &self,
+        preference: MotionPreference,
+        key: &'static str,
+        read_only: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let tone = if self.motion_preference == preference {
+            library::Tone::Primary
+        } else {
+            library::Tone::Normal
+        };
+        library::button(key, tone, cx)
+            .label(tr(cx, key))
+            .debug_selector(move || key.into())
+            .disabled(read_only)
+            .on_click(
+                cx.listener(move |view, _, _, cx| view.select_motion_preference(preference, cx)),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn select_motion_preference(
+        &mut self,
+        preference: MotionPreference,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.motion_preference = preference;
+        axlauncher_ui::mode::set_motion_preference(cx, preference);
+        self.environment_feedback.clear();
         cx.notify();
     }
 

@@ -247,6 +247,12 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
             "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
         );
     }
+    if name == "axlauncher_mode" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_state" | "axlauncher_ui" | "axlauncher_frontend"
+        );
+    }
     if name == "axlauncher_event" {
         return matches!(
             owner,

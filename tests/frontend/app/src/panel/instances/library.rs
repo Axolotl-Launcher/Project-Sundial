@@ -31,6 +31,7 @@ fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let (loaded, settings) = bootstrap::load_startup_with_events(data.clone(), &events);
     crate::Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
         settings,

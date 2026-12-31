@@ -294,3 +294,6 @@ fn favorites_survive_reload_and_are_removed_independently() {
     assert!(!saved.is_favorite("profile:first"));
     assert!(saved.is_favorite("profile:second"));
 }
+
+#[path = "settings/motion.rs"]
+mod motion;

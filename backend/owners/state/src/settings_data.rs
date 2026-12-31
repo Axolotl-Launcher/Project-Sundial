@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
 
 use axlauncher_domain::memory::MemoryAllocation;
+use axlauncher_mode::MotionPreference;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,6 +77,7 @@ pub enum SettingsChange {
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
     Navigation(NavigationPreferences),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadSource(DownloadSource, SourcePreference),
@@ -93,6 +95,8 @@ pub struct SettingsData {
     theme: ThemeChoice,
     #[serde(default, deserialize_with = "document::read_preference")]
     navigation: NavigationDocument,
+    #[serde(default, deserialize_with = "document::read_preference")]
+    motion_preference: MotionPreference,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
     #[serde(default, deserialize_with = "document::read_preference")]
@@ -191,6 +195,10 @@ impl SettingsData {
         self.navigation.preferences
     }
 
+    // no-trace: pure preference accessor on parsed settings data.
+    pub const fn motion_preference(&self) -> MotionPreference {
+        self.motion_preference
+    }
     pub fn default_game_language(&self) -> &str {
         &self.default_game_language
     }
@@ -228,6 +236,7 @@ impl SettingsData {
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
             SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
+            SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
             }
@@ -274,6 +283,7 @@ impl Default for SettingsData {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
             navigation: NavigationDocument::default(),
+            motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),
             default_game_language: String::new(),
             download_connections: default_download_connections(),

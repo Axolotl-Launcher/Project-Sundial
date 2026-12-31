@@ -76,7 +76,7 @@ impl Styled for QuietProgress {
 impl RenderOnce for QuietProgress {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let fill_color: Background = self.color.into();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = crate::mode::reduced_motion(cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let radius = if cx.theme().radius.is_zero() {
             px(0.)

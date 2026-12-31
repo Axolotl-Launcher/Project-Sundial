@@ -156,7 +156,7 @@ impl Fly {
                 yaw: std::f32::consts::PI,
                 pitch: 0.,
             },
-            flight: flight::Flight::new(cx.reduce_motion()),
+            flight: flight::Flight::new(axlauncher_ui::mode::reduced_motion(cx)),
             ready: false,
             no_air: false,
             layers: ALL_LAYERS,
@@ -180,7 +180,7 @@ impl Fly {
     pub(super) fn returning(&self, cx: &axlauncher_ui::App) -> bool {
         self.ready
             && self.failed.is_none()
-            && !cx.reduce_motion()
+            && !axlauncher_ui::mode::reduced_motion(cx)
             && !self.flight.descending()
             && self.flight.active()
             && self.viewport.iter().all(|side| *side >= 8)

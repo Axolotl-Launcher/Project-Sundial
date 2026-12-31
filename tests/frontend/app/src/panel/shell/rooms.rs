@@ -193,7 +193,10 @@ fn node_disclosure_reverses_in_place_without_moving_host_actions() -> gpui::Resu
     let expanded = frame(&mut window, 0);
     click(&mut window, "room-advanced");
     let collapsed = frame(&mut window, 0);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Standard);
+    });
     click(&mut window, "room-advanced");
     let middle = frame(&mut window, 65);
     assert!(collapsed < middle && middle < expanded);

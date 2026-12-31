@@ -103,7 +103,11 @@ pub fn settings_transition(
 
 impl PageLayout {
     fn moving_title(self, icon: DesignIcon, title: &'static str, offset: f32, cx: &App) -> Div {
-        let blur = offset.abs();
+        let blur = if crate::mode::expensive_effects_enabled(cx) {
+            offset.abs()
+        } else {
+            0.
+        };
         let glyph = (self.content_width() >= tokens::SETTINGS_ICON_MIN_WIDTH).then(|| {
             Icon::new(icon)
                 .size_6()

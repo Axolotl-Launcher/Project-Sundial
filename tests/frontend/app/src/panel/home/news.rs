@@ -151,9 +151,11 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+            let view =
+                cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx));
+            crate::enable_standard_balanced_motion(cx);
+            view
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);

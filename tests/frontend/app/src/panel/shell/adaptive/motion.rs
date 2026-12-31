@@ -12,7 +12,7 @@ pub(super) fn advance(app: &TestAppContext, window: &mut VisualTestContext, ms: 
 fn menu_layout_motion_reverses_and_can_settle_immediately() -> gpui::Result<()> {
     with_shell(|app, window, _| {
         position(window, false);
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         click(window, "navigation-labels");
         advance(app, window, 35);
         let halfway = element_bounds(window, "main-sidebar").size.width;
@@ -33,12 +33,12 @@ fn menu_layout_motion_reverses_and_can_settle_immediately() -> gpui::Result<()> 
         click(window, "navigation-separate");
         advance(app, window, 300);
         assert_eq!(bounds(window, "top-navigation").top(), px(0.));
-        app.update(|cx| cx.set_reduce_motion(true));
+        app.update(crate::enable_reduced_motion);
         click(window, "navigation-separate");
         assert_eq!(bounds(window, "top-navigation").top(), TITLE_BAR_HEIGHT);
         app.read(|cx| assert_eq!(NavigationLayout::current(cx), NavigationLayout::SeparateRow));
         let expanded = bounds(window, "top-navigation").bottom();
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         position(window, false);
         advance(app, window, 48);
         let collapsing = element_bounds(window, "main-sidebar").top();
@@ -61,7 +61,7 @@ fn rapid_hover_and_leave_keep_the_current_page_underlined() -> gpui::Result<()> 
         window.simulate_resize(size(px(720.), px(640.)));
         draw(window);
         let start = bounds(window, "top-navigation");
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         for page in [Page::Home, Page::Instances, Page::Lab, Page::Screenshots] {
             let pointer = element_bounds(window, page.navigation_id()).center();
             hover_point(window, pointer);
@@ -91,7 +91,7 @@ fn top_underline_stretches_from_the_old_item_then_retracts_to_the_new_one() -> g
         position(window, true);
         window.simulate_resize(size(px(1600.), px(760.)));
         draw(window);
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         let line = "top-navigation-underline";
         let start = bounds(window, line);
         click(window, "navigate-instances");
@@ -116,7 +116,7 @@ fn top_underline_stretches_from_the_old_item_then_retracts_to_the_new_one() -> g
         let returning = bounds(window, line);
         assert!((returning.left() - end.left()).abs() <= px(1.));
         assert!(returning.right() > end.right());
-        app.update(|cx| cx.set_reduce_motion(true));
+        app.update(crate::enable_reduced_motion);
         draw(window);
         assert_underline(window, Page::Settings);
     })
@@ -129,7 +129,7 @@ fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::
         click(window, "navigation-separate");
         window.simulate_resize(size(px(1600.), px(760.)));
         draw(window);
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         let start = bounds(window, "top-navigation-underline").center().x;
         click(window, "navigate-home");
         advance(app, window, 38);
@@ -159,7 +159,7 @@ fn reversing_labels_or_row_does_not_cover_title_tools() -> gpui::Result<()> {
         position(window, true);
         window.simulate_resize(size(px(800.), px(640.)));
         draw(window);
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         for control in ["navigation-labels", "navigation-separate"] {
             click(window, control);
             advance(app, window, 42);
@@ -193,7 +193,7 @@ fn guest_action_stays_labeled_and_yields_space_smoothly_on_home() -> gpui::Resul
         let download = bounds(window, "download-center-trigger");
         assert!(full.size.width > px(70.) && full.left() >= download.right());
         assert_eq!(captions(window), vec![Page::Settings]);
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         click(window, "navigate-home");
         advance(app, window, 300);
         advance(app, window, 40);
@@ -221,7 +221,7 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
         resize(window, 1800.);
         let mark = bounds(window, "title-brand-logo");
         let full = bounds(window, "title-brand-name").size.width;
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         resize(window, 720.);
         advance(app, window, 40);
         let partial = bounds(window, "title-brand-name").size.width;
@@ -236,7 +236,7 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
         assert!(returning > partial && returning < full);
         advance(app, window, 300);
         assert_eq!(bounds(window, "title-brand-name").size.width, full);
-        app.update(|cx| cx.set_reduce_motion(true));
+        app.update(crate::enable_reduced_motion);
         resize(window, 640.);
         assert!(window.debug_bounds("title-brand-name").is_none());
         click(window, "navigation-separate");
@@ -283,7 +283,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         assert_title_avatar(window);
         assert!(full > px(100.));
         assert!(window.debug_bounds("title-account-name").is_some());
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         resize(window, 720.);
         advance(app, window, 48);
         let partial = bounds(window, "account-capsule");
@@ -307,7 +307,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         assert!(opening.size.width > px(34.) && opening.size.width < full);
         advance(app, window, 300);
         assert_eq!(bounds(window, "account-capsule").size.width, full);
-        app.update(|cx| cx.set_reduce_motion(true));
+        app.update(crate::enable_reduced_motion);
         let mut menu_first = false;
         for width in (640..=1800).step_by(40) {
             resize(window, width as f32);

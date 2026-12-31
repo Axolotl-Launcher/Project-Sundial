@@ -189,7 +189,7 @@ fn check_upward_scroll(
             ..Default::default()
         })
     };
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let start = offset(test);
     wheel(test, 3.);
     assert_eq!(

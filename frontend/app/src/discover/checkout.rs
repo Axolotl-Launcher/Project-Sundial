@@ -60,7 +60,7 @@ impl Discover {
         if checkout.closing || checkout.review.read(cx).is_installing() {
             return;
         }
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             self.checkout = None;
         } else {
             checkout.closing = true;

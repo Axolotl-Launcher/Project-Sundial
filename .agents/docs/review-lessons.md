@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-35`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-38`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1139,7 +1139,81 @@ Source: maintainer direction for Axolotl-2.0 and the shared UI asset exports in
 `frontend/ui`.
 Owning documents: Platform and shared layer checklist, UI consistency checklist,
 and [crates.md](crates.md).
-
+## J. Performance and motion modes
+### P-36 Performance and balanced modes behind one mode-aware API
+The launcher is developed on the performance mode while the balanced mode is
+still being built, so mode differences live behind one mode-aware API.
+- **Proposal.** Read the current mode from one shared mode source through a
+  typed mode-aware API that tells a feature what the mode allows; no feature
+  compares the mode enum directly or keeps its own copy of the mode state. Every
+  mode-dependent behavior keeps its balanced mode integration seam: a
+  mode-aware branch, capability query, or setting for effects, polling, caching,
+  prefetching, decoding, sampling, background work, and UI simplification, even
+  while the performance mode is the development default. A mode switch applies
+  at runtime where the owning feature supports it, without stale state, leaked
+  tasks, or duplicated subscriptions.
+- **Why.** Developing only on the performance mode quietly hard-codes its
+  shortcuts; when the balanced mode is finished there is no branch or seam to
+  restore the fuller experience, and each feature invents its own mode check.
+- **Benefit.** The balanced mode can be completed feature by feature without
+  rewriting features, and the mode difference stays visible and testable.
+- **Recommended decision.** MUST for one shared mode source with a typed
+  mode-aware API, a registered branch or seam for every mode-dependent
+  behavior, and tests covering both modes; SHOULD record the user-visible
+  experience difference of a mode-dependent change in the PR description.
+Source: maintainer direction for Axolotl-2.0.
+Owning documents: Performance and motion modes checklist and UI consistency
+checklist.
+### P-37 Explicit motion preference linked to the performance mode
+The reduced and standard motion preference is an explicit user setting, and the
+performance mode forces the reduced behavior.
+- **Proposal.** Expose the motion preference as an explicit user setting with
+  reduced and standard choices that follows the system setting by default and
+  is read through one shared accessor instead of per-widget system checks. The
+  reduced mode uses the existing reduced-motion paths; the standard mode keeps
+  the full standard motion transitions and stronger feedback. Selecting the
+  performance mode forces the reduced motion behavior regardless of the stored
+  preference or the system setting, the settings page states that the
+  preference is overridden while the performance mode is active instead of
+  silently ignoring it, and leaving the performance mode restores the stored or
+  system-derived preference.
+- **Why.** A half-built reduced path and an evolving standard path diverge when
+  every widget checks the system setting on its own, and a performance mode
+  that silently ignores the preference leaves users unsure which motion mode
+  they are seeing.
+- **Benefit.** One place decides the effective motion mode, both motion paths
+  stay exercised, and the performance mode stays consistent with the reduced
+  motion experience.
+- **Recommended decision.** MUST for the explicit setting, one shared accessor,
+  and the performance-mode override with visible explanation and restoration on
+  exit; SHOULD cover both motion paths and the linkage in tests without
+  depending on the developer's machine setting.
+Source: maintainer direction for Axolotl-2.0, with the existing
+`cx.reduce_motion()` paths in `frontend/ui` and `frontend/app`.
+Owning documents: Performance and motion modes checklist and UI consistency
+checklist.
+### P-38 Mode differences in experience, settings, and affected surfaces
+A mode-dependent change states its user-visible experience difference and keeps
+affected settings and surfaces consistent across both modes.
+- **Proposal.** A mode-dependent change states in the PR description what the
+  performance mode simplifies, delays, or omits and what the balanced mode
+  restores, together with the affected settings, capability descriptions, and
+  user-visible surfaces. Tests cover the performance and reduced paths with a
+  negative case proving animation, long timers, and expensive effects are
+  skipped, and the balanced and standard paths with a positive case proving
+  the full feedback is rendered; mode-dependent tests never depend on the
+  developer's machine setting.
+- **Why.** Mode differences that are not written down or tested become
+  accidental, and a settings page or capability description that promises a
+  behavior one mode never delivers erodes trust.
+- **Benefit.** Users can tell what each mode changes, reviewers can check the
+  difference, and regressions in either mode fail a test.
+- **Recommended decision.** MUST for stating the experience difference and
+  covering both modes with positive and negative tests; SHOULD keep the
+  settings descriptions and capability text accurate for each mode.
+Source: maintainer direction for Axolotl-2.0.
+Owning documents: Performance and motion modes checklist and UI consistency
+checklist.
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its

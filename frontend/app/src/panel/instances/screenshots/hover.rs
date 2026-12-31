@@ -196,7 +196,7 @@ impl Hover {
         if (amount > 0. || zoom > 0.) && window.has_active_dialog(cx) {
             return (0., 0.);
         }
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             return (f32::from(amount > 0.), 0.);
         }
         (amount, zoom)

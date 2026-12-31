@@ -79,6 +79,7 @@ pub(crate) struct RootView {
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,
     navigation_preferences: NavigationPreferences,
+    motion_preference: axlauncher_mode::MotionPreference,
     workspace_input: Entity<InputState>,
     root_editing: bool,
     accounts: Entity<accounts::AccountsPanel>,

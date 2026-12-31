@@ -92,7 +92,7 @@ impl Glide {
             return;
         }
         cx.stop_propagation();
-        if cx.reduce_motion() || !matches!(event.delta, ScrollDelta::Lines(_)) {
+        if crate::mode::reduced_motion(cx) || !matches!(event.delta, ScrollDelta::Lines(_)) {
             *position = next;
             handle.set_offset(offset);
             window.refresh();
@@ -131,7 +131,7 @@ impl Glide {
             .now()
             .saturating_duration_since(self.started);
         self.target = self.target.clamp(-max, Pixels::ZERO);
-        self.last = if cx.reduce_motion() || elapsed >= WHEEL_DURATION {
+        self.last = if crate::mode::reduced_motion(cx) || elapsed >= WHEEL_DURATION {
             self.target
         } else {
             let progress = elapsed.as_secs_f32() / WHEEL_DURATION.as_secs_f32();

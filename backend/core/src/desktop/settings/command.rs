@@ -17,9 +17,10 @@ use axlauncher_scheduler_backend::{
 use axlauncher_state::SettingsChange;
 
 use super::super::instance_settings::EditError;
+use super::roots::RootChange;
 use super::{
-    DownloadSource, GlobalHeap, LauncherLanguage, NavigationPreferences, SettingsSnapshot,
-    SourcePreference, ThemeChoice,
+    DownloadSource, GlobalHeap, LauncherLanguage, MotionPreference, NavigationPreferences,
+    SettingsSnapshot, SourcePreference, ThemeChoice,
 };
 
 const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
@@ -121,6 +122,7 @@ pub enum SettingsChangeView {
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -134,6 +136,7 @@ pub enum SettingsChangeView {
     Environment {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
@@ -147,6 +150,7 @@ pub enum SettingsRequest {
     AddMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -159,6 +163,7 @@ pub enum SettingsRequest {
     Environment {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
@@ -257,8 +262,16 @@ fn prepare_heap(
     })
 }
 
+macro_rules! pref {
+    ($variant:ident, $value:ident) => {
+        Ok(single(
+            SettingsChangeView::$variant(*$value),
+            SettingsChange::$variant(*$value),
+        ))
+    };
+}
+
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
-    use super::roots::RootChange;
     match request {
         SettingsRequest::Workspace(path) => Ok(root(
             SettingsChangeView::Workspace,
@@ -284,14 +297,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
-        SettingsRequest::Theme(theme) => Ok(single(
-            SettingsChangeView::Theme(*theme),
-            SettingsChange::Theme(*theme),
-        )),
-        SettingsRequest::LauncherLanguage(language) => Ok(single(
-            SettingsChangeView::LauncherLanguage(*language),
-            SettingsChange::LauncherLanguage(*language),
-        )),
+        SettingsRequest::Theme(theme) => pref!(Theme, theme),
+        SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
+        SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
         SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
@@ -312,8 +320,14 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::Environment {
             theme,
             navigation,
+            motion_preference,
             default_game_language,
-        } => environment(*theme, *navigation, default_game_language.as_deref()),
+        } => environment(
+            *theme,
+            *navigation,
+            *motion_preference,
+            default_game_language.as_deref(),
+        ),
     }
 }
 
@@ -350,25 +364,24 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
 fn environment(
     theme: Option<ThemeChoice>,
     navigation: Option<NavigationPreferences>,
+    motion_preference: Option<MotionPreference>,
     default_game_language: Option<&str>,
 ) -> Result<PreparedSettings, SettingsCommandError> {
     let language = default_game_language
         .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
         .transpose()?;
-    let mut changes = Vec::with_capacity(3);
-    if let Some(theme) = theme {
-        changes.push(SettingsChange::Theme(theme));
-    }
-    if let Some(navigation) = navigation {
-        changes.push(SettingsChange::Navigation(navigation));
-    }
-    if let Some(language) = &language {
-        changes.push(SettingsChange::DefaultGameLanguage(language.clone()));
-    }
+    let changes = [
+        theme.map(SettingsChange::Theme),
+        navigation.map(SettingsChange::Navigation),
+        motion_preference.map(SettingsChange::MotionPreference),
+        language.clone().map(SettingsChange::DefaultGameLanguage),
+    ];
+    let changes = changes.into_iter().flatten().collect();
     Ok(PreparedSettings {
         view: SettingsChangeView::Environment {
             theme,
             navigation,
+            motion_preference,
             default_game_language: language,
         },
         mutation: SettingsMutation::Changes(changes),

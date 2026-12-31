@@ -35,6 +35,10 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   Call OS operations only through the loaded OS shell module's re-exports, and
   lift reusable capabilities and shared assets into the shared layer instead of
   duplicating them or borrowing across features.
+  Read the performance or balanced mode through one shared mode-aware API, keep
+  the balanced-mode branch for every mode-dependent behavior, and route motion
+  through the explicit reduced or standard preference, which the performance
+  mode forces to reduced.
 - When changing business behavior, update the
   [CRUD feature inventory](.github/docs/feature-inventory.md) in the same change.
   Keep the affected module's operations, one-sentence descriptions, implementation
@@ -64,8 +68,10 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   delivery and review discipline, compatibility branches, hot-path performance,
   UI consistency and Product Copy, cache cleanup, content-addressed
   verification and disk I/O reuse, unsafe memory pointer validation, OS shell
-  re-exports and shared-layer reuse, shared foundation assets, and code comment
-  prohibition with positive and negative behavior tests.
+  re-exports and shared-layer reuse, shared foundation assets, performance and
+  balanced modes behind one mode-aware API, the explicit motion preference
+  linked to the performance mode, and code comment prohibition with positive
+  and negative behavior tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.

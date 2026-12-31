@@ -183,7 +183,7 @@ impl Discover {
     }
 
     pub(super) fn close_preview(&mut self, cx: &mut Context<'_, Self>) {
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             self.dismiss_preview(cx);
             return;
         }
