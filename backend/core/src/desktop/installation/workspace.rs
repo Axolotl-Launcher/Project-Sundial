@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use axlauncher_download_spi::FileDownloader;
 use axlauncher_state::profile::{Game, Profile, StagedProfile};
-use axlauncher_storage::DataDir;
+use axlauncher_storage::{DataDir, ManagedFile};
 
 use crate::desktop::downloads::StageKind;
 use crate::desktop::events::DesktopEvents;
@@ -49,7 +49,7 @@ impl InstallRequest {
         let data = self.data.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
         self.with_instance(Some(instance.id()))
-            .with_mods_directory(directory.join("mods"))
+            .with_mods_directory(ManagedFile::InstanceMods.path(directory))
             .run(InstallPurpose::Profile, drop, Ok, |installed, stages| {
                 let version = installed?;
                 let commit = instances
@@ -86,9 +86,11 @@ impl InstallRequest {
         let instance = InstanceId::from_profile(profile.id());
         let data = self.data.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
-        let stage =
-            StagedProfile::new(data.path(DataPath::Profiles)).map_err(|error| error.to_string())?;
-        let mods = stage.directory().join("mods");
+        let stage = match StagedProfile::new(data.path(DataPath::Profiles)) {
+            Ok(stage) => stage,
+            Err(error) => return self.reject_new_instance(error.to_string()),
+        };
+        let mods = ManagedFile::InstanceMods.path(stage.directory());
         let workspace = NewWorkspace {
             profile,
             instance,
@@ -158,6 +160,7 @@ impl InstallRequest {
         self.events
             .runtime()
             .drive_owner_work(fabric_api::resolve(&game_version))
+            .map(Some)
     }
 }
 
