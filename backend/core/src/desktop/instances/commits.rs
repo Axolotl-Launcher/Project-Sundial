@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Publishes committed instance changes with the smallest root update.
-
 use std::num::NonZeroU16;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use axlauncher_event::{
     EventCategory, EventMetadata, EventOrigin, EventPayload, LifecyclePhase, Reservation,
@@ -13,25 +11,23 @@ use axlauncher_event::{
 use axlauncher_observability::metric;
 use axlauncher_storage::DataDir;
 
-use super::super::events::{DesktopEvents, RootEvents, RootScope, publish_reserved};
+use super::super::events::{
+    DesktopEvents, InstanceCommitOrder, RootEvents, RootScope, publish_reserved,
+};
 use super::super::instance_discovery::{discover_root, discover_workspace_entry};
 use super::super::instance_model::{Instance, InstanceDiscovery, InstanceId, InstanceRoot};
 use super::super::instance_snapshot::WorkspaceEntryStamp;
 use super::{InstanceChange, InstanceCommit, InstanceSelectionSlot};
 
-/// The root state a commit changed, as small as the change allows.
 #[derive(Clone)]
 pub enum RootUpdate {
-    /// One workspace instance re-read after an in-place profile edit.
     Entry {
         instance: Arc<Instance>,
         stamp: WorkspaceEntryStamp,
     },
-    /// The whole root, read again after a structural change.
     Rescanned(Arc<InstanceDiscovery>),
 }
 
-/// A profile write and the reserved capacity for a possible selection it induces.
 #[derive(Clone)]
 pub struct InstanceCommitted {
     pub(super) commit: InstanceCommit,
@@ -48,7 +44,6 @@ impl InstanceCommitted {
         self.update.clone()
     }
 
-    /// The active projection consumes the slot before handing the event to its view.
     pub fn take_selection_slot(&self) -> Option<InstanceSelectionSlot> {
         self.selection
             .lock()
@@ -71,7 +66,7 @@ pub(in crate::desktop) struct InstanceCommits<'root> {
     pub(super) root: &'root RootEvents,
     pub(super) tree: &'root InstanceRoot,
     pub(super) data_root: RootScope,
-    pub(super) _order: MutexGuard<'root, ()>,
+    pub(super) _order: InstanceCommitOrder<'root>,
     pub(super) commit: Reservation,
     pub(super) selection: Option<InstanceSelectionSlot>,
 }
@@ -101,7 +96,6 @@ impl InstanceCommits<'_> {
         self.publish_update(instance, change, cause, update);
     }
 
-    /// Publishes an edit that rewrote one workspace profile without moving it.
     pub(in crate::desktop) fn publish_in_place(
         self,
         directory: &Path,

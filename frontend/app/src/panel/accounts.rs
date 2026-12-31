@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Account selection and desktop account operations for the current OS user.
-
 use std::sync::Arc;
 
 pub(crate) use axlauncher_core::desktop::accounts::DesktopAccounts;

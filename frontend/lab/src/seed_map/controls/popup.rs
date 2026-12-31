@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What a click selects, the crosshair at a plain point and the selection popup.
-
 use super::{Pick, markers::icon_scale};
-use super::{SeedMap, biomes::biome, features, journal::MARKER_COLORS};
+use super::{SeedMap, features, journal::MARKER_COLORS};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Feature, Marker};
 use axlauncher_ui::prelude::*;
@@ -13,16 +11,28 @@ use axlauncher_ui::{
     div, h_flex, primary_button, px, rgb, secondary_button, square_icon_button, text_input, v_flex,
 };
 
-/// The popup sits this far right of and below the selected point.
-const POPUP_GAP: f32 = 14.;
-const POPUP_WIDTH: f32 = 272.;
-const POPUP_HEIGHT: f32 = 212.;
-/// Custom markers are hit within this many pixels of their dot.
+#[path = "popup/placement.rs"]
+mod placement;
+
 const PIN_HIT: f32 = 14.;
 const CROSSHAIR: f32 = 24.;
 
+fn card_action(
+    id: &'static str,
+    icon: DesignIcon,
+    key: &'static str,
+    compact: bool,
+    cx: &axlauncher_ui::App,
+) -> axlauncher_ui::Button {
+    let label = tr(cx, key);
+    if compact {
+        square_icon_button(id, icon, label, false, cx)
+    } else {
+        secondary_button(id, false, cx).icon(icon).label(label)
+    }
+}
+
 impl SeedMap {
-    /// Structures within 13 px (scaled with the icons) of the pointer, spawn within 14 px.
     pub(super) fn marker_at(&self, point: Point<Pixels>) -> Option<Marker> {
         let scale = icon_scale(self.camera.scale);
         let distance = |m: &Marker| {
@@ -52,44 +62,45 @@ impl SeedMap {
             })
     }
 
-    /// Mirrors the original click priority: custom marker, structure, spawn, then the point.
     pub(super) fn select_at(
         &mut self,
         at: Point<Pixels>,
         window: &mut axlauncher_ui::Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.details = None;
         self.drafting = false;
+        self.chrome.dismiss_panels();
         let world = self.camera.world(at).map(|v| v.floor() as i32);
         if self.chrome.measuring {
             self.measure(world);
+            return;
         }
         if let Some((index, position)) = self.custom_at(at) {
+            self.clear_selection();
             self.pin = Some(position);
             self.pick = Pick::Custom(index);
             return;
         }
         if let Some(hit) = self.ore_at(at) {
+            self.clear_selection();
             self.select_ore(hit);
-            return;
-        }
-        let structures = self.mode == super::Mode::Structures;
-        if let Some((marker, index)) = self.layout_hit(world).filter(|_| structures) {
-            self.select_piece(marker, index, window, cx);
             return;
         }
         if let Some(marker) = self.marker_at(at) {
             self.select_marker(marker, window, cx);
             return;
         }
+        if let Some((marker, index)) = self.layout_hit(world) {
+            self.select_piece(marker, index, window, cx);
+            return;
+        }
+        self.clear_selection();
         self.pin = Some(world);
-        self.pick = Pick::Point;
     }
 
     fn drop_marker(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         self.remove_marker(index, cx);
-        self.pin = None;
+        self.clear_selection();
     }
 
     fn open_draft(&mut self, cx: &mut Context<'_, Self>) {
@@ -97,7 +108,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// The ruler takes two points; a third click starts a new measurement.
     fn measure(&mut self, at: [i32; 2]) {
         if self.ruler.len() != 1 {
             self.ruler.clear();
@@ -105,13 +115,47 @@ impl SeedMap {
         self.ruler.push(at);
     }
 
-    /// A secondary click opens the marker draft at the pointer.
     pub(super) fn draft_at(&mut self, at: Point<Pixels>, cx: &mut Context<'_, Self>) {
-        self.details = None;
+        self.stop_measuring();
+        self.clear_selection();
+        self.chrome.dismiss_panels();
         self.pin = Some(self.camera.world(at).map(|v| v.floor() as i32));
         self.pick = Pick::Point;
         self.drafting = true;
         cx.notify();
+    }
+
+    pub(super) fn selection_ring(
+        &self,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        use axlauncher_ui::{
+            kit::base::{Presence, Transition},
+            motion,
+        };
+        let at = self.pin?;
+        let ring = Presence::new(placement::pin_id("map-pin-arrival", at), true)
+            .transition(Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MID))
+            .sample(window, cx);
+        if ring.progress >= 1. {
+            return None;
+        }
+        let center = self.camera.screen(at) - self.camera.bounds.origin;
+        let radius = px(12. + 18. * ring.progress);
+        Some(
+            div()
+                .absolute()
+                .left(center.x - radius)
+                .top(center.y - radius)
+                .size(radius * 2.)
+                .rounded_full()
+                .border_2()
+                .border_color(rgb(0xffffff))
+                .shadow_sm()
+                .opacity(1. - ring.progress)
+                .into_any_element(),
+        )
     }
 
     pub(super) fn selection_mark(&self) -> Option<AnyElement> {
@@ -141,7 +185,11 @@ impl SeedMap {
 
     fn popup_title(&self, at: [i32; 2], cx: &Context<'_, Self>) -> (String, Option<u32>) {
         match self.pick {
-            Pick::Feature(marker) => (features::marker_title(marker, cx).into(), None),
+            Pick::Feature(marker) => (
+                self.pack_structure(marker.kind, cx)
+                    .unwrap_or_else(|| features::marker_title(marker, cx).into()),
+                None,
+            ),
             Pick::Spawn => (tr(cx, "seed-map.spawn-point").into(), None),
             Pick::Ore(hit) => (Self::ore_title(hit, cx), None),
             Pick::Custom(index) => {
@@ -153,8 +201,8 @@ impl SeedMap {
             }
             Pick::Point => match self.tiles.sample(at, self.camera.level()) {
                 Some(id) => {
-                    let (color, key) = biome(id);
-                    (tr(cx, key).into(), Some(color))
+                    let (color, name) = self.biome_label(id, cx);
+                    (name, Some(color))
                 }
                 None => (tr(cx, "seed-map.location").into(), None),
             },
@@ -164,9 +212,11 @@ impl SeedMap {
     fn popup_actions(
         &self,
         at: [i32; 2],
+        compact: bool,
         window: &mut axlauncher_ui::Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        let action = |id, icon, key| card_action(id, icon, key, compact, cx);
         let height = match self.pick {
             Pick::Ore(hit) => Some(hit.at[1]),
             _ => None,
@@ -183,28 +233,30 @@ impl SeedMap {
             );
         }
         row = row.child(
-            secondary_button("map-teleport", false, cx)
-                .icon(DesignIcon::ClipboardCopy)
-                .label(tr(cx, "seed-map.copy-teleport"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.copy_teleport(at, height, window, cx)
-                })),
+            action(
+                "map-teleport",
+                DesignIcon::ClipboardCopy,
+                "seed-map.copy-teleport",
+            )
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.copy_teleport(at, height, window, cx)),
+            ),
         );
         if let Pick::Custom(index) = self.pick {
             return row
                 .child(
-                    secondary_button("map-remove-marker", false, cx)
-                        .icon(DesignIcon::Trash)
-                        .label(tr(cx, "seed-map.remove-marker"))
-                        .on_click(cx.listener(move |this, _, _, cx| this.drop_marker(index, cx))),
+                    action(
+                        "map-remove-marker",
+                        DesignIcon::Trash,
+                        "seed-map.remove-marker",
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.drop_marker(index, cx))),
                 )
                 .into_any_element();
         }
         if !self.drafting {
             row = row.child(
-                secondary_button("map-draft-marker", false, cx)
-                    .icon(IconName::Plus)
-                    .label(tr(cx, "seed-map.add-marker"))
+                action("map-draft-marker", DesignIcon::Plus, "seed-map.add-marker")
                     .on_click(cx.listener(|this, _, _, cx| this.open_draft(cx))),
             );
         }
@@ -255,10 +307,16 @@ impl SeedMap {
                 .bg(rgb(color))
         });
         let title = h_flex().gap(px(6.)).children(swatch).child(
-            Label::new(title)
-                .text_sm()
-                .font_weight(axlauncher_ui::FontWeight::BOLD)
-                .truncate(),
+            div()
+                .id("map-pin-title")
+                .min_w_0()
+                .child(
+                    Label::new(title.clone())
+                        .text_sm()
+                        .font_weight(axlauncher_ui::FontWeight::BOLD)
+                        .truncate(),
+                )
+                .tooltip(move |window, cx| axlauncher_ui::quiet_tooltip(title.clone(), window, cx)),
         );
         h_flex()
             .items_start()
@@ -276,26 +334,8 @@ impl SeedMap {
     }
 
     fn close_popup(&mut self, cx: &mut Context<'_, Self>) {
-        self.pin = None;
-        self.drafting = false;
+        self.clear_selection();
         cx.notify();
-    }
-
-    /// Keeps the popup beside the point and inside the map, like the original placement.
-    fn popup_origin(&self, at: [i32; 2]) -> Option<(f32, f32)> {
-        let screen = self.camera.screen(at);
-        if !self.camera.bounds.dilate(px(24.)).contains(&screen) {
-            return None;
-        }
-        let local = screen - self.camera.bounds.origin;
-        let size = self.camera.bounds.size;
-        let left = (f32::from(local.x) + POPUP_GAP)
-            .min(f32::from(size.width) - POPUP_WIDTH - 14.)
-            .max(8.);
-        let top = (f32::from(local.y) + POPUP_GAP)
-            .min(f32::from(size.height) - POPUP_HEIGHT - 14.)
-            .max(8.);
-        Some((left, top))
     }
 
     pub(super) fn selection_popup(
@@ -303,8 +343,9 @@ impl SeedMap {
         window: &mut axlauncher_ui::Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
-        let at = self.pin.filter(|_| self.details.is_none())?;
-        let (left, top) = self.popup_origin(at)?;
+        let (at, screen) = self.popup_anchor()?;
+        let bounds = self.camera.bounds;
+        let pos = placement::place(screen - bounds.origin, bounds.size, self.show_bottom_bar());
         let ore = match self.pick {
             Pick::Ore(hit) => Some(hit),
             _ => None,
@@ -312,10 +353,9 @@ impl SeedMap {
         let surfaces = SurfaceLevels::current(cx);
         let popup = div()
             .id("map-popup")
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .w(px(POPUP_WIDTH))
+            .w_full()
+            .max_h(px(pos.max_height))
+            .overflow_y_scroll()
             .p_3()
             .rounded_md()
             .border_1()
@@ -326,7 +366,21 @@ impl SeedMap {
             .child(self.popup_heading(at, cx))
             .when_some(ore, |popup, hit| popup.child(self.ore_details(hit, cx)))
             .when(self.drafting, |popup| popup.child(self.draft_fields(cx)))
-            .child(self.popup_actions(at, window, cx));
-        Some(popup.into_any_element())
+            .child(self.popup_actions(at, pos.width < 230. || pos.max_height < 175., window, cx));
+        let card = axlauncher_ui::motion::unfold_above(
+            popup,
+            placement::pin_id("map-popup-enter", at),
+            px(if pos.above { 6. } else { -6. }),
+        );
+        Some(
+            div()
+                .absolute()
+                .left(px(pos.left))
+                .w(px(pos.width))
+                .when(pos.above, |b| b.bottom(px(pos.offset)))
+                .when(!pos.above, |b| b.top(px(pos.offset)))
+                .child(card)
+                .into_any_element(),
+        )
     }
 }

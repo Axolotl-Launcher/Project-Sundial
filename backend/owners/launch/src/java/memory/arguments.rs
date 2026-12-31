@@ -18,7 +18,6 @@ pub(crate) fn jvm_defaults(args: &[String], heap: HeapDefaults) -> [Option<Strin
                 .any(|prefix| arg.starts_with(prefix))
         });
     if maximum_from_ram {
-        // The JVM sets both bounds when the manifest delegates an unknown maximum to it.
         return [None, None];
     }
     let initial_from_ram = args.iter().any(|arg| {

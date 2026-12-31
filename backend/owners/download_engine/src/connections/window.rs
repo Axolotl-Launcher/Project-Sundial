@@ -4,30 +4,29 @@
 use std::num::NonZeroU64;
 use tokio::time::{Duration, Instant};
 
-// Numeric protocol constants for the shared download window.
-pub(crate) const WINDOW_INITIAL: usize = 32; // Initial window slots.
-pub(crate) const ASSET_FLOOR: usize = 64; // Slow-start asset window floor.
-pub(crate) const FREEZE_BYTES_PER_SLOT: u64 = 256 * 1024; // Speed-limit bytes/s per frozen slot.
-pub(crate) const FREEZE_MIN: usize = 4; // Smallest speed-limited window.
-pub(crate) const FREEZE_MAX: usize = 64; // Largest speed-limited window.
-pub(crate) const ASSET_TINY_INTERVAL: Duration = Duration::from_millis(250); // Asset slow-start interval.
-pub(crate) const TINY_COMPLETION_THRESHOLD: usize = 32; // Tiny completions needed for the asset interval.
-pub(crate) const EVALUATION_INTERVAL: Duration = Duration::from_secs(1); // Default evaluation interval.
-pub(crate) const FAILURE_MIN: usize = 3; // Failures that always shrink the window.
-pub(crate) const FAILURE_DIVISOR: usize = 20; // One tolerated failure per 20 completed files.
-pub(crate) const SHRINK_NUMERATOR: usize = 7; // Shrink keeps 7/10 of the window.
-pub(crate) const SHRINK_DENOMINATOR: usize = 10; // Shrink divisor.
-pub(crate) const SHRINK_FLOOR: usize = 8; // Smallest shrunk window.
-pub(crate) const SHRINK_HOLD: Duration = Duration::from_secs(3); // Pause after shrinking.
-pub(crate) const GROWTH_THRESHOLD: f64 = 1.20; // Rate gain that keeps slow start.
-pub(crate) const REVERT_THRESHOLD: f64 = 1.05; // Gain below which a trial reverts.
-pub(crate) const REVERT_HOLD: Duration = Duration::from_secs(5); // Pause after reverting.
-pub(crate) const GROWTH_DIVISOR: usize = 8; // Steady growth step is 1/8 of the window.
-pub(crate) const GROWTH_MIN_STEP: usize = 4; // Smallest growth step.
-pub(crate) const BATCH_EXPAND_DIVISOR: usize = 2; // Expand after 1/2 window of tiny completions.
-pub(crate) const TINY_SHARE_FACTOR: usize = 2; // Tiny completions dominate when twice their count reaches completed.
-pub(crate) const BUSY_NUMERATOR: usize = 9; // Busy when active slots reach 9/10 of the window.
-pub(crate) const BUSY_DENOMINATOR: usize = 10; // Busy denominator.
+pub(crate) const WINDOW_INITIAL: usize = 32;
+pub(crate) const ASSET_FLOOR: usize = 64;
+pub(crate) const FREEZE_BYTES_PER_SLOT: u64 = 256 * 1024;
+pub(crate) const FREEZE_MIN: usize = 4;
+pub(crate) const FREEZE_MAX: usize = 64;
+pub(crate) const ASSET_TINY_INTERVAL: Duration = Duration::from_millis(250);
+pub(crate) const TINY_COMPLETION_THRESHOLD: usize = 32;
+pub(crate) const EVALUATION_INTERVAL: Duration = Duration::from_secs(1);
+pub(crate) const FAILURE_MIN: usize = 3;
+pub(crate) const FAILURE_DIVISOR: usize = 20;
+pub(crate) const SHRINK_NUMERATOR: usize = 7;
+pub(crate) const SHRINK_DENOMINATOR: usize = 10;
+pub(crate) const SHRINK_FLOOR: usize = 8;
+pub(crate) const SHRINK_HOLD: Duration = Duration::from_secs(3);
+pub(crate) const GROWTH_THRESHOLD: f64 = 1.20;
+pub(crate) const REVERT_THRESHOLD: f64 = 1.05;
+pub(crate) const REVERT_HOLD: Duration = Duration::from_secs(5);
+pub(crate) const GROWTH_DIVISOR: usize = 8;
+pub(crate) const GROWTH_MIN_STEP: usize = 4;
+pub(crate) const BATCH_EXPAND_DIVISOR: usize = 2;
+pub(crate) const TINY_SHARE_FACTOR: usize = 2;
+pub(crate) const BUSY_NUMERATOR: usize = 9;
+pub(crate) const BUSY_DENOMINATOR: usize = 10;
 
 pub(crate) struct Window {
     pub cap: usize,
@@ -131,8 +130,8 @@ impl Window {
     pub fn note_saturation(&mut self) {
         self.saturated = true;
     }
+    // no-trace: in-memory window bookkeeping for the active download job
     pub fn record_failure(&mut self, origin: Option<url::Origin>) {
-        // The origin circuit absorbs an isolated CDN outage while its peer makes progress.
         if let Some(origin) = origin
             && self.asset_failure.get_or_insert_with(|| origin.clone()) == &origin
         {

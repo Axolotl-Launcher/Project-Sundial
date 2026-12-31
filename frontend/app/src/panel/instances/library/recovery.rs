@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Resolve crash guide actions against the current instance before navigating.
-
 use super::super::crash_dialog::{self, Action, Attempt, Handler};
 use super::super::{InstanceId, LaunchBlock, RootView, loader_kind, loader_label};
 use super::settings::FirstSection;

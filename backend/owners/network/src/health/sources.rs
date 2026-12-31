@@ -3,6 +3,8 @@
 
 use super::{Book, Duration, Entry, Gate, Instant, Origin, PoisonError};
 
+const STALE_SAMPLE_AGE: std::time::Duration = Duration::from_secs(60);
+
 pub const BMCLAPI: &str = "bmclapi2.bangbang93.com";
 pub const MCIM: &str = "mod.mcimirror.top";
 pub const ALIYUN: &str = "maven.aliyun.com";
@@ -47,7 +49,6 @@ pub(super) fn display_name(host: &str) -> SourceName {
     }
 }
 
-/// Measurements for desktop display. No candidate lookup or circuit admission occurs here.
 pub struct HostSample {
     pub name: SourceName,
     pub gate: Gate,
@@ -68,7 +69,7 @@ impl Entry {
         let updated = self.seen?;
         let gate = self.gate(now);
         if self.active == 0
-            && now.saturating_duration_since(updated) > Duration::from_secs(60)
+            && now.saturating_duration_since(updated) > STALE_SAMPLE_AGE
             && !matches!(gate, Gate::Open(_))
         {
             return None;

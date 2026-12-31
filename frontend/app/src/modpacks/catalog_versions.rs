@@ -18,7 +18,6 @@ use futures::channel::oneshot;
 
 use crate::i18n::{interpolate, tr};
 
-/// Keeps the version list usable inside a compact desktop window.
 const VERSION_MENU_HEIGHT: axlauncher_ui::Rems = axlauncher_ui::rems(22.5);
 
 #[derive(Clone)]
@@ -30,7 +29,6 @@ pub(crate) struct CatalogProject {
     pub(crate) alternatives: Option<(Provider, String)>,
 }
 
-/// Version selection and paged lookup for catalog install and download dialogs.
 pub(crate) struct CatalogVersions {
     provider: Provider,
     project_id: String,
@@ -188,7 +186,6 @@ enum Footer {
 }
 
 impl CatalogVersions {
-    /// Loads the next page, once the first page has told us one exists.
     fn load_more(&mut self, cx: &mut Context<'_, Self>) {
         if self.next.is_some() && self.error.is_none() {
             self.load(cx);
@@ -282,7 +279,6 @@ impl CatalogVersions {
         }
     }
 
-    /// The versions so far, ending with a loading row while the next page arrives.
     fn menu_items(&self, view: &WeakEntity<Self>, cx: &App) -> Vec<QuietMenuItem> {
         let mut items = Self::version_items(&self.picker(cx).1, view);
         if self.request.is_some() && !self.entries.is_empty() {

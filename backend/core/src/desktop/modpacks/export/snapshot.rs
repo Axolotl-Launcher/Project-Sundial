@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The categorized files one instance can export, read without catalog access.
-
 use std::collections::BTreeMap;
 
 use axlauncher_storage::{DataDir, DiagnosticDirectory, TreeFile};
@@ -12,44 +10,30 @@ use super::identify::{LocalFile, LocalSources};
 use super::{ModpackExportError, scan};
 use crate::desktop::instance_model::Instance;
 
-/// The files one instance can export, grouped for selection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModpackExportSnapshot {
-    /// Selectable groups in display order.
     pub groups: Vec<ExportGroup>,
-    /// Exportable files sorted by path.
     pub files: Vec<ExportCandidate>,
-    /// Launcher, runtime, log and credential files no pack may carry.
     pub protected: usize,
-    /// Linked, special or unnamed entries a pack cannot carry.
     pub skipped: usize,
-    /// Problems reading the cached catalog sources.
     pub warnings: Vec<String>,
 }
 
-/// One selectable group: a whole category, or one pack or world inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportGroup {
     pub category: ExportCategory,
-    /// The pack or world folder this group covers in a category chosen per entry.
     pub entry: Option<String>,
 }
 
-/// One instance file a pack may carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportCandidate {
-    /// The slash-separated name in the instance directory.
     pub path: String,
     pub size: u64,
-    /// The index of this file's group in [`ModpackExportSnapshot::groups`].
     pub group: usize,
-    /// Selecting the group selects this file. Rules keep caches and
-    /// per-world state below some folders out unless chosen by hand.
     pub follows_group: bool,
     pub sources: ExportSources,
 }
 
-/// The catalogs that already identify one file in the content index.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExportSources {
     pub modrinth: bool,

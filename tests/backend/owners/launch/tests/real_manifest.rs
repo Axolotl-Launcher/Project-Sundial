@@ -1,15 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Checks the launch path against a real launcher installation when one exists.
-//!
-//! The fixtures in the unit tests are small and hand-written; they cannot catch
-//! a mistake that only a real manifest exposes — an optional argument pair, a
-//! library declared as a four-part coordinate, a natives entry that is a
-//! classifier rather than a map. This test discovers a real installation and
-//! asserts against it, and skips (without failing) when there is none, so the
-//! suite still runs on a machine that never installed the game.
-
 use axlauncher_storage::GameLayout;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +10,6 @@ use axlauncher_storage::{GameDir, VersionPath};
 #[path = "installed_minecraft.rs"]
 mod installed_minecraft;
 
-/// Directories a launcher's game root may live in, most specific first.
 fn candidate_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for key in ["APPDATA", "LOCALAPPDATA"] {
@@ -33,7 +23,6 @@ fn candidate_roots() -> Vec<PathBuf> {
     roots
 }
 
-/// The first root that holds at least one version document.
 fn installed_root() -> Option<PathBuf> {
     candidate_roots().into_iter().find(|root| {
         std::fs::read_dir(root.join("versions"))
@@ -94,11 +83,6 @@ fn a_real_manifest_yields_a_complete_command() {
     );
 }
 
-/// Whether every file the version needs for `target` is on disk.
-///
-/// This asks what the version downloads, not what its classpath holds: a
-/// native classifier jar is never a classpath entry, yet its absence still
-/// means the install is incomplete.
 fn is_complete(root: &Path, document: &version::Version, target: &Target) -> bool {
     if !GameDir::new(root, GameLayout::Axolotl)
         .version_path(document.jar_id(), VersionPath::ClientJar)

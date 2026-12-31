@@ -11,7 +11,6 @@ use super::*;
 
 const SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 
-/// Writes each source URL as the file body, or fails for URLs that name a failure.
 struct FakeTransfer;
 
 impl FileDownloader for FakeTransfer {
@@ -48,7 +47,11 @@ pub(in crate::desktop::content_catalog) fn catalog_file(name: &str, slot: &str) 
 fn task() -> (DownloadCenter, crate::desktop::downloads::TaskOwner) {
     let bus = EventBus::new(BusConfig::default()).unwrap();
     let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
-    let center = DownloadCenter::new(bus, &runtime);
+    let center = DownloadCenter::new(
+        bus,
+        &runtime,
+        crate::desktop::composition::DesktopDrivers::desktop(),
+    );
     let owner = center
         .begin(
             DownloadTaskKind::CatalogFile,

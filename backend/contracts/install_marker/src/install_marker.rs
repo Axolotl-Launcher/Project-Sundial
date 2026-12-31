@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The marker document, its path rule and the rules that make it valid.
-
 use std::fs;
 use std::io;
 use std::io::Read as _;
@@ -10,16 +8,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// File name read by the launcher beside the executable or in its macOS bundle.
 pub const FILE_NAME: &str = ".axolotl-install.json";
-/// Schema version produced and accepted by both sides.
 pub const SCHEMA_VERSION: u32 = 1;
-/// Largest marker the launcher reads, and the cap every writer enforces.
 pub const MAX_BYTES: u64 = 4096;
-/// Longest `channel` or `installer_kind` token.
 const MAX_TOKEN_BYTES: usize = 64;
 
-/// Installation metadata published after the launcher executable is in place.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallMarker {
     schema_version: u32,
@@ -29,7 +22,6 @@ pub struct InstallMarker {
 }
 
 impl InstallMarker {
-    /// Builds a schema-1 marker stamped with Unix seconds.
     pub fn new(channel: String, installer_kind: String, installed_at: u64) -> io::Result<Self> {
         let marker = Self {
             schema_version: SCHEMA_VERSION,
@@ -41,16 +33,10 @@ impl InstallMarker {
         Ok(marker)
     }
 
-    /// Loads the marker that belongs to the current process executable.
     pub fn read_for_current_exe() -> io::Result<Option<Self>> {
         Self::read_for_exe(&launcher_executable()?)
     }
 
-    /// Loads the marker the launcher would read for `executable`.
-    ///
-    /// A missing file is `Ok(None)`. An unreadable, oversized, non-file or
-    /// malformed marker is `InvalidData`. The read is capped at [`MAX_BYTES`]
-    /// plus one byte so an oversized file is detected without being loaded.
     pub fn read_for_exe(executable: &Path) -> io::Result<Option<Self>> {
         let Some(path) = marker_for_executable(executable) else {
             return Ok(None);
@@ -75,7 +61,6 @@ impl InstallMarker {
         Ok(Some(marker))
     }
 
-    /// Validates the schema version, metadata tokens and timestamp.
     pub fn verify(&self) -> io::Result<()> {
         if self.schema_version == SCHEMA_VERSION
             && valid_token(&self.channel)
@@ -88,7 +73,6 @@ impl InstallMarker {
         }
     }
 
-    /// The canonical wire bytes: compact JSON in declaration-field order.
     pub fn to_bytes(&self) -> io::Result<Vec<u8>> {
         self.verify()?;
         let bytes = serde_json::to_vec(self).map_err(|_| invalid())?;
@@ -99,11 +83,6 @@ impl InstallMarker {
     }
 }
 
-/// The directory whose marker the launcher reads for `executable`.
-///
-/// On macOS the executable must live at `Contents/MacOS/<name>` inside a
-/// `.app` bundle, and the bundle root is the install directory. Everywhere
-/// else the executable's parent directory is.
 pub fn install_directory(executable: &Path) -> io::Result<PathBuf> {
     #[cfg(target_os = "macos")]
     {
@@ -121,17 +100,12 @@ pub fn install_directory(executable: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// The marker file inside an install directory.
-///
-/// On Windows and Linux `directory` is the executable's directory. On macOS it
-/// is the `.app` bundle root, and the marker lives under `Contents/Resources`.
 pub fn marker_path(directory: &Path) -> PathBuf {
     #[cfg(target_os = "macos")]
     let directory = directory.join("Contents/Resources");
     directory.join(FILE_NAME)
 }
 
-/// The launcher executable whose marker decides the installed startup path.
 pub fn launcher_executable() -> io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     if let Some(path) = std::env::var_os("AXLAUNCHER_EXECUTABLE").map(PathBuf::from)

@@ -1,13 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Process bootstrap for the desktop and embedded worker modes.
-//!
-//! The host initializes logging, dispatches worker subprocesses before GPUI is
-//! initialized, and supplies the desktop bootstrap that runs alongside GPUI setup.
-//! Worker mode must be dispatched before the desktop file sink is installed so
-//! the loaded worker library owns its own sink.
-
+use axlauncher_core::desktop::composition::DesktopComposition;
 use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 use std::cell::{Cell, RefCell};
@@ -16,7 +10,6 @@ use std::rc::Rc;
 
 use axlauncher_worker::Images;
 
-/// Runs one launcher process in embedded worker or desktop mode.
 pub fn run() -> std::process::ExitCode {
     if let Some(status) = Images.dispatch() {
         return status;
@@ -51,7 +44,8 @@ fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
     }
     Images.configure();
     axlauncher_core::desktop::system_access::enable();
-    let (desktop, lifecycle) = axlauncher_frontend::prepare(move || bootstrap::start(paths))?;
+    let (desktop, lifecycle) =
+        axlauncher_frontend::prepare(move || DesktopComposition::desktop(paths).start())?;
     let lifecycle = Rc::new(RefCell::new(lifecycle));
     let shutdown = Rc::new(Cell::new(None));
     axlauncher_frontend::run(desktop, Rc::clone(&lifecycle), Rc::clone(&shutdown), || {

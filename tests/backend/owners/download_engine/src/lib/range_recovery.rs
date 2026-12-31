@@ -95,8 +95,6 @@ async fn check_throttled_range(use_alternate: bool) {
     let root = test_tempfile::tempdir().unwrap();
     let destination = root.path().join("file");
     let total = 2 * MIN_RANGE_BYTES;
-    // Exactly one buffer is available before the 429, regardless of how
-    // many blocking writes the runtime can finish in a single poll.
     let network = StalledRange {
         calls: RefCell::default(),
         prefix: crate::resources::BUFFER_BYTES,

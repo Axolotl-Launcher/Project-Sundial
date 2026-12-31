@@ -205,7 +205,6 @@ fn check_move_lock(directory: &Dir, name: &str) -> io::Result<()> {
 fn private_staging(directory: &Dir) -> io::Result<bool> {
     let profile = DirectoryDocument::Profile.path(Path::new(""));
     match directory.symlink_metadata(profile) {
-        // A recovered or ambiguous directory may contain the only copy of its saves.
         Ok(_) => return Ok(false),
         Err(error) if error.kind() == io::ErrorKind::NotFound => (),
         Err(error) => return Err(error),

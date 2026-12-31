@@ -1,23 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rejects code files longer than 500 lines.
-//
-// With file arguments (the pre-commit hook passes staged paths) only those are
-// checked; without arguments the whole tracked tree is. A file that grows past
-// the limit is split by role: production code into modules, tests beside them.
-// Physical lines count, so comments and blank lines do too.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-/// No code file may exceed this many lines.
 export const MAX_LINES = 500;
 
-/// `node script.ts [file...]`: skip the interpreter and the script path.
 const FIRST_FILE_ARGUMENT = 2;
 
-/// Extensions that carry code this repository writes by hand.
 const CODE_EXTENSIONS = [
   ".rs",
   ".ts",
@@ -31,11 +22,6 @@ const CODE_EXTENSIONS = [
 const ROOT_OUTPUT_DIRECTORY = /^(?:target|dist)\//;
 const GENERATED_DIRECTORY = /(?:^|\/)(?:node_modules|\.turbo|\.git)\//;
 
-// The zbus backport retains the upstream crate's source layout.
-export function isVendoredZbus(path: string): boolean {
-  return path.startsWith("vendor/zbus/");
-}
-
 export function trackedFiles(): string[] {
   const output = execFileSync("git", ["ls-files"], { encoding: "utf8" });
   return output.split("\n").filter((line) => line.length > 0);
@@ -43,13 +29,12 @@ export function trackedFiles(): string[] {
 
 export function isCodeFile(file: string): boolean {
   const path = file.replaceAll("\\", "/");
-  if (isVendoredZbus(path) || ROOT_OUTPUT_DIRECTORY.test(path) || GENERATED_DIRECTORY.test(path)) {
+  if (ROOT_OUTPUT_DIRECTORY.test(path) || GENERATED_DIRECTORY.test(path)) {
     return false;
   }
   return CODE_EXTENSIONS.some((extension) => path.endsWith(extension));
 }
 
-/// Counts physical lines, with or without a trailing newline.
 export function countLines(text: string): number {
   if (text === "") {
     return 0;
@@ -63,7 +48,6 @@ export interface OversizedFile {
   readonly lines: number;
 }
 
-/// The code files in `files` that exceed the limit, longest first.
 export function oversizedFiles(files: readonly string[]): OversizedFile[] {
   return files
     .filter(isCodeFile)

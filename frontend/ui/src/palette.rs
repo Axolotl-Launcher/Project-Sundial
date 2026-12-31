@@ -3,10 +3,12 @@
 
 use std::{borrow::Cow, io, rc::Rc};
 
-use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
+use crate::{
+    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, rgba,
+    tokens,
+};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 
-/// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Palette {
     Dark,
@@ -21,13 +23,11 @@ impl Palette {
         }
     }
 
-    /// Initialises Kit with the platform font for views that do not need bundled faces.
     pub fn install(self, cx: &mut App) {
         kit::init(cx);
         self.apply(cx);
     }
 
-    /// Both the main and relocation windows inherit these faces on their first draw.
     pub fn install_with_fonts(self, cx: &mut App, faces: io::Result<Vec<Vec<u8>>>) {
         kit::init(cx);
         let registered = faces.map_err(Into::into).and_then(|fonts| {
@@ -44,7 +44,6 @@ impl Palette {
         self.apply_with_font(cx, family);
     }
 
-    /// Applies this palette and refreshes existing windows without replacing their state.
     pub fn apply(self, cx: &mut App) {
         self.apply_with_font(cx, cx.theme().font_family.clone());
     }
@@ -60,9 +59,13 @@ impl Palette {
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
-            theme.motion.duration_normal = std::time::Duration::from_millis(200);
+            theme.motion.duration_fast = motion_tokens::HOVER_DURATION;
+            theme.motion.duration_normal = motion_tokens::PAGE_SLIDE;
+            theme.motion.duration_slow = motion_tokens::HORIZONTAL_SLIDE;
             theme.motion.distance_short = crate::rems(0.75);
-            theme.motion.easing_enter = tokens::DECELERATE_MIN;
+            theme.motion.easing_enter = motion_tokens::DECELERATE_MIN;
+            theme.motion.easing_exit = motion_tokens::EASY_EASE;
+            theme.motion.easing_move = motion_tokens::EASE_MOVE;
             theme.notification.width = tokens::TOAST_WIDTH;
             theme.notification.placement = crate::Anchor::BottomRight;
             theme.notification.max_items = 3;
@@ -130,7 +133,6 @@ impl Palette {
         theme.button_primary_foreground = None;
         theme.button_primary_hover = None;
         theme.button_primary_active = None;
-        // Buttons built straight from Kit take the Quiet secondary surface.
         theme.button = Some(colors.secondary.into());
         theme.button_foreground = Some(colors.foreground.into());
         theme.button_hover = Some(colors.secondary_hover.into());
@@ -159,7 +161,6 @@ impl Palette {
         theme.switch_thumb = Some(tokens::SWITCH_ON_THUMB.into());
         theme.popover = solid(colors.menu_bg);
         theme.popover_foreground = Some(colors.foreground.into());
-        // Kit's deferred backdrop handles input. The shell animates Smoke below it.
         theme.overlay = Some("#00000000".into());
         theme.accent = solid(colors.menu_selected_bg);
         theme.accent_foreground = Some(colors.foreground.into());
@@ -185,8 +186,6 @@ fn solid(color: u32) -> Option<crate::SharedString> {
     Some(format!("#{color:06x}").into())
 }
 
-/// Opaque background behind missing-cover fallbacks, as RGB bytes.
-/// Blurred icon backdrops flatten transparent pixels over this color.
 pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
     let color = Palette::current(cx).colors().project_cover;
     [
@@ -194,6 +193,22 @@ pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
         ((color >> 8) & 0xff) as u8,
         (color & 0xff) as u8,
     ]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoticeColors {
+    pub foreground: Hsla,
+    pub border: Hsla,
+    pub fill: Hsla,
+}
+
+pub fn warning_notice_colors(cx: &App) -> NoticeColors {
+    let colors = Palette::current(cx).colors();
+    NoticeColors {
+        foreground: rgb(colors.amber).into(),
+        border: rgb(colors.amber).into(),
+        fill: rgba(colors.amber_fill).into(),
+    }
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {

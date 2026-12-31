@@ -182,8 +182,6 @@ fn box_faces_keep_vanilla_uv_strips_aligned() {
     assert_eq!(rect([0, 4, 2]), Some([22, 2, 2, 20]));
     assert_eq!(rect([5, 1, 7]), Some([34, 2, 2, 20]));
     assert_eq!(rect([0, 1, 4]), Some([24, 0, 10, 2]));
-    // Vanilla lays out the +Y strip with its V axis reversed, while keeping
-    // the outward +Y winding so its lighting matches the other bottom faces.
     let bottom = faces([10., 20., 2.], [22, 0], false)
         .into_iter()
         .find(|(corners, _, _)| *corners == [6, 7, 2])
@@ -228,8 +226,6 @@ fn bottom_faces_use_downward_lighting() {
     let atlas = RgbaImage::from_pixel(64, 64, Rgba([255, 255, 255, 255]));
     surface.draw(&block, &atlas, [0, 0], 0., false);
     let result = surface.finish();
-    // At this orbit the outward +Y underside shades to 192; reversing the
-    // normal would instead produce 176 (the inverted, top-face shade).
     let shades: std::collections::BTreeSet<u8> =
         result.pixels().filter(|p| p[3] > 0).map(|p| p[0]).collect();
     assert!(shades.contains(&192), "{shades:?}");

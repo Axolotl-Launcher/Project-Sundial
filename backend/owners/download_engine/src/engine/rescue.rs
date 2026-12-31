@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Parked downloads release their lane registration and connection capacity.
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
 use tokio::sync::Notify;
+
+const PARK_WAIT: std::time::Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub(crate) struct LaneFiles {
@@ -24,7 +25,7 @@ impl LaneFiles {
         if self.count.load(SeqCst) != 0 {
             tokio::select! {
                 () = &mut notified => {},
-                () = tokio::time::sleep(Duration::from_secs(10)) => {},
+                () = tokio::time::sleep(PARK_WAIT) => {},
             }
         }
     }

@@ -115,6 +115,7 @@ async fn unavailable_service_retries_twice_with_bounded_backoff() {
 struct McLogs;
 impl AuthNetwork for McLogs {
     async fn send(&self, request: Request<'_>) -> Result<Response, TransportError> {
+        assert_eq!(request.timeout(), Some(Duration::from_secs(30)));
         if request.method() == Method::Delete {
             assert_eq!(request.url, "https://api.mclo.gs/1/log/abcdef");
             assert_eq!(request.bearer, Some("secret-token"));
@@ -151,4 +152,19 @@ async fn mclogs_rejects_foreign_links_and_oversized_or_empty_logs() {
         Err(LogShareError::InvalidResponse)
     ));
     assert_eq!(client.network.calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn mclogs_does_not_repeat_public_posts_or_keep_shared_delete_tokens() {
+    let client = client(vec![
+        Response::new(503, Vec::new()),
+        uploaded("mclo.gs", true),
+    ]);
+    assert!(matches!(
+        client.upload_mclogs("log").await,
+        Err(LogShareError::Unavailable(503))
+    ));
+    assert_eq!(client.network.calls.lock().unwrap().len(), 1);
+    let duplicate = client.upload_mclogs("log").await.unwrap();
+    assert!(duplicate.token.is_none());
 }

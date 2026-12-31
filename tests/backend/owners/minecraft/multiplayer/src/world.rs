@@ -65,7 +65,6 @@ impl Drop for Fixture {
     }
 }
 
-// Keep the listener in a separate marked process so the real OS ownership checks run.
 fn serve() -> io::Result<()> {
     let server = TcpListener::bind("127.0.0.1:0")?;
     println!("\nPORT={}", server.local_addr()?.port());
@@ -209,7 +208,6 @@ async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanni
     let (first, _one) = Fixture::start(&worlds);
     let (second, two) = Fixture::start(&worlds);
     let selected = worlds.discover(Some(first.port), None).await.unwrap();
-    // Real broadcasts from a local Minecraft session would invalidate this timing test.
     let quiet = async |_| {
         tokio::task::yield_now().await;
         vec![]

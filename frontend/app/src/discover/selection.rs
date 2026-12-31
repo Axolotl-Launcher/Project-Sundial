@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The pending list for the bound instance: what is selected, the
-//! dependencies the background plan adds, and the controls to check or
-//! remove each entry.
-
 use crate::content_cart::review::unresolved_key;
 use axlauncher_core::desktop::content::ResourceKind;
 use axlauncher_ui::prelude::*;
@@ -23,11 +19,9 @@ use crate::i18n::{interpolate, tr};
 #[path = "selection/capsule.rs"]
 mod capsule;
 
-/// Width of the remove action, kept as a gap on dependency rows.
 const REMOVE_SLOT: axlauncher_ui::Pixels = px(24.);
 
 impl Discover {
-    /// The list search field; typing redraws the panel's rows.
     pub(in crate::discover) fn new_cart_filter(
         window: &mut Window,
         cx: &mut Context<'_, Self>,

@@ -27,7 +27,6 @@ impl Channel {
     }
 }
 
-/// The game version, matching loaders and least stable allowed channel.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Target {
     loaders: Vec<String>,

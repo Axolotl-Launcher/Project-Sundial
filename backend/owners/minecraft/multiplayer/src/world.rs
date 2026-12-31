@@ -18,6 +18,9 @@ use std::{
 };
 use uuid::Uuid;
 
+const GUARD_SCAN_INTERVAL: std::time::Duration = Duration::from_millis(500);
+const DISCOVERY_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 const LAN_WINDOW: Duration = Duration::from_millis(1600);
 
 #[derive(Clone, Default)]
@@ -127,7 +130,6 @@ impl Worlds {
             .get(&candidate.attempt)
             .cloned()
             .ok_or(Failure::NoWorld)?;
-        // A late log can confirm a manually entered or advertised port. Never follow a switch back.
         let confirmed = game.revision == candidate.revision.wrapping_add(1)
             && game.reported == Some(candidate.port);
         if game.revision != candidate.revision && !confirmed {
@@ -165,13 +167,12 @@ impl Worlds {
         self.check_scan(world, &scan(LAN_WINDOW).await)?;
         tokio::pin!(opening);
         loop {
-            let check = scan(Duration::from_millis(500));
+            let check = scan(GUARD_SCAN_INTERVAL);
             tokio::pin!(check);
             tokio::select! {
                 announcements = &mut check => self.check_scan(world, &announcements)?,
                 result = &mut opening => {
                     let opened = result?;
-                    // Finish the current scan so a simultaneous announcement cannot go unseen.
                     self.check_scan(world, &check.await)?;
                     return Ok(opened);
                 }
@@ -229,7 +230,7 @@ impl Worlds {
             return Err(Failure::Ownership);
         }
         let check = check_worlds(self, candidates, previous);
-        tokio::time::timeout(Duration::from_secs(2), check)
+        tokio::time::timeout(DISCOVERY_TIMEOUT, check)
             .await
             .map_err(|_| Failure::Timeout)?
     }
@@ -241,7 +242,6 @@ async fn check_worlds(
     previous: Option<&World>,
 ) -> Result<World, Failure> {
     if candidates.is_empty() {
-        // A missed announcement may still have a live listener. Never rediscover it by port alone.
         let world = previous.ok_or(Failure::NoWorld)?;
         let (_, status) = worlds.revalidate(world).await?;
         return Ok(World {

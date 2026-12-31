@@ -1,5 +1,3 @@
-//! Minecraft's CurseForge catalog via a fixed set of authenticated v1 routes.
-
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -27,7 +25,6 @@ const BATCH_CONCURRENCY: usize = 4;
 const DEFAULT_RETRY_SECONDS: u32 = 60;
 const MAX_RETRY_SECONDS: u32 = 3600;
 
-/// Shares the request policy used by both browsing and archive installation.
 pub struct Catalog<N> {
     network: N,
     key: ApiKey,
@@ -58,7 +55,6 @@ impl<N: AuthNetwork> Catalog<N> {
         Ok(project)
     }
 
-    /// A class scopes a CurseForge slug to one type of Minecraft project.
     pub async fn get_mod_by_slug(
         &self,
         slug: &str,
@@ -83,7 +79,6 @@ impl<N: AuthNetwork> Catalog<N> {
         Ok(project)
     }
 
-    /// Looks up projects by ID in bounded batches.
     pub async fn get_mods(&self, ids: &[u32]) -> Result<Vec<Mod>, CatalogError> {
         self.batch("/mods", "modIds", ids, MOD_BATCH_LIMIT).await
     }
@@ -97,7 +92,6 @@ impl<N: AuthNetwork> Catalog<N> {
             .await
     }
 
-    /// File listings can be filtered to the instance's game version and loader.
     pub async fn list_files_filtered(
         &self,
         mod_id: u32,
@@ -114,7 +108,6 @@ impl<N: AuthNetwork> Catalog<N> {
         self.get(&file_path(mod_id, file_id)?).await
     }
 
-    /// Looks up files by ID in bounded batches.
     pub async fn get_files(&self, ids: &[u32]) -> Result<Vec<File>, CatalogError> {
         self.batch("/mods/files", "fileIds", ids, FILE_BATCH_LIMIT)
             .await
@@ -143,13 +136,11 @@ impl<N: AuthNetwork> Catalog<N> {
             .ok_or(CatalogError::InvalidResponse)
     }
 
-    /// Project descriptions are untrusted provider HTML.
     pub async fn description(&self, mod_id: u32) -> Result<String, CatalogError> {
         self.get(&format!("{}/description", mod_path(mod_id)?))
             .await
     }
 
-    /// File changelogs are untrusted provider HTML.
     pub async fn changelog(&self, mod_id: u32, file_id: u32) -> Result<String, CatalogError> {
         self.get(&format!("{}/changelog", file_path(mod_id, file_id)?))
             .await
@@ -159,13 +150,11 @@ impl<N: AuthNetwork> Catalog<N> {
         self.data(categories_url(class_id)?, None).await
     }
 
-    /// Minecraft version groups and their published version strings.
     pub async fn game_versions(&self) -> Result<Vec<GameVersions>, CatalogError> {
         self.get(&format!("/games/{MINECRAFT_GAME_ID}/versions"))
             .await
     }
 
-    /// Metadata for the version type IDs accepted by search and file filters.
     pub async fn game_version_types(&self) -> Result<Vec<GameVersionType>, CatalogError> {
         self.get(&format!("/games/{MINECRAFT_GAME_ID}/version-types"))
             .await

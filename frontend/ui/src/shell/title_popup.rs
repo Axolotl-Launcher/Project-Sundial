@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The surface and rows of the popups that open under the title bar's tools.
-
 use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
@@ -25,7 +23,6 @@ const DETAIL_LINE: Pixels = px(18.);
 const FOOTER_HEIGHT: Pixels = px(38.);
 const FOOTER_RADIUS: Pixels = px(10.);
 
-/// The floating surface under a title bar tool, `width` logical pixels wide.
 pub fn title_popup(width: Pixels, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     v_flex()
@@ -40,7 +37,6 @@ pub fn title_popup(width: Pixels, cx: &App) -> Div {
         .shadow(colors.menu_elevation())
 }
 
-/// The popup's heading with trailing facts such as a count and a rate.
 pub fn title_popup_header(title: impl Into<SharedString>, cx: &App) -> Div {
     h_flex().px(HEADER_INSET).pt_2().pb_1().gap_2().child(
         div()
@@ -52,7 +48,6 @@ pub fn title_popup_header(title: impl Into<SharedString>, cx: &App) -> Div {
     )
 }
 
-/// Muted supporting text inside a title popup.
 pub fn title_popup_detail(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_size(DETAIL_TEXT)
@@ -62,7 +57,6 @@ pub fn title_popup_detail(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// A row surface that lifts on hover; `selected` keeps it lifted.
 pub fn title_popup_row(selected: bool, cx: &App) -> Div {
     let raised = rgb(Palette::current(cx).colors().toolbar);
     v_flex()
@@ -74,7 +68,6 @@ pub fn title_popup_row(selected: bool, cx: &App) -> Div {
         .hover(move |style| style.bg(raised))
 }
 
-/// The row's leading state dot beside its name.
 pub fn title_popup_row_name(dot: crate::Hsla, name: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
         .min_w_0()
@@ -93,7 +86,6 @@ pub fn title_popup_row_name(dot: crate::Hsla, name: impl Into<SharedString>, cx:
         )
 }
 
-/// A centered accent action that closes the popup's list.
 pub fn title_popup_footer(label: impl Into<SharedString>, cx: &App) -> Div {
     let raised = rgb(Palette::current(cx).colors().toolbar);
     h_flex()
@@ -109,7 +101,6 @@ pub fn title_popup_footer(label: impl Into<SharedString>, cx: &App) -> Div {
         .child(label.into())
 }
 
-/// The message a title popup shows when it has no rows.
 pub fn title_popup_empty(message: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
         .w_full()
@@ -123,7 +114,6 @@ pub fn title_popup_empty(message: impl Into<SharedString>, cx: &App) -> Div {
         .child(message.into())
 }
 
-/// Places a value at the end of a detail line.
 pub fn title_popup_detail_line(start: impl IntoElement, end: impl IntoElement) -> Div {
     h_flex().justify_between().gap_3().child(start).child(end)
 }

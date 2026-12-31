@@ -9,10 +9,13 @@ use crate::desktop::instances::{
     CommitSelection, DesktopInstances, InstanceChange, InstanceCreation,
 };
 
-use super::{DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begin_publish};
+use super::{
+    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begin_publish,
+    record_profile_failure,
+};
 
 impl InstallRequest {
-    /// Installs the game selected by a discovered workspace profile.
+    // no-trace: InstallRequest::run owns the install span and record_profile_failure classifies persistence errors.
     pub fn install_profile(self, instance: &Instance) -> Result<String, String> {
         let profile = instance.profile().ok_or("Expected a workspace profile.")?;
         let directory = instance.location().directory();
@@ -34,6 +37,7 @@ impl InstallRequest {
                     &version,
                 )?;
                 axlauncher_state::profile::mark_installed_if_current(directory, profile, &version)
+                    .inspect_err(record_profile_failure)
                     .map_err(|error| error.to_string())?;
                 commit.publish(Some(instance.id()), InstanceChange::Installed);
                 Ok(version)
@@ -41,7 +45,6 @@ impl InstallRequest {
         )
     }
 
-    /// Installs a workspace instance before making its profile discoverable.
     pub fn install_new_workspace(self, name: &str) -> Result<PathBuf, String> {
         if !axlauncher_domain::is_visible_instance_name(name.trim()) {
             return self.reject_new_instance("Instance name must be visible text.".into());

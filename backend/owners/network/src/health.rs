@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Health belongs to the submitted origin, including redirected transfers.
 use axlauncher_network_spi::{DownloadObservation as Observation, Estimate, FetchError, Gate};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -11,6 +10,13 @@ use url::{Origin, Url};
 
 mod sources;
 pub use sources::{ALIYUN, BMCLAPI, HostSample, MCIM, SourceName, recent_sources};
+
+const DEFAULT_TTFB: std::time::Duration = Duration::from_millis(250);
+const UNRESPONSIVE_WINDOW: std::time::Duration = Duration::from_secs(15);
+const RECENT_LOSS_WINDOW: std::time::Duration = Duration::from_secs(15);
+const DEGRADED_WINDOW: std::time::Duration = Duration::from_secs(30);
+const MIN_ACTIVE_WINDOW: std::time::Duration = Duration::from_secs(1);
+const INTEGRITY_LIMIT: std::time::Duration = Duration::from_secs(600);
 
 pub(super) fn shared() -> Arc<Book> {
     if cfg!(test) {
@@ -70,7 +76,7 @@ impl Snapshot {
                     .unwrap_or(4.0 * 1048576.0)
                     .max(1.0)
         };
-        let first = self.estimate.ttfb.unwrap_or(Duration::from_millis(250));
+        let first = self.estimate.ttfb.unwrap_or(DEFAULT_TTFB);
         (first.as_secs_f64() + body) * (1.0 + 4.0 * self.failure_rate) * self.race_penalty
     }
 }
@@ -112,12 +118,12 @@ impl Entry {
                 && self.failures > 0.
                 && self
                     .updated
-                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15)),
+                    .is_some_and(|t| now.saturating_duration_since(t) < UNRESPONSIVE_WINDOW),
         }
     }
     fn recent_loss(&self, now: Instant) -> bool {
         self.lost
-            .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15))
+            .is_some_and(|t| now.saturating_duration_since(t) < RECENT_LOSS_WINDOW)
     }
     fn ratio(&self) -> f64 {
         let total = self.successes + self.failures;
@@ -138,12 +144,11 @@ impl Entry {
         self.degraded
             && self
                 .recovering
-                .is_none_or(|start| now.saturating_duration_since(start) < Duration::from_secs(30))
+                .is_none_or(|start| now.saturating_duration_since(start) < DEGRADED_WINDOW)
     }
     fn update_reliability(&mut self, now: Instant) {
         let fail = self.ratio();
         self.degraded = self.degraded(now);
-        // A single error after a long idle period can dominate the decayed ratio.
         if self.samples >= 10 && self.failures > 2.0 && fail >= 0.3 {
             self.degraded = true;
             self.recovering = None;
@@ -209,7 +214,6 @@ impl Entry {
     }
     fn trip(&mut self, now: Instant) {
         self.generation += 1;
-        // Correlated stream failures on a warm CDN need independent confirmation.
         if self.assets && self.until.is_none() && self.srtt.is_some() {
             self.degraded = true;
             self.until = Some(now);
@@ -236,8 +240,7 @@ impl Entry {
     fn observe(&mut self, now: Instant, sample: Observation) {
         match sample {
             Observation::Throughput { bytes, active }
-                if !active.is_zero()
-                    && (bytes >= 256 * 1024 || active >= Duration::from_secs(1)) =>
+                if !active.is_zero() && (bytes >= 256 * 1024 || active >= MIN_ACTIVE_WINDOW) =>
             {
                 self.seen = Some(now);
                 let rate = bytes as f64 / active.as_secs_f64();
@@ -250,7 +253,7 @@ impl Entry {
             Observation::LostRace => self.lost = Some(now),
             Observation::RangeUnsupported => self.unsupported = true,
             Observation::IntegrityMismatch => {
-                let limit = Duration::from_secs(600);
+                let limit = INTEGRITY_LIMIT;
                 self.integrity = [self.integrity[1], Some(now)];
                 self.check_integrity(now, limit);
             }

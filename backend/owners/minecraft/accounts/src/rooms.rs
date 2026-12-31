@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Restricted operations for one temporary SakuraFrp tunnel. No arbitrary URLs or token export.
 use crate::external::{ConnectionId, Failure, Provider};
 use axlauncher_network::{DnsResolution, auth::AuthHttp, minecraft_status::rooms::valid_hostname};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request, Response};
@@ -14,6 +13,12 @@ mod host;
 mod journal;
 pub use host::Forward;
 use journal::Intent;
+
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(5);
+const USER_INFO_URL: &str = "https://api.natfrp.com/v4/user/info";
+const NODES_URL: &str = "https://api.natfrp.com/v4/nodes";
+const TUNNELS_URL: &str = "https://api.natfrp.com/v4/tunnels";
+const TUNNEL_DELETE_URL: &str = "https://api.natfrp.com/v4/tunnel/delete";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -89,7 +94,6 @@ struct Tunnel {
     status: u32,
 }
 
-/// Held from the final identity check through child termination and remote reconciliation.
 pub struct Access<N = AuthHttp> {
     lease: Lease,
     user: String,
@@ -170,10 +174,10 @@ enum Resource {
 impl Resource {
     fn url(&self) -> &'static str {
         match self {
-            Self::User => "https://api.natfrp.com/v4/user/info",
-            Self::Nodes => "https://api.natfrp.com/v4/nodes",
-            Self::Tunnels | Self::Create => "https://api.natfrp.com/v4/tunnels",
-            Self::Delete => "https://api.natfrp.com/v4/tunnel/delete",
+            Self::User => USER_INFO_URL,
+            Self::Nodes => NODES_URL,
+            Self::Tunnels | Self::Create => TUNNELS_URL,
+            Self::Delete => TUNNEL_DELETE_URL,
         }
     }
 }
@@ -187,7 +191,7 @@ impl<N: AuthNetwork> Access<N> {
     ) -> Result<T, Error> {
         let mut request = Request::new(resource.url(), "Axolotl")
             .with_bearer(self.key.expose_secret())
-            .with_timeout(Duration::from_secs(5))
+            .with_timeout(REQUEST_TIMEOUT)
             .with_response_limit(1024 * 1024);
         if let Some(body) = body {
             request = request.with_body(Body::Json(body.to_string()))

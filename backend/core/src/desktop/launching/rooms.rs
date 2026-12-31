@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One room session per desktop, with private invitation and game state.
 pub use super::events::rooms::{Active, Changed, Phase, Snapshot};
 use super::{
     accounts::DesktopAccounts,
@@ -146,7 +145,6 @@ impl Attempt {
                 self.open(&request, accounts, client.as_ref())
             })
             .await;
-        // A guest's invitation can contain a password. Monitoring needs only the connection.
         drop(request);
         let result = match opening {
             Ok(Some(mut connection)) => {
@@ -208,7 +206,7 @@ impl Attempt {
     ) -> Result<Option<Connection>, Failure> {
         match request {
             Request::Probe => {
-                let dns = axlauncher_worker::dns_resolution();
+                let dns = crate::desktop::name_resolution::current();
                 self.registry.probes.refresh(dns, |p| self.probed(p)).await;
             }
             Request::Nodes => {
@@ -291,7 +289,7 @@ impl Attempt {
         node: Option<Node>,
     ) -> Result<Connection, Failure> {
         self.update(|s| s.phase = Phase::Opening);
-        let dns = axlauncher_worker::dns_resolution();
+        let dns = crate::desktop::name_resolution::current();
         let opened = Terracotta::host(
             &paths(accounts)?,
             source,
@@ -320,7 +318,7 @@ impl Attempt {
         player: &str,
         source: Option<&RoomClient>,
     ) -> Result<Connection, Failure> {
-        let dns = axlauncher_worker::dns_resolution();
+        let dns = crate::desktop::name_resolution::current();
         if let Invite::Sakura { .. } = invite {
             let guest = join_sakura(invite, dns).await?;
             self.activate(Active::Guest {

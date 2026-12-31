@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preview swatches. Blocks tinted by the biome or lit in game need explicit colors.
-
 use super::sources::Result;
 use serde::Deserialize;
 use std::{collections::HashMap, fs::File, path::Path};
@@ -27,6 +25,12 @@ impl Colors {
             "vault" => [216, 127, 72],
             "trial_spawner" | "spawner" => [56, 47, 69],
             "chest" | "barrel" => [255, 181, 37],
+            "trapped_chest" => [232, 112, 46],
+            "diamond_block" => [82, 223, 211],
+            "lapis_block" => [33, 75, 157],
+            "tnt" => [193, 67, 44],
+            "cobweb" | "web" => [202, 207, 210],
+            "bookshelf" => [154, 106, 63],
             "decorated_pot" => [161, 88, 65],
             "water" => [50, 113, 188],
             "lava" | "fire" => [255, 115, 23],

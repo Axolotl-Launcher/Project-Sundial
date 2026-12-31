@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cull internal faces and shade the exposed corners after slicing. A one-cell
-//! border keeps neighbor lookups local, even at the world's coordinate limit.
-
 use super::{Surface, Vec3, face, face_origin};
-use axlauncher_core::desktop::seed_map::Block;
+use axlauncher_core::desktop::seed_map::{Block, structure::BlockShape};
 
 const GRID_LIMIT: usize = 8 * 1024 * 1024;
 const AXES: [(usize, usize, usize, f32); 3] = [(0, 1, 2, 0.82), (1, 2, 0, 1.), (2, 0, 1, 0.65)];
@@ -35,7 +32,10 @@ impl Grid {
             origin: min.map(|v| v - 1),
             steps: [1, plane, width],
         };
-        for block in blocks {
+        for block in blocks
+            .iter()
+            .filter(|block| block.shape == BlockShape::Cube)
+        {
             let index = grid.index(block.at);
             grid.cells[index as usize] = 1;
         }
@@ -66,7 +66,6 @@ impl Grid {
         if !self.occupied(index + 1) && !self.occupied(index + self.steps[2]) {
             return 1.;
         }
-        // A stable variation keeps adjacent equal-colored blocks legible while orbiting.
         let [x, y, z] = block.at.map(|n| n as u32);
         let mixed = x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663) ^ z.wrapping_mul(83492791);
         0.93 + (mixed % 15) as f32 * 0.01
@@ -77,16 +76,31 @@ impl Grid {
     }
 }
 
-pub(super) fn paint(surface: &mut Surface, blocks: &[&Block]) {
-    let Some(grid) = Grid::new(blocks) else {
-        for block in blocks {
-            surface.cuboid(block.at, block.at, block.color, false);
-        }
-        return;
-    };
+fn visible_origins(edges: &[Vec3; 3], axis: usize) -> std::ops::RangeInclusive<f32> {
+    let high = edges.iter().map(|p| p[axis].max(0.)).sum::<f32>();
+    let low = edges.iter().map(|p| p[axis].min(0.)).sum::<f32>();
+    (-high - 1.)..=(super::EXTENT[axis] as f32 - low + 1.)
+}
+
+pub(super) fn paint(surface: &mut Surface, blocks: &mut [&Block]) {
+    let grid = Grid::new(blocks);
     let edges = surface.projection.edges([0; 3], [0; 3]);
-    for block in blocks {
-        paint_block(surface, &grid, &edges, block);
+    let x = visible_origins(&edges, 0);
+    let y = visible_origins(&edges, 1);
+    let mut parts = Vec::new();
+    surface.draw_order(blocks);
+    for block in blocks.iter() {
+        let origin = surface.projection.project_offset(block.at, 0.);
+        if !x.contains(&origin[0]) || !y.contains(&origin[1]) {
+            continue;
+        }
+        if block.shape != BlockShape::Cube {
+            super::shapes::paint(surface, block, &edges, origin, &mut parts);
+        } else if let Some(grid) = &grid {
+            paint_block(surface, grid, &edges, block, origin);
+        } else {
+            surface.paint_box(origin, edges, block.color, false);
+        }
     }
 }
 
@@ -95,11 +109,12 @@ fn corner_light(sides: u8, diagonal: u8) -> f32 {
     1. - 0.135 * f32::from(occlusion)
 }
 
-fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Block) {
+fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Block, origin: Vec3) {
     let index = grid.index(block.at);
-    let origin = surface.projection.project_offset(block.at, 0.);
     let tint = grid.tint(block, index);
-    for (normal, u, v, shade) in AXES {
+    let mut axes = AXES;
+    surface.draw_order(&mut axes);
+    for (normal, u, v, shade) in axes {
         let dir = edges[normal];
         let neighbor = grid.neighbor(index, normal, dir[2]);
         if dir[2].abs() < 0.0001 || grid.occupied(neighbor) {
@@ -119,3 +134,7 @@ fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Bl
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/lab/src/seed_map/details/projection/voxels.rs"]
+mod tests;

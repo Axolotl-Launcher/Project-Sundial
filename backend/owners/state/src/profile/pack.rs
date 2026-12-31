@@ -11,7 +11,6 @@ use super::{
     DiscoveryError, Profile, ProfileUpdateError, ProfileWriteError, invalid, is_link, read,
 };
 
-/// Reads the lock only while the profile names a pack.
 pub fn read_pack_lock(directory: &Path) -> Result<Option<PackLock>, DiscoveryError> {
     if !read(directory)?.is_some_and(|profile| profile.is_linked()) {
         return Ok(None);
@@ -35,7 +34,6 @@ pub fn read_pack_lock(directory: &Path) -> Result<Option<PackLock>, DiscoveryErr
     Ok(Some(lock))
 }
 
-/// Commits the link removal before cleaning up the now-inert lock file.
 pub fn unlink_pack(
     directory: &Path,
     expected_id: &str,

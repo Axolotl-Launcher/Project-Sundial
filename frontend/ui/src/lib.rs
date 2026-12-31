@@ -1,17 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl-2.0 UI layer: design tokens and the component vocabulary the
-//! frontend is allowed to use.
-//!
-//! Presentation comes from [GPUI Kit](https://gpui-kit.com) — its `gpui-base`
-//! behaviour layer, its `gpui-component` styled components, and the Lucide
-//! assets bundle. This crate re-exports and styles Kit controls
-//! under one import path so the frontend never reaches into Kit internals, and
-//! it owns the app-specific palette.
-//!
-//! Swapping the component system later means rewriting this crate alone.
-
 mod asset_source;
 mod card;
 mod cart;
@@ -39,7 +28,11 @@ mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
 mod menu;
+#[path = "motion/mode.rs"]
+pub mod mode;
 pub mod motion;
+#[path = "motion/curves.rs"]
+mod motion_tokens;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
@@ -52,10 +45,11 @@ mod shell;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;
+
+pub use tokens::{COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, SELECT_TEXT as COMPACT_TEXT};
 #[path = "shell/workflow.rs"]
 pub mod workflow;
 
-// Enable the styled components' support for Base's observed elements in tests.
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
@@ -83,11 +77,12 @@ pub use checkout::{
 };
 pub use controls::{
     Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, compact_secondary_button, compact_select, detail_header_surface,
-    detail_header_title, detail_toolbar_surface, filled_icon_button, filter_button, glass_button,
-    launch_button, outlined_button, play_button, prepend_icon_button, primary_button,
-    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
-    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
+    active_select, add_button, code_block, code_tag, compact_secondary_button, compact_select,
+    detail_header_surface, detail_header_title, detail_toolbar_surface, field_row,
+    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
+    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
+    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
+    toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
@@ -96,7 +91,7 @@ pub use discover::{
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
-    selection_capsule, selection_sheet,
+    expand_from_capsule, selection_capsule, selection_sheet,
 };
 pub use discover_card::{
     card_action, card_action_shape, card_facts, card_summary, card_text, card_title,
@@ -135,18 +130,18 @@ pub use overlays::{
     ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
     open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
-pub use page::{PageLayout, settings_disclosure, settings_transition};
+pub use page::{PageLayout, settings_disclosure, settings_reveal, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::{Palette, cover_fallback_background};
+pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
 pub use shell::{
-    PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
-    breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,
-    home_dock, home_dock_actions, home_stat, home_stats, home_version_block, home_version_loader,
-    navigation_rail, navigation_tile, navigation_tile_with_art, shell_title_bar,
-    shell_window_options, tag, title_account_capsule, title_count_badge, title_download_active,
-    title_download_idle, title_popup, title_popup_detail, title_popup_detail_line,
-    title_popup_empty, title_popup_footer, title_popup_header, title_popup_row,
-    title_popup_row_name,
+    NavigationFrame, NavigationLayout, PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind,
+    TitleAccount, TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip,
+    edge_tabs, folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat,
+    home_stats, home_version_block, home_version_loader, navigation_rail, navigation_tile,
+    navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
+    title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
+    title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
+    title_popup_row, title_popup_row_name,
 };
 pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 
@@ -187,10 +182,6 @@ pub use gpui_kit::component::{
 };
 pub use gpui_kit::{self as kit, *};
 
-/// Runs an update that returns a GPUI [`Task`] to completion on the test executor.
-///
-/// Production `open_window` is asynchronous. Test windows must still await the
-/// returned task instead of detaching it, or a build failure becomes invisible.
 #[cfg(feature = "test-support")]
 #[macro_export]
 macro_rules! test_window {
@@ -201,13 +192,10 @@ macro_rules! test_window {
     }};
 }
 
-/// GPUI temporarily removes the window being updated from the app's window list.
-/// Wait until it is back so its atlas also releases the image.
 pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(image, None));
 }
 
-/// Decodes the embedded application icon for the X11 window backend.
 #[cfg(target_os = "linux")]
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");

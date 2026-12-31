@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Folder publication and the namespaces shared with the profiles directory.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -18,7 +16,6 @@ use tempfile::NamedTempFile;
 
 const MOVE_LOCK_EXTENSION: &str = "move-lock";
 
-/// A private staging directory and its instance tree, beside the final instance.
 pub fn stage_instance(instances: &Path) -> io::Result<(tempfile::TempDir, PathBuf)> {
     fs::create_dir_all(instances)?;
     let staging = tempfile::Builder::new()
@@ -29,7 +26,6 @@ pub fn stage_instance(instances: &Path) -> io::Result<(tempfile::TempDir, PathBu
     Ok((staging, directory))
 }
 
-/// The private staging area owns its temporary directories until publication finishes.
 pub struct MinecraftStaging(tempfile::TempDir);
 
 impl MinecraftStaging {
@@ -52,13 +48,11 @@ impl MinecraftStaging {
     }
 }
 
-/// Identifies names reserved for the launcher's lock and staging directories.
 pub fn is_reserved_instance_directory(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.starts_with(PROFILE_LOCK_PREFIX) || name.starts_with(STAGING_PREFIX)
 }
 
-/// Keeps a holding path out of discovery until the returned lock is released.
 pub fn reserve_instance_move(directory: &Path) -> io::Result<(PathBuf, NamedTempFile)> {
     let parent = directory.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let suffix = format!(".{MOVE_LOCK_EXTENSION}");
@@ -70,7 +64,6 @@ pub fn reserve_instance_move(directory: &Path) -> io::Result<(PathBuf, NamedTemp
     Ok((lock.path().with_extension(""), lock))
 }
 
-/// A folder restored from trash can be discovered after its holding lock is released.
 pub fn instance_move_is_active(directory: &Path) -> io::Result<bool> {
     let holding_name = directory
         .file_name()
@@ -94,12 +87,10 @@ pub fn instance_move_is_active(directory: &Path) -> io::Result<bool> {
     }
 }
 
-/// An existing destination stays intact, including an empty directory.
 pub fn move_instance_folder(directory: &Path, destination: &Path) -> io::Result<()> {
     rename_noreplace(directory, destination)
 }
 
-/// The directory entries and file stamps read during a profile copy.
 pub struct InstanceFolderSnapshot(BTreeMap<PathBuf, Option<FileStamp>>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,7 +100,6 @@ pub(crate) struct FileStamp {
 }
 
 impl InstanceFolderSnapshot {
-    /// Rejects a changed source before an in-place upgrade can replace it.
     pub fn check(&self, source: &Path, excluded: &[PathBuf]) -> io::Result<()> {
         let current = read_instance_folder(source, None, excluded, |_| true)?;
         if self.0 == current.0 {
@@ -123,7 +113,6 @@ impl InstanceFolderSnapshot {
     }
 }
 
-/// Copies a profile into private staging without traversing links or special files.
 pub fn copy_instance_folder(
     source: &Path,
     destination: &Path,
@@ -133,7 +122,6 @@ pub fn copy_instance_folder(
     read_instance_folder(source, Some(destination), excluded, |_| true)
 }
 
-/// Copies only selected top-level entries and their descendants into private staging.
 pub fn copy_instance_entries(
     source: &Path,
     destination: &Path,
@@ -286,13 +274,13 @@ fn read_instance_file(
     Ok(after)
 }
 
+// no-trace: pure permission projection for portable copies
 pub(crate) fn portable_file_permissions(
     permissions: cap_std::fs::Permissions,
 ) -> cap_std::fs::Permissions {
     #[cfg(unix)]
     {
         use cap_std::fs::PermissionsExt;
-        // Preserve ordinary access and executable bits without copying set-ID bits.
         cap_std::fs::Permissions::from_mode(permissions.mode() & 0o777)
     }
     #[cfg(not(unix))]
@@ -330,7 +318,5 @@ fn shell_path(path: &Path) -> io::Result<PathBuf> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::ErrorKind::InvalidInput.into());
     };
-    // Resolve the parent for Windows long paths, leaving the final entry
-    // unresolved so a substituted junction can never move its target.
     Ok(parent.canonicalize()?.join(name))
 }

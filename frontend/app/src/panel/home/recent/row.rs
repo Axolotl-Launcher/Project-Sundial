@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The hover state and fade of a Quick Play row and its play action.
-
 use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -33,7 +31,7 @@ impl axlauncher_ui::RenderOnce for QuickRow {
         let amount = motion
             .sample(
                 f32::from(*hover.read(cx)),
-                Transition::new(std::time::Duration::from_millis(160)),
+                Transition::new(axlauncher_ui::motion::HOVER_DURATION),
                 window,
                 cx,
             )

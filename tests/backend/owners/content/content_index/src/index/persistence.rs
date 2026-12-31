@@ -21,7 +21,7 @@ fn cache_creates_wal_schema_and_recreates_unknown_versions() {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
     let remaining: i64 = connection
         .query_row(
             "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'extra%'",
@@ -62,7 +62,7 @@ fn version_five_rebuild_removes_unconfirmed_project_equivalences() {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
     let old_table: i64 = connection
         .query_row(
             "SELECT count(*) FROM sqlite_schema WHERE name = 'project_equivalence'",

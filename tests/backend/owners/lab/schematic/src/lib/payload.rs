@@ -29,8 +29,6 @@ fn assert_preserved_litematic(root: &NbtCompound) {
         .unwrap()
         .compound("Storage")
         .unwrap();
-    // Geometry is normalised to the minimum corner, matching the block
-    // array that the export rebuilds from the session.
     assert_eq!(
         compound_vec3(region.compound("Position").unwrap()).unwrap(),
         [8, 2, -4]
@@ -113,18 +111,12 @@ fn editing_an_ordinary_block_keeps_container_entity_and_tick_data() {
 
 #[test]
 fn transforms_complement_entity_offsets_on_reversed_axes() {
-    // Inside cell 0,0,0 of a 2x1x1 region, a quarter of the way along X
-    // and Z.
     let point = [0.25, 0.0, 0.25];
     let size = [2, 1, 1];
     for (transform, expected) in [
-        // X is reversed, so the cell moves to 1 and the offset flips.
         (PreviewTransform::MirrorX, [1.75, 0.0, 0.25]),
-        // Z is reversed, so the cell stays and the Z offset flips.
         (PreviewTransform::MirrorZ, [0.25, 0.0, 0.75]),
-        // Clockwise sends X to Z, so the X offset flips into Z.
         (PreviewTransform::RotateClockwise, [0.25, 0.0, 1.75]),
-        // Counter clockwise sends Z to X, so the Z offset flips into X.
         (PreviewTransform::RotateCounterClockwise, [0.75, 0.0, 0.25]),
     ] {
         assert_eq!(

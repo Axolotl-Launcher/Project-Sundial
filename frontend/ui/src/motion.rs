@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Short transitions for content and floating surfaces. GPUI renders every
-//! animation in its settled state when the platform asks for reduced motion.
+pub use crate::motion_tokens::{
+    DECELERATE_MID, DECELERATE_MIN, EASE_MOVE, EASY_EASE, HORIZONTAL_SLIDE, HOVER_DURATION,
+    PAGE_SLIDE, SLIDE_IN, SLIDE_OUT,
+};
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::tokens::DECELERATE_MIN;
-use gpui_kit::base::{Easing, LogicalStyledExt, Presence, Transition, transition};
+use gpui_kit::base::{LogicalStyledExt, Presence, Transition, transition};
 
 use crate::{
     ActiveTheme, Animation, AnimationElement, AnimationExt, AnyElement, App, Bounds, Div,
@@ -15,12 +16,10 @@ use crate::{
     fill, px,
 };
 
-/// How long a floating surface takes to arrive.
 pub const ENTER_DURATION: Duration = Duration::from_millis(240);
-/// How long a floating surface takes to leave; shorter so dismissal feels immediate.
 pub const EXIT_DURATION: Duration = Duration::from_millis(160);
-/// How long swapped content takes to settle, such as a new preview or layout.
 pub const SWAP_DURATION: Duration = Duration::from_millis(180);
+pub const FADE_DURATION: Duration = Duration::from_millis(100);
 
 fn ease_out(delta: f32) -> f32 {
     1. - (1. - delta).powi(4)
@@ -30,39 +29,8 @@ fn arrival(duration: Duration) -> Animation {
     Animation::new(duration).with_easing(ease_out)
 }
 
-// Fluent UI curveEasyEase, curveDecelerateMid and curveDecelerateMin.
-// Reveal the incoming content early so its travel is visible.
-const EASY_EASE: Easing = Easing::CubicBezier {
-    x1: 0.33,
-    y1: 0.,
-    x2: 0.67,
-    y2: 1.,
-};
-pub(crate) const DECELERATE_MID: Easing = Easing::CubicBezier {
-    x1: 0.,
-    y1: 0.,
-    x2: 0.,
-    y2: 1.,
-};
-// WinUI SlideNavigationTransitionInfo uses different splines on either
-// side of the swap. The incoming page covers most of its travel early.
-const SLIDE_IN: Easing = Easing::CubicBezier {
-    x1: 0.1,
-    y1: 0.9,
-    x2: 0.2,
-    y2: 1.,
-};
-const SLIDE_OUT: Easing = Easing::CubicBezier {
-    x1: 0.7,
-    y1: 0.,
-    x2: 1.,
-    y2: 0.5,
-};
-const PAGE_EXIT: Duration = Duration::from_millis(70);
-const PAGE_FADE: Duration = Duration::from_millis(100);
-const PAGE_SLIDE: Duration = Duration::from_millis(200);
-const HORIZONTAL_EXIT: Duration = Duration::from_millis(100);
-const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
+pub const PAGE_EXIT: Duration = Duration::from_millis(70);
+pub const HORIZONTAL_EXIT: Duration = Duration::from_millis(100);
 const PAGE_RISE: Pixels = px(28.);
 const PAGE_TRAVEL: Pixels = px(200.);
 const RETURN_TRAVEL: Pixels = px(150.);
@@ -70,7 +38,6 @@ const SECTION_TRAVEL: Pixels = px(80.);
 const PANE_TRAVEL: Pixels = px(16.);
 const PREVIEW_TRAVEL: Pixels = px(56.);
 
-/// Direction of an incoming page relative to the reading order.
 #[derive(Clone, Copy, Default)]
 pub enum PageSlide {
     #[default]
@@ -81,7 +48,6 @@ pub enum PageSlide {
 }
 
 impl PageSlide {
-    /// The key follows the displayed destination across redraws.
     pub fn enter<E: Styled>(
         self,
         element: E,
@@ -110,7 +76,7 @@ impl PageSlide {
             Transition::new(HORIZONTAL_SLIDE).easing(SLIDE_IN)
         };
         let opacity = Presence::new((id.clone(), "fade"), true)
-            .transition(Transition::new(PAGE_FADE).easing(DECELERATE_MID))
+            .transition(Transition::new(FADE_DURATION).easing(DECELERATE_MID))
             .sample(window, cx)
             .progress;
         let position = Presence::new((id, "slide"), true)
@@ -132,7 +98,6 @@ impl PageSlide {
     }
 }
 
-/// Move the old page opposite to the incoming one. The caller owns the swap.
 pub fn exit_page(
     element: Div,
     id: impl Into<ElementId>,
@@ -166,7 +131,6 @@ pub fn exit_page(
     (exiting, leaving && progress >= 1.)
 }
 
-/// Crossfade only when a mounted skeleton is replaced by its content.
 pub fn loading_swap(
     id: impl Into<ElementId>,
     content: Option<AnyElement>,
@@ -204,7 +168,6 @@ pub fn loading_swap(
         .into_any_element()
 }
 
-/// Slide changed sections in their navigation order, skipping the initial mount.
 pub fn slide_section(element: Div, id: &'static str, index: usize) -> impl IntoElement {
     SlidingSection {
         element,
@@ -214,7 +177,6 @@ pub fn slide_section(element: Div, id: &'static str, index: usize) -> impl IntoE
     }
 }
 
-/// Slide a full-size child page in from the end, or its parent from the start.
 pub fn drill_in(element: Div, id: &'static str, detail: bool) -> impl IntoElement {
     SlidingSection {
         element,
@@ -224,7 +186,6 @@ pub fn drill_in(element: Div, id: &'static str, detail: bool) -> impl IntoElemen
     }
 }
 
-/// Keep controls within the narrow margins of a dialog or inspector.
 pub fn slide_pane(element: Div, id: &'static str, index: usize) -> impl IntoElement {
     SlidingSection {
         element,
@@ -272,7 +233,6 @@ pub(crate) fn ordered_slide(
     slide
 }
 
-/// The next preview rises from below and the previous one settles from above.
 pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut App) -> Div {
     let id = "drawer-preview";
     let distance = match ordered_slide(id, index, window, cx) {
@@ -286,7 +246,7 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
         .sample(window, cx)
         .progress;
     let opacity = Presence::new((key, "fade"), true)
-        .transition(Transition::new(PAGE_FADE).easing(DECELERATE_MID))
+        .transition(Transition::new(FADE_DURATION).easing(DECELERATE_MID))
         .sample(window, cx)
         .progress;
     element
@@ -297,7 +257,6 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
 
 pub(crate) type SelectionBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-/// Follow a measured selection in local coordinates, even while the page moves.
 pub(crate) fn selection_indicator(
     selected: SelectionBounds,
     radius: Pixels,
@@ -331,7 +290,6 @@ pub(crate) fn selection_indicator(
     .inset_0()
 }
 
-/// Samples a reversible surface transition. Drop the surface when its exit finishes.
 pub fn surface_progress(
     id: &'static str,
     open: bool,
@@ -346,7 +304,6 @@ pub fn surface_progress(
     (open || sample.progress > 0.).then_some(sample.progress)
 }
 
-/// Raises a bottom-anchored surface from below its resting `inset`.
 pub fn rise_in<E>(
     element: E,
     id: impl Into<ElementId>,
@@ -363,7 +320,6 @@ where
     })
 }
 
-/// Raises a panel above a bottom trigger without resizing its siblings.
 pub fn unfold_above<E>(element: E, id: impl Into<ElementId>, travel: Pixels) -> AnimationElement<E>
 where
     E: Styled + IntoElement + 'static,
@@ -371,26 +327,6 @@ where
     element.with_animation(id, arrival(SWAP_DURATION), move |element, delta| {
         element.relative().top(travel * (1. - delta)).opacity(delta)
     })
-}
-
-/// Inset fractions of the collapsed capsule within the page it expands over.
-const CAPSULE_SIDE: f32 = 0.3;
-const CAPSULE_TOP: f32 = 0.88;
-
-/// Grows a page-filling surface out of the selection capsule.
-pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
-    let rest = 1. - progress;
-    let capsule = crate::rgb(crate::Palette::current(cx).colors().floating_toolbar);
-    element
-        .top(crate::relative(CAPSULE_TOP * rest))
-        .left(crate::relative(CAPSULE_SIDE * rest))
-        .right(crate::relative(CAPSULE_SIDE * rest))
-        .bottom(crate::discover_capsule::CAPSULE_BOTTOM * rest)
-        .rounded(crate::discover_capsule::CAPSULE_HEIGHT / 2. * rest)
-        .bg(cx
-            .theme()
-            .background
-            .blend(crate::Hsla::from(capsule).opacity(rest)))
 }
 
 #[cfg(all(test, feature = "test-support"))]

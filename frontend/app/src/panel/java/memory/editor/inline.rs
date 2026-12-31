@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance settings keep the heap draft alive until it is saved or discarded.
-
 use super::{MemoryEditor, MemorySave, Target};
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::settings::{MaximumHeap, MemoryAllocation, SettingsSnapshot};

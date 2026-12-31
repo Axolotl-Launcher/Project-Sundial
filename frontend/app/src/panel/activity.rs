@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The panel's in-memory activity log.
-
 #[cfg(feature = "dev-tools")]
 use std::collections::VecDeque;
 #[cfg(feature = "dev-tools")]

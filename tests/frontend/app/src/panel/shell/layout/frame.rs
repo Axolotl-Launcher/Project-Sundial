@@ -22,6 +22,7 @@ pub(super) fn assert_page_corner(
             .collect();
         assert!(!layers.is_empty());
         for layer in layers {
+            assert_eq!(layer.corner_radii.top_right, px(0.).scale(scale));
             assert_eq!(
                 layer.corner_radii.top_left,
                 axlauncher_ui::PAGE_RADIUS.scale(scale),

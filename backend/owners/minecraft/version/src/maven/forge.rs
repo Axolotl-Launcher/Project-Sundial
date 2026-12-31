@@ -65,7 +65,6 @@ impl Target {
         Some(BuildDetails {
             version: build.strip_suffix(&self.repeated_game).unwrap_or(build),
             stable: None,
-            alias: None,
         })
     }
 }

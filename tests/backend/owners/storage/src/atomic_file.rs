@@ -10,7 +10,6 @@ fn tempdir() -> tempfile::TempDir {
     tempfile::tempdir().expect("tempdir")
 }
 
-/// The names beside `destination`, excluding the destination itself.
 fn neighbours(destination: &Path) -> Vec<String> {
     let parent = destination.parent().expect("parent");
     let destination_name = destination
@@ -62,7 +61,6 @@ fn the_staging_file_lives_beside_the_destination() {
 
     let staging = AtomicFile::new(&destination).expect("staging");
 
-    // Same directory means the same filesystem, so the final rename is atomic.
     assert_eq!(
         staging.0.path().parent().expect("staging parent"),
         directory.path()

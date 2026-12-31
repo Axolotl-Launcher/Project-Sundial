@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Convert embedded media to ordinary web links. Never forward player parameters.
-
 use axlauncher_ui::kit::base::Link;
 use axlauncher_ui::kit::component::text::{MarkdownParseContext, MarkdownPlugin};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, App, IntoElement, MarkdownNode, SharedString, Window};
 use markdown::mdast::Node;
 use url::Url;
+
+const WATCH_URL: &str = "https://www.youtube.com/watch?v=";
 
 const INLINE_VIDEO: &str = "youtube-thumbnail";
 
@@ -77,7 +77,7 @@ pub(super) fn watch_url(raw: &str) -> Option<String> {
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
-    .then(|| format!("https://www.youtube.com/watch?v={id}"))
+    .then(|| format!("{WATCH_URL}{id}"))
 }
 
 fn video_id(url: &Url, path: &str) -> Option<String> {

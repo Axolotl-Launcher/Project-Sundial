@@ -4,11 +4,8 @@
 use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum PreservedPosition {
-    /// Litematic block entities and scheduled ticks use flat `x`/`y`/`z` tags.
     FlatBlock([i32; 3]),
-    /// Sponge block entities and scheduled ticks use a `Pos` int array.
     ArrayBlock([i32; 3]),
-    /// Entities use a `Pos` list of doubles in both formats.
     Point([f64; 3]),
 }
 
@@ -99,9 +96,6 @@ pub(super) fn transform_entry_list(
     }
 }
 
-/// Keeps an entity looking the way the transform turned the world: yaw is the
-/// only orientation field both formats agree on, and it lives at the top level
-/// in Litematic but under `Data` in Sponge.
 pub(super) fn transform_entry_orientation(compound: &mut NbtCompound, transform: PreviewTransform) {
     transform_yaw(compound, transform);
     if let Ok(data) = compound.compound_mut("Data") {
@@ -117,8 +111,6 @@ pub(super) fn transform_yaw(compound: &mut NbtCompound, transform: PreviewTransf
         Some(NbtTag::Float(value)) => *value,
         _ => return,
     };
-    // Yaw 0 faces south and increases towards west, so the clockwise mapping
-    // (x, z) -> (z, -x) turns it by -90 degrees.
     let rotated = match transform {
         PreviewTransform::RotateClockwise => yaw - 90.0,
         PreviewTransform::RotateCounterClockwise => yaw + 90.0,
@@ -130,11 +122,6 @@ pub(super) fn transform_yaw(compound: &mut NbtCompound, transform: PreviewTransf
     }
 }
 
-/// Biome indices use the same `x + z * width + y * width * length` space as
-/// the block array, so a transform permutes them exactly like the blocks.
-/// A container whose entry count does not match the region is dropped instead
-/// of re-emitted: a stale array would assign every biome to the wrong cell,
-/// while dropping it only leaves the target's own biomes in place.
 pub(super) fn transform_sponge_biomes(
     root: &mut NbtCompound,
     size: [u32; 3],
@@ -143,7 +130,6 @@ pub(super) fn transform_sponge_biomes(
     let Ok(schematic) = root.compound_mut("Schematic") else {
         return;
     };
-    // The borrow has to end before `insert`, hence the separate binding.
     let biomes = schematic.remove("Biomes");
     match biomes {
         Some(NbtTag::Compound(biomes)) => {

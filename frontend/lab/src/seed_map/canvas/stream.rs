@@ -6,10 +6,23 @@ use axlauncher_core::desktop::seed_map::{InvalidSlice, Marker, Region, Renderer}
 use axlauncher_ui::{AppContext, Context};
 
 impl SeedMap {
+    pub(super) fn hold_workers(&mut self) {
+        if !self.leases.is_empty() {
+            return;
+        }
+        let acquired = (0..axlauncher_core::desktop::seed_map::LANES).map(Renderer::acquire);
+        match acquired.collect::<Result<Vec<_>, _>>() {
+            Ok(leases) => self.leases = leases,
+            Err(error) => tracing::warn!(?error, "Could not hold the seed map workers"),
+        }
+    }
+
     fn next(&mut self, lane: usize) -> Option<Work> {
         let root = self.root.clone()?;
         let world = self.world?;
-        self.tiles.next(lane, root, world)
+        let mut work = self.tiles.next(lane, root, world)?;
+        work.packs = self.packs.active.clone();
+        Some(work)
     }
 
     pub(super) fn start_lane(&mut self, lane: usize, cx: &mut Context<'_, Self>) {

@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Assembles a complete launch from a version document and the layout on disk.
-//!
-//! The result is a command, not a running process: nothing here spawns
-//! anything, so the whole assembly is testable from fixture directories.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_attributes::{compat, compat_scope};
@@ -16,28 +11,23 @@ use axlauncher_storage::{GameDir, GameLayout, VersionPath};
 use crate::arguments::{self, Values};
 use crate::classpath;
 use crate::rules::Target;
-use crate::version::Version;
+use crate::version::{Version, assets};
 
 pub mod quick_play;
 use quick_play::Destination;
 
-/// Where a version's files live, and the values only the launcher can supply.
 #[derive(Debug, Clone)]
 pub struct Layout {
     pub game_marker: Option<String>,
     pub java_major: Option<u32>,
-    /// The directory holding `versions/`, `libraries/` and `assets/`.
     pub game_root: GameDir,
-    /// The instance's own directory, which the game writes its files into.
     pub game_directory: PathBuf,
     pub natives_directory: PathBuf,
     pub launcher_name: String,
     pub launcher_version: String,
-    /// The requested folder name when the layout uses it as a launch argument.
     pub version_name: Option<String>,
 }
 
-/// Who the game will think is playing.
 #[derive(Clone)]
 pub struct Session {
     quick_play: Option<Destination>,
@@ -53,7 +43,6 @@ pub struct Session {
 
 const REDACTED_TOKEN: &str = "[redacted]";
 
-/// The JVM agent routes Minecraft's session services to a third-party server.
 #[derive(Clone)]
 pub struct YggdrasilAgent {
     path: PathBuf,
@@ -96,16 +85,14 @@ impl Session {
         self.offline_skin = skin;
         self
     }
+    // no-trace: pure diagnostic identity projection
     pub fn diagnostic_identity(&self) -> (&str, &str, Option<&str>) {
         (&self.player_name, &self.uuid, self.xuid.as_deref())
     }
-    /// A session with no account behind it. The token is the placeholder the
-    /// game accepts for offline play.
     pub fn offline(player_name: impl Into<String>) -> Self {
         Self::offline_profile(player_name, "00000000-0000-0000-0000-000000000000")
     }
 
-    /// A saved offline identity with the profile UUID supplied by its owner.
     pub fn offline_profile(player_name: impl Into<String>, uuid: impl Into<String>) -> Self {
         Self {
             player_name: player_name.into(),
@@ -120,7 +107,6 @@ impl Session {
         }
     }
 
-    /// A Microsoft profile and its Minecraft access token.
     pub fn microsoft(
         player_name: impl Into<String>,
         uuid: impl Into<String>,
@@ -139,12 +125,10 @@ impl Session {
         }
     }
 
-    /// An identity for diagnostics that do not require a live token.
     pub fn microsoft_preview(player_name: impl Into<String>, uuid: impl Into<String>) -> Self {
         Self::microsoft(player_name, uuid, REDACTED_TOKEN.to_owned())
     }
 
-    /// A server-authenticated Minecraft profile using the third-party JVM agent.
     pub fn yggdrasil(
         player_name: impl Into<String>,
         uuid: impl Into<String>,
@@ -189,13 +173,11 @@ impl Session {
             .then_some(self.access_token.as_str())
     }
 
-    /// Xbox account metadata for manifests that declare `auth_xuid`.
     pub fn with_xuid(mut self, xuid: Option<String>) -> Self {
         self.xuid = xuid;
         self
     }
 
-    /// Routes the game's official Minecraft services through Fallen-Proxy for this session.
     pub fn with_fallen_proxy(mut self, host: Option<ServiceHost>) -> Self {
         self.fallen_proxy = host.filter(|_| self.user_type == "msa");
         self
@@ -215,7 +197,6 @@ impl Session {
     }
 }
 
-/// Why a launch could not be assembled.
 #[derive(Debug)]
 pub enum PlanError {
     NoClientJar { path: PathBuf },
@@ -237,9 +218,7 @@ impl std::fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
-/// Assembles the command for `version`, resolved against `layout`.
-///
-/// `java` is the executable the caller already resolved through the Java port.
+// no-trace: assembles the launch command; desktop launching owns the operation span.
 pub fn build(
     java: &Path,
     version: &Version,
@@ -265,8 +244,6 @@ pub fn build(
     let values = version_values(version, layout, &classpath, target)
         .with("primary_jar", client_jar.display().to_string());
     let values = account_values(values, session);
-    // Loader JVM arguments may use this name to exclude the inherited client
-    // jar from the module path. Game arguments still name the installed profile.
     let jvm_values = values.clone().with("version_name", version.jar_id());
     let empty = crate::version::Arguments::default();
     let arguments = version.arguments.as_ref().unwrap_or(&empty);
@@ -280,7 +257,7 @@ pub fn build(
     if let Some(host) = &session.fallen_proxy {
         append_fallen_proxy_arguments(&mut args, host.as_ref());
     }
-    args.extend(version.logging_argument(&layout.game_root));
+    args.extend(assets::logging_argument(version, &layout.game_root));
     args.extend(layout.game_marker.clone());
     args.extend(console_encoding(layout.java_major));
     args.push(version.main_class.clone());
@@ -326,8 +303,6 @@ fn game_arguments(
 }
 
 fn append_fallen_proxy_arguments(args: &mut Vec<String>, host: &str) {
-    // A named Authlib environment wins over host properties. An unrecognized
-    // name selects the properties even if the version sets `prod` or `staging`.
     args.push("-Dminecraft.api.env=custom".to_owned());
     append_legacy_authlib_service_hosts(args, host);
     args.push(format!(
@@ -389,11 +364,10 @@ fn account_values(mut values: Values, session: &Session) -> Values {
 }
 
 fn version_values(version: &Version, layout: &Layout, classpath: &str, target: &Target) -> Values {
-    let assets_index = version.assets_index_id();
+    let assets_index = assets::assets_index_id(version);
     let assets_root = layout.game_root.assets();
-    let game_assets =
-        Version::flat_assets(&layout.game_root, &layout.game_directory, &assets_index)
-            .unwrap_or_else(|| assets_root.to_owned());
+    let game_assets = assets::flat_assets(&layout.game_root, &layout.game_directory, &assets_index)
+        .unwrap_or_else(|| assets_root.to_owned());
     let libraries = layout.game_root.libraries().display().to_string();
 
     let values = Values::new()

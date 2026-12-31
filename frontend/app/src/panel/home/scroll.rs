@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Only the cover snaps. Widgets and news share one continuous scroll range.
-
 use std::time::{Duration, Instant};
 
 use axlauncher_ui::prelude::*;
@@ -66,8 +64,6 @@ struct Stops {
 }
 
 impl Stops {
-    /// Repeat wheel steps accumulate across the widget and news sections.
-    /// A reversal starts at the visible position, not at the previous destination.
     fn destination(self, offset: Pixels, delta: Pixels, glide: Option<Glide>) -> Wheel {
         let continuing = glide.filter(|motion| motion.follows(delta));
         if let Some(motion) = continuing.filter(|motion| motion.snap) {
@@ -100,7 +96,7 @@ pub(super) struct Frame {
 
 impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
-        let geometry = Geometry::new(window);
+        let geometry = Geometry::new(window, cx);
         self.advance(window, cx);
         let stops = self.stops(geometry);
         let offset = self.offset();
@@ -125,7 +121,6 @@ impl Scroll {
         v_flex()
             .id("home-scroll")
             .size_full()
-            // GPUI must not apply the wheel delta before the section controller.
             .overflow_hidden()
             .track_scroll(&self.handle)
     }
@@ -208,7 +203,7 @@ impl Scroll {
         }
         let start = self.offset();
         let duration = if snap { SNAP } else { SCROLL };
-        if cx.reduce_motion() || (target - start).abs() < px(1.) {
+        if axlauncher_ui::mode::reduced_motion(cx) || (target - start).abs() < px(1.) {
             self.glide = None;
             self.handle.set_offset(point(px(0.), -target));
         } else {
@@ -223,13 +218,12 @@ impl Scroll {
         true
     }
 
-    /// Sample before drawing the header and the content so they never differ by a frame.
     fn advance(&mut self, window: &Window, cx: &App) {
         let Some(motion) = self.glide else {
             return;
         };
         let offset = motion.at(cx.background_executor().now());
-        if offset == motion.target || cx.reduce_motion() {
+        if offset == motion.target || axlauncher_ui::mode::reduced_motion(cx) {
             self.glide = None;
             self.handle.set_offset(point(px(0.), -motion.target));
         } else {

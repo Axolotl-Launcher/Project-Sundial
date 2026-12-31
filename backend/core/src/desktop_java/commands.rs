@@ -10,7 +10,8 @@ use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use super::{DataDir, DesktopEvents, Instance, JavaCatalog, JavaCatalogError};
 use crate::desktop::data::DataRoot;
 
-/// Desktop operations on the per-root Java catalog.
+const JAVA_LANE_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 #[derive(Clone)]
 pub enum JavaOperation {
     Startup,
@@ -61,12 +62,8 @@ impl EventPayload for JavaOperation {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, Duration::from_secs(30));
+const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, JAVA_LANE_TIMEOUT);
 
-/// Reads or edits the Java catalog without running owner code on the view executor.
-///
-/// Edits run in the root's lane and then publish `JavaRequestSettled`; the
-/// terminal slot is reserved before the write so a commit always settles.
 pub fn submit(
     data: impl Into<DataRoot>,
     events: &DesktopEvents,
@@ -96,8 +93,12 @@ impl JavaOperation {
     ) -> Result<JavaCatalog, JavaOperationError> {
         match self {
             Self::Refresh => return super::list(data).map_err(Into::into),
-            Self::Startup => return super::startup(data).map_err(Into::into),
-            Self::Discover => return super::discover(data).map_err(Into::into),
+            Self::Startup => {
+                return super::startup(data, &events.session_drivers()).map_err(Into::into);
+            }
+            Self::Discover => {
+                return super::discover(data, &events.session_drivers()).map_err(Into::into);
+            }
             Self::Add(path) => super::add(data, &path).map(|_| ()),
             Self::Remove(path) => super::remove(data, events, &path).map(|_| ()),
             Self::Prefer { major, path } => super::set_preferred(data, major, &path),

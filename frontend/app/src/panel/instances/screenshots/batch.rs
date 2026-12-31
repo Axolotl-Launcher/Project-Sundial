@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Freeze selections before opening an OS picker or a confirmation dialog.
 use super::{Screenshot, Screenshots, selection::Selection};
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::{
@@ -196,7 +195,6 @@ async fn save_zip(
 
 async fn recycle(events: &DesktopEvents, data: DataRoot, shots: &[Screenshot]) -> Outcome {
     let mut failed = 0;
-    // Await each writer settlement before submitting more work to the instance lane.
     for shot in shots {
         if let Err(error) = shot.recycle(events, data.clone()).await {
             tracing::warn!(%error, "Could not recycle screenshot");

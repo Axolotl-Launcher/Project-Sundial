@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Area analysis for a right-dragged rectangle: mineral counts and container loot search.
-
 mod minerals;
 mod results;
 mod search;
@@ -12,21 +10,17 @@ use super::{Mode, SeedMap, features};
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        Dimension, Feature, World,
+        Dimension, Feature, Marker, World,
         discovery::Rect,
         ores::{ORE_MIN_VERSION, OreKind},
     },
 };
 use axlauncher_ui::{AppContext, Context, Entity, EventEmitter, InputState, Task, Window};
 
-/// Mineral counting scans at most this many chunks, like the original.
 pub(super) const ORE_MAX_CHUNKS: i64 = 16_536;
-/// Loot search covers at most this many chunks.
 pub(super) const LOOT_MAX_CHUNKS: i64 = 262_144;
-/// The first release with the 1.18 world height.
 const TALL_WORLD_VERSION: i32 = 11800;
 
-/// Ores the mineral count offers; stone variants are not minerals.
 const MINERALS: [OreKind; 13] = [
     OreKind::Diamond,
     OreKind::Iron,
@@ -43,11 +37,12 @@ const MINERALS: [OreKind; 13] = [
     OreKind::NetherGold,
 ];
 
-/// Structures whose containers the loot search reads.
-const LOOT_STRUCTURES: [Feature; 15] = [
+const LOOT_STRUCTURES: [Feature; 17] = [
     Feature::Village,
     Feature::TrialChambers,
     Feature::Outpost,
+    Feature::Mansion,
+    Feature::TrailRuins,
     Feature::Shipwreck,
     Feature::AncientCity,
     Feature::RuinedPortal,
@@ -69,7 +64,6 @@ pub(super) enum AreaTab {
     Loot,
 }
 
-/// How the last run ended; `Running` keeps partial results on screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Status {
     #[default]
@@ -84,13 +78,12 @@ pub(super) enum Status {
 pub(super) struct Progress {
     pub done: f64,
     pub total: usize,
-    /// Loot search first finds structures, then reads their containers.
     pub discovering: bool,
 }
 
-/// What an analysis reads besides the area: world, offered ores and structures.
 #[derive(Clone)]
 pub(super) struct Scope {
+    pub packs: super::ActivePacks,
     pub root: DataRoot,
     pub world: World,
     pub minerals: Vec<OreKind>,
@@ -108,6 +101,7 @@ pub(super) struct Area {
 enum AnalysisAction {
     Close,
     Locate([i32; 2]),
+    Inspect(Marker, u32),
 }
 impl EventEmitter<AnalysisAction> for AreaPanel {}
 
@@ -119,6 +113,7 @@ pub(super) struct AreaPanel {
     min_y: Entity<InputState>,
     max_y: Entity<InputState>,
     query: Entity<InputState>,
+    scroll: axlauncher_ui::ListState,
     generation: u64,
     task: Option<Task<()>>,
     status: Status,
@@ -127,7 +122,6 @@ pub(super) struct AreaPanel {
     loot: Option<search::Tally>,
 }
 
-/// Chunks the rectangle touches.
 pub(super) fn chunk_count([min, max]: Rect) -> i64 {
     let span = |low: i32, high: i32| i64::from(high.div_euclid(16) - low.div_euclid(16) + 1);
     span(min[0], max[0]) * span(min[1], max[1])
@@ -142,11 +136,6 @@ fn heights(world: World) -> [i32; 2] {
 }
 
 impl SeedMap {
-    /// Whether the split shows a side pane: structure details or area analysis.
-    pub(super) fn side_open(&self) -> bool {
-        self.details.is_some() || self.area.panel.is_some()
-    }
-
     fn analysis_scope(&self, cx: &axlauncher_ui::App) -> Option<Scope> {
         let (root, world) = (self.root.clone()?, self.world?);
         let minerals = if world.version_code() >= ORE_MIN_VERSION {
@@ -164,6 +153,7 @@ impl SeedMap {
             .filter(|kind| LOOT_STRUCTURES.contains(kind) && self.feature_supported(*kind, cx))
             .collect();
         Some(Scope {
+            packs: self.packs.active.clone(),
             root,
             world,
             minerals,
@@ -172,7 +162,6 @@ impl SeedMap {
         })
     }
 
-    /// Opens the analysis pane for the selected rectangle.
     pub(super) fn open_analysis(
         &mut self,
         rect: Rect,
@@ -196,7 +185,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.area.panel.as_ref() != Some(panel) {
+        if self.area.panel.as_ref() != Some(panel) || self.details.is_some() {
             return;
         }
         match *action {
@@ -205,13 +194,12 @@ impl SeedMap {
                 cx.notify();
             }
             AnalysisAction::Locate(at) => self.locate_chest(at, window, cx),
+            AnalysisAction::Inspect(marker, id) => {
+                self.open_inspector(marker, Some(id), window, cx);
+                window.focus(&self.focus, cx);
+                cx.notify();
+            }
         }
-    }
-
-    /// Clears the selection and its pane when the world it analyzed changes.
-    pub(super) fn close_analysis(&mut self) {
-        self.area.selected = None;
-        self.area.panel = None;
     }
 
     pub(super) fn cancel_analysis(&self, cx: &mut Context<'_, Self>) {
@@ -221,13 +209,14 @@ impl SeedMap {
     }
 
     fn locate_chest(&mut self, at: [i32; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.remember_jump(self.dimension, at);
+        self.clear_selection();
         self.center_on(at, window, cx);
         self.pin = Some(at);
         self.pick = super::Pick::Point;
         cx.notify();
     }
 
-    /// Analysis reads structures and ores, so it closes outside structure and ore modes.
     pub(super) fn analysis_allowed(&self) -> bool {
         self.mode != Mode::Underground
     }
@@ -258,6 +247,7 @@ impl AreaPanel {
             min_y,
             max_y,
             query,
+            scroll: super::rows::state(),
             generation: 0,
             task: None,
             status: Status::Idle,
@@ -293,7 +283,6 @@ impl AreaPanel {
         chunk_count(self.rect) > self.max_chunks()
     }
 
-    /// The typed height range when both ends are integers inside the world.
     fn range(&self, cx: &axlauncher_ui::App) -> Option<[i32; 2]> {
         let read = |field: &Entity<InputState>| field.read(cx).value().trim().parse::<i32>().ok();
         let (low, high) = (read(&self.min_y)?, read(&self.max_y)?);
@@ -311,7 +300,6 @@ impl AreaPanel {
         }
     }
 
-    /// Cancels the active run and keeps the results received so far.
     fn cancel(&mut self, cx: &mut Context<'_, Self>) {
         if self.busy() {
             drop(self.task.take());
@@ -325,8 +313,8 @@ impl AreaPanel {
         self.task = Some(task);
     }
 
-    /// Starts a run and returns its generation; replies from older runs are dropped.
     fn begin(&mut self, total: usize, discovering: bool) -> u64 {
+        self.scroll.reset(1);
         self.generation += 1;
         self.status = Status::Running;
         self.progress = Progress {

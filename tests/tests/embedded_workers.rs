@@ -1,5 +1,3 @@
-//! Exercises the actual desktop executable, copied without its build tree.
-
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -8,8 +6,14 @@ use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
 use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
+#[path = "embedded_workers/data_packs.rs"]
+mod data_packs;
+#[path = "embedded_workers/discovery.rs"]
+mod discovery;
 #[path = "embedded_workers/jigsaw.rs"]
 mod jigsaw;
+#[path = "embedded_workers/landmarks.rs"]
+mod landmarks;
 #[path = "embedded_workers/log_files.rs"]
 mod log_files;
 #[path = "embedded_workers/native_minecraft.rs"]
@@ -140,13 +144,44 @@ fn assert_seed_map(fixture: &Fixture) {
         assert_eq!(tile.pixels.len(), (TILE_SIZE * TILE_SIZE * 4) as usize);
     }
     assert_seed_features(&renderer, &data);
+    discovery::strongholds(&renderer, &data);
+    discovery::nearby(&renderer, &data);
+    data_packs::verify(&data);
     assert_city_models(&renderer, &data);
     jigsaw::verify(&renderer, &data);
+    landmarks::verify(&renderer, &data);
     assert_loot_output_limits(&fixture.data);
+    assert_loot_batches(&fixture.data);
     assert_profiles(&renderer, &data);
     assert_underground(&renderer, &data);
     drop(renderer);
     fixture.wait_for_cleanup();
+}
+
+fn assert_loot_batches(data: &DataDir) {
+    use serde_json::{Value, json};
+    let worker = axlauncher_worker::seed_map::Renderer::acquire(0).unwrap();
+    let batch = |rolls: Vec<Value>| {
+        let request = json!({
+            "op": "loot_batch", "seed": "1", "version": 11404,
+            "dimension": 0, "rolls": rolls,
+        });
+        run(worker.call(data, request))
+    };
+    let roll = json!({"name": "chests/pillager_outpost", "loot_seed": "18446744073709551615"});
+    assert!(batch(vec![]).is_err());
+    assert!(batch(vec![roll.clone(); 65]).is_err());
+    for seed in ["", "1.0", "-1", "18446744073709551616"] {
+        let bad = json!({"name":"chests/pillager_outpost","loot_seed": seed});
+        assert!(batch(vec![roll.clone(), bad]).is_err());
+    }
+    let mut rows = vec![roll; 64];
+    rows[1] = json!({"name":"archaeology/trail_ruins_rare","loot_seed":"0"});
+    let result = batch(rows).unwrap();
+    assert_eq!(result.as_array().unwrap().len(), 64);
+    assert_eq!(result[0]["supported"], true);
+    assert_eq!(result[1]["supported"], false);
+    assert_eq!(result[0], result[63]);
 }
 
 fn assert_loot_output_limits(data: &DataDir) {
@@ -265,7 +300,6 @@ fn assert_city_models(
     }
 }
 
-/// Both city kinds list chests whose predicted loot holds items.
 fn assert_container_loot(
     renderer: &axlauncher_core::desktop::seed_map::Renderer,
     data: &axlauncher_core::desktop::data::DataRoot,
@@ -302,8 +336,8 @@ fn assert_profiles(
     }
     let modern = run(renderer.profile(data, "1.21.3")).unwrap();
     assert_eq!(modern.underground, [7, 3, 0]);
-    assert_ne!(modern.features[0] & Feature::Village as u32, 0);
-    assert_ne!(modern.features[1] & Feature::Fortress as u32, 0);
+    assert_ne!(modern.features[0] & Feature::Village.mask(), 0);
+    assert_ne!(modern.features[1] & Feature::Fortress.mask(), 0);
     assert!(modern.biomes.contains(&185) && modern.ores.contains(&0));
     let legacy = run(renderer.profile(data, "1.12.2")).unwrap();
     assert!(!legacy.biomes.contains(&185) && legacy.ores.is_empty());
@@ -313,7 +347,6 @@ fn assert_profiles(
     }
 }
 
-/// A modern Overworld chunk has caves, deepslate and ore candidates.
 fn assert_underground(
     renderer: &axlauncher_core::desktop::seed_map::Renderer,
     data: &axlauncher_core::desktop::data::DataRoot,

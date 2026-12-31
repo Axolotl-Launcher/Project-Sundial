@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ore candidates on the canvas, their hit testing, popup details and status chip.
-
 use super::ores::{Hit, ORE_MAX_SCALE, label_key};
 use crate::i18n::tr;
 use crate::seed_map::{
@@ -16,13 +14,11 @@ use axlauncher_ui::{
     div, fill, outline, point, px, quiet_checkbox, rgb, rgba, size, v_flex,
 };
 
-/// Candidates outside the view by more than this are skipped.
 const CULL: f32 = 20.;
 const FALLBACK_FILL: u32 = 0xB6B7BA;
 const STROKE: u32 = 0x0F1214D1;
 const SELECTED_STROKE: u32 = 0xFFFFFF;
 
-/// Side of a candidate square: about one block when zoomed in, never under 10 px.
 fn marker_side(scale: f64, selected: bool) -> f32 {
     let base = (1.2 / scale).clamp(10., 18.) as f32;
     (base + if selected { 4. } else { 0. }) * icon_scale(scale)
@@ -31,7 +27,7 @@ fn marker_side(scale: f64, selected: bool) -> f32 {
 impl SeedMap {
     fn selected_ore(&self) -> Option<Hit> {
         match self.pick {
-            Pick::Ore(hit) => Some(hit),
+            Pick::Ore(hit) if self.pin == Some([hit.at[0], hit.at[2]]) => Some(hit),
             _ => None,
         }
     }
@@ -83,7 +79,6 @@ impl SeedMap {
         }
     }
 
-    /// The candidate square under the pointer, nearest first.
     pub(in crate::seed_map) fn ore_at(&self, at: Point<Pixels>) -> Option<Hit> {
         if self.mode != Mode::Ores || self.camera.scale > ORE_MAX_SCALE {
             return None;
@@ -109,7 +104,6 @@ impl SeedMap {
         tr(cx, label_key(hit.kind)).to_owned()
     }
 
-    /// The candidate notice and the Y span the prediction covers.
     pub(in crate::seed_map) fn ore_details(&self, hit: Hit, cx: &Context<'_, Self>) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let y = hit.at[1].to_string();

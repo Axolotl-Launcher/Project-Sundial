@@ -1,5 +1,3 @@
-//! Resolved launcher directories, managed file locations and their locks.
-
 #![forbid(unsafe_code)]
 
 mod documents;

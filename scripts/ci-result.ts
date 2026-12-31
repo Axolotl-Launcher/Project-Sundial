@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Aggregates required CI job results and tolerates one missing Desktop Rust OS
-// once the other two operating systems pass.
 
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";

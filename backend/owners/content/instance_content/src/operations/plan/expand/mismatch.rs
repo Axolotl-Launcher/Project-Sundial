@@ -7,7 +7,6 @@ use crate::operations::CandidateError;
 use axlauncher_spi::{curseforge as cf, modrinth as mr};
 
 impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
-    /// Only probe the game without a loader once all compatible sources have failed.
     pub(super) async fn mismatch(&self, project: &ProjectRef) -> UnresolvedReason {
         match has_game_version(
             self.modrinth,

@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use crate::{Cache, CacheRow, ContentPath, FileStamp, Sha1};
 
-/// The stat and optional toggle counterpart reported by the inventory owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanFile {
     path: ContentPath,
@@ -29,12 +28,10 @@ impl ScanFile {
         }
     }
 
-    /// The instance-relative path reported by the scan.
     pub fn path(&self) -> &ContentPath {
         &self.path
     }
 
-    /// The reusable hash for this exact path and stamp in the last inventory.
     pub fn cached_hash(&self, cache: &Cache) -> Option<Sha1> {
         let row = cache.get(&self.path)?;
         if !reusable(cache, self, row) {
@@ -47,7 +44,6 @@ impl ScanFile {
         self.size
     }
 
-    /// Whether the last inventory still describes this path and its metadata.
     pub fn matches_cache(&self, cache: &Cache) -> bool {
         cache
             .get(&self.path)
@@ -61,7 +57,6 @@ impl ScanFile {
         })
     }
 
-    /// The path and stat needed to read a queued file.
     pub fn into_parts(self) -> (ContentPath, u64, Option<FileStamp>) {
         let stamp = self.stamp();
         (self.path, self.size, stamp)
@@ -88,7 +83,6 @@ impl ScanFile {
     }
 }
 
-/// The files that can keep their hash, need hashing, or have disappeared.
 #[derive(Debug, Default)]
 pub struct SyncPlan {
     pub reused: BTreeMap<ContentPath, CacheRow>,
@@ -96,7 +90,6 @@ pub struct SyncPlan {
     pub vanished: Vec<ContentPath>,
 }
 
-/// A stat-only reconciliation of the last cache with the current inventory.
 pub fn plan(cache: &Cache, files: impl IntoIterator<Item = ScanFile>) -> SyncPlan {
     let mut files: BTreeMap<_, _> = files
         .into_iter()

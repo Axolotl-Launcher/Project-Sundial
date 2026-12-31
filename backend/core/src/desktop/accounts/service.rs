@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The desktop account facade and its committed observations.
-
 use std::sync::Arc;
 use std::{fmt, num::NonZeroU16};
 
@@ -32,12 +30,10 @@ pub use axlauncher_accounts::model::{
 };
 pub use axlauncher_network_spi::ServiceHost as SignInProxy;
 
-/// Local launch identity for diagnostics; never contains a live access token.
 #[derive(Clone)]
 #[cfg(feature = "dev-tools")]
 pub struct PreviewSession(pub(super) axlauncher_launch::plan::Session);
 
-/// The account service committed a mutation before reading its next snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountCommitted(AccountCommit);
 
@@ -78,7 +74,6 @@ impl From<ReserveError> for AccountRequestError {
     }
 }
 
-/// One desktop handle to the account service for the current OS user.
 pub struct DesktopAccounts {
     client: Client,
     events: DesktopEvents,
@@ -86,7 +81,6 @@ pub struct DesktopAccounts {
     session: Uuid,
 }
 
-/// User accounts remain available when game storage fails to load.
 pub fn for_user(events: &DesktopEvents) -> Result<Arc<DesktopAccounts>, String> {
     if !crate::desktop::system_access::enabled() {
         return Err("User account storage is disabled in this process.".into());
@@ -95,7 +89,7 @@ pub fn for_user(events: &DesktopEvents) -> Result<Arc<DesktopAccounts>, String> 
     Ok(for_root(data, events))
 }
 
-/// A fresh handle keeps its session identity even across service restarts.
+// no-trace: constructs the account service and its shutdown hook; account operations trace themselves.
 pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<DesktopAccounts> {
     let data = data.into().0;
     let data = if data.account_home().is_none() && !crate::desktop::system_access::enabled() {
@@ -108,7 +102,7 @@ pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<Deskto
         client: Client::new(
             data,
             events.account_runtime(),
-            axlauncher_worker::dns_resolution,
+            crate::desktop::name_resolution::current,
         ),
         events: events.clone(),
         root,

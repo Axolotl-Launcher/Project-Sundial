@@ -7,7 +7,6 @@ enum Phase {
     Finalizing,
 }
 
-/// Arbitrates cancellation and entry to finalization for one command.
 #[derive(Clone)]
 pub struct Cancellation(watch::Sender<Phase>);
 
@@ -50,7 +49,6 @@ fn transition(phase: &mut Phase, next: Phase) -> bool {
     true
 }
 
-/// Supplies cooperative cancellation and a pipeline-owned progress callback.
 pub struct CommandContext<P> {
     pub(crate) cancellation: Cancellation,
     pub(crate) progress: watch::Sender<Option<P>>,

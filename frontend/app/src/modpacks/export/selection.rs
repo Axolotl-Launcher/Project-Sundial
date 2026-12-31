@@ -1,16 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Which snapshot files one export writes: whole groups plus hand-made changes.
-
 use std::collections::BTreeSet;
 
 use axlauncher_core::desktop::modpacks::{ExportCandidate, ModpackExportSnapshot};
 
-/// Whole groups plus the files the user changed by hand.
-///
-/// Hand-made changes survive later group changes, so clearing a category and
-/// selecting it again keeps a file the user excluded on the files step.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExportDraft {
     groups: BTreeSet<usize>,
@@ -19,7 +13,6 @@ pub(crate) struct ExportDraft {
 }
 
 impl ExportDraft {
-    /// Starts from the groups whose category is selected by default.
     pub(crate) fn new(snapshot: &ModpackExportSnapshot) -> Self {
         let groups = snapshot
             .groups
@@ -54,7 +47,6 @@ impl ExportDraft {
         }
     }
 
-    /// Selects or clears files by hand.
     pub(crate) fn set_files<'a>(
         &mut self,
         files: impl IntoIterator<Item = &'a ExportCandidate>,
@@ -81,7 +73,6 @@ impl ExportDraft {
         }
     }
 
-    /// Drops hand-made changes and returns to the group selection.
     pub(crate) fn restore(&mut self) {
         self.included.clear();
         self.excluded.clear();
@@ -91,7 +82,6 @@ impl ExportDraft {
         !self.included.is_empty() || !self.excluded.is_empty()
     }
 
-    /// The selected files of a snapshot, by instance-relative name.
     pub(crate) fn selected_paths(&self, files: &[ExportCandidate]) -> Vec<String> {
         files
             .iter()
@@ -107,7 +97,6 @@ impl ExportDraft {
     }
 }
 
-/// How much of a set of files one selection covers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Tally {
     pub(crate) selected: usize,
@@ -137,14 +126,12 @@ impl Tally {
     }
 }
 
-/// One row of a folder listing.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum FolderEntry<'a> {
     Folder { name: &'a str, path: String },
     File(&'a ExportCandidate),
 }
 
-/// The direct children of one folder, folders first, both sorted by name.
 pub(crate) fn folder_entries<'a>(
     files: &'a [ExportCandidate],
     folder: &str,
@@ -174,7 +161,6 @@ pub(crate) fn folder_entries<'a>(
     listing
 }
 
-/// Every file below a folder. The empty folder is the instance root.
 pub(crate) fn files_below<'a>(
     files: &'a [ExportCandidate],
     folder: &'a str,
@@ -184,7 +170,6 @@ pub(crate) fn files_below<'a>(
         .filter(move |file| folder.is_empty() || below(&file.path, folder))
 }
 
-/// The files whose path contains every word of a query, ignoring case.
 pub(crate) fn search<'a>(
     files: &'a [ExportCandidate],
     query: &'a str,
@@ -210,7 +195,6 @@ fn relative<'a>(path: &'a str, folder: &str) -> &'a str {
         .unwrap_or(path)
 }
 
-/// A child path below a folder. The empty folder is the instance root.
 pub(super) fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_owned()

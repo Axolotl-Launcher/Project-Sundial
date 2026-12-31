@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Separates the single task owner from cloneable handles for concurrent work.
-
 use std::sync::Arc;
 
 use axlauncher_download_spi::PackOrigins;
@@ -105,6 +103,10 @@ impl Drop for TaskOwner {
 }
 
 impl TaskStages {
+    pub(in crate::desktop) fn drivers(&self) -> &super::composition::DesktopDrivers {
+        &self.inner.drivers
+    }
+
     pub(in crate::desktop) fn id(&self) -> TaskId {
         self.id
     }
@@ -220,22 +222,30 @@ impl StageHandle {
         }
     }
 
+    // no-trace: builds a stage downloader bound to task progress and cancellation.
     pub fn downloader(&self, options: &DownloadOptions) -> StageDownloader {
-        StageDownloader::new(minecraft(options), self.progress())
-            .with_cancellation(self.task.cancellation())
+        StageDownloader::new(
+            minecraft(options, self.task.inner.drivers.clone()),
+            self.progress(),
+        )
+        .with_cancellation(self.task.cancellation())
     }
 
     pub(in crate::desktop) fn room_downloader(&self) -> StageDownloader {
         use super::download_transport::{Downloads, Route};
-        StageDownloader::new(Downloads::new(Route::RoomHelper), self.progress())
-            .with_cancellation(self.task.cancellation())
+        StageDownloader::new(
+            Downloads::new(Route::RoomHelper, self.task.inner.drivers.clone()),
+            self.progress(),
+        )
+        .with_cancellation(self.task.cancellation())
     }
 
+    // no-trace: builds a pack downloader bound to task progress and cancellation.
     pub fn pack_downloader(&self, origins: PackOrigins) -> StageDownloader {
+        use super::download_transport::{Downloads, Route};
+        let drivers = &self.task.inner.drivers;
         StageDownloader::new(
-            super::download_transport::Downloads::new(super::download_transport::Route::pack(
-                origins,
-            )),
+            Downloads::new(Route::pack(origins, drivers), drivers.clone()),
             self.progress(),
         )
         .with_cancellation(self.task.cancellation())

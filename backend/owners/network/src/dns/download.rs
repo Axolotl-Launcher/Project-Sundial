@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Address selection for direct connections to the public content CDNs.
-
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,11 +18,14 @@ use tokio_rustls::TlsConnector;
 use super::{Answer, DohResolver, MIN_CACHE_TTL, Name, RecordType, Resolver, system_addresses};
 use crate::{download_cap_active, mirrors::content_host};
 
-// Don't wait for a stalled provider after another has supplied usable addresses.
+const SAMPLE_WINDOW: std::time::Duration = Duration::from_millis(200);
+const RATE_MIN_WINDOW: std::time::Duration = Duration::from_millis(10);
+const HANDSHAKE_CONCURRENCY: usize = 16;
+
 const ANSWER_GRACE: Duration = Duration::from_millis(500);
 const HANDSHAKE_BUDGET: Duration = Duration::from_millis(1500);
 const TRIAL_INTERVAL: Duration = Duration::from_secs(2);
-static HANDSHAKES: Semaphore = Semaphore::const_new(16);
+static HANDSHAKES: Semaphore = Semaphore::const_new(HANDSHAKE_CONCURRENCY);
 
 type Slot = Arc<AsyncMutex<Option<Arc<Routes>>>>;
 
@@ -153,7 +154,6 @@ async fn collect(queries: impl futures::Stream<Item = Option<Answer>>) -> Option
     (!addresses.is_empty()).then_some(Answer { addresses, ttl })
 }
 
-// A TUN proxy can accept TCP locally before it has connected to the CDN.
 async fn first_handshake(host: &str, addresses: &[SocketAddr]) -> Option<usize> {
     let name = ServerName::try_from(host.to_owned()).ok()?;
     let tls = crate::tls::handshake_config().ok()?;
@@ -217,7 +217,6 @@ impl History {
 
     fn rank(&mut self, addresses: &mut [SocketAddr]) {
         self.connections += 1;
-        // A failed body ranks below unmeasured peers. Stable ties keep the TLS winner first.
         let rate = |addr: &SocketAddr| {
             self.rates
                 .get(&addr.ip())
@@ -225,7 +224,6 @@ impl History {
                 .unwrap_or(f64::MIN_POSITIVE)
         };
         addresses.sort_by(|a, b| rate(b).total_cmp(&rate(a)));
-        // The first batch of ranges can open before any body has produced a rate.
         if (self.connections < 4 && self.rates.is_empty())
             || self
                 .last_trial
@@ -302,7 +300,7 @@ impl Sample {
             Ok(None) => return self.finish(),
             Err(_) => return self.routes.record(self.peer, 0.),
         }
-        if self.bytes >= 256 * 1024 && self.started.elapsed() >= Duration::from_millis(200) {
+        if self.bytes >= 256 * 1024 && self.started.elapsed() >= SAMPLE_WINDOW {
             self.finish();
             self.started = Instant::now();
             self.bytes = 0;
@@ -311,7 +309,7 @@ impl Sample {
 
     fn finish(&self) {
         let elapsed = self.started.elapsed();
-        if self.bytes >= 128 * 1024 && elapsed >= Duration::from_millis(10) {
+        if self.bytes >= 128 * 1024 && elapsed >= RATE_MIN_WINDOW {
             self.routes
                 .record(self.peer, self.bytes as f64 / elapsed.as_secs_f64());
         }

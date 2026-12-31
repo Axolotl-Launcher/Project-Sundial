@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ore toggles, the checklist with its Y range, map candidates and the popup details.
-
 use super::ores::{Hit, definition, label_key, y_range};
 use crate::i18n::tr;
 use crate::seed_map::SeedMap;
@@ -18,7 +16,6 @@ const TOGGLE_SIDE: f32 = 40.;
 const NAMED_TOGGLE: f32 = 128.;
 const TOGGLE_ICON: f32 = 24.;
 
-/// The two Y sliders and the range they were built for.
 pub(in crate::seed_map) struct RangeSliders {
     bounds: [i32; 2],
     min: Entity<SliderState>,
@@ -42,7 +39,6 @@ fn toggle_key(entry: &mut SeedEntry, key: [i32; 4]) {
 }
 
 impl SeedMap {
-    /// Selects the first available ore when none of the current dimension's ores is selected.
     pub(super) fn ensure_ore_selection(&mut self, cx: &axlauncher_ui::App) {
         let available = self.available_ores(cx);
         self.filter.ensure_selection(&available);
@@ -63,7 +59,6 @@ impl SeedMap {
         self.refresh(cx);
     }
 
-    /// Select all, clear, or restore the default diamond selection.
     pub(in crate::seed_map) fn bulk_ores(&mut self, action: u8, cx: &mut Context<'_, Self>) {
         let available = self.available_ores(cx);
         self.filter.bulk(action, available);
@@ -154,7 +149,6 @@ impl SeedMap {
             .into_any_element()
     }
 
-    /// Rebuilds the sliders when the selected ores change the reachable Y span.
     pub(in crate::seed_map) fn sync_range_sliders(
         &mut self,
         window: &mut Window,
@@ -200,7 +194,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// Pushes a clamped range back so one thumb cannot pass the other.
     fn pin_slider_values(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [low, high] = self.filter.y_bounds(&self.available_ores(cx));
         let Some(sliders) = &self.ore_sliders else {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared sections in project previews and full pages.
-
 use crate::i18n::tr;
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::{
@@ -14,6 +12,8 @@ use axlauncher_ui::{
     drawer_section, h_flex, prelude::*, px, skeleton_block, skeleton_group, skeleton_line, v_flex,
 };
 use std::rc::Rc;
+
+const PROJECT_LOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
 
 mod dependencies;
 mod packs;
@@ -178,10 +178,7 @@ fn request<V: 'static, T: Send + 'static>(
     receive: impl FnOnce(&mut V, T) + 'static,
 ) -> Task<()> {
     cx.spawn(async move |view, cx| {
-        // Skip projects the user passes over while moving through search results.
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(200))
-            .await;
+        cx.background_executor().timer(PROJECT_LOAD_DELAY).await;
         let result = cx.background_spawn(async move { load() }).await;
         if view
             .update(cx, |view, cx| {

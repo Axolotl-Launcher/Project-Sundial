@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stable source ordering with bounded exploration per route and object class.
 use crate::health::Book;
 use axlauncher_network_spi::{DownloadCandidate as Candidate, Gate, Role, Tier};
 use std::collections::HashMap;
@@ -9,6 +8,8 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tokio::time::Instant;
 use url::{Origin, Url};
+
+const EXPLORE_INTERVAL: std::time::Duration = Duration::from_secs(30);
 
 #[derive(Debug, Default)]
 pub(super) struct Ranking(Mutex<HashMap<(Origin, bool), Leader>>);
@@ -67,7 +68,7 @@ impl Ranking {
         }
         leader.origin = items[0].origin.clone();
         if explore
-            && now.duration_since(leader.explored) >= Duration::from_secs(30)
+            && now.duration_since(leader.explored) >= EXPLORE_INTERVAL
             && let Some(i) = items
                 .iter()
                 .position(|r| r.origin != leader.origin && priority(r) == priority(&items[0]))

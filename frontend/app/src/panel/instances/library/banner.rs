@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared instance artwork, launch controls and directory shortcuts.
 use super::{Instance, RootView};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::InstanceArt;
@@ -57,11 +56,11 @@ impl RootView {
         let amount = transition(
             key,
             f32::from(loaded),
-            Transition::new(std::time::Duration::from_millis(220)),
+            Transition::new(axlauncher_ui::motion::ENTER_DURATION),
             window,
             cx,
         );
-        (loaded && amount < 1. && !cx.reduce_motion())
+        (loaded && amount < 1. && !axlauncher_ui::mode::reduced_motion(cx))
             .then(|| (super::artwork_cache::Artwork::fallback(entry), 1. - amount))
     }
 
@@ -73,7 +72,6 @@ impl RootView {
         self.library.art.track(tile, entry, InstanceArt::Cover)
     }
 
-    /// The instance's icon tile, or its initials when it has no icon.
     pub(in crate::panel) fn instance_icon(
         &self,
         entry: &Instance,

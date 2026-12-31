@@ -9,7 +9,6 @@ use axlauncher_core::desktop::content_catalog::SkipReason;
 use axlauncher_core::desktop::events::DesktopLifecycle;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-// Count submissions without polling a live catalog request.
 struct CatalogSubmissions(Rc<Cell<usize>>);
 
 impl futures::task::LocalSpawn for CatalogSubmissions {
@@ -100,7 +99,7 @@ fn list_loading_rows_slide_with_the_kind_then_fade_in_place() -> gpui::Result<()
         });
     });
     let (start, top, alpha) = loading_row(&mut window).expect("full-width list skeleton");
-    assert_eq!(start, window.update(|w, _| PageLayout::new(w).inset()));
+    assert_eq!(start, window.update(|w, cx| PageLayout::new(w, cx).inset()));
     assert_eq!(alpha, 1.);
     #[cfg(debug_assertions)]
     assert_inline_status(&mut window, top);
@@ -152,7 +151,7 @@ fn assert_inline_status(window: &mut VisualTestContext, top: gpui::Pixels) {
 fn loading_row(window: &mut VisualTestContext) -> Option<(gpui::Pixels, gpui::Pixels, f32)> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let width = window.viewport_size().width - PageLayout::new(window).inset() * 2.;
+        let width = window.viewport_size().width - PageLayout::new(window, cx).inset() * 2.;
         window.painted_quads().into_iter().find_map(|quad| {
             let bounds = quad.bounds.map(|p| px(p.as_f32() / window.scale_factor()));
             let alpha = quad.background.as_solid()?.a;
@@ -286,7 +285,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
     assert!(bound("catalog-mode").is_none());
     assert!(bound("catalog-sort").is_some());
     assert!(target.bottom() < layout.top());
-    assert!(target.right() <= window.viewport_size().width - PageLayout::new(window).inset());
+    assert!(target.right() <= window.viewport_size().width - PageLayout::new(window, cx).inset());
     for kind in [
         "modpack",
         "mod",
@@ -296,10 +295,9 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
         "more",
     ] {
         let kind = bound(&format!("catalog-kind-{kind}")).unwrap();
-        assert!(kind.right() <= window.viewport_size().width - PageLayout::new(window).inset());
+        assert!(kind.right() <= window.viewport_size().width - PageLayout::new(window, cx).inset());
         assert!(kind.bottom() <= target.top());
     }
-    // Without an instance there is nothing to install, so no capsule.
     assert!(bound("content-cart-review-pending").is_none());
     assert!(bound("modpack-panel-install").is_none());
 }

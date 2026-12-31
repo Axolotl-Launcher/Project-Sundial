@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Text and search input presentations for the launcher.
-
 use gpui_kit::base::LogicalStyledExt;
 
 use crate::{
@@ -10,7 +8,6 @@ use crate::{
     ParentElement, Sizable, Styled, div, px, rgb, tokens,
 };
 
-/// Builds a recessed single-line field around an existing editor state.
 pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> Input {
     let fill = Palette::current(cx).colors().recessed();
     Styled::h(Input::new(state).disabled(disabled), tokens::CONTROL_HEIGHT)
@@ -24,7 +21,6 @@ pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> Input
         .bg(if disabled { fill.opacity(0.5) } else { fill })
 }
 
-/// Builds a search field with a leading search icon and the toolbar or compact height.
 pub fn search_input(state: &Entity<InputState>, compact: bool, disabled: bool, cx: &App) -> Input {
     let (height, text, icon) = if compact {
         (
@@ -48,7 +44,6 @@ pub fn search_input(state: &Entity<InputState>, compact: bool, disabled: bool, c
         )
 }
 
-/// Builds the recessed search field shared by choice popups.
 pub(crate) fn menu_search_box(
     id: &'static str,
     state: &Entity<InputState>,

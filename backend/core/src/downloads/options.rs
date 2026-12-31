@@ -1,30 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop transfer routes and metadata network configuration.
-
-use std::sync::{Mutex, PoisonError};
-
-use axlauncher_network::{
-    DnsResolution, MirrorHosts, MirrorPreference, MirrorSettings, ReqwestNetwork,
-};
+use axlauncher_network::{MirrorHosts, MirrorPreference, MirrorSettings, ReqwestNetwork};
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_state::SourcePreference;
 
 use axlauncher_network::health::{ALIYUN, BMCLAPI, MCIM};
 
-/// The provider for the current routes, reused so metadata keeps warm connections.
-///
-/// A settings change produces a different key, so the next request rebuilds it.
-static NETWORK: Mutex<Option<CachedNetwork>> = Mutex::new(None);
+use super::composition::DesktopDrivers;
 
-struct CachedNetwork {
-    mirrors: MirrorSettings,
-    dns: DnsResolution,
-    network: ReqwestNetwork,
-}
-
-/// Provider routes used by desktop downloads and metadata.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DownloadOptions {
     mirrors: MirrorSettings,
@@ -55,23 +39,11 @@ impl DownloadOptions {
         self.mirrors.clone()
     }
 
-    pub(in crate::desktop) fn network(&self) -> Result<ReqwestNetwork, String> {
-        let dns = axlauncher_worker::dns_resolution();
-        let mut cached = NETWORK.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(cached) = cached
-            .as_ref()
-            .filter(|cached| cached.dns == dns && cached.mirrors == self.mirrors)
-        {
-            return Ok(cached.network.clone());
-        }
-        let network = ReqwestNetwork::desktop_with_mirrors(self.mirrors.clone(), dns)
-            .map_err(|error| error.to_string())?;
-        *cached = Some(CachedNetwork {
-            mirrors: self.mirrors.clone(),
-            dns,
-            network: network.clone(),
-        });
-        Ok(network)
+    pub(in crate::desktop) fn network(
+        &self,
+        drivers: &DesktopDrivers,
+    ) -> Result<ReqwestNetwork, String> {
+        drivers.network(&self.mirrors, drivers.dns())
     }
 }
 

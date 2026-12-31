@@ -9,7 +9,7 @@ use super::{
 };
 
 impl InstallTarget {
-    /// Shared installations exclude isolated runtimes and unsupported loaders.
+    // no-trace: projects a game into an install target; installation owns the operation span.
     pub fn for_game(game: &super::Game) -> Option<Self> {
         if game.is_runtime_isolated() {
             return None;
@@ -20,7 +20,7 @@ impl InstallTarget {
         }
         let loader = game.loader.as_ref()?;
         let kind = super::LoaderKind::parse(&loader.kind)?;
-        if !axlauncher_loader::supported_kinds().any(|supported| supported == kind) {
+        if !crate::desktop::loader_support::loader_availability(kind).is_available() {
             return None;
         }
         let version = loader
@@ -72,8 +72,7 @@ pub(in crate::desktop) fn prepare_shared(
     metrics.counter(metric::INSTALL_STARTED).inc();
     let command = session::Command::new(
         target.0,
-        options.mirrors(),
-        axlauncher_worker::dns_resolution(),
+        options.network(task.drivers())?,
         axlauncher_download_spi::DEFAULT_CONCURRENCY,
         java::install_snapshot(data),
     )

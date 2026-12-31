@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Transfer the open caption between cards while each thumbnail keeps its own zoom.
 use axlauncher_ui::{
     ActiveTheme, App, Entity, Pixels, Point, WeakEntity, Window, WindowExt,
     kit::base::{MotionStatus, ReducedMotion, Transition, TransitionState, transition},
@@ -16,7 +15,6 @@ use std::{
 const HOVER_DELAY: Duration = Duration::from_millis(500);
 const GAP_GRACE: Duration = Duration::from_millis(100);
 
-// A virtualized card can disappear without a pointer exit.
 #[derive(Clone, Default)]
 pub(super) struct HoverPreview(Rc<RefCell<Option<Preview>>>);
 
@@ -160,7 +158,6 @@ impl Slide {
 impl Hover {
     fn change(&mut self, over: bool, previous: Option<Self>) {
         if let Some(previous) = previous {
-            // Reuse the live transitions so a reversal starts at the current position.
             *self = previous;
             self.slide.start();
         }
@@ -190,7 +187,6 @@ impl Hover {
         };
         let target = f32::from(over);
         let amount = self.growth.sample(target, timing.clone(), window, cx).value;
-        // Image zoom stays keyed to each cell even as the caption changes hands.
         let timing = if held {
             Transition::new(motion::SWAP_DURATION)
         } else {
@@ -200,7 +196,7 @@ impl Hover {
         if (amount > 0. || zoom > 0.) && window.has_active_dialog(cx) {
             return (0., 0.);
         }
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             return (f32::from(amount > 0.), 0.);
         }
         (amount, zoom)

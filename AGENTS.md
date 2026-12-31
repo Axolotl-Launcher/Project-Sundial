@@ -32,6 +32,13 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   Core independent of UI, and platform entry points thin. Only the owner accesses
   its resource directly. [Boundary changes](.agents/docs/crates.md#proposing-a-boundary-change)
   concern ownership and access rights. Ordinary cross-crate calls need no approval.
+  Call OS operations only through the loaded OS shell module's re-exports, and
+  lift reusable capabilities and shared assets into the shared layer instead of
+  duplicating them or borrowing across features.
+  Read the performance or balanced mode through one shared mode-aware API, keep
+  the balanced-mode branch for every mode-dependent behavior, and route motion
+  through the explicit reduced or standard preference, which the performance
+  mode forces to reduced.
 - When changing business behavior, update the
   [CRUD feature inventory](.github/docs/feature-inventory.md) in the same change.
   Keep the affected module's operations, one-sentence descriptions, implementation
@@ -42,6 +49,33 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Resolve [managed paths](.agents/docs/filesystem-paths.md) through Storage. Keep
   [launcher data](.agents/docs/minecraft-instance-layouts.md#policy-limits) separate
   from foreign installations. [Modpack archives](.agents/docs/modpack.md) are distribution inputs.
+- Declare every tunable value as a named constant and register it in the
+  [parameter registry](config/parameters.toml). Follow
+  [tunable parameters](.agents/docs/configuration.md); `pnpm config:check` enforces it.
+- Register every desktop service, module, and lifecycle hook in the
+  [lifecycle registry](config/lifecycle.toml). Follow the
+  [desktop lifecycle checklist](.agents/docs/lifecycle.md); `pnpm lifecycle:check` enforces it.
+- Follow the [special development standard](.agents/docs/development-standard.md)
+  for every implementation PR. Confirm the checklists in
+  `.agents/docs/development-standard.md` item by item, with a reason for any
+  item that does not apply, including required hooks, bounded waits, parameter
+  registration, full-chain instrumentation and attribute rules, redaction,
+  on-demand residency, whitelisted resident pages with destruction timers,
+  dependency-change evaluation, cancellation safety and blocking-task
+  cancellation, error handling, removal, persistence, migration immutability
+  and companion files, settings layering and row records, security boundaries,
+  brand isolation and deep links, tests, evidence and mutation verification,
+  delivery and review discipline, compatibility branches, hot-path performance,
+  UI consistency and Product Copy, cache cleanup, content-addressed
+  verification and disk I/O reuse, unsafe memory pointer validation, OS shell
+  re-exports and shared-layer reuse, shared foundation assets, performance and
+  balanced modes behind one mode-aware API, the explicit motion preference
+  linked to the performance mode, failure boundary tests for every problem
+  encountered with deferred remediation tracked rather than left as an
+  unrecorded risk, Yoda conditions with the variable on the left and the
+  constant on the right, language, runtime, database, and operating-system
+  pitfalls, and code comment prohibition with positive and negative behavior
+  tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
@@ -58,6 +92,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Validate external input at the boundary. Trust invariants established by types
   and constructors. Recheck mutable facts when they can change between steps,
   such as the active instance or a file about to be replaced.
+- Write comparisons with the variable or computed expression on the left and the
+  constant on the right (`value == 0`, never `0 == value`); a constant-first Yoda
+  condition fails ESLint `yoda` for scripts and is rejected in review for Rust.
 - Prefer early returns and direct expressions. Use `?` for fallible Rust calls.
   Handle unexpected errors explicitly. Avoid speculative retries, duplicate guards,
   silent `let _ =` error drops and panics. Show actionable failures to the user.
@@ -65,6 +102,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Use types to express invariants and tests to protect observable behavior.
   Prefer real implementations where practical. Add enforcement for recurring
   constraints only when violations can be detected reliably. Explain lint exceptions.
+- Check the [review lessons](.agents/docs/review-lessons.md) for the rules that
+  touch your change before requesting review, and cite the `P-xx` rule
+  identifier when a review finding repeats one of them.
 - Remove obsolete Axolotl paths. For required historical upstream formats and
   active schema transitions, mark production branches with `#[compat(reason = "...", remove_when = "...")]`.
   For fields, variants or match arms use `#[compat_scope]` above the enclosing item's derives.
@@ -72,8 +112,16 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
-  [500-line code limit](scripts/check-file-length.ts). Keep names readable and
-  [comments](tests/tests/policy/comment_policy.rs) focused on non-obvious reasons.
+  [500-line code limit](scripts/check-file-length.ts). Program code contains no
+  comments except mandatory SPDX headers and machine-readable directives
+  required by the build or a checker. This includes `// no-trace: <reason>` with
+  a concrete reason where the instrumentation checker requires an exemption.
+  Express intent through names, types, and structure, and record rationale in
+  commits, PRs, or documentation. Protect behavior with independent positive and
+  negative tests instead of comments. The
+  [comment policy test](tests/tests/policy/comment_policy.rs) enforces this
+  rule. See the Code comments and tests checklist in
+  `.agents/docs/development-standard.md` and P-22 in `.agents/docs/review-lessons.md`.
 - Write scripts in strippable TypeScript. Prefer `const`, inference and precise
   types over `any`. Catch errors where you can recover or add useful context.
   Keep credentials, local machine paths and logs out of the repository.
@@ -109,7 +157,10 @@ baseline updates in a shared checkout.
   parentheses when useful and `!` before `:` for a breaking change. Include
   `Signed-off-by` and `Assisted-by` per the
   [commit conventions](CONTRIBUTING.md#commit-conventions). Reserve co-author,
-  review and test credit for actual human work.
+  review and test credit for actual human work. Explain why in the body, stage
+  by explicit path, confirm the commit file list with `git show --name-only HEAD`,
+  push only from a clean tree with the gates passing, and report the
+  `remote SHA` read-back after pushing.
 - For PRs, use the same Conventional Commit subject as the title, without a
   GitHub `(#N)` suffix or trailing punctuation; squash merges reuse it on `main`.
   Prefix a clear single-crate scope in parentheses. End with `Release Notes:`

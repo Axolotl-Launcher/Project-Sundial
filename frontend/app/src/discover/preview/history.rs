@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Related projects share the catalog origin and restore the invoking drawer or page.
-
 use super::{
     Discover, DiscoverEvent, Output, ProjectOutput, ProjectSummary, ProjectTab, Provider,
     preview::{PreviewDetails, PreviewOrigin, ProjectOrigin},
@@ -10,7 +8,6 @@ use super::{
 use crate::discover::sidebar::Open;
 use axlauncher_ui::{App, Context, ScrollAnchor, ScrollHandle, Window};
 
-/// Keep the catalog state independent of where the project was opened.
 pub(super) struct Stash {
     pub(super) output: Option<Output>,
     error: Option<String>,
@@ -51,7 +48,6 @@ impl Discover {
         }
     }
 
-    /// The projects in result order, including results kept aside by a full page.
     pub(super) fn result_projects(&self) -> &[ProjectSummary] {
         let output = self
             .stashed
@@ -64,7 +60,6 @@ impl Discover {
         }
     }
 
-    /// The previewed project's place in the results, by identity.
     pub(super) fn preview_position(&self) -> Option<usize> {
         let preview = self.preview.as_ref()?;
         self.result_projects()
@@ -72,7 +67,6 @@ impl Discover {
             .position(|project| preview.origin.is(project))
     }
 
-    /// Moves the preview to an adjacent result without closing the drawer.
     pub(super) fn step_preview(
         &mut self,
         forward: bool,
@@ -135,7 +129,6 @@ impl Discover {
         let Some(Output::Project(project)) = self.output.take() else {
             return;
         };
-        // History keeps navigation and parsed text. Only the visible document needs pixels.
         project.clear_images(cx);
         let scroll = self.swap_project_scroll(ScrollHandle::new());
         let visit = Visit {
@@ -173,7 +166,6 @@ impl Discover {
         Some(previous.drawer)
     }
 
-    /// Opens the previewed project as a full page, keeping the results aside.
     pub(super) fn expand_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         let Some(preview) = self.preview.take() else {
             return;
@@ -224,7 +216,6 @@ impl Discover {
         Some((stash.origin, page))
     }
 
-    /// Escape can reopen a preview, while an instance link always returns to its list.
     pub(super) fn leave_full_page(
         &mut self,
         reopen: bool,

@@ -23,7 +23,6 @@ use crate::desktop::events::DesktopLifecycle;
 use crate::desktop::instance_discovery::discover_root;
 use crate::desktop::instance_model::{Instance, InstanceRoot};
 
-/// Keeps a seeded cache row outside the content cache's racy window.
 const CACHE_LAG_NS: i64 = 10_000_000_000;
 const SHA512: &str = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f";
 const MODRINTH_CDN: &str = "https://cdn.modrinth.com/data/project/versions/version/a.jar";
@@ -121,14 +120,12 @@ impl Fixture {
         block_on(self.client.export(request, cancellation))
     }
 
-    /// Records what a content refresh leaves behind for one CurseForge file.
     fn refresh_as_curseforge(&self, name: &str, project: u32, file: u32) {
         let version = VersionRef::new(Platform::CurseForge, file);
         let project = ProjectRef::new(Platform::CurseForge, project);
         self.refresh_as(name, version, project, |_| Vec::new());
     }
 
-    /// Records what a content refresh leaves behind for one Modrinth file.
     fn refresh_as_modrinth(&self, name: &str) {
         let version = VersionRef::new(Platform::Modrinth, "version");
         let project = ProjectRef::new(Platform::Modrinth, "project");

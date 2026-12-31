@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! User preferences for Minecraft's Java heap.
-
 use serde::{Deserialize, Serialize};
 
-/// A manually configured maximum Java heap in MiB.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "HeapField")]
 pub struct MaximumHeap {
@@ -13,8 +10,8 @@ pub struct MaximumHeap {
 }
 
 impl MaximumHeap {
-    /// A maximum large enough for the JVM itself to initialize.
     pub const MINIMUM_MIB: u32 = 16;
+    pub const DEFAULT_MAXIMUM_MIB: u32 = 3072;
 
     pub const fn new(maximum_mib: u32) -> Option<Self> {
         if maximum_mib < Self::MINIMUM_MIB {
@@ -30,7 +27,9 @@ impl MaximumHeap {
 
 impl Default for MaximumHeap {
     fn default() -> Self {
-        Self { maximum_mib: 3072 }
+        Self {
+            maximum_mib: Self::DEFAULT_MAXIMUM_MIB,
+        }
     }
 }
 
@@ -47,7 +46,6 @@ impl TryFrom<HeapField> for MaximumHeap {
     }
 }
 
-/// The launcher-wide setting used by profiles with no override.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum MemoryAllocation {

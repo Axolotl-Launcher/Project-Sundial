@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public-client OAuth. The verifier and tokens never cross the account boundary.
 use crate::external::{AttemptId, Authorization, Failure, REDIRECT, Reply, parse};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request};
 use axlauncher_storage::protocol::{self, Inbox};
@@ -12,6 +11,8 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use url::Url;
 use uuid::Uuid;
+
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(15);
 
 const CLIENT: &str = "axolotl";
 const TOKEN: &str = "https://www.mcimg.com/shimu/api/oauth/token";
@@ -176,7 +177,7 @@ async fn send<T: serde::de::DeserializeOwned>(
     let response = network
         .send(
             request
-                .with_timeout(Duration::from_secs(15))
+                .with_timeout(REQUEST_TIMEOUT)
                 .with_response_limit(64 * 1024),
         )
         .await

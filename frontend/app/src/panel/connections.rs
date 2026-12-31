@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! User-scoped service connections in Launcher settings.
 use crate::event_subscriptions::start_account_request;
 use crate::i18n::tr;
 use axlauncher_core::desktop::accounts::{

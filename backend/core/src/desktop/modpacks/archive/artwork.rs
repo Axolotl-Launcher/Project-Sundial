@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Snapshot optional project images alongside the new instance's staged files.
-
 use std::{path::Path, time::Duration};
 
 use axlauncher_scheduler_backend::SchedulerError;
@@ -15,6 +13,8 @@ use crate::desktop::{
     content_catalog::{Provider, gallery_cover, images::pack_image, lookup_summary},
     instance_queries::normalize_pack_artwork,
 };
+
+const LOOKUP_TIMEOUT: std::time::Duration = Duration::from_secs(15);
 
 pub(in crate::desktop::modpacks) enum ImageSource {
     Url(String),
@@ -78,7 +78,7 @@ fn image_url(original: &str, thumbnail: Option<&str>) -> Option<String> {
 
 async fn modrinth_urls(id: &str) -> Option<ArtworkSource> {
     let lookup = lookup_summary(Provider::Modrinth, id);
-    match tokio::time::timeout(Duration::from_secs(15), lookup).await {
+    match tokio::time::timeout(LOOKUP_TIMEOUT, lookup).await {
         Ok(Ok(project)) if project.id == id => {
             return Some(ArtworkSource::urls(project.icon_url, project.cover_url));
         }

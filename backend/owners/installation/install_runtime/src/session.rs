@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runs one installation in process under the caller's locks.
-//!
-//! The caller supplies the downloader for the current stage, Java
-//! registration and a progress sink; this module owns the install order and
-//! cancellation.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -26,10 +20,6 @@ mod request;
 
 pub use request::{Command, JavaPaths, MinecraftInstall, Target, Update};
 
-/// Installs the requested game, loader or Java runtime and returns its version ID.
-///
-/// The game and workspace locks stay held until every file write and
-/// processor tree has finished.
 pub async fn install<D: FileDownloader>(
     data: &DataDir,
     mut command: Command,
@@ -51,7 +41,6 @@ type Downloader<'a, D> = Box<dyn FnMut() -> Result<D, String> + 'a>;
 type Register<'a> = Box<dyn FnMut(PathBuf, u32) -> Result<JavaPaths, String> + 'a>;
 type Report<'a> = Box<dyn FnMut(Update) + 'a>;
 
-/// The caller's ports for downloads, Java registration and progress.
 struct Host<'a, D> {
     downloader: RefCell<Downloader<'a, D>>,
     register: RefCell<Register<'a>>,
@@ -108,12 +97,10 @@ async fn run<'a, D: FileDownloader>(
     host: Host<'a, D>,
     cancel: &'a Cancellation,
 ) -> Result<String, String> {
-    let network = ReqwestNetwork::desktop_with_mirrors(command.mirrors, command.dns)
-        .map_err(|error| error.to_string())?;
     let target = command.target;
     let install = Install {
         data,
-        network,
+        network: command.network,
         host,
         concurrency: command.concurrency,
         cancel,

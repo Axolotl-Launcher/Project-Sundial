@@ -1,25 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One static face per weight keeps both scripts available even when the
-//! platform only searches installed fonts for fallback glyphs.
-
 use std::io::{self, Read};
 use xz2::read::XzDecoder;
 
 pub(super) const FAMILY: &str = "Axolotl UI";
 const WEIGHTS: usize = 5;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
-// A public const slice would embed the full pack again in the frontend crate.
 static PACK: &[u8] = include_bytes!("../../assets/fonts/AxolotlUI.fontpack");
 const HEADER: usize = WEIGHTS * 32;
 type Shift = [i16; WEIGHTS];
 type Faces = [Vec<u8>; WEIGHTS];
 
-/// SHA-256 of each finished TrueType file in ascending weight order.
 pub static DIGESTS: &[[u8; 32]] = PACK.split_at(HEADER).0.as_chunks::<32>().0;
 
-/// Expands the embedded outlines only when the desktop cache needs rebuilding.
 pub fn decode() -> io::Result<Vec<Vec<u8>>> {
     let mut bytes = Vec::with_capacity(48 * 1024 * 1024);
     XzDecoder::new(&PACK[HEADER..])
@@ -47,9 +41,6 @@ fn take<'a>(input: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
     input.split_off(..n).ok_or_else(invalid)
 }
 
-// scripts/pack-ui-fonts.ts groups low and high bytes separately for XZ.
-// Every record starts with five literal runs, then two axes of shared points.
-// A zero point count lets the last record carry each font's trailing tables.
 fn unpack(mut input: &[u8], faces: &mut Faces) -> io::Result<()> {
     let count = u32::from_le_bytes(read(&mut input)?) as usize;
     let shifts = u16::from_le_bytes(read(&mut input)?);
@@ -100,8 +91,6 @@ fn unpack_axis(
     Ok(())
 }
 
-// Shifts describe absolute points relative to Regular. TrueType stores the
-// distance from the previous point, with short-step signs in the original flags.
 fn write_step(faces: &mut Faces, step: i16, shift: &Shift, previous: &Shift) {
     for i in 0..WEIGHTS {
         let value = step.wrapping_add(shift[i]).wrapping_sub(previous[i]);

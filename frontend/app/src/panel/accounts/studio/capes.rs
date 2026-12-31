@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cape previews are independent of skin and armor choices.
 use super::{AccountsPanel, model::Cape, texture, view};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{

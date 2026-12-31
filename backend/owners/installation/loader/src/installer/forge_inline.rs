@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Converts Forge's inline installer profile to a version with explicit downloads.
-
+use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{InstallerArchive, malformed, read_entry};
 use crate::library;
+
+const FORGE_FILES_MAVEN_HTTP: &str = "http://files.minecraftforge.net/maven";
+const FORGE_FILES_MAVEN: &str = "https://files.minecraftforge.net/maven";
+const FORGE_MAVEN_INSECURE: &str = "http://maven.minecraftforge.net";
 
 const FORGE: LoaderKind = LoaderKind::Forge;
 const FORGE_MAVEN: &str = "https://maven.minecraftforge.net";
@@ -71,10 +74,11 @@ pub(super) fn parse(
     normalise_libraries(&mut version, &install.path, embedded)?;
     let document = serde_json::to_vec(&version)
         .map_err(|error| malformed(FORGE, format!("an invalid version profile: {error}")))?;
+    let launch = crate::profile::launch(FORGE, &document)?;
     Ok(LoaderProfile {
-        installer_recipe: None,
         version_id,
-        document,
+        document: VersionDocument::new(document),
+        launch,
         files: vec![LoaderFile {
             path: format!("libraries/{path}"),
             bytes,
@@ -195,7 +199,6 @@ fn require_https(url: &str) -> Result<(), LoaderError> {
 fn repository<'a>(name: &str, stated: Option<&'a str>) -> &'a str {
     let group = name.split(':').next().unwrap_or_default();
     let artifact = name.split(':').nth(1).unwrap_or_default();
-    // Forge published these Scala builds under coordinates absent from Central.
     if group == "org.scala-lang"
         && ["scala-parser-combinators_", "scala-swing_", "scala-xml_"]
             .iter()
@@ -210,11 +213,7 @@ fn repository<'a>(name: &str, stated: Option<&'a str>) -> &'a str {
     }
     match stated.map(|url| url.trim_end_matches('/')) {
         None | Some("") => MOJANG_MAVEN,
-        Some(
-            "http://files.minecraftforge.net/maven"
-            | "https://files.minecraftforge.net/maven"
-            | "http://maven.minecraftforge.net",
-        ) => FORGE_MAVEN,
+        Some(FORGE_FILES_MAVEN_HTTP | FORGE_FILES_MAVEN | FORGE_MAVEN_INSECURE) => FORGE_MAVEN,
         Some(url) => url,
     }
 }

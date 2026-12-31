@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The settings command, its one module handler and its staged change list.
-
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -19,11 +17,14 @@ use axlauncher_scheduler_backend::{
 use axlauncher_state::SettingsChange;
 
 use super::super::instance_settings::EditError;
+use super::roots::RootChange;
 use super::{
-    DownloadSource, GlobalHeap, LauncherLanguage, SettingsSnapshot, SourcePreference, ThemeChoice,
+    DownloadSource, GlobalHeap, LauncherLanguage, MotionPreference, NavigationPreferences,
+    SettingsSnapshot, SourcePreference, ThemeChoice,
 };
 
-/// A settings document write that was committed and published.
+const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
+
 #[derive(Debug, Clone)]
 pub struct SettingsCommitted {
     pub(super) change: SettingsChangeView,
@@ -53,7 +54,6 @@ impl EventPayload for SettingsCommitted {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// The one terminal outcome of a settings request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsOutcome {
     Committed,
@@ -61,7 +61,6 @@ pub enum SettingsOutcome {
     Failed,
 }
 
-/// A settings request terminal. Always published exactly once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsRequestSettled {
     pub(super) outcome: SettingsOutcome,
@@ -81,7 +80,6 @@ impl EventPayload for SettingsRequestSettled {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// A settings command that did not commit.
 #[derive(Debug)]
 pub enum SettingsCommandError {
     Scheduler(SchedulerError),
@@ -117,7 +115,6 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
     }
 }
 
-/// The kind of change carried by a committed settings event.
 #[derive(Debug, Clone)]
 pub enum SettingsChangeView {
     Home,
@@ -125,6 +122,7 @@ pub enum SettingsChangeView {
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -137,11 +135,12 @@ pub enum SettingsChangeView {
     GlobalHeap(MemoryAllocation),
     Environment {
         theme: Option<ThemeChoice>,
+        navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
 
-/// One settings mutation submitted through the backend scheduler.
 #[derive(Debug, Clone)]
 pub enum SettingsRequest {
     Home(super::HomePreferences),
@@ -151,6 +150,7 @@ pub enum SettingsRequest {
     AddMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
+    MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
     DownloadLimits {
@@ -162,15 +162,15 @@ pub enum SettingsRequest {
     Doh(bool),
     Environment {
         theme: Option<ThemeChoice>,
+        navigation: Option<NavigationPreferences>,
+        motion_preference: Option<MotionPreference>,
         default_game_language: Option<String>,
     },
 }
 
-/// A request-private reply with the published commit, if the write changed the document.
 pub type SettingsReply =
     Reply<Option<super::super::events::EventView<SettingsCommitted>>, SettingsCommandError>;
 
-/// The staging result produced by the settings handler.
 #[derive(Debug, Clone)]
 pub struct PreparedSettings {
     pub(super) view: SettingsChangeView,
@@ -196,7 +196,6 @@ pub(super) enum SettingsEdit {
     },
 }
 
-/// The command type entering the settings pipeline.
 #[derive(Debug, Clone)]
 pub struct SettingsCommand(pub(super) SettingsEdit);
 
@@ -215,12 +214,10 @@ impl Command for SettingsCommand {
     type Error = SettingsCommandError;
 }
 
-/// The module's single settings handler.
 pub(super) struct SettingsHandler;
 
-/// Validation is in process, so the callback only bounds a stalled lane.
 pub(super) const SETTINGS_HANDLER: CallbackOptions =
-    CallbackOptions::new("settings", 0, Duration::from_secs(5));
+    CallbackOptions::new("settings", 0, SETTINGS_HANDLER_TIMEOUT);
 
 fn prepare_edit(
     edit: &SettingsEdit,
@@ -242,10 +239,15 @@ impl Handler<SettingsCommand> for SettingsHandler {
         context: CommandContext<()>,
         prepared: &'work mut Option<PreparedSettings>,
     ) -> futures::future::BoxFuture<'work, Result<HandlerOutcome, SettingsCommandError>> {
-        Box::pin(async move {
-            *prepared = Some(prepare_edit(&command.payload().0, context.cancellation())?);
-            Ok(HandlerOutcome::Continue)
-        })
+        let trace = super::super::events::event_trace(*command.metadata()).child();
+        Box::pin(axlauncher_observability::instrument_result(
+            "settings.prepare",
+            trace,
+            async move {
+                *prepared = Some(prepare_edit(&command.payload().0, context.cancellation())?);
+                Ok(HandlerOutcome::Continue)
+            },
+        ))
     }
 }
 
@@ -260,9 +262,16 @@ fn prepare_heap(
     })
 }
 
-/// Validates one request and builds its staged change list.
+macro_rules! pref {
+    ($variant:ident, $value:ident) => {
+        Ok(single(
+            SettingsChangeView::$variant(*$value),
+            SettingsChange::$variant(*$value),
+        ))
+    };
+}
+
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
-    use super::roots::RootChange;
     match request {
         SettingsRequest::Workspace(path) => Ok(root(
             SettingsChangeView::Workspace,
@@ -288,14 +297,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
-        SettingsRequest::Theme(theme) => Ok(single(
-            SettingsChangeView::Theme(*theme),
-            SettingsChange::Theme(*theme),
-        )),
-        SettingsRequest::LauncherLanguage(language) => Ok(single(
-            SettingsChangeView::LauncherLanguage(*language),
-            SettingsChange::LauncherLanguage(*language),
-        )),
+        SettingsRequest::Theme(theme) => pref!(Theme, theme),
+        SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
+        SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
         SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
@@ -315,8 +319,15 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         )),
         SettingsRequest::Environment {
             theme,
+            navigation,
+            motion_preference,
             default_game_language,
-        } => environment(theme, default_game_language),
+        } => environment(
+            *theme,
+            *navigation,
+            *motion_preference,
+            default_game_language.as_deref(),
+        ),
     }
 }
 
@@ -351,23 +362,26 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
 }
 
 fn environment(
-    theme: &Option<ThemeChoice>,
-    default_game_language: &Option<String>,
+    theme: Option<ThemeChoice>,
+    navigation: Option<NavigationPreferences>,
+    motion_preference: Option<MotionPreference>,
+    default_game_language: Option<&str>,
 ) -> Result<PreparedSettings, SettingsCommandError> {
     let language = default_game_language
-        .as_deref()
         .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
         .transpose()?;
-    let mut changes = Vec::with_capacity(2);
-    if let Some(theme) = theme {
-        changes.push(SettingsChange::Theme(*theme));
-    }
-    if let Some(language) = &language {
-        changes.push(SettingsChange::DefaultGameLanguage(language.clone()));
-    }
+    let changes = [
+        theme.map(SettingsChange::Theme),
+        navigation.map(SettingsChange::Navigation),
+        motion_preference.map(SettingsChange::MotionPreference),
+        language.clone().map(SettingsChange::DefaultGameLanguage),
+    ];
+    let changes = changes.into_iter().flatten().collect();
     Ok(PreparedSettings {
         view: SettingsChangeView::Environment {
-            theme: *theme,
+            theme,
+            navigation,
+            motion_preference,
             default_game_language: language,
         },
         mutation: SettingsMutation::Changes(changes),

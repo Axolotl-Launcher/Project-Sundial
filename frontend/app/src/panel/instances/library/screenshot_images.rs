@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Gallery indices stay stable until a new scan drops the cache and its tasks.
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::{BrowseError, screenshots::Picture};
 use axlauncher_ui::prelude::*;
@@ -47,7 +46,6 @@ impl Purpose {
     }
 }
 
-// RenderImage bypasses GPUI's application-wide path and encoded-image asset caches.
 fn decode_png(
     reply: impl Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
     purpose: Purpose,
@@ -96,7 +94,6 @@ impl Thumbnails {
     ) where
         F: Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
     {
-        // Virtual lists request the measurement row and the viewport separately.
         let keep = |index: &usize| indices.contains(index) || self.previous.contains(index);
         self.pending.retain(|index, _| keep(index));
         let evicted = self.ready.extract_if(.., |index, _| !keep(index));

@@ -142,7 +142,6 @@ fn error_log(source: LogSource, text: Option<&str>) -> ErrorLog {
     }
 }
 
-/// Extracts bounded evidence from each run-local source before matching.
 fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
     let mut evidence = report_evidence(report);
     if let Some((line, frame)) = JvmFatalError::frame(input.hs_err.unwrap_or_default()) {
@@ -184,7 +183,6 @@ fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
     evidence
 }
 
-// Each record gets a stream prefix and a final newline in the captured console.
 fn console_lines(console: &[ConsoleRecord]) -> Vec<(usize, &ConsoleRecord)> {
     let mut line = 1;
     console

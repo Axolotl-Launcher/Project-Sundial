@@ -7,6 +7,7 @@ use crate::process::Process;
 
 use super::{Running, State, WriteFrame};
 
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(1);
 const DIAGNOSTICS_TIMEOUT: Duration = Duration::from_secs(1);
@@ -52,10 +53,24 @@ impl<Reply> Running<Reply> {
     }
 
     fn should_kill(&self, closed: &AtomicBool) -> bool {
-        if closed.load(Ordering::Acquire) {
-            self.stop();
+        let mut state = self.state.lock().expect("worker state");
+        if let Some(stopping) = state.stopping {
+            return stopping.elapsed() >= STOP_TIMEOUT;
         }
-        self.stop_expired()
+        let expired = state.request_expired(Instant::now());
+        if !closed.load(Ordering::Acquire) && !expired {
+            return false;
+        }
+        self.stop_locked(&mut state);
+        if expired {
+            self.abandon_requests(&mut state);
+        }
+        drop(state);
+        if expired {
+            tracing::warn!(worker_kind = ?self.kind, error_kind = "request_timeout", "retiring stalled worker");
+        }
+        self.observe(super::lifecycle::LifecycleMachine::drain);
+        false
     }
 
     pub(super) fn status(&self) -> Option<(bool, Reply)>
@@ -106,14 +121,6 @@ impl<Reply> Running<Reply> {
         }
     }
 
-    fn stop_expired(&self) -> bool {
-        self.state
-            .lock()
-            .expect("worker state")
-            .stopping
-            .is_some_and(|started| started.elapsed() >= STOP_TIMEOUT)
-    }
-
     pub(super) fn stop_if_idle(&self, state: &mut State<Reply>) -> bool {
         state.requests.is_empty() && state.leases == 0 && self.stop_locked(state)
     }
@@ -162,3 +169,15 @@ fn log_reaper_error(reported: &mut bool, error: io::Error) {
         );
     }
 }
+
+impl<Reply> State<Reply> {
+    fn request_expired(&self, now: Instant) -> bool {
+        self.requests
+            .values()
+            .any(|request| now.saturating_duration_since(request.started) >= REQUEST_TIMEOUT)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/workers/host/src/client/lifetime.rs"]
+mod tests;

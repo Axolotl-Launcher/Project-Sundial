@@ -15,13 +15,14 @@ use super::{ModpackInstallError, ModpackPackState, ModpackProgressEvent, blockin
 use crate::desktop::downloads::{StageKind, TaskOwner};
 use catalog::ArchiveSource;
 
+const SAMPLING_INTERVAL: std::time::Duration = Duration::from_millis(150);
+
 pub(super) struct CatalogInstall {
     pub(super) link: axlauncher_domain::pack::PackLink,
     pub(super) artwork: artwork::ArtworkSource,
     pub(super) archive: PackArchive,
 }
 
-/// The inspected pack drops before its private download directory is removed.
 pub(super) struct PackArchive {
     pack: Pack,
     _scratch: Scratch,
@@ -80,7 +81,7 @@ fn fetch<'a>(
             axlauncher_download_spi::DownloadPurpose::PackArchive,
         );
         tokio::pin!(operation);
-        let mut sampling = tokio::time::interval(Duration::from_millis(150));
+        let mut sampling = tokio::time::interval(SAMPLING_INTERVAL);
         let result = loop {
             tokio::select! {
                 biased;

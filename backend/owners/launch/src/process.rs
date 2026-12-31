@@ -1,17 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Running a prepared command without blocking the caller's thread.
-//!
-//! Waiting for a child process is blocking work. Doing it inside an async task
-//! would stall whatever drives that task — a UI event loop among them — for as
-//! long as the game runs. The wait therefore happens on its own thread, which
-//! reports back through a channel; the future polls that channel and parks the
-//! waiting thread until the sender wakes it.
-//!
-//! No runtime is involved: a oneshot channel carries one result, and the wake
-//! it performs on send is the only thing the future needs.
-
 use std::future::Future;
 use std::io::{self, BufWriter};
 use std::pin::Pin;
@@ -26,6 +15,9 @@ use axlauncher_storage::sanitize_child_environment;
 
 use crate::platform;
 
+const EXIT_POLL_INTERVAL: std::time::Duration = Duration::from_millis(200);
+const READER_DRAIN_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 mod console;
 mod exit;
 mod lines;
@@ -33,7 +25,6 @@ mod markers;
 mod supervise;
 mod tree;
 
-/// Supervises a game on a dedicated thread and wakes its asynchronous caller.
 pub(crate) fn run(launch: GameLaunch<'_>) -> impl Future<Output = Result<GameRun, LaunchError>> {
     let slot = Arc::new(Slot::default());
     let token = launch.console_secret.map(str::to_owned);
@@ -162,14 +153,14 @@ fn capture(
         if let Err(error) = supervisor.tick(tree, child, facts, observer.as_ref(), stop) {
             tracing::warn!(%error, "game supervision operation failed");
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(EXIT_POLL_INTERVAL);
     };
     drain_readers(readers)?;
     Ok(status)
 }
 
 fn drain_readers(readers: mpsc::Receiver<io::Result<()>>) -> Result<(), LaunchError> {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + READER_DRAIN_TIMEOUT;
     for _ in 0..2 {
         match readers.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             Ok(result) => result.map_err(console_error)?,
@@ -206,7 +197,6 @@ fn console_error(error: io::Error) -> LaunchError {
     LaunchError::ConsoleOutput(error.to_string())
 }
 
-/// The child command a `LaunchCommand` describes.
 pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
     let mut child = std::process::Command::new(&command.program);
     child
@@ -227,10 +217,6 @@ pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
     child
 }
 
-/// The single result the worker thread hands back.
-///
-/// `waker` is set by the first poll and taken by the worker: whichever of the
-/// two happens second wakes the other, and neither can miss the other.
 #[derive(Default)]
 struct Slot {
     state: Mutex<SlotState>,
@@ -243,7 +229,6 @@ struct SlotState {
 }
 
 impl Slot {
-    /// Stores `outcome` and wakes a waiting task, if any.
     fn complete(&self, outcome: Result<GameRun, LaunchError>) {
         let waker = {
             let mut state = self.state.lock().expect("slot state");
@@ -255,7 +240,6 @@ impl Slot {
         }
     }
 
-    /// Takes the outcome, or registers `waker` for the completion.
     fn poll(&self, waker: &Waker) -> Poll<Result<GameRun, LaunchError>> {
         let mut state = self.state.lock().expect("slot state");
         if let Some(outcome) = state.outcome.take() {

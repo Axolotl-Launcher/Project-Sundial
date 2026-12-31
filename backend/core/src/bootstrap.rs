@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop startup snapshots and data-root queries.
-
 use std::io;
 use std::num::{NonZeroU16, NonZeroU64};
 use std::time::Duration;
@@ -14,19 +12,31 @@ use axlauncher_event::{
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use axlauncher_storage::{DataDir, DataPath};
 
+use super::composition::{DesktopComposition, DesktopDrivers};
 use super::content::ContentClient;
 pub use super::data::DataRoot;
-use super::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
+use super::events::{
+    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, Stage, StageStatus,
+};
 use super::instance_discovery::discover_roots;
 use super::instance_model::{InstanceDiscovery, InstanceRoot};
 use super::modpacks::ModpackClient;
 use super::settings::{SettingsClient, SettingsOriginView, SettingsSnapshot, WorkspaceAction};
 use super::workspace_relocation::WorkspaceRelocationClient;
+use axlauncher_mode::{Mode, ModeSource};
 
+const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 #[path = "desktop/bootstrap/maintenance.rs"]
 mod maintenance;
+impl DesktopComposition {
+    // no-trace: starts desktop dispatch and bootstrap; lifecycle stages own the startup observations.
+    pub fn start(self) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {
+        let (paths, drivers) = self.into_parts();
+        let mut lifecycle = DesktopLifecycle::start_with_drivers(drivers)?;
+        Ok((initialize(&mut lifecycle, paths), lifecycle))
+    }
+}
 
-/// Settings, paths and the event context resolved before the window opens.
 pub struct StartupState {
     pub paths: Option<DataRoot>,
     pub settings: Option<SettingsSnapshot>,
@@ -34,8 +44,6 @@ pub struct StartupState {
 }
 
 impl StartupState {
-    /// Loads cached fonts when data paths are available. If startup could not
-    /// resolve them, decode in memory so the error notice is still readable.
     pub fn load_fonts(
         &self,
         digests: &[[u8; 32]],
@@ -48,7 +56,6 @@ impl StartupState {
     }
 }
 
-/// Everything the frontend needs from a completed desktop bootstrap.
 pub struct StartupSnapshot {
     pub state: StartupState,
     pub instances: Vec<(InstanceRoot, InstanceDiscovery)>,
@@ -56,10 +63,11 @@ pub struct StartupSnapshot {
     pub settings: Option<SettingsClient>,
     pub modpacks: ModpackClient,
     pub content: ContentClient,
+    pub drivers: DesktopDrivers,
     pub relocation: Option<WorkspaceRelocationClient>,
+    pub mode: ModeSource,
 }
 
-/// Reads settings for a selected data root without observing lifecycle stages.
 fn load_startup(paths: DataDir) -> StartupState {
     match load_startup_settings(&paths) {
         Ok(settings) => load_workspace(paths, settings),
@@ -123,9 +131,6 @@ fn resolve_workspace(paths: &mut DataDir, settings: &SettingsSnapshot) -> io::Re
     axlauncher_storage::prepare_workspace(paths, selected)
 }
 
-/// Loads one data root and binds its settings command client to the desktop
-/// event context. Core owns the client construction; the frontend receives
-/// the typed command surface.
 pub fn load_startup_with_events(
     paths: DataDir,
     events: &DesktopEvents,
@@ -135,7 +140,6 @@ pub fn load_startup_with_events(
     (state, Some(SettingsClient::new(data, events)))
 }
 
-/// Reads the settings and instance trees for one requested data root.
 #[derive(Clone)]
 pub enum DataRootRequest {
     Reload(DataRoot),
@@ -167,7 +171,6 @@ impl LoadedDataRoot {
         self.state_version
     }
 
-    /// Applies transfer settings when the caller accepts this root's snapshot.
     pub fn activate_network_settings(&self, events: &DesktopEvents) -> bool {
         activate_network_settings(events, &self.state, self.state_version)
     }
@@ -191,7 +194,7 @@ impl EventPayload for DataRootRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// Resolves the directory and reads its snapshot off the desktop event executor.
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn load_data_root(
     events: &DesktopEvents,
     request: DataRootRequest,
@@ -199,13 +202,18 @@ pub fn load_data_root(
     let DataRootRequest::Reload(data) = &request;
     let scope = events.root_events(data.identity()).scope().event_scope();
     let worker = events.clone();
+    let stop = events.services_shutdown();
     events.query(
         EventEnvelope::new(scope, EventOrigin::User, request),
-        CallbackOptions::new("load-data-root", 0, Duration::from_secs(30)),
+        CallbackOptions::new("load-data-root", 0, LOAD_DATA_ROOT_TIMEOUT),
         move |request| async move {
-            tokio::task::spawn_blocking(move || read_data_root(request, &worker))
-                .await
-                .map_err(io::Error::other)?
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => Err(SchedulerError::Cancelled.into()),
+                result = tokio::task::spawn_blocking(move || read_data_root(request, &worker)) => {
+                    result.map_err(io::Error::other)?
+                }
+            }
         },
     )
 }
@@ -245,16 +253,15 @@ fn read_data_root(
     })
 }
 
-/// Binds the modpack command surface to the desktop event context.
 pub fn modpack_client(events: &DesktopEvents) -> ModpackClient {
     ModpackClient::new(events)
 }
 
-/// Provides the desktop content client for the running event context.
 pub fn content_client(events: &DesktopEvents) -> ContentClient {
     ContentClient::new(events)
 }
 
+// no-trace: runs startup stages through the lifecycle observer; lifecycle stages own the observations.
 pub(crate) fn initialize(
     lifecycle: &mut DesktopLifecycle,
     paths: io::Result<DataDir>,
@@ -294,8 +301,10 @@ pub(crate) fn initialize(
                 settings: None,
                 modpacks: modpack_client(&events),
                 content: content_client(&events),
+                drivers: events.session_drivers(),
                 events,
                 relocation: Some(relocation),
+                mode: ModeSource::new(Mode::Performance),
             };
         }
         None => load_workspace(paths.clone(), settings),
@@ -311,7 +320,6 @@ fn failed_startup(error: impl std::fmt::Display) -> StartupState {
     }
 }
 
-/// Continues desktop startup after the pending move or cleanup has settled.
 pub fn finish_relocation(
     lifecycle: &mut DesktopLifecycle,
     paths: DataDir,
@@ -380,11 +388,13 @@ fn finish_startup(
     StartupSnapshot {
         state,
         instances,
+        drivers: events.session_drivers(),
         events,
         settings,
         modpacks,
         content,
         relocation: None,
+        mode: ModeSource::new(Mode::Performance),
     }
 }
 
@@ -393,14 +403,15 @@ fn activate_network_settings(
     state: &StartupState,
     version: Option<NonZeroU64>,
 ) -> bool {
+    let drivers = events.session_drivers();
     let Some(paths) = &state.paths else {
-        SettingsSnapshot::apply_network_settings(None);
+        SettingsSnapshot::apply_network_settings(None, &drivers);
         return true;
     };
     let root = events.root_events(paths.identity());
     events.activate_network_settings(&root, version, || {
-        axlauncher_download_engine::DownloadEngine::shared().initialize_storage(paths.0.clone());
-        SettingsSnapshot::apply_network_settings(state.settings.as_ref());
+        drivers.downloads().initialize_storage(paths.0.clone());
+        SettingsSnapshot::apply_network_settings(state.settings.as_ref(), &drivers);
     })
 }
 

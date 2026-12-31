@@ -21,7 +21,6 @@ pub(super) enum RootChange {
 }
 
 impl RootChange {
-    /// Validates root changes against the locations protected by the writer lock.
     pub(super) fn apply(
         self,
         paths: DataDir,

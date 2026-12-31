@@ -251,8 +251,14 @@ fn switching_logs_and_revealing_evidence_supersede_pending_filters() -> gpui::Re
 #[cfg(debug_assertions)]
 #[test]
 fn compact_tabs_move_in_order_and_keep_the_footer_stationary() -> gpui::Result<()> {
-    use axlauncher_ui::{Modifiers, accessibility_snapshots, size};
+    use axlauncher_mode::{
+        Mode::{Balanced, Performance},
+        ModeSource,
+        MotionPreference::{Reduced, Standard},
+    };
+    use axlauncher_ui::{Modifiers, accessibility_snapshots, mode, size};
     let (app, mut window, _reader) = reader_window()?;
+    app.update(|cx| mode::install_mode_runtime(cx, ModeSource::new(Balanced), Standard));
     window.simulate_resize(size(px(720.), px(560.)));
     let frame = |window: &mut VisualTestContext, ms| {
         app.executor()
@@ -266,12 +272,16 @@ fn compact_tabs_move_in_order_and_keep_the_footer_stationary() -> gpui::Result<(
     };
     let rest = frame(&mut window, 0);
     let actions = window.debug_bounds("crash-actions").unwrap();
-    for (key, direction) in [
-        ("crash.guide", 1.),
-        ("crash.diagnosis", -1.),
-        ("crash.guide", 0.),
+    for (key, current, preference, direction) in [
+        ("crash.guide", Balanced, Standard, Some(1.)),
+        ("crash.diagnosis", Performance, Standard, None),
+        ("crash.guide", Balanced, Reduced, None),
+        ("crash.diagnosis", Balanced, Standard, Some(-1.)),
     ] {
-        app.update(|cx| cx.set_reduce_motion(direction == 0.));
+        app.update(|cx| {
+            mode::set_motion_preference(cx, preference);
+            mode::set_mode(cx, current);
+        });
         let tab = window.update(|w, cx| {
             accessibility_snapshots(w)
                 .into_iter()
@@ -283,10 +293,10 @@ fn compact_tabs_move_in_order_and_keep_the_footer_stationary() -> gpui::Result<(
         window.simulate_click(tab, Modifiers::default());
         frame(&mut window, 0);
         let distance = frame(&mut window, 30) - rest;
-        if direction == 0. {
-            assert_eq!(distance, px(0.));
-        } else {
+        if let Some(direction) = direction {
             assert!(distance * direction > px(0.), "{key} moved {distance:?}");
+        } else {
+            assert_eq!(distance, px(0.));
         }
         assert_eq!(actions, window.debug_bounds("crash-actions").unwrap());
         assert_eq!(frame(&mut window, 350), rest);

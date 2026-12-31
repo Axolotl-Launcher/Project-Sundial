@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "axlauncher_lab_minecraft"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shared Minecraft item data, texture atlas, version metadata and name resolution for Lab tools"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2 = { workspace = true }
+image = { workspace = true, features = ["webp"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tar = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -8,12 +8,10 @@ use jiff::Timestamp;
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 
-/// The wall clock used to slice log files by local date.
 pub trait Clock: Send + Sync {
     fn now(&self) -> ZonedDateTime;
 }
 
-/// The system clock with a one-time UTC fallback when no zone is available.
 #[derive(Debug, Clone)]
 pub struct SystemClock {
     time_zone: TimeZone,
@@ -39,7 +37,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock for deterministic date-rollover tests.
 #[derive(Debug)]
 pub struct ManualClock {
     current: Mutex<ZonedDateTime>,
@@ -69,7 +66,6 @@ impl Clock for ManualClock {
     }
 }
 
-/// Resolves a system zone, warning once on stderr and using UTC on failure.
 pub fn time_zone_or_utc(result: Result<TimeZone, jiff::Error>) -> TimeZone {
     match result {
         Ok(time_zone) => time_zone,

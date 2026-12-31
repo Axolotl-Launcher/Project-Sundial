@@ -1,5 +1,3 @@
-//! Process lifecycle for embedded workers.
-
 use std::io;
 use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout};
@@ -21,7 +19,6 @@ impl Process {
         Ok((Self { child }, Ok(())))
     }
 
-    /// Only a confirmed exit releases the process's image or any writer lock.
     pub fn poll_exit(&mut self, deadline_expired: bool) -> io::Result<bool> {
         single_exit(&mut self.child, deadline_expired)
     }

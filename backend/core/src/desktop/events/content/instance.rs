@@ -17,7 +17,6 @@ use crate::desktop::content_catalog::SearchTarget;
 
 use super::ContentError;
 
-/// A discovered instance identity and its physical game directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentInstance {
     directory: PathBuf,
@@ -114,7 +113,6 @@ impl ContentInstance {
         }
     }
 
-    /// Stable identity for pending content in this launcher session.
     pub fn key(&self) -> Option<crate::desktop::instance_identity::InstanceKey> {
         use crate::desktop::instance_identity::InstanceKey;
         match &self.owner {

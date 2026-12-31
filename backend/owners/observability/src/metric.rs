@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stable metric names shared by the launcher and its workers.
-
 pub const EVENT_ADMITTED: &str = "event.bus.admitted";
 pub const EVENT_REJECTED: &str = "event.bus.rejected";
 pub const EVENT_INTERRUPTED: &str = "event.bus.interrupted";
@@ -31,6 +29,14 @@ pub const WORKER_REAP_DIRTY: &str = "worker.reap.dirty";
 pub const WORKER_CRASH: &str = "worker.crash";
 pub const WORKER_REQUEST_DURATION: &str = "worker.request.duration";
 
+pub const SEED_MAP_REQUESTS: &str = "seed_map.requests";
+pub const SEED_MAP_SUCCESSES: &str = "seed_map.successes";
+pub const SEED_MAP_FAILURES: &str = "seed_map.failures";
+pub const SEED_MAP_CANCELLED: &str = "seed_map.cancelled";
+pub const SEED_MAP_REJECTED: &str = "seed_map.rejected";
+pub const SEED_MAP_ACTIVE: &str = "seed_map.active";
+pub const SEED_MAP_DURATION: &str = "seed_map.duration";
+
 pub const INSTALL_STARTED: &str = "install.started";
 pub const INSTALL_READY: &str = "install.ready";
 pub const INSTALL_FAILED: &str = "install.failed";
@@ -52,7 +58,6 @@ pub const ACCOUNT_COMMITS: &str = "account.commits";
 pub const ACCOUNT_FAILURES: &str = "account.failures";
 
 pub const INSTANCE_COMMITS: &str = "instance.commits";
-/// Committed changes whose event did not reach every subscriber.
 pub const EVENT_DELIVERY_GAPS: &str = "event.delivery_gaps";
 pub const INSTANCE_FAILURES: &str = "instance.failures";
 

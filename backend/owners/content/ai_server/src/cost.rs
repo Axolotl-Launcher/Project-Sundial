@@ -4,8 +4,6 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-/// Text pricing summary in USD per million tokens. Cache write pricing is the
-/// lowest published lifetime when a provider charges different cache TTLs.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cost {
     pub input: Option<f64>,

@@ -11,8 +11,6 @@ use crate::{AtomicFile, DataDir, DataPath, is_real_directory};
 
 const MAX_FACE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// Fixed slots keep at most one generation on disk. Verify the bytes passed
-/// to the renderer against the executable, even when another version is open.
 pub fn cached_fonts(
     data: &DataDir,
     digests: &[[u8; 32]],

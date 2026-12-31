@@ -1,5 +1,3 @@
-//! The active memory edit belongs to the current desktop view and data scope.
-
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 

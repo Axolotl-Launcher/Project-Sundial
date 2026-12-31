@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axlauncher_scheduler::{
     CallbackOptions, EventEnvelope, EventId, EventMetadata, EventPayload, HandlerOutcome, Reply,
@@ -14,7 +14,6 @@ use futures::FutureExt;
 
 use crate::{Cancellation, CommandContext};
 
-/// One backend module's single command entry point.
 pub trait Handler<C: Command>: Send + Sync + 'static {
     fn handle<'work>(
         &'work self,
@@ -24,7 +23,6 @@ pub trait Handler<C: Command>: Send + Sync + 'static {
     ) -> futures::future::BoxFuture<'work, Result<HandlerOutcome, C::Error>>;
 }
 
-/// A bounded diagnostic observation for one finalized command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DispatchObservation {
     pub event_id: EventId,
@@ -33,7 +31,6 @@ pub struct DispatchObservation {
     pub elapsed: Duration,
 }
 
-/// A typed backend command envelope.
 pub trait Command: EventPayload {
     type Progress: Copy + Send + Sync + 'static;
     type Prepared: Send + 'static;
@@ -41,7 +38,6 @@ pub trait Command: EventPayload {
     type Error: From<SchedulerError> + Send + 'static;
 }
 
-/// Core-owned reserve, commit and publication callbacks for one command kind.
 pub trait Finalizer<C: Command>: Send + Sync + 'static {
     type Slots: Send + 'static;
     type Committed: Send + 'static;
@@ -68,7 +64,6 @@ pub trait Finalizer<C: Command>: Send + Sync + 'static {
     fn diverged(&self, command: &EventMetadata, reason: &str) -> !;
 }
 
-/// A handler plus its source label, explicit priority and deadline.
 pub struct Link<C: Command> {
     options: CallbackOptions,
     handler: Arc<dyn Handler<C>>,
@@ -83,7 +78,6 @@ impl<C: Command> Clone for Link<C> {
     }
 }
 
-/// A pipeline for one command type and finalizer.
 pub struct Pipeline<C: Command, F: Finalizer<C>> {
     backend: crate::BackendScheduler,
     links: Arc<[Link<C>]>,
@@ -99,7 +93,6 @@ impl<C: Command, F: Finalizer<C>> Clone for Pipeline<C, F> {
         }
     }
 }
-
 impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
     pub fn builder(backend: &crate::BackendScheduler, finalizer: F) -> Builder<C, F> {
         Builder {
@@ -108,13 +101,13 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
             finalizer: Arc::new(finalizer),
         }
     }
-
     pub fn submit(&self, command: EventEnvelope<C>) -> Reply<C::Output, C::Error> {
         self.enqueue(command, Cancellation::default(), None)
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
-
-    /// Admits a cancellable command only if its reliable slots are available.
+    pub fn shutdown(&self) {
+        self.backend.close();
+    }
     pub fn submit_cancellable(
         &self,
         command: EventEnvelope<C>,
@@ -124,7 +117,6 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
 
-    /// Reports admission failures before a command enters the queue.
     pub fn try_submit_cancellable(
         &self,
         command: EventEnvelope<C>,
@@ -144,6 +136,7 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
         let id = command.metadata().id;
         let (sender, receiver) = futures::channel::oneshot::channel();
         let chain = Arc::new(Chain {
+            backend: self.backend.clone(),
             links: Arc::clone(&self.links),
             finalizer: Arc::clone(&self.finalizer),
         });
@@ -154,7 +147,6 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
     }
 }
 
-/// Collects and orders handler links before building a pipeline.
 pub struct Builder<C: Command, F: Finalizer<C>> {
     backend: crate::BackendScheduler,
     links: Vec<Link<C>>,
@@ -182,6 +174,7 @@ impl<C: Command, F: Finalizer<C>> Builder<C, F> {
 }
 
 pub(crate) struct Chain<C: Command, F: Finalizer<C>> {
+    backend: crate::BackendScheduler,
     links: Arc<[Link<C>]>,
     finalizer: Arc<F>,
 }
@@ -198,7 +191,7 @@ where
         slots: Option<F::Slots>,
         reply: futures::channel::oneshot::Sender<Result<C::Output, C::Error>>,
     ) {
-        let started = Instant::now();
+        let started = self.backend.now();
         let slot = match slots.map_or_else(|| reserve_slot(&*self.finalizer, &command), Ok) {
             Ok(slot) => slot,
             Err(error) => {
@@ -207,25 +200,16 @@ where
             }
         };
         let outcome = self.execute(&command, cancellation).await;
-        let (observation, result) = match outcome {
-            Ok((committed, handlers, stopped)) => (
-                DispatchObservation {
-                    event_id: command.metadata().id,
-                    handlers,
-                    stopped,
-                    elapsed: started.elapsed(),
-                },
-                Ok(committed),
-            ),
-            Err(error) => (
-                DispatchObservation {
-                    event_id: command.metadata().id,
-                    handlers: 0,
-                    stopped: false,
-                    elapsed: started.elapsed(),
-                },
-                Err(error),
-            ),
+        let elapsed = self.backend.now().saturating_duration_since(started);
+        let (result, handlers, stopped) = match outcome {
+            Ok((committed, handlers, stopped)) => (Ok(committed), handlers, stopped),
+            Err(error) => (Err(error), 0, false),
+        };
+        let observation = DispatchObservation {
+            event_id: command.metadata().id,
+            handlers,
+            stopped,
+            elapsed,
         };
         let (delivery, result) = publish_once(&*self.finalizer, slot, &command, result);
         if delivery.wait().await.is_err() {

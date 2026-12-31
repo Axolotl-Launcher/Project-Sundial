@@ -11,6 +11,10 @@ use axlauncher_ui::{
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, Discover, segment, tr};
 use crate::discover::catalog_paths::{curseforge_class, modrinth_section};
 
+const CURSEFORGE_SEARCH_URL: &str = "https://www.curseforge.com/minecraft/search";
+const BBSMC_MODPACKS_URL: &str = "https://bbsmc.net/modpacks";
+const MODRINTH_SEARCH_URL: &str = "https://modrinth.com/";
+
 struct MoreMenu {
     compact: bool,
     busy: bool,
@@ -181,15 +185,12 @@ pub(super) fn catalog_url(scope: SearchScope, kind: ProjectKind, term: &str) -> 
     let (base, key) = match provider {
         Provider::CurseForge => {
             params.append_pair("class", curseforge_class(kind));
-            (
-                "https://www.curseforge.com/minecraft/search".to_owned(),
-                "search",
-            )
+            (CURSEFORGE_SEARCH_URL.to_owned(), "search")
         }
-        Provider::BbsMc => ("https://bbsmc.net/modpacks".to_owned(), "q"),
+        Provider::BbsMc => (BBSMC_MODPACKS_URL.to_owned(), "q"),
         Provider::Modrinth => (
             format!(
-                "https://modrinth.com/{}s",
+                "{MODRINTH_SEARCH_URL}{}s",
                 modrinth_section(kind).unwrap_or("mod")
             ),
             "q",

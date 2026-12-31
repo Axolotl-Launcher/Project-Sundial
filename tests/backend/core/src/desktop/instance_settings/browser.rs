@@ -18,7 +18,6 @@ fn instance(data: &DataDir) -> Instance {
 #[test]
 fn browser_copies_files_and_folders_without_overwriting_or_recycling_changed_files() {
     let temp = tempfile::tempdir().unwrap();
-    // The writer resolves the profiles root, while the browser retains its original spelling.
     #[cfg(windows)]
     let alias = temp.path().canonicalize().unwrap();
     #[cfg(not(windows))]

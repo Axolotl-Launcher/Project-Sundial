@@ -73,17 +73,22 @@ impl<D: FileDownloader> Install<'_, D> {
             .progress(axlauncher_install::prepare::Progress::Version);
         let ((mut version, document), profile) =
             self.staged_inputs(placement.tree, target, java).await?;
-        write_input(ManagedFile::MinecraftVanillaInput.path(stage), &document)?;
         if let Some(profile) = profile {
-            let document = loader::axolotl_document(&profile).map_err(|error| error.to_string())?;
-            let installed: Version =
-                serde_json::from_slice(&document).map_err(|error| error.to_string())?;
+            let publication = axlauncher_loader::native_version_document(
+                &document,
+                &profile.document,
+                name,
+                target.game_version(),
+            )
+            .map_err(|error| error.to_string())?;
             write_loader_files(placement.tree, &profile)?;
             write_input(
-                ManagedFile::MinecraftLoaderInput.path(stage),
-                &profile.document,
+                ManagedFile::MinecraftLoaderVersion.path(stage),
+                &publication,
             )?;
-            version = merge_native_inputs(version, installed);
+            version = merge_native_inputs(version, profile.launch);
+        } else {
+            write_input(ManagedFile::MinecraftVanillaInput.path(stage), &document)?;
         }
         version.id = name.to_owned();
         version.jar = Some(name.to_owned());
@@ -332,13 +337,10 @@ impl<D: FileDownloader> Install<'_, D> {
             let profile = self
                 .minecraft_loader(tree, kind, target.game_version(), build, java)
                 .await?;
-            let bytes = loader::axolotl_document(&profile).map_err(|error| error.to_string())?;
-            let installer: Version =
-                serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
             write_loader_files(tree, &profile)?;
-            version.processors = installer.processors;
-            version.data.extend(installer.data);
-            version.libraries.extend(installer.libraries);
+            version.processors = profile.launch.processors;
+            version.data.extend(profile.launch.data);
+            version.libraries.extend(profile.launch.libraries);
         }
         self.prepare_version(placement, &version).await?;
         Ok(version)

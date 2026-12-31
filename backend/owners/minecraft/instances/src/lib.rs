@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Native instances and launcher-private data in a registered Minecraft tree.
-
 mod content;
 mod discovery;
 mod identification;
@@ -11,7 +9,6 @@ mod publication;
 mod root;
 mod sidecar;
 mod upgrade;
-mod version_document;
 
 pub use content::{ContentLocation, NativeUpgradeSource};
 pub use discovery::{Discovery, Instance, SettingsState, discover, discover_candidates};

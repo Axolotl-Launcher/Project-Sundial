@@ -67,7 +67,6 @@ pub struct Evidence {
     #[serde(skip)]
     pub log: Option<LogSource>,
     pub line: usize,
-    /// Zero-based index of the matching line within the captured event.
     #[serde(skip)]
     pub line_in_event: usize,
     pub text: String,
@@ -77,7 +76,6 @@ pub struct Unrecognized {
     pub terminal_exception: Option<String>,
     #[serde(skip)]
     pub terminal_location: Option<(LogSource, usize)>,
-    /// Keep the full event for export, but show the underlying exception in the guide.
     #[serde(skip)]
     pub line_in_event: usize,
     pub suspected_mods: Vec<String>,

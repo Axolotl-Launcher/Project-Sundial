@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Catch up to a slow segment before committing to a replacement response.
-
 use super::{
     Attempts, DownloadEvent, DownloadObservation, Duration, Lease, Network, Stage, Target,
     Transfer, TransferError,
@@ -11,6 +9,8 @@ use crate::transfer::SegmentActivity;
 use crate::transfer::{Ahead, Connection};
 use axlauncher_network_spi::{ByteRange, DownloadBody, RangeRequest};
 
+const SCOUT_TIMEOUT: std::time::Duration = Duration::from_millis(750);
+
 struct PreparedRange<'a, B> {
     connection: Connection<'a, B>,
     ahead: Option<Ahead>,
@@ -18,8 +18,6 @@ struct PreparedRange<'a, B> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
-    // A lost first response must not hold every other stripe. Race only
-    // the headers, and keep the original request if the backup fails.
     pub(crate) async fn open_first_range(
         &self,
         interval: ByteRange,
@@ -91,7 +89,6 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         if self.plan.budget.reserve_for_tail() {
             self.plan.budget.wait_for_tail().await;
-            // Recheck current speed after the earlier burst of congestion has cleared.
             lagging().await;
         } else if cold.is_some() && !self.signal.has_headers() {
             lag.await;
@@ -162,7 +159,6 @@ impl<Net: Network> Transfer<'_, Net> {
         &'a self,
         activity: &SegmentActivity,
     ) -> Option<PreparedRange<'a, impl DownloadBody>> {
-        // Snapshot the offset only after admission. The primary keeps making progress while queued.
         let admission = self.admit(false, None).await.ok()?;
         let interval = activity.backup_range()?;
         if self.resources.limited() || self.plan.budget.remaining(self.source) <= 2 {
@@ -178,13 +174,9 @@ impl<Net: Network> Transfer<'_, Net> {
         let mut connection = Box::pin(self.dispatch(admission, Some(range))).await.ok()?;
         let received = connection.response.range.map(|range| range.interval);
         let live = activity.remaining();
-        // A split can shorten the live range during dispatch. The response
-        // must still match the exact request. Writes stop at the new cut.
         if received != Some(interval) || live.end > interval.end {
             return None;
         }
-        // A moving primary can advance while the backup negotiates.
-        // Keep the original offsets and let the backup catch up first.
         if small && live == interval {
             return Some(PreparedRange {
                 connection,
@@ -193,7 +185,7 @@ impl<Net: Network> Transfer<'_, Net> {
             });
         }
         let scout = self.read_ahead(&mut connection.response.body, activity, interval);
-        let result = tokio::time::timeout(Duration::from_millis(750), scout).await;
+        let result = tokio::time::timeout(SCOUT_TIMEOUT, scout).await;
         let Some(ahead) = result.ok().flatten() else {
             self.lost_race();
             return None;

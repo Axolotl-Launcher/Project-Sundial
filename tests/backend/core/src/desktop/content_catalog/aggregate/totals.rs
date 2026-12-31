@@ -43,7 +43,6 @@ async fn both_sorts_count_unread_and_buffered_hits_without_fetching_extra_pages(
         );
         assert_eq!(page.items.len(), WINDOW);
         assert!(page.next.is_some());
-        // Only the confirmed Modrinth/CurseForge pair overlaps. Equal IDs alone don't.
         assert_eq!(total, 370);
         assert_eq!(fetch.queries.borrow().len(), 3);
     }

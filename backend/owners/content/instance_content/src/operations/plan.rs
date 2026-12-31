@@ -46,7 +46,6 @@ pub struct PlanRequest<B> {
 #[error("the dependency plan exceeds its project limit")]
 pub struct PlanTooLarge;
 
-/// Resolves a bounded dependency graph against the instance inventory and target.
 pub async fn plan<B>(
     modrinth: Option<&impl ModrinthCatalog>,
     curseforge: &impl CurseForgeCatalog,

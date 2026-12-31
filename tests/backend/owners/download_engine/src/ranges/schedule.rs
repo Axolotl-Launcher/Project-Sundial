@@ -134,7 +134,6 @@ fn throttle_balances_a_large_gap_without_reopening_completed_prefixes() {
         .map(|w| w.interval())
         .collect();
     ranges.sort_by_key(|r| r.start);
-    // Fourteen full shares of eight plus the five smaller gaps.
     assert_eq!(ranges.len(), 19);
     assert!(ranges.iter().all(|r| r.end - r.start <= 8));
     assert!(ranges.windows(2).all(|w| w[0].end <= w[1].start));

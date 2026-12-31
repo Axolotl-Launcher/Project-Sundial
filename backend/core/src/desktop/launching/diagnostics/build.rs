@@ -104,8 +104,6 @@ fn redactor(
 
 fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
     let mut entries = Vec::new();
-    // A silent process can still produce an empty record for each pipe.
-    // Keep blank lines in a real console so evidence line numbers stay valid.
     if artifacts
         .console
         .iter()

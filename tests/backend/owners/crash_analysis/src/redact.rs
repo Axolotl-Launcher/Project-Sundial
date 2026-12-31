@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::Redactor;
+use super::{RedactionCounts, Redactor};
 
 #[test]
 fn logs_mask_http_authorization_and_token_fields_before_copy_or_upload() {
@@ -100,4 +100,53 @@ fn redaction_retains_line_breaks_and_non_secret_diagnostic_text() {
         redactor.redact(text).0,
         text.replace("example", "[redacted]")
     );
+}
+
+#[test]
+fn private_headers_and_passwords_are_removed_before_public_sharing() {
+    check_masking(&[
+        (
+            "Cookie: session=first; auth=second\r\nstatus: ok",
+            "Cookie: [redacted]\r\nstatus: ok",
+        ),
+        (
+            "[net] Set-Cookie: session=first; Path=/",
+            "[net] Set-Cookie: [redacted]",
+        ),
+        (
+            r#"{"password":"two words","status":401}"#,
+            r#"{"password":"[redacted]","status":401}"#,
+        ),
+        ("--password secret --demo", "--password [redacted] --demo"),
+        ("token=example", "token=[redacted]"),
+    ]);
+    let redactor = Redactor::new().unwrap();
+    assert!(redactor.is_credential_field("Cookie"));
+    assert!(!redactor.is_credential_field("tokenCount"));
+    assert_eq!(
+        redactor.redact("CookieManager ready").0,
+        "CookieManager ready"
+    );
+}
+
+#[test]
+fn combining_redaction_counts_never_wraps_or_stops_masking() {
+    let mut total = RedactionCounts {
+        tokens: u32::MAX - 1,
+        user_paths: u32::MAX,
+        ips: 0,
+        player: 1,
+    };
+    let (masked, counts) = Redactor::new()
+        .unwrap()
+        .redact("token=one password=two /home/guest/mods 192.0.2.17");
+    total.accumulate(counts);
+    assert_eq!(
+        masked,
+        "token=[redacted] password=[redacted] [user-path]/mods [ip]"
+    );
+    assert_eq!(total.tokens, u32::MAX);
+    assert_eq!(total.user_paths, u32::MAX);
+    assert_eq!(total.ips, 1);
+    assert_eq!(total.player, 1);
 }

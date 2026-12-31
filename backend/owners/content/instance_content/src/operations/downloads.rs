@@ -89,7 +89,6 @@ impl DownloadSource {
         self.sha1.as_deref()?.parse().ok()
     }
 
-    /// A fingerprint tied to the same verified bytes as the SHA-1 lookup.
     pub fn verified_fingerprint(&self) -> Option<(axlauncher_content_index::Sha1, u32)> {
         let fingerprint = self
             .fingerprint
@@ -108,7 +107,6 @@ impl DownloadSource {
         }
     }
 
-    /// Carries the catalog's integrity checks into an engine batch.
     pub fn batch_file(&self, path: PathBuf) -> MissingFile {
         MissingFile {
             purpose: DownloadPurpose::ContentFile { batch: true },

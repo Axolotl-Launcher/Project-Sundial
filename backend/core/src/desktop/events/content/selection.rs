@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The cached identity a content operation uses to detect changed files.
-
 use std::time::{Duration, UNIX_EPOCH};
 
 use axlauncher_content_index::{Cache, ContentPath, Sha1};

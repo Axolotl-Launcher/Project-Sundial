@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The pull-request impact report model and its Markdown rendering.
-//
-// The analysis job writes this model and its rendering, and the publishing job
-// attaches the rendering to the pull request as an artifact. Keeping both here
-// means the durable artifact and the published report cannot drift.
 
 const SHA_PREFIX_LENGTH = 12;
 
@@ -16,8 +11,6 @@ export interface ChangedFile {
   readonly kind: ChangedFileKind;
 }
 
-/// Tests grouped by the crate directory they belong to, so the reading order
-/// matches the module labels on the pull request.
 export interface TestGroup {
   readonly module: string;
   readonly mirrored: boolean;
@@ -84,8 +77,6 @@ function literalPath(path: string): string {
   return `${delimiter}${padding}${text}${padding}${delimiter}`;
 }
 
-/// A path shown inside an HTML summary, where Markdown backtick spans do not
-/// render, so it is wrapped in a code element instead.
 function htmlPath(path: string): string {
   const text = pathText(path)
     .replaceAll("&", "&amp;")
@@ -98,7 +89,6 @@ function plural(count: number, singular: string, pluralForm: string): string {
   return `${String(count)} ${count === 1 ? singular : pluralForm}`;
 }
 
-/// The one-line summary under the title.
 export function summaryLine(report: ImpactReport): string {
   if (report.changedFileCount === 0) {
     return "This pull request has no changed files against its merge base.";
@@ -241,7 +231,6 @@ function appendCycles(lines: string[], report: ImpactReport): void {
   lines.push("");
 }
 
-/// The complete report, ready to publish as a pull request artifact.
 export function renderReport(report: ImpactReport): string {
   const lines = [
     "## Impact analysis",

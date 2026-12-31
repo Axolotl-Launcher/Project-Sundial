@@ -4,6 +4,8 @@
 use super::*;
 use axlauncher_ui::{QuietMenuItem, RoomMark};
 
+const TERRACOTTA_URL: &str = "https://github.com/burningtnt/Terracotta";
+
 impl Provider {
     fn label(self) -> &'static str {
         match self {
@@ -95,7 +97,7 @@ impl RoomsPanel {
                     .text_color(cx.theme().muted_foreground)
                     .child(credit),
             )
-            .on_click(|_, _, cx| cx.open_url("https://github.com/burningtnt/Terracotta"));
+            .on_click(|_, _, cx| cx.open_url(TERRACOTTA_URL));
         h_flex()
             .justify_center()
             .flex_shrink_0()

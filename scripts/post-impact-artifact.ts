@@ -29,11 +29,6 @@ function current(gh: GitHub, target: PullRequestTarget): boolean {
   ]).trim();
   return sha === `${target.headSha} ${target.baseSha}`;
 }
-/// Writes the report as the caller's artifact on the pull request, associated
-/// with the analyzed head commit. Rechecks the pull request after writing
-/// because GitHub cannot condition the write on its head; jobs publishing to
-/// the same pull request are serialized. A report that became stale is deleted
-/// instead of remaining attached to the moved pull request.
 export function publish(gh: GitHub, target: PullRequestTarget, body: string): void {
   if (!current(gh, target)) {
     console.log("Skipping impact publication because the pull request changed.");

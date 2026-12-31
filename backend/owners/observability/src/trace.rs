@@ -4,10 +4,6 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Correlation identity shared by events, spans and worker frames.
-///
-/// A root context starts a trace. A child keeps the trace identity and points
-/// at the span that caused it. No payload, URL or credential belongs here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TraceContext {
     pub trace_id: Uuid,
@@ -16,7 +12,6 @@ pub struct TraceContext {
 }
 
 impl TraceContext {
-    /// Starts a new trace with a random nonzero span identity.
     pub fn root() -> Self {
         Self {
             trace_id: Uuid::new_v4(),
@@ -25,7 +20,6 @@ impl TraceContext {
         }
     }
 
-    /// Starts a child span in the same trace.
     pub fn child(self) -> Self {
         Self {
             trace_id: self.trace_id,

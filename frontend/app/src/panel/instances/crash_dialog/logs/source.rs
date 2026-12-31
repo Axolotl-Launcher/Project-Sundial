@@ -1,16 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Immutable snapshots indexed only once, when their file is first opened.
-
 use axlauncher_core::desktop::diagnostics::{LogPreview, RunReport};
 use std::{ops::Range, sync::Arc};
 
 type Read = Box<dyn FnOnce() -> Lines + Send>;
 
 enum Load {
-    // Taking the reader starts a single background read. A second selection
-    // while it is running just waits for the same result.
     Pending(Option<Read>),
     Ready(Arc<Lines>),
 }
@@ -118,9 +114,7 @@ pub(super) struct Matches {
     pub(super) widest: usize,
 }
 
-// Bound shaping work even if a log contains a whole document on one line.
 fn preview_range(line: &str, offset: usize) -> Range<usize> {
-    // Preserve normal timestamp and stream prefixes for matches near the start.
     let start = if offset <= 32 {
         0
     } else {
@@ -143,8 +137,6 @@ pub(super) fn excerpt(line: &str, offset: usize) -> String {
     text
 }
 
-// UniformList measures one representative row with the active font. Estimate
-// its index during the existing scan so scrolling never rescans the log.
 #[derive(Clone, Copy, Default)]
 struct RowWidth {
     row: usize,
@@ -183,14 +175,12 @@ fn estimated_columns(preview: &str) -> usize {
     if preview.is_ascii() {
         return preview.len();
     }
-    // Approximate wide glyphs in CJK text, keeping the common ASCII path cheap.
     preview
         .chars()
         .map(|ch| if ch.len_utf8() >= 3 { 2 } else { 1 })
         .sum()
 }
 
-/// Keep a single copy of each snapshot. Even empty lines can be numerous.
 pub(super) struct Lines {
     content: Content,
     starts: Vec<usize>,
@@ -225,8 +215,6 @@ impl Lines {
         }
     }
 
-    // A jump to a late match can shorten the widest row. The remaining rows
-    // must still be able to scroll to their ends.
     pub(super) fn width_row(&self, anchor: Option<Hit>) -> usize {
         let widest = self.widest.first;
         let Some(hit) = anchor.filter(|hit| hit.offset > 0) else {
@@ -321,7 +309,6 @@ fn match_offset(line: &str, query: &str, ascii: &mut String) -> Option<usize> {
     Some(original_offset(line, offset))
 }
 
-// A scalar's lowercase form can use a different number of bytes, as in İ.
 fn original_offset(line: &str, target: usize) -> usize {
     let mut folded = 0;
     for (i, ch) in line.char_indices() {

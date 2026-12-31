@@ -42,7 +42,6 @@ fn delete_from_settings(from_details: bool) {
     });
     click(&mut window, "instance-settings-delete");
     click_confirmation(&mut window, "quiet-confirmation-action");
-    // Observe delivery before drawing or sending any more input.
     wait_until(&mut window, "deletion toast", |window| {
         window.update(|w, cx| !w.notifications(cx).is_empty())
     });

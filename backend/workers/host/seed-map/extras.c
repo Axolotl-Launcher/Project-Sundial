@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Biome probes, ore candidates and surface heights from the original seed map bridge.
 
 #include "renderer.h"
 #include "generator.h"

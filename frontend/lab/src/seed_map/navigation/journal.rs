@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed history, custom markers and visited structures persist per seed.
-
 use super::SeedMap;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -10,11 +8,11 @@ use axlauncher_core::desktop::{
     seed_map::{Marker, versions},
 };
 use axlauncher_ui::{
-    AppContext, ClipboardItem, Context, NotificationType, Window, WindowExt, quiet_toast,
+    AppContext, ClipboardItem, Context, Entity, InputState, NotificationType, Window, WindowExt,
+    quiet_toast,
 };
 use std::collections::VecDeque;
 
-/// Colours offered for custom markers, matching the old seed map's swatches.
 pub(super) const MARKER_COLORS: [u32; 6] =
     [0x22C55E, 0x3B82F6, 0xEAB308, 0xEF4444, 0xA855F7, 0xF97316];
 
@@ -71,7 +69,15 @@ impl HistoryQueue {
 }
 
 impl SeedMap {
-    /// Copies `/tp` to the block; without a known height the player keeps their own Y.
+    pub(super) fn marker_field(
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<InputState> {
+        cx.new(|cx| {
+            InputState::new(window, cx).placeholder(crate::i18n::tr(cx, "seed-map.marker-name"))
+        })
+    }
+
     pub(super) fn copy_teleport(
         &self,
         [x, z]: [i32; 2],
@@ -97,7 +103,6 @@ impl SeedMap {
         self.enqueue_history(None, cx);
     }
 
-    /// Applies an edit locally at once and publishes it through the State owner.
     pub(super) fn edit_history(
         &mut self,
         edit: impl Fn(&mut SeedHistory) + Send + 'static,
@@ -130,7 +135,6 @@ impl SeedMap {
         .detach();
     }
 
-    /// A reply older than the latest local edit would roll that edit back, so it only reports errors.
     fn history_saved(
         &mut self,
         root: &DataRoot,
@@ -156,7 +160,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// Records the generated seed at the front of the history.
     pub(super) fn record_generated_seed(
         &mut self,
         world_changed: bool,
@@ -243,13 +246,16 @@ impl SeedMap {
             .is_some_and(|entry| entry.completed.contains(&key))
     }
 
-    pub(super) fn completed_set(&self) -> Vec<Completed> {
+    pub(super) fn completed_set(&self) -> &[Completed] {
         self.current_entry()
-            .map(|entry| entry.completed.clone())
+            .map(|entry| entry.completed.as_slice())
             .unwrap_or_default()
     }
 
     pub(super) fn toggle_completed(&mut self, marker: Marker, cx: &mut Context<'_, Self>) {
+        if matches!(marker.kind, super::Feature::DataPack(_)) {
+            return;
+        }
         let key = completed_key(marker);
         self.edit_generated_seed(move |entry| toggle_done(entry, key), cx);
     }
@@ -293,7 +299,6 @@ impl SeedMap {
         );
     }
 
-    /// Custom markers of the current seed in the visible dimension, with their list index.
     pub(super) fn custom_markers(&self) -> Vec<(usize, SavedMarker)> {
         let dimension = self.dimension as i8;
         self.current_entry()
@@ -345,7 +350,7 @@ fn drop_marker(history: &mut SeedHistory, seed: &str, index: usize, marker: &Sav
 
 pub(super) fn completed_key(marker: Marker) -> Completed {
     Completed {
-        feature: marker.kind as u32,
+        feature: marker.kind.mask(),
         x: marker.at[0],
         z: marker.at[1],
     }

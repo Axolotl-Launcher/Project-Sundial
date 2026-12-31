@@ -16,6 +16,8 @@ use super::{
     identity::PairMap, lookup_summary, model::SourceWindow,
 };
 
+const PROJECT_ORIGIN: &str = "https://modrinth.com/";
+
 const ALIAS_CHECK_CONCURRENCY: usize = 8;
 
 mod contributors;
@@ -238,7 +240,6 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
     }
 }
 
-/// The featured gallery image, or the first one when none is featured.
 pub(in crate::desktop) fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
     gallery
         .iter()
@@ -298,7 +299,7 @@ async fn project_metadata(
     CatalogError,
 > {
     let project = service.get_project(key).await?;
-    let mut base = Url::parse("https://modrinth.com/").expect("fixed project origin");
+    let mut base = Url::parse(PROJECT_ORIGIN).expect("fixed project origin");
     base.path_segments_mut()
         .expect("HTTPS project path")
         .pop_if_empty()

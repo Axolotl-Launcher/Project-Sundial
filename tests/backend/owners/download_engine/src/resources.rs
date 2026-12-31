@@ -82,7 +82,6 @@ async fn check_origin_expiry(extend: bool) {
     limits.observe(&origin, &throttle, &attempts, 2, None);
     tokio::time::advance(Duration::from_secs(1)).await;
 
-    // Run independently so polling the test timeout cannot wake the waiter.
     let waiter = tokio::spawn({
         let (host, limits, origin) = (host.clone(), limits.clone(), origin.clone());
         async move {

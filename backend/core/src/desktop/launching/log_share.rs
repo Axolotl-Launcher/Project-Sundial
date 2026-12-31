@@ -7,6 +7,7 @@ use axlauncher_crash_analysis::{Candidate, Limits, RedactionCounts, select};
 pub use axlauncher_log_share::{Insights, LogId, LogShareError, UploadedFile};
 use axlauncher_log_share::{LogShare, MetadataEntry, Upload, UploadFile, Uploaded};
 use axlauncher_network::{DnsResolution, auth::AuthHttp};
+use axlauncher_observability::{TraceContext, instrument_result};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -46,6 +47,7 @@ pub struct UploadRecord {
     uploaded: Uploaded,
 }
 impl UploadRecord {
+    // no-trace: reads in-memory upload metadata without contacting the provider.
     pub fn provider(&self) -> Provider {
         self.provider
     }
@@ -69,7 +71,6 @@ impl UploadRecord {
     }
 }
 
-/// Only a freshly prepared preview can be consumed by an upload request.
 pub struct UploadPreview {
     provider: Provider,
     upload: Upload,
@@ -98,6 +99,7 @@ fn coverage(files: &[Candidate], upload: &Upload) -> Coverage {
 }
 
 impl UploadPreview {
+    // no-trace: reads in-memory upload metadata without contacting the provider.
     pub fn provider(&self) -> Provider {
         self.provider
     }
@@ -107,9 +109,11 @@ impl UploadPreview {
             .iter()
             .map(|file| (file.name.as_str(), file.content.len()))
     }
+    // no-trace: reads in-memory upload metadata without contacting the provider.
     pub fn shortened(&self) -> &[String] {
         &self.coverage.shortened
     }
+    // no-trace: reads in-memory upload metadata without contacting the provider.
     pub fn omitted(&self) -> &[String] {
         &self.coverage.omitted
     }
@@ -136,7 +140,7 @@ impl UploadPreview {
 }
 
 fn client() -> Result<Arc<LogShare<AuthHttp>>, LogShareError> {
-    let dns = axlauncher_worker::dns_resolution();
+    let dns = crate::desktop::name_resolution::current();
     let cache = match dns {
         DnsResolution::Doh => &DOH,
         DnsResolution::System => &SYSTEM,
@@ -165,10 +169,7 @@ async fn prepare_request(report: &RunReport) -> Result<UploadPreview, Failure> {
     let mut counts = RedactionCounts::default();
     for file in &upload.files {
         if let Some(redacted) = redactions.get(&file.name) {
-            counts.tokens += redacted.tokens;
-            counts.user_paths += redacted.user_paths;
-            counts.ips += redacted.ips;
-            counts.player += redacted.player;
+            counts.accumulate(*redacted);
         }
     }
     Ok(UploadPreview {
@@ -179,7 +180,7 @@ async fn prepare_request(report: &RunReport) -> Result<UploadPreview, Failure> {
     })
 }
 
-/// Validate the same immutable, unfiltered bytes shown in the reader.
+// no-trace: validates an already redacted local preview before consent without network access.
 pub fn prepare_mclogs(log: &LogPreview) -> Result<UploadPreview, Failure> {
     axlauncher_log_share::validate_mclogs(log.text()).map_err(|error| match error {
         LogShareError::TooLarge => Failure::McLogsLimit,
@@ -316,6 +317,7 @@ pub fn history() -> Vec<UploadRecord> {
         .clone()
 }
 
+// no-trace: reads in-memory upload metadata without contacting the provider.
 pub fn record(original: &UploadRecord) -> Option<UploadRecord> {
     HISTORY
         .lock()
@@ -366,13 +368,25 @@ async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights,
 }
 
 pub fn prepare(runtime: &DesktopRuntime, report: &RunReport) -> Result<UploadPreview, Failure> {
-    runtime.drive_owner_work(prepare_request(report))
+    runtime.drive_owner_work(instrument_result(
+        "log_share.prepare",
+        TraceContext::root(),
+        prepare_request(report),
+    ))
 }
 pub fn upload(runtime: &DesktopRuntime, preview: UploadPreview) -> Result<UploadRecord, Failure> {
-    runtime.drive_owner_work(upload_request(preview))
+    runtime.drive_owner_work(instrument_result(
+        "log_share.upload",
+        TraceContext::root(),
+        upload_request(preview),
+    ))
 }
 pub fn delete(runtime: &DesktopRuntime, record: &UploadRecord) -> Result<(), Failure> {
-    runtime.drive_owner_work(delete_request(record))
+    runtime.drive_owner_work(instrument_result(
+        "log_share.delete",
+        TraceContext::root(),
+        delete_request(record),
+    ))
 }
 pub fn insights(
     runtime: &DesktopRuntime,
@@ -380,7 +394,11 @@ pub fn insights(
     file: &str,
 ) -> Result<Insights, Failure> {
     runtime
-        .wait_local_background(insights_request(record, file))
+        .wait_local_background(instrument_result(
+            "log_share.insights",
+            TraceContext::root(),
+            insights_request(record, file),
+        ))
         .map_err(|error| Failure::Local(error.to_string()))?
 }
 

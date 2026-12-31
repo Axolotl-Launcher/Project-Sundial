@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The fly view: toolbar, rendered frame, layer toggles and position readout.
-
 use super::{Depth, Fly, FrameChanged, mesh::Layer, raster};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -15,7 +13,6 @@ use image::{Frame, RgbaImage};
 use std::sync::Arc;
 
 impl Fly {
-    /// Starts a frame off the UI thread when the view changed and no frame is in flight.
     fn schedule(&mut self, cx: &mut Context<'_, Self>) {
         if !self.ready {
             return;
@@ -52,7 +49,6 @@ impl Fly {
             .map(|chunk| chunk.faces.clone())
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
-            // Both renderers supply the BGRA byte order expected by GPUI.
             let pixels = scene
                 .draw(frame, &chunks, &textures)
                 .unwrap_or_else(|| raster::render(frame, &chunks, &textures));
@@ -76,14 +72,13 @@ impl Fly {
         cx: &mut Context<'_, Self>,
     ) {
         self.scene = Some(scene);
-        if self
-            .flight
-            .present(depth, cx.reduce_motion() || self.failed.is_some())
-            || (self.awaiting_frame() && pixels.is_some())
+        if self.flight.present(
+            depth,
+            axlauncher_ui::mode::reduced_motion(cx) || self.failed.is_some(),
+        ) || (self.awaiting_frame() && pixels.is_some())
         {
             cx.emit(FrameChanged);
         }
-        // A frame submitted before a reversal must not move the camera in the old direction.
         if depth != self.depth() {
             self.dirty = true;
             cx.notify();

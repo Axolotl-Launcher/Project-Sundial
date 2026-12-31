@@ -7,7 +7,6 @@
 extend-exclude = [
   "target/",
   "vendor/cubiomes/",
-  "vendor/zbus/",
   "node_modules/",
   "pnpm-lock.yaml",
   "Cargo.lock",

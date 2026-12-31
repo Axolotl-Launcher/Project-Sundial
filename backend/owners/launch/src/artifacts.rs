@@ -120,7 +120,6 @@ pub struct BundleEntry {
     pub content: String,
 }
 
-/// Atomically publishes one complete diagnostic ZIP.
 pub fn write_bundle(destination: &Path, entries: &[BundleEntry]) -> io::Result<()> {
     let mut staging = AtomicFile::new(destination)?;
     let mut archive = zip::ZipWriter::new(staging.file());

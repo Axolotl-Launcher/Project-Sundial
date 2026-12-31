@@ -139,8 +139,6 @@ impl SegmentActivity {
         }
     }
 
-    // A pending write may be cancelled before reaching disk. Cover it even
-    // in the last buffer and let the handoff skip any bytes it commits.
     pub(crate) fn backup_range(&self) -> Option<ByteRange> {
         let live = self.remaining();
         (live.start < live.end).then(|| ByteRange {

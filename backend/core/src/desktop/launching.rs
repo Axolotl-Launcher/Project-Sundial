@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop launch orchestration across profiles, authentication and local files.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -19,7 +17,7 @@ use axlauncher_storage::DataDir;
 use super::{
     content::DirectoryHold,
     data::DataRoot,
-    events::DesktopEvents,
+    events::{DesktopEvents, ShutdownHook},
     instance_model::Instance,
     java,
     settings::{DownloadOptions, SettingsSnapshot},
@@ -65,7 +63,6 @@ pub enum LaunchFailure {
     Canceled,
 }
 
-/// The same profile and version selection for preview, inspection and launch.
 pub struct LaunchJob {
     request: LaunchRequest,
     preference: JavaPreference,
@@ -197,18 +194,18 @@ impl LaunchJob {
     }
 }
 
-/// A reserved launch whose scope and terminal identity are known before it starts.
 pub struct LaunchAttempt {
     job: LaunchJob,
     observation: observe::Observation,
     control: LaunchControl,
     events: DesktopEvents,
+    _shutdown: ShutdownHook,
     _running: DirectoryHold,
     _shared: Option<DirectoryHold>,
 }
 
 impl LaunchAttempt {
-    /// Reserves the attempt identity before the view subscribes to its events.
+    // no-trace: reserves launch identity and a shutdown hook; the launched operation traces itself.
     pub fn begin(mut job: LaunchJob, events: &DesktopEvents) -> Result<Self, ReserveError> {
         let attempt = uuid::Uuid::new_v4();
         job.mark_attempt(attempt);
@@ -217,20 +214,35 @@ impl LaunchAttempt {
         let shared = (job.instance_directory() != job.instance_folder())
             .then(|| events.hold_launch_directory(job.instance_folder()))
             .transpose()?;
+        let control = LaunchControl::default();
+        if events.services_shutdown().is_cancelled() {
+            control.stop();
+        }
+        let shutdown = events.register_shutdown({
+            let control = control.clone();
+            move || control.stop()
+        });
         Ok(Self {
             job,
             observation: observe::Observation::new(events, scope, terminal),
-            control: LaunchControl::default(),
+            control,
             events: events.clone(),
+            _shutdown: shutdown,
             _running: running,
             _shared: shared,
         })
     }
 
+    pub(super) fn shutdown(&self) {
+        self.control.stop();
+    }
+
+    // no-trace: reads the existing launch observation identity without dispatch.
     pub fn scope(&self) -> EventScope {
         self.observation.scope()
     }
 
+    // no-trace: reads the existing launch observation identity without dispatch.
     pub fn terminal_id(&self) -> EventId {
         self.observation.terminal_id()
     }
@@ -248,6 +260,9 @@ impl LaunchAttempt {
     }
 
     pub fn run(self, player: Player, options: DownloadOptions) -> Result<(), LaunchFailure> {
+        if self.events.services_shutdown().is_cancelled() {
+            self.shutdown();
+        }
         let trace = self.observation.trace();
         let span = operation_span("launch", trace);
         let runtime = self.events.runtime();
@@ -265,10 +280,11 @@ impl LaunchAttempt {
         if self.control.is_requested() {
             return self.fail(LaunchFailure::Canceled).await;
         }
-        let session = match resolve_session(player, options.clone()).await {
-            Ok(session) => session,
-            Err(failure) => return self.fail(failure).await,
-        };
+        let session =
+            match resolve_session(player, options.clone(), self.events.session_drivers()).await {
+                Ok(session) => session,
+                Err(failure) => return self.fail(failure).await,
+            };
         if self.control.is_requested() {
             return self.fail(LaunchFailure::Canceled).await;
         }
@@ -331,9 +347,10 @@ impl LaunchAttempt {
         };
         let tracking = Arc::new(self.events.track_world(marker));
         let (observer, started) = process::observer(game, Arc::downgrade(&tracking), running);
+        let drivers = self.events.session_drivers();
         let result = flow::launch_observed(
-            &java,
-            &axlauncher_launch::ProcessLauncher,
+            drivers.java(&java),
+            &drivers,
             request,
             session,
             observer,

@@ -6,6 +6,7 @@
 Use this contract when adding a dependency, an I/O operation or a public API.
 The access rules apply to production code. Tests may create fixtures, inject
 doubles and instantiate concrete providers to verify their SPI contracts.
+The driver, adapter, core and module vocabulary is mapped in [architecture vocabulary](architecture-map.md).
 
 ## Resource owners
 
@@ -21,6 +22,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Embedded service libraries and processes | `worker` owns native loading, process and request lifetimes, and the local wire protocol. `storage` owns the scratch layout. | Host shells embed the worker artifacts and dispatch worker mode before GPUI. Desktop clients share the same process manager and never link to the implementations. |
 | Schematic documents | `schematic` decodes bounded readers, owns in-memory edits, transforms and material lists, and exports bytes. | Desktop callers use `core::desktop::schematic`. Core opens sources and saves exports through Storage. State owns recent files. |
 | Seed map queries and world interpretation | `seed_map` owns Java seed and version rules, structure assets and loot interpretation, and Minecraft world import. The worker host runs Cubiomes in its embedded process. State owns the seed history document. | Desktop callers use `core::desktop::seed_map` for queries and `core::desktop::seed_history` for history. Both use the resolved data root. The seed map owner uses the worker and storage APIs directly. |
+| Shared Lab Minecraft data | `axlauncher_lab_minecraft` owns the embedded compressed archive of per-version item manifests, vanilla item tags, localization, potion lists and the item texture atlas, plus version metadata, atlas rectangles and name resolution. It has no UI, network or storage dependency. | `axlauncher_storage::cached_lab_minecraft` extracts and verifies the archive in the machine cache with a scratch fallback; `core::desktop::lab_minecraft::bundle` exposes the per-data-root `Resources` to frontend Lab tools. Seed map and future recipe and command generators read version resources, icons and names through it. |
 | Public Modrinth API | `content_catalog::modrinth` owns the fixed public routes and typed response decoding. The shared operations and value types live in `spi::modrinth`. | Use `core::desktop::discovery` for catalog lookups and `core::desktop::content` for instance content. Core's `DesktopModrinth` forwards validated operations to the in-process catalog and honors its cooldown. |
 | CurseForge catalog | `content_catalog::curseforge` owns the fixed API routes, query validation and batch policy. `network::auth` sends bounded authenticated requests. | Use `core::desktop::curseforge::DesktopCurseForge` for project and file metadata. The desktop adapter supplies the modpack planner's `ModpackCatalog` port through the same public lookup methods. |
 | AI model catalog and provider selection | `ai_server` owns the models.dev v2 index and provider schemas, validated runtime sync, content-addressed cache manifest under `DataPath::AiServer`, provider/model queries, and API key/provider fallback policy. It uses `network_spi::Network` and `storage`; it does not issue inference requests or persist API keys. | Use `core::desktop::ai_server::DesktopAiServer` for status, refresh, catalog queries and provider selection. The frontend Debug page exposes the same operations through the facade. See [AI server catalog](ai-server.md). |
@@ -31,7 +33,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Minecraft version naming | `mc_version` classifies Mojang catalog entries and matches the Maven versions published for each Forge or NeoForge game line. It has no I/O. | Call `core::mc_version::classify_java` for catalog classification. The loader uses `MavenTarget` for listings and pinned Maven coordinates. `is_path_safe_version` validates pins used in profile URLs. Standalone tools may explicitly wrap `BuiltinJavaVersionParser` with the SPI fallback; the launcher installs no fallback parser. |
 | Native Minecraft instances | `minecraft_instances` validates registered roots, reads instances in the version tree, identifies games and loaders, and owns staged publication, native folder edits, content locations and the sidecar schema. State stores root registrations. | Core combines native discovery with State's profiles through `desktop::instance_model`. Desktop services dispatch native installation, edits and content access to the owning crate. The instances crate uses Storage for paths, Launch for version documents and inheritance, and the Maven rules in `mc_version` for Forge and NeoForge identification. |
 | Game windows | `game_window` owns enumeration and close requests for game-owned top-level windows. | Call through the launch watchdog. |
-| Game version documents, classpath, JARs and natives | `launch` reads version files and JARs, evaluates launch rules and extracts natives. | Use `flow::launch` for prepared installations. Installation planning reuses `version::Version`, the library model and `rules::Target` to decide what to download. |
+| Game version documents, classpath, JARs and natives | `domain` owns the pure `LaunchProfile` model, `loader` normalizes provider input, and `launch` reads persisted versions and JARs, evaluates launch rules and extracts natives. | SPI carries `LaunchProfile` and opaque `VersionDocument` bytes. Use `flow::launch` for prepared installations. Installation planning reuses the profile, library model and `rules::Target` to decide what to download. |
 | Run diagnostics and exported bundles | `crash_analysis` parses bounded run evidence, matches attributed rules, and redacts diagnostic text. `launch` collects only the current run's artifacts and writes ZIP bundles. `core::desktop::diagnostics` retains recent reports and exports them. | Use Core's desktop diagnostics facade. Analysis runs on the launch worker after an abnormal termination. |
 | Log sharing service | `log_share` owns fixed LogShare routes, request validation and response decoding. `network::auth` sends the requests. | Call through `core::desktop::log_share`, which prepares redacted previews and holds upload history in memory for the current session. |
 | Installation processors | `install_runtime` starts and waits for Java processors in a `launch::contained::ContainedChild`, which stops the whole process tree on exit, cancellation or drop. | Core holds the storage-owned game and workspace locks for the whole in-process installation, so no processor tree or download outlives them. Storage records unfinished processor passes per resolved version; local launch readiness rejects them. |
@@ -62,6 +64,15 @@ catalogs, game installation and launch. It wires providers, applies settings,
 and sequences the owner calls, but does not implement loader protocols, file
 preparation, profile writes, or process execution. GPUI workers and channels,
 progress redraw throttling, and view state stay in `frontend`.
+
+Run synchronous `InstallRequest` entry points such as `install` and
+`install_profile` off the UI thread. The desktop service drives the installation
+future to completion on the calling thread through `drive_owner_work`. GPUI
+callers use `cx.background_spawn` and deliver progress and terminal events
+back to the view. When a loader install fails, `state::profile::mark_failed`
+changes the status and preserves the last installed version ID. If saving
+that status also fails, the service reports the secondary failure on the
+install span and returns the original installer error.
 
 New instances are published after game installation succeeds. A launch checks
 local readiness before spawning and reuses the desktop installation service to
@@ -106,8 +117,8 @@ engine live in [download protocol behavior](download-protocol.md).
 
 | Cargo package | Source | Owns |
 | --- | --- | --- |
-| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, pack identities and validation rules. Keep these free of I/O. |
-| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. |
+| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, normalized Minecraft versions, pack identities and validation rules. Keep these free of I/O. `axlauncher_attributes` marks historical fields. |
+| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. It shares the pure `LaunchProfile` type from Domain. |
 | `axlauncher_install_marker` | [install_marker](../../backend/contracts/install_marker/src/lib.rs) | The `.axolotl-install.json` wire contract shared with the Axolotl installer: the document and its schema version, the 4096-byte read cap, the macOS bundle path rule, the channel and installer-kind token rules, and the Linux launcher-executable rule. The installer uses the contract independently of desktop startup and owns publication. |
 | `axlauncher_network_spi` | [network SPI](../../backend/contracts/network_spi/src/lib.rs) | Buffered network requests, incremental HTTP transfers and authenticated HTTP exchanges. This crate has no workspace dependencies. |
 | `axlauncher_download_spi` | [download SPI](../../backend/contracts/download_spi/src/lib.rs) | Integrity-checked file and batch downloads. Uses network SPI for the transfer protocol. |
@@ -142,7 +153,7 @@ engine live in [download protocol behavior](download-protocol.md).
 | `axlauncher_core` | [core](../../backend/core/src/lib.rs) | Typed desktop facades and the host bootstrap port. Delegates operations to owners without re-exporting their crates. |
 | `axlauncher_host` | [host](../../host/entry/src/lib.rs) | Process bootstrap for platform shells; starts Core and the frontend and takes embedded worker images directly from `axlauncher_worker`. |
 | `axlauncher_render` | [render](../../frontend/render/src/lib.rs) | Shared GPU device, offscreen targets and retained meshes. The frontend and Lab own scene data, scheduling and GPUI presentation. |
-| `axlauncher_ui` | [ui](../../frontend/ui/src/lib.rs) | Palette, theme installation, shared interface locale and file picker, and component re-exports. |
+| `axlauncher_ui` | [ui](../../frontend/ui/src/lib.rs) | Palette, theme installation, shared interface locale and file picker, component re-exports, and the shared mode-aware motion runtime. |
 | `axlauncher_content_render` | [content-render](../../frontend/content-render/src/lib.rs) | UI library for native Markdown and HTML rendering, with shared link and image handling. It uses `axlauncher_ui` for rendering and an injected asynchronous image transport. Callers can supply a document base URL. Each document owns up to 128 image requests, charges its 128 MiB pixel budget during decoding, and releases its image assets on destruction. The library bounds concurrent loads and decodes. HTTP access stays with `network`. |
 | `axlauncher_frontend` | [frontend](../../frontend/app/src/lib.rs) | Root view, interaction state, windows and UI task lifecycle. It mounts the Lab view and passes the active data root when the route opens. |
 | `axlauncher_lab` | [Lab](../../frontend/lab/src/lib.rs) | Tool selection and retained views for the seed map and schematic workshop. Both tools use Core desktop facades, shared translations and UI file pickers. |
@@ -152,9 +163,11 @@ engine live in [download protocol behavior](download-protocol.md).
 | `axlauncher_platform_linux` | [Linux](../../host/linux/src/main.rs) | Linux executable shell. Delegates to `axlauncher_host::run`. |
 | `axlauncher_platform_macos` | [macOS](../../host/macos/src/main.rs) | macOS executable shell. Delegates to `axlauncher_host::run`. |
 | `axlauncher_scheduler` | [scheduler](../../shared/scheduler/src/lib.rs) | Frontend-facing scheduling: `FrontendScheduler`, `UiKey`, `Reply`, `SchedulerError` and the re-exported event types. It exposes no backend type and owns no state or events. |
+| `axlauncher_mode` | [mode](../../shared/mode/src/lib.rs) | Shared performance/balanced mode source, typed capability policy and motion preference resolution with no I/O or state ownership. Core initializes the startup mode source, State stores the preference, UI installs the shared runtime accessors and Frontend wires them. |
 | `axlauncher_scheduler_backend` | [scheduler-backend](../../shared/scheduler-backend/src/lib.rs) | Backend scheduling and pipeline finalization: `BackendScheduler`, lanes, `Pipeline`, `Command`, `Handler`, `Finalizer`, `CommandContext`, `Cancellation` and `Limits`. Core is its only production consumer; it owns no state and publishes no events. |
 | `axlauncher_attributes` | [attributes](../../shared/attributes/src/lib.rs) | Zero-dependency compile-time `#[compat]` and `#[compat_scope]` proc-macro markers for tracked compatibility branches. |
 | `axlauncher_i18n` | [i18n](../../shared/i18n/src/lib.rs) | Embedded desktop translation catalogs, locale-tag lookup with source-catalog and key fallback, and interpolation. It has no launcher, settings, UI or GPUI dependency, so the package can move to its own repository unchanged. The frontend maps `LauncherLanguage` to a locale tag and the UI crate applies it across windows. This is the one package whose tests live inside the crate (`src/tests.rs`) rather than under `tests/`, because a moved crate must still compile and test on its own; the move and its proof are recorded in the pull request that created it. |
+| `axlauncher_lab_minecraft` | [lab-minecraft](../../shared/lab-minecraft/src/lib.rs) | Embedded Lab Minecraft data bundle: version metadata, item manifests and tags, vanilla names and potion lists, and the item texture atlas with icon cropping. It has no UI, network or storage dependency; storage owns the extracted cache and Core exposes the bundle to the frontend. |
 | `axlauncher_policy_tests` | [tests](../../tests/tests) | Repository policies, architecture checks and cross-crate SPI contract tests. |
 
 ### Project description images
@@ -249,10 +262,19 @@ Event payloads and diagnostics carry opaque identities, typed state and bounded
 failure reasons only; no credential, token, provider URL or account secret
 enters an envelope, receipt or trace.
 
-## Desktop lifecycle and domain observations
+The seed map owner groups calls through the worker host's opaque `QueryScope`.
+The host owns the shared `OperationGuard` with cancellation on drop, the
+`SEED_MAP_*` request, outcome, active and duration metrics, and the child
+trace for each native call. Both the event and the terminal
+frame carry the same identity, with decimal strings for full-width span IDs.
+No seed, coordinate, inventory or raw engine error belongs in diagnostics.
 
+## Desktop lifecycle and domain observations
 `core::desktop::events::DesktopLifecycle` owns one bus and its runtime for
 each desktop session. There is no optional or no-bus startup path and no fallback lifecycle:
+the [desktop lifecycle checklist](lifecycle.md) and
+[`config/lifecycle.toml`](../../config/lifecycle.toml) list every service and
+its hooks, and `pnpm lifecycle:check` enforces them.
 `DesktopLifecycle::start` is a prerequisite, and an initialization failure is
 propagated instead of opening a window without dispatch. Embedded worker mode
 bypasses desktop bootstrap because it never composes a desktop bus.
@@ -286,10 +308,15 @@ event and dispatch outcome without I/O. State versions and generations remain
 part of the destination's update check.
 Windows, Linux and macOS have no shared native quit interception point in
 the current desktop shell. The bus streams failure diagnostics to Telemetry
-while the app runs, independently of its recent trace. Shutdown is one ordered
-sequence: stop worker intake and close event admission atomically with the
-`Shutdown` event, drain admitted callbacks and outstanding reservations, flush
-dispatch diagnostics, reap worker processes, flush and join the file sink, then release storage.
+while the app runs, independently of its recent trace. Shutdown is one ordered,
+bounded sequence: close command admission, run registered service shutdown
+hooks (cancelling active launches, installs, settings/modpack edits and
+workspace relocation), close background work, downloads, content and rooms,
+start worker shutdown, publish the `Shutdown` event, then drain rooms,
+accounts, commands, the event bus and diagnostics reporters with per-wait
+deadlines that warn and continue on expiry. After flushing dispatch
+diagnostics and catalog caches, reap worker processes, flush and join the file
+sink, then release storage.
 Workers release their storage handles and scratch directories during reaping,
 and the shell drops its `DataDir` snapshots when it exits. A worker lifecycle
 event is never published after intake closes. The diagnostic stream is bounded

@@ -59,8 +59,17 @@ fn shrinking_the_log_keeps_visible_evidence_but_respects_manual_scrolling() -> g
 }
 
 #[test]
-fn filter_motion_respects_system_preference_and_finishes_when_idle() -> gpui::Result<()> {
+fn filter_motion_respects_live_mode_changes_and_finishes_when_idle() -> gpui::Result<()> {
+    use axlauncher_mode::{Mode, ModeSource, MotionPreference};
+    use axlauncher_ui::mode;
     let (app, mut window, reader) = reader_window()?;
+    app.update(|cx| {
+        mode::install_mode_runtime(
+            cx,
+            ModeSource::new(Mode::Performance),
+            MotionPreference::Standard,
+        )
+    });
     let frame = |window: &mut VisualTestContext, ms| {
         app.executor()
             .advance_clock(std::time::Duration::from_millis(ms));
@@ -78,7 +87,7 @@ fn filter_motion_respects_system_preference_and_finishes_when_idle() -> gpui::Re
     window.simulate_keystrokes("escape");
     assert_eq!(frame(&mut window, 0), collapsed);
 
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(|cx| assert!(mode::set_mode(cx, Mode::Balanced)));
     frame(&mut window, 0);
     window.simulate_keystrokes("secondary-f");
     frame(&mut window, 0);

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Builds the RPM package from an already built binary.
-//
-// Usage: node packaging/linux/package-rpm.ts <axlauncher-binary> <output-dir>
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -28,8 +25,6 @@ const architecture = binaryArchitecture(binary);
 const top = mkdtempSync(join(tmpdir(), "axlauncher-rpm-"));
 const name = `axlauncher-${version}-1.${architecture}.rpm`;
 
-/// rpm reaches for /var/lib/rpm and /var/tmp by default; both are read-only on a
-/// runner that installs nothing.
 const DIRECTORIES = ["BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS", "db", "tmp"];
 
 try {
@@ -98,8 +93,6 @@ install -Dm644 -t %{buildroot}%{_docdir}/axlauncher %{_sourcedir}/*-OFL.txt
 `,
   );
 
-  // rpm installs itself under a prefix of its own, so its macros would place the
-  // payload there; a package has to use the filesystem hierarchy instead.
   execFileSync(
     "rpmbuild",
     [

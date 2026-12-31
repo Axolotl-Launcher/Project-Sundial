@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The catalog identity of the files a pack carries, read from the content index.
-//!
-//! A content refresh keeps each instance's digests, catalog matches and the
-//! matched version files current, so an export reuses them instead of reading
-//! files or asking a catalog.
-
 use std::time::SystemTime;
 
 use axlauncher_content_index::{
@@ -21,17 +15,14 @@ use url::Url;
 
 use crate::desktop::content::ContentInstance;
 
-/// The hexadecimal length of a SHA-512 digest.
 const SHA512_DIGITS: usize = 128;
 
-/// The cached catalog references of one instance file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Identity {
     pub(super) modrinth: Option<ModrinthFile>,
     pub(super) curseforge: Option<CurseForgeIds>,
 }
 
-/// One file whose identity is read, by its on-disk and enabled names.
 pub(super) struct LocalFile<'a> {
     pub(super) disk_name: &'a str,
     pub(super) path: Option<&'a PackPath>,
@@ -39,7 +30,6 @@ pub(super) struct LocalFile<'a> {
     pub(super) modified: Option<SystemTime>,
 }
 
-/// The local state that names each file's catalog sources.
 pub(super) struct LocalSources {
     cache: Cache,
     index: ContentIndex,
@@ -47,7 +37,6 @@ pub(super) struct LocalSources {
 }
 
 impl LocalSources {
-    /// Reads the instance's content cache and pack lock.
     pub(super) fn read(data: &DataDir, content: &ContentInstance) -> std::io::Result<Self> {
         let lock = axlauncher_state::profile::read_pack_lock(content.directory())
             .ok()
@@ -59,7 +48,6 @@ impl LocalSources {
         })
     }
 
-    /// Each file's identity, or `None` when no current digest or source is cached.
     pub(super) fn identify(
         &self,
         files: &[LocalFile<'_>],
@@ -142,9 +130,6 @@ fn curseforge_ids(matched: &CatalogMatch) -> Option<CurseForgeIds> {
     })
 }
 
-/// The Modrinth manifest entry for a cached version file, when it can name one.
-///
-/// A `.mrpack` entry needs both digests and a Modrinth-hosted download.
 fn modrinth_file(matched: &CatalogMatch, sha1: &Sha1) -> Option<ModrinthFile> {
     let file = matched.file.as_ref().filter(|file| &file.sha1 == sha1)?;
     let url = Url::parse(file.url.as_deref()?).ok()?;

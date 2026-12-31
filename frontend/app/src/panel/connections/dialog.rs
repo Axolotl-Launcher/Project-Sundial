@@ -4,6 +4,8 @@
 use super::*;
 use axlauncher_ui::{Div, FontWeight, SurfaceLevels, kit::base::Link, settings_disclosure};
 
+const NATFRP_USER_URL: &str = "https://www.natfrp.com/user/";
+
 struct ConnectionDialog(Entity<Connections>);
 
 impl Render for ConnectionDialog {
@@ -257,7 +259,7 @@ fn step_title(key: &'static str, cx: &App) -> AnyElement {
     let ring = cx.theme().ring;
     Link::new("sakura-panel")
         .debug_selector(|| "sakura-panel".into())
-        .href("https://www.natfrp.com/user/")
+        .href(NATFRP_USER_URL)
         .accessibility_label(title)
         .open_with(|url, _, _, cx| cx.open_url(url))
         .flex()

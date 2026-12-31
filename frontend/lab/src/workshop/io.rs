@@ -5,6 +5,8 @@ use super::*;
 use axlauncher_ui::choose_file;
 use std::io::Cursor;
 
+const RETIRE_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl Workshop {
     pub(super) fn history(&mut self, change: Option<files::Change>, cx: &mut Context<'_, Self>) {
         let Some(root) = self.root.clone() else {
@@ -341,9 +343,7 @@ impl Workshop {
         if self.asset_task.is_some() {
             return;
         }
-        let delay = cx
-            .background_executor()
-            .timer(std::time::Duration::from_secs(30));
+        let delay = cx.background_executor().timer(RETIRE_DELAY);
         self.asset_task = Some(cx.spawn(async move |view, cx| {
             delay.await;
             view.update(cx, Self::release_assets)

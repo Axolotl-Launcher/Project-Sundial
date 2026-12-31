@@ -1,35 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Forge: a Maven catalog for browsing and promotions for the default build.
-//!
-//! Forge publishes two loader versions per game version, `latest` and
-//! `recommended`, in one small JSON document. Everything else about an install
-//! comes from an installer jar downloaded by the installation system. The
-//! Maven catalog also lists builds without a
-//! promotion, including historical builds.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axlauncher_mc_version::MavenTarget;
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{
-    LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    LoaderCapabilities, LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader,
 };
 use serde::Deserialize;
 
 use crate::{installer, maven_metadata};
 
-/// Where Forge lists the versions it recommends.
 const PROMOTIONS: &str =
     "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 
-/// Limit how long optional recommendations can hold up the Maven listing.
 const CATALOG_PROMOTIONS_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// The channels a promotion entry can name.
 const RECOMMENDED: &str = "recommended";
 const LATEST: &str = "latest";
 
@@ -46,7 +35,6 @@ impl Promotions {
     }
 }
 
-/// Forge's published loader versions.
 #[derive(Debug, Clone)]
 pub struct ForgeApi<N: Network> {
     network: N,
@@ -61,6 +49,14 @@ impl<N: Network> ForgeApi<N> {
 impl<N: Network> ModLoader for ForgeApi<N> {
     fn kind(&self) -> LoaderKind {
         LoaderKind::Forge
+    }
+
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
     }
 
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

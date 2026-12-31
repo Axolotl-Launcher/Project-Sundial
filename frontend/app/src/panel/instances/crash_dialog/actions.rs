@@ -79,8 +79,6 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     row.child(tools).child(retry).child(primary)
 }
 
-/// Put the remaining diagnostic action next to the explanation when the
-/// reader is absent. An export that is already the primary action stays there.
 pub(super) fn no_log_output(guide: &Guide, cx: &App) -> Div {
     let message = Label::new(tr(cx, "crash.no-log-output"))
         .id("crash-no-log-output")
@@ -168,8 +166,6 @@ fn more(guide: &Guide, report: Arc<RunReport>, cx: &App) -> AnyElement {
     })
 }
 
-/// Include the same masked excerpt as the guide. Instance names and raw
-/// preparation errors may contain paths or personal information.
 fn diagnosis_summary(status: &Launch, report: &RunReport, cx: &App) -> String {
     let mut lines = Vec::new();
     if matches!(

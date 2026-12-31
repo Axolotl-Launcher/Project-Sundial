@@ -24,7 +24,6 @@ pub enum SettingChange {
     },
 }
 
-/// Axolotl-owned preferences kept beside a native Minecraft version.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
@@ -71,7 +70,6 @@ impl Settings {
 
 pub use axlauncher_domain::playtime::Playtime;
 
-/// Why the launcher could not read or update native instance settings.
 #[derive(Debug)]
 pub enum SidecarError {
     UnsupportedSchema { found: Option<u64> },

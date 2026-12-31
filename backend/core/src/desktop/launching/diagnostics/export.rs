@@ -95,7 +95,7 @@ fn redact_object(
 ) {
     for (key, mut value) in std::mem::take(values) {
         if redactor.is_credential_field(&key) {
-            counts.tokens += 1;
+            counts.tokens = counts.tokens.saturating_add(1);
             value = serde_json::Value::String("[redacted]".to_owned());
         } else {
             redact_json(redactor, &mut value, counts);
@@ -110,10 +110,7 @@ fn redact(
     total: &mut RedactionCounts,
 ) -> String {
     let (text, counts) = redactor.redact(text);
-    total.tokens += counts.tokens;
-    total.user_paths += counts.user_paths;
-    total.ips += counts.ips;
-    total.player += counts.player;
+    total.accumulate(counts);
     text
 }
 

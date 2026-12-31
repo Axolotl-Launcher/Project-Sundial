@@ -23,7 +23,6 @@ pub struct Search {
 }
 
 impl Search {
-    /// Searches or browses the Minecraft catalog by downloads unless a sort is specified.
     pub fn new(term: impl Into<String>, page: PageRequest) -> Result<Self, CatalogError> {
         let term = term.into();
         if term.len() > MAX_QUERY_BYTES || term.chars().any(char::is_control) {
@@ -52,7 +51,6 @@ impl Search {
         self.with_categories(vec![category_id])
     }
 
-    /// A search can include up to ten categories.
     pub fn with_categories(mut self, category_ids: Vec<u32>) -> Result<Self, CatalogError> {
         if category_ids.len() > MAX_SEARCH_CATEGORIES || category_ids.contains(&0) {
             return Err(CatalogError::InvalidRequest);
@@ -79,7 +77,6 @@ impl Search {
         self.with_game_versions(vec![version.into()])
     }
 
-    /// A search can include up to four Minecraft versions.
     pub fn with_game_versions(mut self, versions: Vec<String>) -> Result<Self, CatalogError> {
         if versions.len() > MAX_SEARCH_GAME_VERSIONS {
             return Err(CatalogError::InvalidRequest);
@@ -97,7 +94,6 @@ impl Search {
         Ok(self)
     }
 
-    /// A search can match any of up to five mod loaders.
     pub fn with_loaders(mut self, loaders: Vec<ModLoaderType>) -> Result<Self, CatalogError> {
         if loaders.len() > MAX_SEARCH_LOADERS {
             return Err(CatalogError::InvalidRequest);

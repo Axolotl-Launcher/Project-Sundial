@@ -11,12 +11,10 @@ use std::{fs, io};
 use axlauncher_launch::version::{self, VersionError};
 use axlauncher_storage::{DirectoryDocument, GameDir, ManagedFile, VersionPath, is_real_directory};
 
-/// The directory and instance file metadata captured before one root scan.
 #[derive(Clone, Debug, Default)]
 pub struct InstanceDirectorySnapshot(Arc<Option<DirectoryStamp>>);
 
 impl InstanceDirectorySnapshot {
-    /// Whether a background result still belongs to the published scan.
     pub fn same_scan(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
@@ -33,7 +31,6 @@ impl InstanceDirectorySnapshot {
         Self(Arc::new(DirectoryStamp::minecraft(tree).ok()))
     }
 
-    /// Only a complete enumeration can replace a fresh scan by the layout owner.
     pub(super) fn candidates(&self) -> Option<impl Iterator<Item = &OsStr>> {
         let Some(DirectoryStamp::Present(_, children)) = self.0.as_ref() else {
             return None;
@@ -41,7 +38,6 @@ impl InstanceDirectorySnapshot {
         Some(children.keys().map(OsString::as_os_str))
     }
 
-    /// Other directories keep their previous stamps until a full scan reads their rows.
     pub(super) fn apply_workspace_entry(&mut self, directory: &Path, stamp: WorkspaceEntryStamp) {
         let Some(DirectoryStamp::Present(_, children)) = Arc::make_mut(&mut self.0) else {
             self.0 = Arc::default();
@@ -58,7 +54,6 @@ impl InstanceDirectorySnapshot {
     }
 }
 
-/// Filesystem metadata for one workspace instance re-read after a commit.
 #[derive(Clone)]
 pub struct WorkspaceEntryStamp(InstanceStamp);
 
@@ -109,7 +104,6 @@ impl DirectoryStamp {
             return Ok(None);
         }
         let path = entry.path();
-        // Windows directory enumeration can return a cached write time.
         let metadata = path.symlink_metadata()?;
         if !is_real_directory(&metadata) {
             return Ok(None);

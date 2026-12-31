@@ -19,7 +19,6 @@ use super::{
     DesktopEvents, LaunchFailure, LaunchFailureKind, LaunchJob, LaunchState, observe::Observation,
 };
 
-/// Controls installation cancellation before spawn and stopping after spawn.
 #[derive(Clone, Default)]
 pub struct LaunchControl {
     stop: StopSignal,
@@ -122,8 +121,6 @@ impl LaunchJob {
     }
 }
 
-/// Preserve the installer error for the caller, and the missing prerequisite
-/// for the launch guide. Cancellation and admission errors keep their own kind.
 pub(super) enum PreparationFailure {
     Launch(LaunchFailure),
     Install(LaunchFailureKind, String),

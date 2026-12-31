@@ -10,7 +10,6 @@ use axlauncher_storage::{
     move_instance_folder, write_atomic,
 };
 
-/// A version directory prepared on the registered root's filesystem.
 pub struct StagedInstance {
     pub(super) game: GameDir,
     staging: MinecraftStaging,
@@ -19,12 +18,10 @@ pub struct StagedInstance {
 }
 
 impl StagedInstance {
-    /// Reserves a private stage independently of the shared game files.
     pub fn new(game: GameDir, name: &str) -> io::Result<Self> {
         Self::create(game, name, false)
     }
 
-    /// Reserves a private stage for an existing linked native version.
     pub fn for_upgrade(game: GameDir, name: &str) -> io::Result<Self> {
         Self::create(game, name, true)
     }
@@ -64,7 +61,6 @@ impl StagedInstance {
         ManagedFile::MinecraftStagedFolder(&self.name).path(self.staging())
     }
 
-    /// The completed instance becomes discoverable with one no-replace move.
     pub fn publish(self, base: &str) -> io::Result<PathBuf> {
         if self.upgrade {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -77,7 +73,6 @@ impl StagedInstance {
         Ok(destination)
     }
 
-    /// Records the link and lock inside the private, isolated version stage.
     pub fn set_pack(
         &mut self,
         link: &PackLink,
@@ -99,20 +94,38 @@ impl StagedInstance {
                 "The staged client is not a regular JAR file.",
             ));
         }
-        let vanilla = fs::read(ManagedFile::MinecraftVanillaInput.path(files))?;
-        let loader = optional_read(&ManagedFile::MinecraftLoaderInput.path(files))?;
-        let document = crate::version_document::version_document(
-            &vanilla,
-            loader.as_deref(),
-            &self.name,
-            base,
-        )
-        .map_err(io::Error::other)?;
+        let document = staged_document(files, &self.name, base)?;
         write_atomic(
             &ManagedFile::MinecraftStagedVersion(&self.name).path(files),
             &document,
         )
     }
+}
+
+fn staged_document(stage: &Path, name: &str, base: &str) -> io::Result<Vec<u8>> {
+    let Some(document) = optional_read(&ManagedFile::MinecraftLoaderVersion.path(stage))? else {
+        return vanilla_document(stage, name, base);
+    };
+    let launch: axlauncher_domain::minecraft_version::LaunchProfile =
+        serde_json::from_slice(&document).map_err(io::Error::other)?;
+    if launch.id != name {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The staged version ID does not match the instance name.",
+        ));
+    }
+    Ok(document)
+}
+
+fn vanilla_document(stage: &Path, name: &str, base: &str) -> io::Result<Vec<u8>> {
+    let bytes = fs::read(ManagedFile::MinecraftVanillaInput.path(stage))?;
+    let mut document: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if name == base {
+        return Ok(bytes);
+    }
+    document.insert("id".into(), name.into());
+    serde_json::to_vec_pretty(&document).map_err(io::Error::other)
 }
 
 pub(super) fn accepts_pack_path(game: &GameDir, name: &str, relative: &str) -> bool {

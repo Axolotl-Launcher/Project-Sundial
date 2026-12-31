@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Center-first tile streaming. Camera changes replace pending work, not the picture.
-
 use super::{camera::Camera, highlight::Tint};
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -49,7 +47,6 @@ impl Raster {
         self.ids.len() * 9 + self.markers.len() * size_of::<Marker>()
     }
 
-    /// Replaces the displayed image and returns the old one for the GPU cache to drop.
     fn retint(&mut self, tint: Option<Tint>) -> Arc<RenderImage> {
         let image = match tint {
             Some(tint) => atlas_image(&tint.apply(&self.base, &self.ids)),
@@ -60,7 +57,6 @@ impl Raster {
 }
 
 fn atlas_image(pixels: &RgbaImage) -> Arc<RenderImage> {
-    // A duplicated texel border keeps linear filtering inside this atlas tile.
     Arc::new(RenderImage::new(vec![Frame::new(pad_edges(pixels))]))
 }
 
@@ -105,6 +101,7 @@ impl Tiles {
         let key = self.queue.pop_front()?;
         self.active[lane] = Lane::Rendering(world, key);
         Some(Work {
+            packs: None,
             root,
             world,
             key,
@@ -121,7 +118,6 @@ impl Tiles {
 
     pub fn clear(&mut self, cx: &mut App) {
         self.stop();
-        // Keep each worker reserved until its old result arrives, even on a same-world reopen.
         self.active = self.active.map(|lane| match lane {
             Lane::Idle => Lane::Idle,
             Lane::Rendering(..) | Lane::Draining => Lane::Draining,
@@ -142,7 +138,6 @@ impl Tiles {
         }
     }
 
-    /// The colours currently shown for a tile, before atlas padding.
     pub fn shown_pixels(&self, key: Region) -> Option<RgbaImage> {
         let tile = self.cache.get(&key)?;
         Some(match self.tint {
@@ -283,17 +278,26 @@ impl Tiles {
         true
     }
 
-    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+    fn covering(world: [i32; 2], level: i32) -> Region {
         let span = level * axlauncher_core::desktop::seed_map::TILE_SIZE;
         let [x, z] = world.map(|v| v.div_euclid(span) * span);
-        let key = Region {
+        Region {
             x,
             z,
             scale: level,
             preview: false,
-        };
+        }
+    }
+
+    pub(super) fn markers_ready(&self, world: [i32; 2], level: i32) -> bool {
+        self.get(&Self::covering(world, level))
+            .is_some_and(|tile| !tile.stale)
+    }
+
+    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+        let key = Self::covering(world, level);
         let tile = self.cache.get(&key)?;
-        let pixel = (world[1] - z) / level * key.side() + (world[0] - x) / level;
+        let pixel = (world[1] - key.z) / level * key.side() + (world[0] - key.x) / level;
         tile.ids.get(pixel as usize).copied()
     }
 }
@@ -304,6 +308,7 @@ pub(super) enum Update {
 }
 
 pub(super) struct Work {
+    pub(super) packs: super::ActivePacks,
     markers_only: bool,
     root: DataRoot,
     world: World,
@@ -319,7 +324,8 @@ impl Work {
         let renderer = match renderer {
             Some(r) => r,
             None => Renderer::acquire(lane)?,
-        };
+        }
+        .with_data_packs(self.packs);
         if self.markers_only {
             let markers = renderer.markers(&self.root, self.world, self.key).await?;
             return Ok((renderer, Update::Markers(markers)));

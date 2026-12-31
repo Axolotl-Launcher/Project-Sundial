@@ -8,6 +8,8 @@ use super::{
 use std::net::SocketAddr;
 use tokio::time::timeout;
 
+const AUTHORIZE_SCHEME: &str = "https://";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
     Untrusted,
@@ -33,7 +35,6 @@ enum SakuraHost {
 }
 
 fn sakura_host(host: &str) -> Option<SakuraHost> {
-    // Verified via authenticated GET https://api.natfrp.com/v4/nodes on 2026-12-24 UTC.
     const VERIFIED: &[&str] = &[
         "act", "aim", "air", "any", "art", "bar", "box", "boy", "bus", "can", "cat", "cup", "dad",
         "end", "few", "fly", "fun", "gap", "hat", "net", "oak", "off", "oil", "put", "rib", "sea",
@@ -87,7 +88,7 @@ async fn authorize(
     password: &str,
     pin: Option<[u8; 32]>,
 ) -> Result<GameStatus, Gate> {
-    let url = format!("https://{host}:{}/", addr.port());
+    let url = format!("{AUTHORIZE_SCHEME}{host}:{}/", addr.port());
     let mut builder = client(host, &[addr])
         .map_err(|_| Gate::Unreachable)?
         .https_only(true);
@@ -114,7 +115,6 @@ async fn authorize(
                 return Err(Gate::Rejected);
             }
         }
-        // A redirect may follow authorization. Only the game handshake confirms access.
         302 | 303 => {}
         _ => return Err(Gate::Manual),
     }

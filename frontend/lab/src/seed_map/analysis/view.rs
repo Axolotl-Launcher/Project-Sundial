@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The area pane: bounds, tabs, the run controls, progress and results.
-
 use super::{
     AreaPanel, AreaTab, Status, chunk_count,
     results::{note, small},
@@ -10,8 +8,8 @@ use super::{
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, ProgressState, QuietTabs,
-    Render, ScrollableElement, Window, div, h_flex, motion, primary_button, quiet_progress,
+    ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, ListOffset, ProgressState,
+    QuietTabs, Render, Window, div, h_flex, motion, primary_button, quiet_progress,
     secondary_button, square_icon_button, text_input, v_flex,
 };
 
@@ -20,6 +18,7 @@ impl AreaPanel {
         if self.busy() {
             return;
         }
+        self.scroll.reset(1);
         self.tab = if index == 1 {
             AreaTab::Loot
         } else {
@@ -28,8 +27,15 @@ impl AreaPanel {
         cx.notify();
     }
 
+    fn match_count(&self) -> usize {
+        if self.tab == AreaTab::Loot {
+            self.loot.as_ref().map_or(0, |tally| tally.matches.len())
+        } else {
+            0
+        }
+    }
+
     fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let [min, max] = self.rect;
         let close = square_icon_button(
             "area-close",
             IconName::Close,
@@ -38,21 +44,47 @@ impl AreaPanel {
             cx,
         )
         .on_click(cx.listener(|_, _, _, cx| cx.emit(super::AnalysisAction::Close)));
+        let count = self.match_count();
+        let title = Label::new(tr(cx, "seed-map.area.title"))
+            .font_weight(axlauncher_ui::FontWeight::BOLD)
+            .truncate();
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .gap_1()
+            .child(div().flex_1().min_w_0().child(title))
+            .when(count > 0, |row| {
+                let caption =
+                    tr(cx, "seed-map.area.matches").replace("{count}", &count.to_string());
+                row.child(small(caption, cx)).child(self.top_button(cx))
+            })
+            .child(close)
+            .into_any_element()
+    }
+
+    fn top_button(&self, cx: &Context<'_, Self>) -> AnyElement {
+        square_icon_button(
+            "area-top",
+            IconName::ArrowUp,
+            tr(cx, "seed-map.area.top"),
+            false,
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.scroll.scroll_to(ListOffset::default());
+            cx.notify();
+        }))
+        .into_any_element()
+    }
+
+    fn bounds(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let [min, max] = self.rect;
         let chunks = tr(cx, "seed-map.area.chunks")
             .replace("{count}", &chunk_count(self.rect).to_string())
             .replace("{width}", &(max[0] - min[0] + 1).to_string())
             .replace("{depth}", &(max[1] - min[1] + 1).to_string());
         v_flex()
             .gap_1()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        Label::new(tr(cx, "seed-map.area.title"))
-                            .font_weight(axlauncher_ui::FontWeight::BOLD),
-                    )
-                    .child(close),
-            )
             .child(small(
                 format!("X {}…{} · Z {}…{}", min[0], max[0], min[1], max[1]),
                 cx,
@@ -208,27 +240,55 @@ impl AreaPanel {
         parts.extend(ended.map(|key| note(tr(cx, key), cx)));
         parts
     }
+
+    fn results(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let count = 1 + self.match_count();
+        let old = self.scroll.item_count();
+        if old != count {
+            self.scroll
+                .splice(count.min(old)..old, count.saturating_sub(old));
+        }
+        crate::seed_map::rows::viewport(
+            &self.scroll,
+            cx.processor(|this, index, _, cx| this.row(index, cx)),
+        )
+    }
+
+    fn row(&self, index: usize, cx: &Context<'_, Self>) -> AnyElement {
+        let row = v_flex().w_full().pr_3().pb_3().gap_3();
+        if index == 0 {
+            return row
+                .child(self.bounds(cx))
+                .child(self.tabs(cx))
+                .child(motion::slide_pane(
+                    v_flex().gap_3().children(self.body(cx)),
+                    "area-tab-content",
+                    usize::from(self.tab == AreaTab::Loot),
+                ))
+                .into_any_element();
+        }
+        let Some(found) = self.loot.as_ref().and_then(|t| t.matches.get(index - 1)) else {
+            return div().into_any_element();
+        };
+        row.child(self.match_card(index - 1, found, cx))
+            .into_any_element()
+    }
 }
 
 impl Render for AreaPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        v_flex()
+        let panel = v_flex()
             .id("seed-map-area-analysis")
             .flex_1()
             .min_w_0()
             .min_h_0()
             .h_full()
-            .p_4()
-            .gap_3()
+            .p_3()
+            .gap_2()
             .border_l_1()
             .border_color(cx.theme().border)
-            .overflow_y_scrollbar()
             .child(self.header(cx))
-            .child(self.tabs(cx))
-            .child(motion::slide_pane(
-                v_flex().gap_3().children(self.body(cx)),
-                "area-tab-content",
-                usize::from(self.tab == AreaTab::Loot),
-            ))
+            .child(self.results(cx));
+        motion::unfold_above(panel, "inspect-area", axlauncher_ui::px(8.))
     }
 }

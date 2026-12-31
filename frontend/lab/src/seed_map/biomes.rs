@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java biome IDs, the original seed map palette, picker groups and artwork.
-
+use super::SeedMap;
+use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
+use axlauncher_ui::App;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Category {
@@ -78,7 +80,6 @@ impl Category {
     }
 }
 
-/// One picker entry: ID, map colour, label key, artwork and group.
 #[derive(Clone, Copy)]
 pub(super) struct Biome {
     pub id: u8,
@@ -178,9 +179,40 @@ pub(super) fn biome(id: u8) -> (u32, &'static str) {
         .unwrap_or((0x808080, "seed-map.unknown"))
 }
 
-/// The biomes that generate in `dimension`.
-pub(super) fn in_dimension(dimension: Dimension) -> impl Iterator<Item = &'static Biome> {
-    BIOMES
-        .iter()
-        .filter(move |entry| entry.category.dimension() == dimension)
+impl SeedMap {
+    pub(super) fn biome_label(&self, id: u8, cx: &App) -> (u32, String) {
+        if let Some(biome) = self.packs.active.as_ref().and_then(|p| p.definition(id)) {
+            return (biome.color, biome.name.clone());
+        }
+        let (color, key) = biome(id);
+        (color, tr(cx, key).into())
+    }
+
+    pub(super) fn local_biomes(&self) -> impl Iterator<Item = u8> + '_ {
+        let catalog = self.packs.active.as_deref();
+        let custom = catalog
+            .into_iter()
+            .flat_map(|p| p.biomes(self.dimension))
+            .map(|b| b.id);
+        let vanilla = BIOMES.iter().filter(move |biome| match catalog {
+            Some(p) => p.possible(biome.id, self.dimension) && p.definition(biome.id).is_none(),
+            None => biome.category.dimension() == self.dimension,
+        });
+        custom.chain(vanilla.map(|b| b.id))
+    }
+
+    pub(super) fn offered_ids(&self, cx: &App) -> BTreeSet<u8> {
+        let custom = self
+            .packs
+            .active
+            .iter()
+            .flat_map(|p| p.placed_biomes())
+            .map(|b| b.id);
+        BIOMES
+            .iter()
+            .filter(|b| self.biome_supported(b.id, cx))
+            .map(|b| b.id)
+            .chain(custom)
+            .collect()
+    }
 }

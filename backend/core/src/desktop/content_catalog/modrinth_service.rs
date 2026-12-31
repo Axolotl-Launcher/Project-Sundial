@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop entry point for public Modrinth catalog lookups.
-
 mod batches;
 
 use std::sync::LazyLock;
@@ -14,10 +12,8 @@ use axlauncher_spi::modrinth::*;
 use tracing::Instrument;
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(Catalog::public);
-/// The provider's cooldown hint applies to every later lookup.
 static COOLDOWN: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
 
-/// Catalog access through the shared in-process Modrinth client.
 #[derive(Clone, Copy, Default)]
 pub struct DesktopModrinth;
 

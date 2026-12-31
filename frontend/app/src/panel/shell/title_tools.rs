@@ -1,41 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The title bar's tools and the pages they ask the shell to open.
-
-use axlauncher_ui::{AnyElement, Context, IntoElement, Window};
+use axlauncher_ui::{AnyElement, Context, IntoElement, NavigationFrame, Window};
 
 use super::{Page, RootView};
 
 impl RootView {
-    pub(in crate::panel) fn download_page_request(
-        &mut self,
-        _: &axlauncher_ui::Entity<crate::panel::downloads::DownloadsPanel>,
-        request: &crate::panel::downloads::PageRequest,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let page = match request {
-            crate::panel::downloads::PageRequest::Tasks => Page::Downloads,
-            crate::panel::downloads::PageRequest::Limits => {
-                self.reveal_setting(super::navigation::SettingsSection::Network, window, cx);
-                Page::Settings
-            }
-        };
-        self.select_page(page, window, cx);
-    }
-
-    /// The download center, then the account capsule outside Home and its reader.
-    pub(super) fn title_tools(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+    pub(super) fn title_tools(
+        &self,
+        frame: NavigationFrame,
+        cx: &Context<'_, Self>,
+    ) -> Vec<AnyElement> {
         let mut tools = vec![self.download_indicator.clone().into_any_element()];
-        if !self.home_page_is_open() {
-            let current = self.page == Page::Accounts;
-            tools.extend(crate::panel::accounts::account_capsule(
+        tools.extend(frame.account_control(|| {
+            crate::panel::accounts::account_capsule(
                 &self.accounts,
-                current,
+                self.page == Page::Accounts,
+                frame,
                 cx,
-            ));
-        }
+            )
+        }));
         tools
     }
 

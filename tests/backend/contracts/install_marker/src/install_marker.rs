@@ -28,8 +28,6 @@ impl Drop for TempDir {
     }
 }
 
-/// The install directory the tests populate: a bundle root on macOS, a plain
-/// directory elsewhere, matching the rule the launcher applies.
 fn install_root(parent: &Path) -> PathBuf {
     #[cfg(target_os = "macos")]
     {

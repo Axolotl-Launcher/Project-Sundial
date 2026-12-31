@@ -8,7 +8,6 @@ use crate::clock::DAY;
 use super::{IndexError, IndexSession, icons};
 
 impl IndexSession<'_> {
-    /// A daily cleanup of files absent for 90 days and unreachable metadata.
     pub fn collect(&self) -> Result<bool, IndexError> {
         let collected = self.write(|transaction, now| collect(transaction, now))?;
         if collected {

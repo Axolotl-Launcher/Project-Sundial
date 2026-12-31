@@ -266,8 +266,6 @@ async fn discover_reads_enabled_projects_from_the_live_install_destination() {
     );
 }
 
-/// Discover polls installed content from the UI thread, which has no Tokio
-/// runtime of its own; the check must still run on the content runtime.
 #[test]
 fn installed_content_is_checked_from_a_thread_without_a_runtime() {
     use crate::desktop::content::ContentClient;
@@ -285,8 +283,6 @@ fn installed_content_is_checked_from_a_thread_without_a_runtime() {
     .unwrap();
     let instance = ContentInstance::new(&profile::discover(profiles).instances.remove(0));
     let host = tokio::runtime::Runtime::new().unwrap();
-    // The desktop services start inside the host runtime; the check itself
-    // is then awaited from a plain executor, as the UI thread does.
     let service = {
         let _host = host.enter();
         let bus = axlauncher_event::EventBus::new(axlauncher_event::BusConfig::default()).unwrap();
@@ -329,7 +325,6 @@ fn seed_discover_identities(
     let hash = record.primary_sha1.clone().unwrap();
     cache_identified_archive(&index, record, hash.clone());
     let mut forge = record.clone();
-    // The last verified file match identifies the installed artifact.
     for id in [18, 19] {
         forge.reference = VersionRef::new(Platform::CurseForge, id);
         forge.project = ProjectRef::new(Platform::CurseForge, id);

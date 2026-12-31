@@ -4,7 +4,6 @@
 use axlauncher_network_spi::FetchError;
 use thiserror::Error;
 
-/// Failure while reading, syncing, or querying the models.dev catalog.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AiError {
     #[error("the models.dev catalog index is not cached yet")]
@@ -37,7 +36,6 @@ impl From<FetchError> for AiError {
     }
 }
 
-/// Failure while resolving a provider for an API key input.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum SelectionError {
     #[error("provider '{0}' is not present in the catalog or custom providers")]

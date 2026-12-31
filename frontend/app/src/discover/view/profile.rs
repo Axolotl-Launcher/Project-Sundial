@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The project facts shared by the preview drawer and detail page.
-
 use axlauncher_core::desktop::content_catalog::{Contributor, ProjectLink, ProjectProfile};
 use axlauncher_ui::kit::base::Link;
 use axlauncher_ui::prelude::*;

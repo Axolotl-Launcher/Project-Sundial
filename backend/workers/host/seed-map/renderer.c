@@ -11,10 +11,6 @@
 
 static float axolotl_clamp(float value, float low, float high);
 
-/* Sample coarse Overworld pixels at the centre of their block cell while
- * retaining the same 3D Voronoi surface lookup used by scale=1. Without
- * this, scale=16+ reads the raw noise point directly and can select a
- * different vertical biome layer at tile boundaries. */
 static void axolotl_gen_surface_biomes(
     int *out,
     const Generator *generator,
@@ -164,11 +160,6 @@ static int axolotl_smooth_height_grid(
     return 0;
 }
 
-/*
- * The End uses the game's density noise to distinguish real island surface
- * from void. Like the reference map, the height grid is smoothed before slope
- * lighting so surface noise does not make the broad, flat islands look hilly.
- */
 static void axolotl_render_end(
     uint8_t *rgb,
     const Generator *generator,
@@ -266,11 +257,6 @@ static float axolotl_clamp(float value, float low, float high) {
     return value;
 }
 
-/*
- * Minecraft maps compare each cell with its northwestern neighbours and use
- * discrete brightness levels for the slope. The reference map applies the
- * same rule to its cubiomes height grid, including 16-block contour bands.
- */
 static void axolotl_shade_height_map(
     uint8_t *rgb,
     int32_t width,
@@ -326,11 +312,6 @@ static void axolotl_shade_height_map(
     }
 }
 
-/*
- * Far-zoom tiles cover too many blocks for the contiguous 1:4 height map, so
- * relief comes from a sparse grid sampled point by point at each cell
- * center. The grid stays coarse enough to keep far tiles interactive.
- */
 static int axolotl_fill_sparse_height_grid(
     const Generator *generator,
     const SurfaceNoise *surface_noise,
@@ -340,7 +321,6 @@ static int axolotl_fill_sparse_height_grid(
     int grid,
     float *out
 ) {
-    // The first row and column need the previous tile's height samples.
     for (int row = -1; row < grid; row++) {
         const int64_t block_z =
             min_block_z + (int64_t)floor((double)span_blocks * (2 * row + 1) / (2 * grid));
@@ -372,7 +352,8 @@ int axolotl_seed_map_render(
     int32_t contours,
     uint8_t *ids,
     uint8_t *rgb,
-    size_t rgb_len
+    size_t rgb_len,
+    const DataPack *pack
 ) {
     if (!rgb || width <= 0 || height <= 0 || scale <= 0) return -1;
     if (rgb_len < (size_t)width * (size_t)height * 3) return -2;
@@ -388,15 +369,15 @@ int axolotl_seed_map_render(
         .z = z,
         .sx = width,
         .sz = height,
-        // Cubiomes uses block Y at scale 1, quart Y at coarser scales.
         .y = scale == 1 ? render_elevation : (int)floor(render_elevation / 4.0),
         .sy = 1,
     };
     int *biomes = allocCache(&generator, range);
     if (!biomes) return -3;
     int result;
-    if (dimension == DIM_OVERWORLD && minecraft_version >= MC_1_18) {
-        /* Use the same surface/Voronoi path at every coarse scale. */
+    if (hasDataPackBiomeSource(pack, dimension)) {
+        result = sampleDataPackSlice(pack, biomes, x, render_elevation, z, width, height, scale) ? 0 : -1;
+    } else if (dimension == DIM_OVERWORLD && minecraft_version >= MC_1_18) {
         axolotl_gen_surface_biomes(
             biomes, &generator, x, z, scale, width, height, render_elevation);
         result = 0;
@@ -410,6 +391,15 @@ int axolotl_seed_map_render(
 
     unsigned char colors[256][3];
     initBiomeColors(colors);
+    if (pack) {
+        for (int i = 0; i < 256; i++) {
+            uint32_t color;
+            if (!getDataPackBiomeName(pack, i, &color)) continue;
+            colors[i][0] = color >> 16;
+            colors[i][1] = color >> 8;
+            colors[i][2] = color;
+        }
+    }
     biomesToImage(rgb, colors, biomes, width, height, 1, 2);
 
     for (size_t i = 0; i < (size_t)width * height; i++) ids[i] = (uint8_t)biomes[i];

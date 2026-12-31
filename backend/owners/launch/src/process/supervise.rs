@@ -11,6 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const PROBE_INTERVAL: std::time::Duration = Duration::from_secs(1);
+
 const SLOW_START: Duration = Duration::from_secs(180);
 const GRACEFUL: Duration = Duration::from_secs(5);
 
@@ -64,7 +66,7 @@ impl Supervisor {
             observer(GameSignal::SlowStart);
         }
         if (!ready || !self.window_shown) && Instant::now() >= self.probe_at {
-            self.probe_at = Instant::now() + Duration::from_secs(1);
+            self.probe_at = Instant::now() + PROBE_INTERVAL;
             self.probe(tree, child, facts, observer);
         }
         Ok(())

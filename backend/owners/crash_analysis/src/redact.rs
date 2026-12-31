@@ -13,14 +13,32 @@ pub struct RedactionCounts {
     pub player: u32,
 }
 
+impl RedactionCounts {
+    fn record_token(&mut self, value: &str) {
+        if !value.eq_ignore_ascii_case("[redacted]") {
+            self.tokens = self.tokens.saturating_add(1);
+        }
+    }
+
+    // no-trace: sums local diagnostic counts without retaining log contents.
+    pub fn accumulate(&mut self, other: Self) {
+        self.tokens = self.tokens.saturating_add(other.tokens);
+        self.user_paths = self.user_paths.saturating_add(other.user_paths);
+        self.ips = self.ips.saturating_add(other.ips);
+        self.player = self.player.saturating_add(other.player);
+    }
+}
+
 const TOKEN_FIELD: &str = concat!(
     r"(?:(?:access|auth|refresh|session|id|identity|client|x)[_-]?token",
-    r"|client[_-]?(?:secret|id)|(?:x[_-]?)?api[_-]?key)",
+    r"|client[_-]?(?:secret|id)|(?:x[_-]?)?api[_-]?key",
+    r"|password|passwd|(?:set[_-]?)?cookie|token)",
 );
 const AUTHORIZATION: &str = r"(?:proxy[_-]?)?authorization";
 const SCHEMES: &[&str] = &["Basic", "Bearer", "Token", "Bot", "Negotiate", "XBL3.0"];
 
 pub struct Redactor {
+    cookie_headers: Regex,
     tokens: Regex,
     credential: Regex,
     paths: Regex,
@@ -33,18 +51,20 @@ pub struct Redactor {
 }
 
 impl Redactor {
+    // no-trace: compiles fixed credential and identity matchers in memory.
     pub fn new() -> Result<Self, regex::Error> {
         Ok(Self {
+            cookie_headers: Regex::new(
+                r"(?i)(\b(?:set-cookie|cookie)[ \t]*:[ \t]*)(?P<value>[^\r\n]+)",
+            )?,
             tokens: Regex::new(&format!(
                 concat!(
-                    r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)"#,
+                    r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId|password|token)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)"#,
                     r#"|["']?{field}["']?\s*[:=]\s*"#,
                     r#"|(?P<header>["']?{header}["']?\s*[:=]\s*)"#,
                     r#"|XBL3\.0[ \t]+|Session ID is token:))"#,
                     r#"(?P<value>(?:(?:{schemes})[ \t]+)?(?:"#,
-                    // Keep escaped delimiters inside the field without consuming the next line.
                     r#""(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#,
-                    // An Xbox authorization value has two parts separated by a semicolon.
                     r#"|\[redacted\]|x=[^\s"',;\]]+;[^\s"',;\]]+|[^\s"',;\]]+))"#,
                 ),
                 field = TOKEN_FIELD,
@@ -124,14 +144,22 @@ impl Redactor {
         self
     }
 
-    /// JSON keys and text logs follow the same spelling and case rules.
+    // no-trace: local sensitive text filtering with no I/O or trace context.
     pub fn is_credential_field(&self, key: &str) -> bool {
         self.credential.is_match(key)
     }
 
+    // no-trace: local sensitive text filtering with no I/O or trace context.
     pub fn redact(&self, text: &str) -> (String, RedactionCounts) {
         let mut counts = RedactionCounts::default();
         let masked = mask_secrets(text, &self.secrets, &mut counts);
+        let masked = self
+            .cookie_headers
+            .replace_all(&masked, |captures: &Captures<'_>| {
+                let value = &captures["value"];
+                counts.record_token(value);
+                format!("{}[redacted]", &captures[1])
+            });
         let text = self.tokens.replace_all(&masked, |captures: &Captures<'_>| {
             mask_credential(captures, &mut counts)
         });
@@ -163,7 +191,7 @@ impl Redactor {
         while let Some((range, placeholder)) = selected.find(|(range, _)| range.start >= previous) {
             result.push_str(&self.redact_identifiers(&text[previous..range.start], counts));
             result.push_str(placeholder);
-            counts.user_paths += 1;
+            counts.user_paths = counts.user_paths.saturating_add(1);
             previous = range.end;
         }
         result.push_str(&self.redact_identifiers(&text[previous..], counts));
@@ -241,7 +269,7 @@ fn mask_credential(captures: &Captures<'_>, counts: &mut RedactionCounts) -> Str
         .map_or(("", value), |(name, rest)| {
             (&value[..name.len() + 1], rest.trim_start())
         });
-    counts.tokens += u32::from(!secret.eq_ignore_ascii_case("[redacted]"));
+    counts.record_token(secret);
     format!("{}{quote}{scheme}[redacted]{quote}", &captures[1])
 }
 
@@ -254,7 +282,9 @@ fn mask_secrets<'a>(
     for secret in secrets {
         let matches = masked.matches(secret).count();
         if matches > 0 {
-            counts.tokens += matches as u32;
+            counts.tokens = counts
+                .tokens
+                .saturating_add(u32::try_from(matches).unwrap_or(u32::MAX));
             masked = Cow::Owned(masked.replace(secret, "[redacted]"));
         }
     }
@@ -263,7 +293,7 @@ fn mask_secrets<'a>(
 
 fn replace(pattern: &Regex, text: &mut Cow<'_, str>, replacement: &str, count: &mut u32) {
     if let Cow::Owned(updated) = pattern.replace_all(text, |_: &Captures<'_>| {
-        *count += 1;
+        *count = count.saturating_add(1);
         replacement
     }) {
         *text = Cow::Owned(updated);
@@ -292,7 +322,7 @@ fn addresses(pattern: &Regex, text: &mut Cow<'_, str>, count: &mut u32) {
         if !exempt {
             result.push_str(&text[previous..matched.start()]);
             result.push_str("[ip]");
-            *count += 1;
+            *count = count.saturating_add(1);
             previous = matched.end();
         }
     }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Displays one download and its planned stages.
-
 use axlauncher_core::desktop::downloads::{
     DownloadTaskKind, NeedsAction, StageKind, StageSnapshot, StageState, TaskSnapshot, TaskState,
 };
@@ -55,7 +53,6 @@ impl TaskCard {
     }
 }
 
-/// The task's state as the page and the title bar popup word it.
 pub(super) fn task_status(task: &TaskSnapshot, cx: &App) -> String {
     let key = match task.state() {
         TaskState::Running if task.cancellable() => "downloads.running",
@@ -204,7 +201,6 @@ fn stage_status_key(state: StageState, cancelling: bool) -> &'static str {
     }
 }
 
-/// The status word of a stage and the color that marks it.
 fn stage_status(state: StageState, cancelling: bool, cx: &App) -> (&'static str, Hsla) {
     let muted = cx.theme().muted_foreground;
     let color = match state {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded groups of project labels shared by the drawer and the full page.
-
 use crate::i18n::tr;
 use axlauncher_ui::kit::base::{MotionReveal, Spring, spring};
 use axlauncher_ui::prelude::*;
@@ -10,7 +8,6 @@ use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, Entity, FontWeight,
     Sizable, Window, div, h_flex, library, v_flex,
 };
-use std::time::Duration;
 
 pub(super) fn wrap() -> Div {
     h_flex().w_full().flex_wrap().gap_1p5()
@@ -54,7 +51,7 @@ pub(super) fn compact_group(
     let openness = spring(
         (project.clone(), format!("{id}-openness")),
         f32::from(open),
-        Spring::new(Duration::from_millis(220)),
+        Spring::new(axlauncher_ui::motion::ENTER_DURATION),
         window,
         cx,
     );
@@ -113,7 +110,6 @@ fn toggle(open: &mut bool, cx: &mut Context<'_, bool>) {
     cx.notify();
 }
 
-/// Collapse consecutive patch releases only. A gap always starts another chip.
 pub(super) fn game_ranges(games: &[String]) -> Vec<String> {
     let mut result = Vec::new();
     let mut versions = games.iter().map(String::as_str).peekable();

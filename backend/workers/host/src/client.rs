@@ -32,7 +32,6 @@ use pipe::{WriteFrame, write_requests};
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 type Handshake = mpsc::Receiver<io::Result<()>>;
 
-/// A single on-demand process slot for an embedded service.
 pub struct Service<Reply> {
     worker_slot: lifecycle::WorkerSlot,
     image: Image,
@@ -65,12 +64,10 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         }
     }
 
-    /// Starts the same executable that supplies the embedded images.
     pub fn for_executable(kind: WorkerKind, image: Image, executable: PathBuf) -> Self {
         Self::new(kind, image, Ok(executable))
     }
 
-    /// Starts the process if necessary. Call away from the UI thread.
     pub fn request(
         &self,
         data: &DataDir,
@@ -79,7 +76,6 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         self.request_traced(data, command, None)
     }
 
-    /// Starts a request carrying the caller's correlation fields.
     pub fn request_traced(
         &self,
         data: &DataDir,
@@ -170,7 +166,6 @@ impl<Reply> Service<Reply> {
         }
     }
 
-    /// Permanently closes this slot without waiting on the UI thread.
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         if let Ok(slot) = self.slot.try_lock()
@@ -300,7 +295,6 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
 
     fn write_process(&self, input: impl Write, outgoing: mpsc::Receiver<WriteFrame>) {
         if write_requests(input, outgoing).is_err() {
-            // The reader still owns any replies already written by the worker.
             self.failed();
         }
     }
@@ -341,7 +335,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
         let frame = protocol::encode(&Input::Request { id, command, trace })
             .map_err(|error| error.to_string())?;
         let (sender, receiver) = unbounded_channel();
-        state.requests.insert(id, Pending { sender });
+        state.requests.insert(id, Pending::new(sender, trace));
         if self.writer.send(WriteFrame::Data(frame)).is_err() {
             state.requests.remove(&id);
             return Err("The worker pipe is closed.".into());

@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Versioned ore candidates computed by the bundled Cubiomes engine.
-
 use super::{DataDir, Dimension, InvalidSlice, Renderer, World};
 use serde::Deserialize;
 
-/// Ore groups in the engine's table order; the discriminant is the engine kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum OreKind {
     Diamond,
@@ -74,19 +71,10 @@ impl OreKind {
     }
 }
 
-/// The first release with versioned ore configurations in the engine.
 pub const ORE_MIN_VERSION: i32 = 11300;
 
-/// Ore prediction needs Java 1.13 and generates only outside the End.
 pub fn supports_ores(world: World) -> bool {
     world.version_code() >= ORE_MIN_VERSION && world.dimension() != Dimension::End
-}
-
-impl World {
-    /// Worlds with the same seed, version, dimension and world type generate the same ores.
-    pub fn same_ores(self, other: Self) -> bool {
-        self.same_seed(other) && self.dimension == other.dimension && self.flags() == other.flags()
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -95,7 +83,6 @@ pub struct OreHit {
     pub at: [i32; 3],
 }
 
-/// Candidates of one chunk; `truncated` means a kind reached its result budget.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OreChunk {
     pub hits: Vec<OreHit>,
@@ -108,7 +95,6 @@ struct Native {
     truncated: bool,
 }
 
-/// The engine accepts chunk coordinates within the 30 million block border.
 const CHUNK_LIMIT: i32 = 1_875_000;
 
 impl Renderer {

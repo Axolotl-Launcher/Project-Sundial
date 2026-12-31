@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Per-instance settings use the same dialog stack as the editors they launch.
 use super::RootView;
 use crate::{
     i18n::tr,
@@ -333,7 +332,6 @@ fn dialog_body(
     }
     let prompted = prompted.clone();
     let editor = editor.cloned();
-    // A nested editor or a newer dialog may now own the top of the stack.
     window.defer(cx, move |window, cx| {
         if focus.contains_focused(window, cx)
             && !prompted.replace(true)

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The floating project preview and its catalog metadata.
-
 use axlauncher_core::desktop::content_catalog::ProjectSummary;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -21,7 +19,6 @@ use crate::i18n::{interpolate, tr};
 #[path = "drawer/footer.rs"]
 mod footer;
 
-/// How far the drawer travels while it slides in or out.
 const DRAWER_TRAVEL: axlauncher_ui::Pixels = axlauncher_ui::px(56.);
 
 impl Discover {
@@ -62,7 +59,6 @@ impl Discover {
             .opacity(progress)
             .occlude()
             .on_mouse_down_out(cx.listener(|_, _, window, cx| {
-                // Results register their press after this capture-phase check.
                 cx.defer_in(window, |view, _, cx| view.dismiss_outside(cx));
             }))
             .child(self.drawer_top(preview, position, cx))
@@ -112,7 +108,6 @@ impl Discover {
             .child(Self::drawer_paging(first, last, cx))
     }
 
-    /// Close and open-as-full-page, at the start of the header.
     fn drawer_leading_actions(cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         h_flex()
             .gap_1()
@@ -138,7 +133,6 @@ impl Discover {
             )
     }
 
-    /// Previous and next result, at the end of the header.
     fn drawer_paging(first: bool, last: bool, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         h_flex()
             .gap_1()
@@ -269,7 +263,6 @@ fn drawer_stats(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> 
         )
 }
 
-/// The source, author and leading category under the drawer title.
 fn drawer_byline(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
     let sources = std::iter::once(project.source)
         .chain(project.counterpart.as_ref().map(|(source, _)| *source))

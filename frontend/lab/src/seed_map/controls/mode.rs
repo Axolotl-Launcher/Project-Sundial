@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map display mode and the strip's mode switch.
-
 use super::{
     Mode, SeedMap,
     underground::{Exit, Fly, FrameChanged},
@@ -28,7 +26,6 @@ const MODES: [(Mode, DesignIcon, &str); 3] = [
         "seed-map.underground-mode",
     ),
 ];
-/// Unavailable modes stay visible but inert.
 const DISABLED_OPACITY: f32 = 0.5;
 
 impl SeedMap {
@@ -53,23 +50,20 @@ impl SeedMap {
         if mode != Mode::Underground {
             self.surface_mode = mode;
         }
-        if mode == Mode::Underground || self.underground_mode() {
-            self.zoom_target = None;
-            self.drag = None;
-        }
+        self.stop_camera(window, cx);
+        self.drag = None;
         if let Some(fly) = &self.underground {
             fly.update(cx, |fly, cx| fly.travel(mode == Mode::Underground, cx));
         }
         self.mode = mode;
+        self.stop_measuring();
         self.close_analysis();
-        self.pick = super::Pick::Point;
-        self.pin = None;
-        self.details = None;
+        self.clear_selection();
+        self.chrome.dismiss_panels();
         self.ensure_ore_selection(cx);
         self.refresh(cx);
     }
 
-    /// Leaves a mode that the selected release or dimension no longer supports.
     pub(super) fn fit_mode(&mut self, cx: &axlauncher_ui::App) {
         if !self.mode_available(self.surface_mode, cx) {
             self.surface_mode = Mode::Structures;
@@ -118,6 +112,8 @@ impl SeedMap {
         let surfaces = SurfaceLevels::current(cx);
         let active = self.mode == mode;
         let available = self.mode_available(mode, cx);
+        let compact = self.split.width() < 640. && !active;
+        let label = tr(cx, key);
         let pending = active
             && mode == Mode::Underground
             && self
@@ -126,6 +122,7 @@ impl SeedMap {
                 .is_some_and(|fly| fly.read(cx).awaiting_frame());
         let button = h_flex()
             .id(("map-mode", index))
+            .aria_label(label)
             .h_7()
             .px_2()
             .gap_1()
@@ -133,7 +130,7 @@ impl SeedMap {
             .text_xs()
             .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
             .child(axlauncher_ui::Icon::new(icon).size_3p5())
-            .child(tr(cx, key))
+            .when(!compact, |button| button.child(label))
             .when(pending, |button| {
                 button.child(
                     div()
@@ -161,17 +158,20 @@ impl SeedMap {
             button.opacity(DISABLED_OPACITY)
         };
         let blocked = !available && mode == Mode::Ores;
+        let hint = if blocked {
+            tr(cx, "seed-map.ores-require-modern")
+        } else {
+            label
+        };
         div()
-            .child(button.when(blocked, |button| {
-                let text = tr(cx, "seed-map.ores-require-modern");
-                button.tooltip(move |window, cx| quiet_tooltip(text, window, cx))
+            .child(button.when(blocked || compact, |button| {
+                button.tooltip(move |window, cx| quiet_tooltip(hint, window, cx))
             }))
             .into_any_element()
     }
 }
 
 impl SeedMap {
-    /// Keeps one fly view for the current world while underground mode is shown.
     pub(super) fn sync_underground(
         &mut self,
         window: &axlauncher_ui::Window,

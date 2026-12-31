@@ -7,7 +7,6 @@ const HEADER: &str = "loot_table_context.h";
 const GENERATOR: &str = "loot_table_context.c";
 const PARSER: &str = "loot_table_parser.c";
 
-/// The pinned engine writes into fixed-size loot arrays. Patch its writers before compiling it.
 pub(super) fn prepare(out: &Path, sources: &mut [String]) -> io::Result<PathBuf> {
     let header = patch_file(
         out,

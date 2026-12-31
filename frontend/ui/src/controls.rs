@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl presentations of native Kit controls. Callers retain the component's
-//! normal events, accessibility, and state ownership.
-
 mod button;
+mod code;
 mod file_picker;
 mod input;
 mod select;
@@ -17,6 +15,7 @@ mod tooltip;
 mod tests;
 
 pub use button::Button;
+pub use code::{code_block, code_tag, field_row};
 pub use file_picker::{choose_directory, choose_file};
 pub(crate) use input::menu_search_box;
 pub use input::{search_input, text_input};
@@ -31,7 +30,7 @@ pub use tooltip::quiet_tooltip;
 
 use gpui_kit::{
     base::LogicalStyledExt,
-    component::{Colorize, Selectable, button::ButtonCustomVariant},
+    component::{Selectable, button::ButtonCustomVariant},
     prelude::FluentBuilder,
 };
 
@@ -44,12 +43,10 @@ const LAUNCH_ICON: Pixels = px(14.);
 const LAUNCH_SMALL_ICON: Pixels = px(13.);
 const LAUNCH_SMALL_GAP: Pixels = px(5.);
 
-/// Builds the filled action button for the primary action in a decision area.
 pub fn primary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     shape_action(Button::new(id).primary(), disabled, cx)
 }
 
-/// Builds the neutral action button for toolbars and dialogs.
 pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     let theme = cx.theme();
     shape_action(Button::new(id).secondary(), disabled, cx)
@@ -63,7 +60,6 @@ pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> B
         })
 }
 
-/// Builds the shorter neutral action button used in compact instance rows.
 pub fn compact_secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     secondary_button(id, disabled, cx)
         .small()
@@ -74,7 +70,6 @@ pub fn compact_secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &A
         .font_weight(tokens::ACTION_WEIGHT)
 }
 
-/// Builds a launch action in the normal or compact row density.
 pub fn launch_button(
     id: impl Into<ElementId>,
     emphasized: bool,
@@ -104,7 +99,6 @@ pub fn launch_button(
         .icon(IconName::Play)
 }
 
-/// Builds an add action for a row or its disabled confirmation once added.
 pub fn add_button(id: impl Into<ElementId>, emphasized: bool, added: bool, cx: &App) -> Button {
     action_with_emphasis(id, emphasized && !added, added, cx)
         .font_weight(if added {
@@ -121,7 +115,6 @@ pub fn add_button(id: impl Into<ElementId>, emphasized: bool, added: bool, cx: &
         })
 }
 
-/// Builds the prominent play action for a single focused instance.
 pub fn play_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     primary_button(id, disabled, cx)
         .large()
@@ -140,14 +133,12 @@ fn action_with_emphasis(
     if emphasized {
         primary_button(id, disabled, cx)
     } else {
-        // Launch and add actions draw their icon in the label's color.
         secondary_button(id, disabled, cx)
             .font_weight(tokens::ACTION_WEIGHT)
             .icon_color(cx.theme().foreground)
     }
 }
 
-/// Builds a primary action with a leading icon followed by its label.
 pub fn prepend_icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -157,10 +148,8 @@ pub fn prepend_icon_button(
     primary_button(id, disabled, cx).icon(icon.into())
 }
 
-/// Builds an action with a soft accent fill instead of a solid primary fill.
 pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     let fill: crate::Hsla = rgb(Palette::current(cx).colors().accent_soft).into();
-    // Kit paints a custom variant's color at a fraction of its strength at rest.
     shape_action(Button::new(id).custom(soft_variant(cx)), disabled, cx)
         .when(!disabled, |button| button.bg(fill))
         .font_weight(tokens::SELECT_WEIGHT)
@@ -169,14 +158,15 @@ pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
 fn soft_variant(cx: &App) -> ButtonCustomVariant {
     let colors = Palette::current(cx).colors();
     let fill: crate::Hsla = rgb(colors.accent_soft).into();
+    let hover: crate::Hsla = rgb(colors.accent_soft_hover).into();
+    let active: crate::Hsla = rgb(colors.accent_soft_active).into();
     ButtonCustomVariant::new(cx)
         .color(fill)
         .foreground(rgb(colors.accent_text).into())
-        .hover(cx.theme().foreground.mix_oklab(fill, 0.04))
-        .active(cx.theme().background.mix_oklab(fill, 0.16))
+        .hover(hover)
+        .active(active)
 }
 
-/// Builds the translucent button for controls floating over page content.
 pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     let fill = rgba(colors.glass).into();
@@ -185,7 +175,6 @@ pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .foreground(cx.theme().foreground)
         .hover(cx.theme().secondary)
         .active(fill);
-    // Kit paints a custom variant's color at a fraction of its strength at rest.
     shape_action(Button::new(id).small().custom(style), false, cx)
         .bg(fill)
         .h(tokens::GLASS_HEIGHT)
@@ -195,12 +184,10 @@ pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .shadow(colors.glass_elevation())
 }
 
-/// Builds an action with an accented border and a low-emphasis fill.
 pub fn outlined_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     shape_action(Button::new(id).primary().outline(), disabled, cx)
 }
 
-/// Builds the square button for an outline icon. The caller owns selection.
 pub fn square_icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -210,13 +197,14 @@ pub fn square_icon_button(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = if selected {
         soft_variant(cx)
     } else {
         ButtonCustomVariant::new(cx)
             .foreground(cx.theme().muted_foreground)
             .hover(hover)
-            .active(hover)
+            .active(active)
     };
     icon_action(
         Button::new(id).custom(style),
@@ -229,7 +217,6 @@ pub fn square_icon_button(
     .toggled(selected)
 }
 
-/// Builds a neutral filled icon action at the normal or small density.
 pub fn filled_icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -253,7 +240,6 @@ pub fn filled_icon_button(
     )
 }
 
-/// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
 pub(crate) fn icon_action(
@@ -286,7 +272,6 @@ fn shape_action(button: Button, disabled: bool, cx: &App) -> Button {
         .font_weight(tokens::ACTION_WEIGHT)
 }
 
-/// Builds a compact picker trigger; the caller controls its width and menu state.
 pub fn compact_select<D>(state: &Entity<SelectState<D>>, disabled: bool, cx: &App) -> Select<D>
 where
     D: SelectDelegate + 'static,
@@ -295,7 +280,6 @@ where
     styled_select(state, SelectSurface::Toolbar, disabled, cx)
 }
 
-/// Emphasizes a select whose current value applies a filter or grouping.
 pub fn active_select<D>(state: &Entity<SelectState<D>>, disabled: bool, cx: &App) -> Select<D>
 where
     D: SelectDelegate + 'static,
@@ -327,11 +311,9 @@ where
         .font_weight(tokens::SELECT_WEIGHT)
 }
 
-/// Builds a filter action that is applied, drawn as an accent pill.
 pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     let fill: crate::Hsla = rgb(colors.accent_soft).into();
-    // Kit paints a custom variant's color at a fraction of its strength at rest.
     Button::new(id)
         .custom(soft_variant(cx))
         .small()
@@ -346,7 +328,6 @@ pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx:
         .icon(icon.into().text_color(rgb(colors.accent_text)))
 }
 
-/// Builds a compact sort or filter action with a leading icon.
 pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     secondary_button(id, false, cx)

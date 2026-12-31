@@ -1,5 +1,3 @@
-//! Desktop entry point for CurseForge catalog lookups and pinned imports.
-
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -22,9 +20,14 @@ pub use axlauncher_spi::curseforge::{
 
 type CatalogCache = Mutex<Option<Arc<Catalog<AuthHttp>>>>;
 
-// One client per resolution choice, so a settings change applies to the next lookup.
 static DOH_CATALOG: CatalogCache = Mutex::new(None);
 static SYSTEM_CATALOG: CatalogCache = Mutex::new(None);
+
+pub(super) fn clear_caches() {
+    for cache in [&DOH_CATALOG, &SYSTEM_CATALOG] {
+        *cache.lock().unwrap_or_else(|error| error.into_inner()) = None;
+    }
+}
 
 pub(crate) fn cached_catalog<N: AuthNetwork>(
     cache: &Mutex<Option<Arc<Catalog<N>>>>,
@@ -43,7 +46,7 @@ pub(crate) fn cached_catalog<N: AuthNetwork>(
 }
 
 fn catalog() -> Result<Arc<Catalog<AuthHttp>>, CatalogError> {
-    let dns = axlauncher_worker::dns_resolution();
+    let dns = crate::desktop::name_resolution::current();
     let cache = match dns {
         DnsResolution::Doh => &DOH_CATALOG,
         DnsResolution::System => &SYSTEM_CATALOG,
@@ -53,7 +56,6 @@ fn catalog() -> Result<Arc<Catalog<AuthHttp>>, CatalogError> {
     })
 }
 
-/// A catalog capability; it does not own or return the launcher secret.
 pub struct DesktopCurseForge;
 
 impl DesktopCurseForge {
@@ -76,7 +78,6 @@ impl DesktopCurseForge {
         observed("get_mod", async { catalog()?.get_mod(mod_id).await }).await
     }
 
-    /// Resolves a unique CurseForge project, optionally within a Minecraft content class.
     pub async fn get_mod_by_slug(
         &self,
         slug: &str,
@@ -85,7 +86,6 @@ impl DesktopCurseForge {
         catalog()?.get_mod_by_slug(slug, class_id).await
     }
 
-    /// Looks up projects by ID in bounded batches.
     pub async fn get_mods(&self, ids: &[u32]) -> Result<Vec<Mod>, CatalogError> {
         observed("get_mods", async { catalog()?.get_mods(ids).await }).await
     }
@@ -101,7 +101,6 @@ impl DesktopCurseForge {
         .await
     }
 
-    /// File listings can be filtered to the instance's game version and loader.
     pub async fn list_files_filtered(
         &self,
         mod_id: u32,
@@ -118,12 +117,10 @@ impl DesktopCurseForge {
         .await
     }
 
-    /// Looks up files by ID in bounded batches.
     pub async fn get_files(&self, ids: &[u32]) -> Result<Vec<File>, CatalogError> {
         observed("get_files", async { catalog()?.get_files(ids).await }).await
     }
 
-    /// Queries precomputed CurseForge fingerprints against Minecraft files in bounded batches.
     pub async fn match_fingerprints(
         &self,
         fingerprints: &[u32],
@@ -145,7 +142,6 @@ impl DesktopCurseForge {
         .await
     }
 
-    /// Project descriptions are untrusted provider HTML.
     pub async fn description(&self, mod_id: u32) -> Result<String, CatalogError> {
         observed("description", async {
             catalog()?.description(mod_id).await
@@ -153,7 +149,6 @@ impl DesktopCurseForge {
         .await
     }
 
-    /// File changelogs are untrusted provider HTML.
     pub async fn changelog(&self, mod_id: u32, file_id: u32) -> Result<String, CatalogError> {
         observed("changelog", async {
             catalog()?.changelog(mod_id, file_id).await
@@ -168,12 +163,10 @@ impl DesktopCurseForge {
         .await
     }
 
-    /// Minecraft version groups and their published version strings.
     pub async fn game_versions(&self) -> Result<Vec<GameVersions>, CatalogError> {
         catalog()?.game_versions().await
     }
 
-    /// Metadata for the version type IDs accepted by search and file filters.
     pub async fn game_version_types(&self) -> Result<Vec<GameVersionType>, CatalogError> {
         catalog()?.game_version_types().await
     }

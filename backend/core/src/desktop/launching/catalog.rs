@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version catalogs used by the profile creation form.
-
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::time::Duration;
@@ -19,17 +17,19 @@ use axlauncher_spi::{LoaderError, ModLoader};
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::desktop::composition::DesktopDrivers;
 use crate::desktop::events::DesktopEvents;
 use crate::desktop::settings::DownloadOptions;
 
-pub use axlauncher_loader::supported_kinds as supported_loaders;
+pub use crate::desktop::loader_support::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
+
+const CATALOG_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(20);
 
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const CATALOG_QUERY: CallbackOptions =
-    CallbackOptions::new("version-catalog", 0, Duration::from_secs(20));
+    CallbackOptions::new("version-catalog", 0, CATALOG_QUERY_TIMEOUT);
 
-/// The selectable game versions in Mojang's published order.
 pub struct MinecraftCatalog {
     latest: String,
     entries: Vec<(String, MinecraftVersionKind)>,
@@ -83,7 +83,6 @@ fn display_kind(id: &str, manifest_kind: &str) -> MinecraftVersionKind {
     }
 }
 
-/// A loader build as shown in its catalog picker.
 #[derive(Clone)]
 pub struct LoaderBuild {
     version: String,
@@ -125,18 +124,23 @@ impl From<SchedulerError> for CatalogQueryError {
     }
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn minecraft_versions(
     events: &DesktopEvents,
     options: DownloadOptions,
 ) -> Reply<MinecraftCatalog, CatalogQueryError> {
     let query = catalog_envelope(CatalogQuery(options));
-    events.query(query, CATALOG_QUERY, |query| {
-        blocking_catalog(move || read_minecraft_versions(query.0))
+    let drivers = events.session_drivers();
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_minecraft_versions(query.0, drivers))
     })
 }
 
-async fn read_minecraft_versions(options: DownloadOptions) -> Result<MinecraftCatalog, String> {
-    let network = options.network()?;
+async fn read_minecraft_versions(
+    options: DownloadOptions,
+    drivers: DesktopDrivers,
+) -> Result<MinecraftCatalog, String> {
+    let network = options.network(&drivers)?;
     let catalog = vanilla::versions(&network).await?;
     Ok(MinecraftCatalog::new(
         catalog.latest_release().to_owned(),
@@ -146,6 +150,7 @@ async fn read_minecraft_versions(options: DownloadOptions) -> Result<MinecraftCa
     ))
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 pub fn loader_versions(
     events: &DesktopEvents,
     options: DownloadOptions,
@@ -153,16 +158,19 @@ pub fn loader_versions(
     game_version: String,
 ) -> Reply<Vec<LoaderBuild>, CatalogQueryError> {
     let query = catalog_envelope(CatalogQuery((options, kind, game_version)));
-    events.query(query, CATALOG_QUERY, |query| {
-        blocking_catalog(move || read_loader_builds(query.0))
+    let drivers = events.session_drivers();
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_loader_builds(query.0, drivers))
     })
 }
 
 async fn read_loader_builds(
     (options, kind, game_version): (DownloadOptions, LoaderKind, String),
+    drivers: DesktopDrivers,
 ) -> Result<Vec<LoaderBuild>, String> {
-    let provider =
-        axlauncher_loader::provider(options.network()?, kind).map_err(|error| error.to_string())?;
+    crate::desktop::loader_support::supports(kind).map_err(|error| error.to_string())?;
+    let provider = axlauncher_loader::provider(options.network(&drivers)?, kind)
+        .map_err(|error| error.to_string())?;
     match provider.versions(&game_version).await {
         Ok(versions) => Ok(versions
             .into_iter()
@@ -183,8 +191,6 @@ fn catalog_envelope<T: Send + Sync + 'static>(
     )
 }
 
-/// Provider futures are not `Send`, so a blocking-pool thread drives them on
-/// the shared runtime, where their pooled connections outlive the request.
 async fn blocking_catalog<T: Send + 'static, F: Future<Output = Result<T, String>>>(
     read: impl FnOnce() -> F + Send + 'static,
 ) -> Result<T, CatalogQueryError> {

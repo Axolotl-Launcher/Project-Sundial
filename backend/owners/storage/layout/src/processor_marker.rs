@@ -4,14 +4,12 @@ use std::path::{Path, PathBuf};
 
 use crate::{GameDir, GameLayout, VersionPath};
 
-/// Prevents local launch from accepting the outputs of an interrupted processor pass.
 pub struct ProcessorMarker {
     path: PathBuf,
     minecraft: bool,
 }
 
 impl ProcessorMarker {
-    /// The named version must already have passed the caller's version-ID validation.
     pub fn for_version(game: &GameDir, id: &str) -> Self {
         Self {
             path: game.version_path(id, VersionPath::ProcessorIncomplete),
@@ -27,7 +25,6 @@ impl ProcessorMarker {
         }
     }
 
-    /// The install lock must cover both this write and the processor pass it announces.
     pub fn begin(&self) -> io::Result<()> {
         let directory = self.path.parent().ok_or(io::ErrorKind::InvalidInput)?;
         if self.minecraft {

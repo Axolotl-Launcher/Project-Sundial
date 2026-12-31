@@ -20,7 +20,8 @@ use crate::registration::Registration;
 use crate::registry::{RegistrationError, Registry, ScopedRegistration};
 
 mod observe;
-
+mod shutdown;
+const BUS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy)]
 pub struct BusConfig {
     active_scopes: NonZeroUsize,
@@ -66,7 +67,6 @@ pub enum StartError {
     NoRuntime,
 }
 
-/// A rejected publication retains the original envelope and its identity.
 pub struct PublishError<E> {
     reason: PublishRejection,
     event: Box<EventEnvelope<E>>,
@@ -104,7 +104,6 @@ impl<E> std::error::Error for PublishError<E> {}
 #[error("the event runner stopped before reporting delivery")]
 pub struct DeliveryInterrupted;
 
-/// Receipt for one admitted event. Dropping it leaves dispatch running.
 #[derive(Debug)]
 pub struct Delivery(oneshot::Receiver<DispatchReport>);
 
@@ -113,14 +112,12 @@ impl Delivery {
         self.0.await.map_err(|_| DeliveryInterrupted)
     }
 
-    /// A receipt for an event that was never dispatched.
     pub fn interrupted() -> Self {
         let (_, receiver) = oneshot::channel();
         Self(receiver)
     }
 }
 
-/// Admission failure before the caller starts its mutation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReserveError {
     #[error("the event bus is closing")]
@@ -129,7 +126,6 @@ pub enum ReserveError {
     TimedOut,
 }
 
-/// One bounded slot held until the caller publishes its commit or drops the slot.
 pub struct Reservation {
     bus: EventBus,
     scope: Option<EventScope>,
@@ -141,7 +137,6 @@ impl Reservation {
         self.id
     }
 
-    /// Binds the final payload to the identity reserved before the operation.
     pub fn envelope<E: EventPayload>(
         &self,
         origin: EventOrigin,
@@ -157,7 +152,6 @@ impl Reservation {
         )
     }
 
-    /// Outstanding slots can publish during a normal shutdown drain.
     pub fn publish<E: EventPayload>(
         mut self,
         event: EventEnvelope<E>,
@@ -198,7 +192,6 @@ impl Drop for Reservation {
     }
 }
 
-/// Dispatch handle using the Tokio runtime that created it.
 #[derive(Clone)]
 pub struct EventBus {
     runtime: Handle,
@@ -206,17 +199,14 @@ pub struct EventBus {
 }
 
 impl EventBus {
-    /// Starts an empty registry; callbacks register at runtime.
     pub fn new(config: BusConfig) -> Result<Self, StartError> {
         Self::start(config, None, None, None)
     }
 
-    /// Provides live failure diagnostics while retaining the usual recent trace.
     pub fn with_diagnostics(config: BusConfig) -> Result<(Self, Diagnostics), StartError> {
         Self::with_diagnostics_and_observer(config, None, None)
     }
 
-    /// Provides diagnostics, a bus-level observer and a callback observer.
     pub fn with_diagnostics_and_observer(
         config: BusConfig,
         observer: Option<Arc<dyn BusObserver>>,
@@ -262,7 +252,6 @@ impl EventBus {
         Registry::register(&self.shared.registry, scope, None, registration)
     }
 
-    /// Registers a callback for one reserved event identity in an exact scope.
     pub fn register_event(
         &self,
         scope: EventScope,
@@ -272,7 +261,6 @@ impl EventBus {
         Registry::register(&self.shared.registry, scope, Some(event), registration)
     }
 
-    /// Admits an event without waiting for queue capacity or callback results.
     pub fn try_publish<E: EventPayload>(
         &self,
         event: EventEnvelope<E>,
@@ -280,7 +268,6 @@ impl EventBus {
         self.admit(event, false)
     }
 
-    /// Waits for capacity on a producer thread before any durable side effect.
     pub fn reserve(
         &self,
         scope: EventScope,
@@ -290,7 +277,6 @@ impl EventBus {
         Ok(slot)
     }
 
-    /// Acquires both slots atomically for a write and its possible follow-up.
     pub fn reserve_pair(
         &self,
         scope: EventScope,
@@ -327,10 +313,6 @@ impl EventBus {
         }))
     }
 
-    /// Admits one final event and closes admission atomically.
-    ///
-    /// The shutdown notification has a reserved slot even at normal capacity.
-    /// Already admitted events keep their places in their scope queues.
     pub fn close_with<E: EventPayload>(
         &self,
         event: EventEnvelope<E>,
@@ -400,22 +382,10 @@ impl EventBus {
         self.shared.trace.snapshot()
     }
 
-    /// Stops admission immediately. Admitted events continue draining.
+    // no-trace: event-bus admission gate; lifecycle shutdown owns the trace context.
     pub fn close(&self) {
         self.shared.queue().close();
         self.shared.queue_changed();
-    }
-
-    /// Closes admission and waits for every active scope to drain.
-    pub async fn shutdown(&self) {
-        self.close();
-        // Observe notifications before checking the queue for a retired last lane.
-        let mut notified = self.shared.drained.notified();
-        while !self.shared.queue().drained() {
-            notified.await;
-            notified = self.shared.drained.notified();
-        }
-        self.shared.trace.finish_diagnostics();
     }
 }
 

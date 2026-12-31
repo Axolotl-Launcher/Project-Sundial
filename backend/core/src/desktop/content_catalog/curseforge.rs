@@ -221,7 +221,6 @@ pub(super) fn project_summary(project: Mod) -> ProjectSummary {
         name_zh: None,
         name_en: None,
         downloads: project.download_count,
-        // CurseForge reports zero for projects whose likes it does not track.
         follows: project.thumbs_up_count.filter(|count| *count > 0),
         author: project.authors.first().map(|author| author.name.clone()),
         cover_url: project.screenshots.first().map(|screenshot| {

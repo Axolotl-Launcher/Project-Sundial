@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Trigger rendering for [`super::SelectState`].
-
 use gpui_kit::{
     base::{
         Align, ElementExt as _, LogicalStyledExt as _, Placement, Positioner, TestSupportExt as _,
     },
     component::{
-        Colorize as _, ThemeStyled as _,
+        ThemeStyled as _,
         select::{SelectDelegate, SelectItem},
     },
     prelude::FluentBuilder,
@@ -17,8 +15,8 @@ use gpui_kit::{
 use super::{SelectState, SelectSurface};
 use crate::{
     ActiveTheme, AnyElement, App, Context, Hsla, Icon, IconName, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled, StyledExt as _,
-    Window, div, h_flex, rgb, surfaces::anchored_menu, tokens,
+    Palette, ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled,
+    StyledExt as _, Window, div, h_flex, rgb, surfaces::anchored_menu, tokens,
 };
 
 impl<D> Render for SelectState<D>
@@ -84,8 +82,7 @@ where
         let theme = cx.theme();
         let surface = self.presentation.surface;
         let (bg, fg) = trigger_palette(surface, self.presentation.disabled, cx);
-        let hover = theme.foreground.mix_oklab(bg, 0.04);
-        let pressed = theme.background.mix_oklab(bg, 0.16);
+        let (hover, pressed) = trigger_states(surface, cx);
         let border = if self.presentation.disabled {
             theme.input.opacity(0.5)
         } else {
@@ -191,5 +188,21 @@ fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, H
         (fill.opacity(0.5), theme.muted_foreground.opacity(0.6))
     } else {
         (fill, text)
+    }
+}
+
+fn trigger_states(surface: SelectSurface, cx: &App) -> (Hsla, Hsla) {
+    let colors = Palette::current(cx).colors();
+    let theme = cx.theme();
+    match surface {
+        SelectSurface::Filtered => (
+            rgb(colors.accent_soft_hover).into(),
+            rgb(colors.accent_soft_active).into(),
+        ),
+        SelectSurface::Toolbar => (theme.secondary_hover, theme.secondary_active),
+        SelectSurface::Field => (
+            crate::rgba(colors.menu_hover).into(),
+            crate::rgba(colors.icon_button_active).into(),
+        ),
     }
 }

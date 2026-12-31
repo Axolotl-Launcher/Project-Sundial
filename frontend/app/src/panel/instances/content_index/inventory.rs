@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Filtered row indices keep the underlying content snapshot and its paths intact.
 use super::ContentIndexDebug;
 use crate::i18n::tr;
 use axlauncher_core::desktop::content::{ContentEntry, ResourceKind};

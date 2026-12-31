@@ -195,8 +195,6 @@ fn quitting_drains_a_retained_panels_inbox() {
     let cx = TestAppContext::single();
     let recorder = cx.update(|cx| cx.new(|_| Recorder::default()));
     let released = Arc::new(AtomicUsize::new(0));
-    // Keep a real exact-scope registration; inject the queued value directly
-    // so only the quit drain can release it.
     let SubscriptionInbox {
         registration, gate, ..
     } = subscribe_mapped::<InstanceCommitted, u8>(

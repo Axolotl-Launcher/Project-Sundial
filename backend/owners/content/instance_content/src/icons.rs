@@ -13,7 +13,9 @@ use super::{
     ports::{IconError, IconSource},
 };
 
-static DOWNLOADS: Semaphore = Semaphore::const_new(4);
+const ICON_DOWNLOAD_CONCURRENCY: usize = 4;
+
+static DOWNLOADS: Semaphore = Semaphore::const_new(ICON_DOWNLOAD_CONCURRENCY);
 
 pub(super) async fn fetch(
     source: &impl IconSource,
@@ -71,7 +73,6 @@ async fn refresh(
 ) {
     let pending = RefCell::new(projects.iter());
     let next = || pending.borrow_mut().next();
-    // The catalog thread polls borrowed icon requests together without requiring Send.
     let work = || async {
         while let Some(project) = next() {
             cache_icon(index, source, project, stop).await;

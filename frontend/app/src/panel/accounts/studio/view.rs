@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A fixed model stage beside a scrolling set of skin and equipment choices.
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -31,13 +30,11 @@ static ICONS: LazyLock<HashMap<String, Arc<RenderImage>>> = LazyLock::new(|| {
 });
 
 impl AccountsPanel {
-    /// Selects the piece to edit and brings its options into view.
     fn choose_slot(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         self.appearance.slot = index;
         self.section(super::Section::Armor, cx);
     }
 
-    /// The equipment slots beside the model: four pieces and the elytra.
     pub(super) fn slot_column(&self, cx: &Context<'_, Self>) -> Div {
         let editing = self.appearance.section == super::Section::Armor;
         let mut column = v_flex()
@@ -177,7 +174,6 @@ impl AccountsPanel {
     }
 }
 
-/// Where the slot column starts inside the stage card.
 const SLOT_COLUMN_START: axlauncher_ui::Pixels = px(24.);
 
 #[derive(Clone, Copy)]

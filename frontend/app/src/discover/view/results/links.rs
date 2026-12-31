@@ -6,6 +6,10 @@ use axlauncher_ui::kit::component::menu::{PopupMenu, PopupMenuItem};
 use axlauncher_ui::{App, ClipboardItem, IconName};
 use url::Url;
 
+const BBSMC_ORIGIN: &str = "https://bbsmc.net/";
+const MODRINTH_ORIGIN: &str = "https://modrinth.com/";
+const CURSEFORGE_ORIGIN: &str = "https://www.curseforge.com/minecraft/";
+
 pub(super) fn link_items(menu: PopupMenu, project: &ProjectSummary, cx: &App) -> PopupMenu {
     let source = project.source;
     let slug = project.slug.as_deref();
@@ -37,12 +41,9 @@ pub(super) fn project_url(
         return None;
     }
     let (base, section) = match provider {
-        Provider::BbsMc => ("https://bbsmc.net/", "modpack"),
-        Provider::Modrinth => ("https://modrinth.com/", modrinth_section(*kinds.first()?)?),
-        Provider::CurseForge => (
-            "https://www.curseforge.com/minecraft/",
-            curseforge_class(*kinds.first()?),
-        ),
+        Provider::BbsMc => (BBSMC_ORIGIN, "modpack"),
+        Provider::Modrinth => (MODRINTH_ORIGIN, modrinth_section(*kinds.first()?)?),
+        Provider::CurseForge => (CURSEFORGE_ORIGIN, curseforge_class(*kinds.first()?)),
     };
     let mut url = Url::parse(base).ok()?;
     url.path_segments_mut()

@@ -1,17 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Structure starts inside a block rectangle, found through marker-only map queries.
+use super::{
+    DataDir, Feature, Layers, Marker, Region, Renderer, TILE_SIZE, World,
+    query::{Query, QueryError},
+};
 
-use super::{DataDir, Feature, InvalidSlice, Layers, Marker, Region, Renderer, TILE_SIZE, World};
+mod nearby;
+pub use nearby::{NEARBY_RADII, NearbySearch};
 
-/// Every structure with loot stays readable at this scale, so one pass finds them all.
 const DISCOVERY_SCALE: i32 = 4;
 
-/// An inclusive block rectangle, as `[[min_x, min_z], [max_x, max_z]]`.
 pub type Rect = [[i32; 2]; 2];
 
-/// Regions of the discovery scale that cover `rect`.
 pub fn discovery_regions([min, max]: Rect) -> Vec<Region> {
     let span = DISCOVERY_SCALE * TILE_SIZE;
     let cells =
@@ -33,7 +34,6 @@ pub fn contains([min, max]: Rect, [x, z]: [i32; 2]) -> bool {
 }
 
 impl Renderer {
-    /// Starts of `kinds` in one discovery region that fall inside `rect`.
     pub async fn structures_in(
         &self,
         root: &DataDir,
@@ -41,16 +41,18 @@ impl Renderer {
         region: Region,
         rect: Rect,
         kinds: &[Feature],
-    ) -> Result<Vec<Marker>, InvalidSlice> {
+    ) -> Result<Vec<Marker>, QueryError> {
         let mut layers = Layers::default();
         for &kind in kinds {
             layers.set(kind, true);
         }
         let world = world.with_layers(layers);
-        let markers = self.markers(root, world, region).await?;
-        Ok(markers
-            .into_iter()
-            .filter(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at))
-            .collect())
+        let query = Query::start("seed_map.structures_in");
+        let markers = self
+            .query_markers(root, world, region, kinds, &query.scope)
+            .await;
+        let mut markers = query.record_outcome(markers, |error| error.into())?;
+        markers.retain(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at));
+        Ok(markers)
     }
 }

@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map canvas element, its input wiring and marker hit testing.
-
-use super::{Camera, SeedMap};
+use super::{Camera, SeedMap, camera::capture_motion};
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, IntoElement, MouseButton, MouseMoveEvent,
-    Pixels, Window, canvas, div,
+    App, Bounds, Context, CursorStyle, IntoElement, MouseButton, NavigationDirection, Pixels,
+    Window, canvas, div,
 };
 
 impl SeedMap {
@@ -28,6 +26,14 @@ impl SeedMap {
             .cursor(cursor)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(Self::visit_button),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(Self::visit_button),
+            )
             .on_mouse_down(MouseButton::Left, cx.listener(Self::start))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::start))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
@@ -83,16 +89,4 @@ fn resize_if_needed(
     if camera.bounds != area || camera.density != window.scale_factor() {
         window.defer(cx, move |window, cx| resize(&area, window, cx));
     }
-}
-
-fn capture_motion(
-    area: Bounds<Pixels>,
-    window: &mut Window,
-    drag: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
-) {
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-        if phase == DispatchPhase::Capture && !area.contains(&event.position) {
-            drag(event, window, cx);
-        }
-    });
 }

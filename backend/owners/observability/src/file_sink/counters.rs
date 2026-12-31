@@ -3,7 +3,6 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
 
-/// Process-local sink counters shared by the layer and the writer thread.
 #[derive(Debug, Default)]
 pub(super) struct SinkCounters {
     pub written: AtomicU64,

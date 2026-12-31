@@ -38,6 +38,7 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
     let client = settings.as_ref().unwrap().clone();
     let startup = Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
         events: events.clone(),

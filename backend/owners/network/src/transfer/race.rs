@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Only a response accepted by the caller can settle a race.
 use super::{
     ReqwestNetwork, download_cap_active, download_metrics, metadata, status_error, transfer,
 };
@@ -17,6 +16,13 @@ use std::{
 };
 use tokio::time::{sleep, timeout};
 use tracing::Instrument;
+
+const RACE_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+const DEFAULT_ROUND_DELAY: std::time::Duration = Duration::from_millis(250);
+const MIN_ROUND_DELAY: std::time::Duration = Duration::from_millis(300);
+const MAX_ROUND_DELAY: std::time::Duration = Duration::from_millis(1500);
+const RETRY_DELAY: std::time::Duration = Duration::from_millis(500);
+const COLD_CONCURRENCY: usize = 4;
 
 impl ReqwestNetwork {
     pub(super) async fn fetch_exact(
@@ -92,7 +98,7 @@ impl ReqwestNetwork {
     }
 }
 
-static COLD: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+static COLD: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(COLD_CONCURRENCY);
 
 pub fn cold_race() -> Option<tokio::sync::SemaphorePermit<'static>> {
     COLD.try_acquire().ok()
@@ -126,14 +132,12 @@ impl ReqwestNetwork {
             retries,
         );
 
-        timeout(Duration::from_secs(30), run)
-            .await
-            .unwrap_or_else(|_| {
-                accept(Err(FetchError::Transport {
-                    kind: TransportFailure::Timeout(Phase::Response),
-                    detail: "metadata deadline exceeded".into(),
-                }))
-            })
+        timeout(RACE_TIMEOUT, run).await.unwrap_or_else(|_| {
+            accept(Err(FetchError::Transport {
+                kind: TransportFailure::Timeout(Phase::Response),
+                detail: "metadata deadline exceeded".into(),
+            }))
+        })
     }
 }
 async fn rounds<T, E>(
@@ -153,8 +157,8 @@ async fn rounds<T, E>(
         let first = ready.next().map_or(url, |c| c.url.as_str());
         let second = ready.next().map(|c| c.url.as_str());
         let estimate = health.snapshot(first).estimate.ttfb;
-        let delay = estimate.map_or(Duration::from_millis(250), |d| {
-            (d * 2).clamp(Duration::from_millis(300), Duration::from_millis(1500))
+        let delay = estimate.map_or(DEFAULT_ROUND_DELAY, |d| {
+            (d * 2).clamp(MIN_ROUND_DELAY, MAX_ROUND_DELAY)
         });
         let result = stagger(first, second, delay, estimate.is_none(), &fetch, |loser| {
             health.observe(loser, DownloadObservation::LostRace)
@@ -164,7 +168,7 @@ async fn rounds<T, E>(
             return result;
         }
         round += 1;
-        sleep(Duration::from_millis(500)).await;
+        sleep(RETRY_DELAY).await;
     }
 }
 

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reuse attachments and a single aligned staging buffer until the viewport changes.
 use super::{COLOR, DEPTH};
 use std::{sync::mpsc, time::Duration};
 use wgpu::*;
+
+const READ_TIMEOUT: std::time::Duration = Duration::from_secs(3);
+const RECV_TIMEOUT: std::time::Duration = Duration::from_secs(1);
 
 pub(super) struct Target {
     size: Extent3d,
@@ -152,11 +154,11 @@ impl Target {
         device
             .poll(PollType::Wait {
                 submission_index: submission,
-                timeout: Some(Duration::from_secs(3)),
+                timeout: Some(READ_TIMEOUT),
             })
             .map_err(|error| error.to_string())?;
         receiver
-            .recv_timeout(Duration::from_secs(1))
+            .recv_timeout(RECV_TIMEOUT)
             .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())?;
         let mapped = slice

@@ -20,11 +20,8 @@ use crate::i18n::{interpolate, tr};
 use super::install_folder;
 use super::options_list::{ToggleOption, check_state, option_rows, options_header};
 
-/// Maximum height of the local import form before it scrolls.
 const FORM_HEIGHT: axlauncher_ui::Rems = rems(32.5);
-/// Long lists of optional files scroll within the form.
 const OPTION_HEIGHT: axlauncher_ui::Rems = rems(15.);
-/// Separates the groups of the import form.
 const GROUP_GAP: axlauncher_ui::Rems = rems(0.75);
 
 pub(crate) struct ImportRequest {

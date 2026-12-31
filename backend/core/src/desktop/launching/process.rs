@@ -69,8 +69,8 @@ impl LaunchJob {
             )
             .map_err(|e| e.to_string()),
         };
-        if let Err(error) = result {
-            tracing::warn!(%error,"could not record playtime");
+        if result.is_err() {
+            tracing::warn!(error_kind = "playtime", "could not record playtime");
         }
     }
 }
@@ -79,7 +79,6 @@ fn version_lock_error(error: axlauncher_storage::LockError) -> LaunchFailure {
     LaunchFailure::Failed(format!("Cannot reserve this Minecraft version: {error}"))
 }
 
-/// The game-tree lock ends at spawn while the workspace lock follows the run.
 pub(super) fn observer(
     game: File,
     tracking: Weak<Launch>,

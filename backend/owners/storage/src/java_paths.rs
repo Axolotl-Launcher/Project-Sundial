@@ -8,7 +8,6 @@ use std::path::{Component, Prefix};
 #[cfg(windows)]
 use sysinfo::{DiskRefreshKind, Disks};
 
-/// Conventional system, user and Mojang Java installation roots.
 pub fn java_search_roots() -> Vec<PathBuf> {
     let mut roots = platform_roots();
     if let Some(home) = dirs::home_dir() {
@@ -43,7 +42,6 @@ fn roaming_minecraft_runtime() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join(".minecraft/runtime"))
 }
 
-/// Platform locations for one Windows Java discovery pass.
 #[cfg(windows)]
 pub struct WindowsJavaPaths {
     pub drives: Vec<PathBuf>,
@@ -55,7 +53,6 @@ pub struct WindowsJavaPaths {
 
 #[cfg(windows)]
 impl WindowsJavaPaths {
-    /// Probes known Java locations even when fixed-drive enumeration is unavailable.
     pub fn discover() -> Self {
         Self::discover_with(|refresh| {
             let disks = Vec::from(Disks::new_with_refreshed_list_specifics(refresh)?);
@@ -100,7 +97,6 @@ fn fixed_drive_root(path: PathBuf, removable: bool) -> Option<PathBuf> {
     .then_some(path)
 }
 
-/// Locations explored for Windows Java installations by directory name.
 #[cfg(windows)]
 fn exploration_roots(drives: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots: Vec<_> = roaming_minecraft_runtime()
@@ -117,7 +113,6 @@ fn exploration_roots(drives: &[PathBuf]) -> Vec<PathBuf> {
     roots
 }
 
-/// Minecraft Launcher's published Microsoft Store runtime location.
 #[cfg(windows)]
 fn store_runtime_root() -> Option<PathBuf> {
     Some(
@@ -126,7 +121,6 @@ fn store_runtime_root() -> Option<PathBuf> {
     )
 }
 
-/// Java homes registered by Windows installers.
 #[cfg(windows)]
 fn registry_homes() -> Vec<PathBuf> {
     use windows_registry::{CURRENT_USER, LOCAL_MACHINE};

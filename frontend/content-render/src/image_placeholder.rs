@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The failed-image indicator for standalone and inline images.
-
 use std::sync::Arc;
 
 use axlauncher_ui::{ActiveTheme, App, Asset, RenderImage, Rgba, Styled as _, Svg, Window, svg};
@@ -40,7 +38,6 @@ impl Asset for InlinePlaceholder {
 }
 
 fn inline_svg(color: u32) -> String {
-    // TextView accepts an image instead of a child element. Keep the glyph small inside its slot.
     let inset = (INLINE_SIZE - ICON_SIZE) / 2;
     let icon = ICON.replace("currentColor", &format!("#{color:08x}"));
     format!(

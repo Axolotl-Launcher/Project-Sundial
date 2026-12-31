@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The configuration card's edition, version and depth pickers.
-
 use super::{SeedMap, features};
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
-use axlauncher_core::desktop::seed_map::{Dimension, InvalidSlice, WORLD_LIMIT, World, versions};
+use axlauncher_core::desktop::seed_map::{Dimension, InvalidSlice, World, versions};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, Context, Entity, IndexPath, InputEvent, InputState, SelectEvent, SelectState, Window,
@@ -59,27 +57,6 @@ impl SeedMap {
         search
     }
 
-    pub(super) fn field(
-        value: &'static str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Entity<InputState> {
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
-        cx.subscribe(&input, Self::input_event).detach();
-        input
-    }
-
-    fn input_event(
-        &mut self,
-        _: Entity<InputState>,
-        event: &InputEvent,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if matches!(event, InputEvent::PressEnter { .. }) {
-            self.generate(cx);
-        }
-    }
-
     fn search_event(
         &mut self,
         _: Entity<InputState>,
@@ -91,28 +68,27 @@ impl SeedMap {
         }
     }
 
-    pub(super) fn request(&self, cx: &App) -> Result<(World, [i32; 2]), InvalidSlice> {
-        let [x, z] = self.coordinates.each_ref().map(|field| {
-            field
-                .read(cx)
-                .value()
-                .trim()
-                .parse::<i32>()
-                .map_err(|_| InvalidSlice::Coordinates)
-        });
-        let center = [x?, z?];
-        if center
-            .iter()
-            .any(|v| !(-WORLD_LIMIT..=WORLD_LIMIT).contains(v))
-        {
-            return Err(InvalidSlice::Coordinates);
-        }
+    pub(super) fn configured_world(
+        &self,
+        dimension: Dimension,
+        cx: &App,
+    ) -> Result<World, InvalidSlice> {
         let version = self
             .version
             .read(cx)
             .selected_value()
             .ok_or(InvalidSlice::Version)?;
-        let elevation = if self.dimension == Dimension::Overworld {
+        let elevation = self.elevation(dimension, cx);
+        Ok(
+            World::new(&self.seed.read(cx).value(), version, dimension, elevation)?
+                .with_terrain(self.terrain, self.contours)
+                .with_layers(features::visible(self.layers, dimension))
+                .with_large_biomes(self.large_biomes(cx)),
+        )
+    }
+
+    pub(super) fn elevation(&self, dimension: Dimension, cx: &App) -> i32 {
+        if dimension == Dimension::Overworld {
             self.depth
                 .read(cx)
                 .selected_value()
@@ -120,20 +96,9 @@ impl SeedMap {
                 .unwrap_or(SURFACE_Y)
         } else {
             SURFACE_Y
-        };
-        let world = World::new(
-            &self.seed.read(cx).value(),
-            version,
-            self.dimension,
-            elevation,
-        )?
-        .with_terrain(self.terrain, self.contours)
-        .with_layers(features::visible(self.layers, self.dimension))
-        .with_large_biomes(self.large_biomes(cx));
-        Ok((world, center))
+        }
     }
 
-    /// Whether the edition picker selects Large Biomes.
     pub(super) fn large_biomes(&self, cx: &App) -> bool {
         self.edition.read(cx).selected_value() == Some(&Edition::LargeBiomes)
     }

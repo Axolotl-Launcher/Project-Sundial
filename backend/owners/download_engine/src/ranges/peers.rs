@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Assign disjoint ranges to ready primary origins. Each peer owns its request leases.
 use super::RangeSource;
 use crate::{
     resources::Quota,
@@ -13,6 +12,9 @@ use crate::{
 use axlauncher_network_spi::{DownloadBody, DownloadCandidate, Gate, Network, Role, Tier};
 use std::time::Duration;
 use url::{Origin, Url};
+
+const PEER_READY_DELAY: std::time::Duration = Duration::from_millis(350);
+const PEER_READY_RETRY: std::time::Duration = Duration::from_millis(100);
 
 struct Peer {
     url: String,
@@ -27,8 +29,6 @@ impl<Net: Network> Transfer<'_, Net> {
             .network
             .download_candidates(plan.job.sources, true, Some(size));
         candidates.retain(|c| c.tier == Tier::Primary && c.gate == Gate::Ready);
-        // Give peers a real range to measure. Later splits can follow the fastest
-        // measured route for the remaining bytes, even if it lost the handshake.
         if !self.resources.limited() && index >= candidates.len() {
             return self.measured_peer(candidates);
         }
@@ -104,10 +104,8 @@ impl<Net: Network> Transfer<'_, Net> {
         );
         self.steal(copying, stage, activity).await
     }
-    // A slow handshake must not hold the final interval after the primary has
-    // already completed a range. The caller retries the same interval once.
     async fn ready_before_peer(&self) {
-        tokio::time::sleep(Duration::from_millis(350)).await;
+        tokio::time::sleep(PEER_READY_DELAY).await;
         while !self.plan.budget.has_fast_peer()
             || self.host.full()
             || self.resources.limited()
@@ -116,7 +114,7 @@ impl<Net: Network> Transfer<'_, Net> {
                 .cooldown(self.origin, Duration::ZERO)
                 .is_some()
         {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(PEER_READY_RETRY).await;
         }
     }
 

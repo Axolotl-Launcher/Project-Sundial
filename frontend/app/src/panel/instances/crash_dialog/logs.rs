@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A virtualized reader for the failed attempt's captured logs.
-
 use super::tr;
 use axlauncher_core::desktop::diagnostics::{LogLocation, LogPreview, RunReport};
 use axlauncher_ui::kit::base::MotionReveal;
@@ -122,7 +120,6 @@ impl Reader {
             .iter()
             .position(|file| file.name() == location.name)
         {
-            // Other clues can be opened from either tab in the compact guide.
             self.guide_tab.set(0);
             self.anchor = location.line.checked_sub(1).map(Hit::start);
             self.searching = false;
@@ -151,7 +148,6 @@ impl Reader {
 
     fn ready(&mut self, index: usize, lines: Arc<Lines>, cx: &mut Context<'_, Self>) {
         self.files[index].cache(lines);
-        // A late read may populate the cache, but must not change another log's results.
         if self.selected == index {
             self.scroll_to_anchor();
             self.filter(cx);
@@ -331,8 +327,6 @@ impl Render for Reader {
             return body.child(tr(cx, "browser.empty-logs"));
         };
         let open = super::transition_progress("crash-filter-open", self.searching, window, cx);
-        // Mount the focused input on the opening frame, even before it is visible.
-        // A zero-progress reveal removes its descendants from the focus tree.
         let reveal = if self.searching {
             open.max(f32::EPSILON)
         } else {

@@ -9,14 +9,16 @@ use axlauncher_ui::{
     px, search_input,
 };
 use std::sync::Arc;
+use std::time::Duration;
+
+const FILTER_DEBOUNCE: Duration = Duration::from_millis(65);
+
+const COPY_CONFIRMATION: Duration = Duration::from_secs(2);
 
 fn background_filter(lines: Arc<Lines>, query: String, cx: &App) -> Task<Matches> {
-    // Coalesce quick edits before starting an expensive full scan. Dropping
-    // the old task during the delay also drops the pending search.
-    let pause = lines.debounce_filter().then(|| {
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(65))
-    });
+    let pause = lines
+        .debounce_filter()
+        .then(|| cx.background_executor().timer(FILTER_DEBOUNCE));
     cx.background_spawn(async move {
         if let Some(pause) = pause {
             pause.await;
@@ -99,8 +101,6 @@ impl Reader {
         } else {
             (&self.scroll, self.anchor.map(|hit| hit.line))
         };
-        // The split view and the compact view have different heights. Ask for
-        // a non-strict reveal only if the user was still looking at this row.
         if let Some(index) = selected.filter(|row| row_visible(scroll, *row)) {
             scroll.scroll_to_item(index, ScrollStrategy::Center);
         }
@@ -118,7 +118,6 @@ impl Reader {
     }
 
     pub(super) fn filter(&mut self, cx: &mut Context<'_, Self>) {
-        // Dropping the previous task keeps late results out of a new file or query.
         self.filter_task = None;
         self.copied = None;
         self.matches = None;
@@ -221,9 +220,7 @@ impl Reader {
         cx.write_to_clipboard(axlauncher_ui::ClipboardItem::new_string(
             self.visible_text(),
         ));
-        let delay = cx
-            .background_executor()
-            .timer(std::time::Duration::from_secs(2));
+        let delay = cx.background_executor().timer(COPY_CONFIRMATION);
         self.copied = Some(cx.spawn(async move |reader, cx| {
             delay.await;
             reader

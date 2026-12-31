@@ -12,6 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const PROBE_TTL: std::time::Duration = Duration::from_secs(300);
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Node {
     pub id: &'static str,
@@ -74,7 +76,7 @@ pub struct Probe {
 
 impl Probe {
     pub fn is_stale(&self) -> bool {
-        self.checked.elapsed() >= Duration::from_secs(300)
+        self.checked.elapsed() >= PROBE_TTL
     }
 }
 
@@ -87,10 +89,10 @@ struct Cache {
 }
 
 impl Probes {
+    // no-trace: node refresh under the enclosing multiplayer command span
     pub async fn refresh(&self, dns: DnsResolution, mut report: impl FnMut(Probe)) -> Vec<Probe> {
         let network = lan::network_id();
         let previous = self.cached(network, dns).unwrap_or_default();
-        // A cancelled retest must not let a later join reuse the old results.
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let prober = NodeProber::new(dns);
         let mut checks = stream::iter(Node::CATALOG)

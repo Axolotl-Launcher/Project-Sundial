@@ -10,6 +10,8 @@ use super::{
     ProjectKind, Provider, Query, SearchRequest, VersionSummary, model::SourceWindow, modrinth,
 };
 
+const PROJECT_ORIGIN: &str = "https://bbsmc.net/";
+
 pub(super) async fn query(query: Query) -> Result<Lookup, String> {
     let catalog = Catalog::public()?;
     match query {
@@ -62,7 +64,7 @@ pub(super) async fn search_window(
 
 async fn project(catalog: &Catalog, key: String) -> Result<ProjectDetails, String> {
     let project = catalog.modpack(&project_key(key)?).await?;
-    let base_url = Url::parse("https://bbsmc.net/").ok().and_then(|mut url| {
+    let base_url = Url::parse(PROJECT_ORIGIN).ok().and_then(|mut url| {
         url.path_segments_mut()
             .ok()?
             .clear()

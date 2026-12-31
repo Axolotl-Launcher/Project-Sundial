@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The install target at the end of the search row: the single place to
-//! choose an instance, carry a previewed project into it, or return to
-//! downloading files without an instance.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content::ContentInstance;
@@ -21,15 +17,12 @@ use super::presentation::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, SEARCH_HEI
 use super::{Discover, instance};
 use crate::i18n::{interpolate, tr};
 
-/// Loader kinds that cannot run mods, so a mod has nowhere to go.
 const VANILLA: &str = "vanilla";
-/// Wide enough for an instance name beside its version and loader.
 const MENU_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(280.);
 
 type Choose = dyn Fn(&ContentInstance, &mut Window, &mut App);
 
 impl Discover {
-    /// The target selector in the search row.
     pub(super) fn render_target(&self, cx: &Context<'_, Self>) -> AnyElement {
         let new_instance = self.kind(cx) == ProjectKind::Modpack;
         let (title, caption, icon, hint) = match self.current_choice() {
@@ -75,7 +68,6 @@ impl Discover {
         }
     }
 
-    /// A target menu on `trigger` whose choices run `choose`.
     pub(super) fn target_dropdown(
         &self,
         trigger: axlauncher_ui::Button,
@@ -108,8 +100,6 @@ impl Discover {
         })
     }
 
-    /// Binds Discover to an instance. A carried project is checked against
-    /// the instance and added to its pending list once, never toggled off.
     pub(super) fn choose_target(
         &mut self,
         index: usize,
@@ -139,9 +129,6 @@ impl Discover {
         self.carry(carried, cx);
     }
 
-    /// Leaves the instance to download files only. Pending projects are
-    /// cleared only after the player confirms; installed files and running
-    /// tasks are untouched.
     fn request_unbind(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let pending = self
             .cart_key()

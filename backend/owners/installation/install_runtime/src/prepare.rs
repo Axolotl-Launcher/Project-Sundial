@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Getting a version's files onto disk before a launch.
-//!
-//! The steps are the ones a fresh install needs: acquire the asset index if it
-//! is missing, list everything absent, download and verify it, and report what
-//! landed. Starting the game is a separate call, so a caller can show progress
-//! between the two.
-
 use std::path::Path;
 
 use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadPurpose, FileDownloader, MissingFile};
@@ -24,12 +17,8 @@ use axlauncher_network_spi::{FetchKind, Network};
 use axlauncher_storage::{AssetPath, GameDir};
 use futures::{StreamExt, stream};
 
-// Deferred retries can wait here while other objects fill the engine's request quota.
 const ASSET_QUEUE_DEPTH: usize = 1024;
 
-/// Ensures the asset index document exists under `game_root`.
-///
-/// A shared tree may already hold a modpack's index under the same ID.
 pub async fn ensure_asset_index(
     network: &impl Network,
     game_root: &GameDir,
@@ -58,7 +47,6 @@ pub async fn ensure_asset_index(
     Ok(document)
 }
 
-/// Downloads everything `version` needs that is not on disk.
 pub async fn prepare(
     network: &impl Network,
     downloader: &impl FileDownloader,
@@ -95,6 +83,7 @@ impl<'a> Placement<'a> {
     }
 }
 
+// no-trace: preparation work under the enclosing install operation span
 pub(crate) async fn prepare_reporting(
     network: &impl Network,
     downloader: &impl FileDownloader,
@@ -142,8 +131,6 @@ pub(crate) async fn prepare_reporting(
     report(Progress::Finishing);
     let mut prepared = summarise(&outcomes);
 
-    // The flat tree copies from the object store, so it is built after the
-    // objects land. A version whose index asks for none does nothing here.
     if let Some(index_id) = version.asset_index.as_ref().map(|index| index.id.as_str()) {
         prepared.failures.extend(materialise_flat(
             placement.tree,
@@ -155,7 +142,6 @@ pub(crate) async fn prepare_reporting(
     Ok(prepared)
 }
 
-/// Starts the large sound files first so they do not finish after the small objects.
 fn largest_first(assets: &mut [MissingFile]) {
     assets.sort_by_key(|asset| std::cmp::Reverse(asset.size));
 }

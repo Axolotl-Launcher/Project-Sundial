@@ -32,7 +32,6 @@ macro_rules! reference {
                 parse_platform(self.0.split_once(':')?.0)
             }
 
-            /// A provider-qualified identifier with a valid provider and ID.
             pub fn parse(value: &str) -> Option<Self> {
                 let (platform, id) = value.split_once(':')?;
                 let platform = parse_platform(platform)?;

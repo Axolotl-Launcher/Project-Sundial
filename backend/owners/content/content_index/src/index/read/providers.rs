@@ -9,7 +9,6 @@ use crate::{CatalogMatch, FileRecord, IndexError, IndexSession, ProviderMatches,
 use super::{project_ref, version_ref};
 
 impl IndexSession<'_> {
-    /// Each provider's cached version for each input hash, in input order.
     pub fn provider_matches(&self, hashes: &[Sha1]) -> Result<Vec<ProviderMatches>, IndexError> {
         let snapshot = self.connection.unchecked_transaction()?;
         let matches = hashes
@@ -48,7 +47,6 @@ fn provider_matches(connection: &Connection, hash: &Sha1) -> rusqlite::Result<Pr
     Ok(matches)
 }
 
-/// The downloadable files the catalog lists for one version.
 pub(super) fn version_files(
     connection: &Connection,
     version: &VersionRef,
@@ -62,7 +60,6 @@ pub(super) fn version_files(
         .collect()
 }
 
-/// A file from three columns starting at `first`, absent when its digest is null.
 fn file(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<FileRecord>> {
     let Some(sha1) = row.get::<_, Option<String>>(first)? else {
         return Ok(None);

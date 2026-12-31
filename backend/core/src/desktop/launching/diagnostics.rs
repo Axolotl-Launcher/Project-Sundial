@@ -30,9 +30,6 @@ pub struct RunReport {
     notices: Vec<String>,
 }
 
-/// The complete, redacted contents of one log captured during this attempt.
-/// Only the report can create a snapshot. A search result or an arbitrary
-/// string cannot be substituted when preparing a share.
 pub struct LogPreview {
     pub(super) name: String,
     text: String,
@@ -40,6 +37,7 @@ pub struct LogPreview {
 }
 
 impl LogPreview {
+    // no-trace: in-memory lookup in the captured launch report.
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -55,7 +53,6 @@ fn log_name(source: LogSource) -> &'static str {
     }
 }
 
-/// A one-based position in the captured log, independent of the current game files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LogLocation {
     pub name: &'static str,
@@ -63,6 +60,7 @@ pub struct LogLocation {
 }
 
 impl LogLocation {
+    // no-trace: in-memory lookup in the captured launch report.
     pub fn for_finding(finding: &Finding) -> Option<Self> {
         let item = finding.evidence.first()?;
         Some(Self {
@@ -80,12 +78,12 @@ impl RunReport {
         })
     }
 
-    /// List only snapshots from this attempt without redacting every file up front.
+    // no-trace: in-memory lookup in the captured launch report.
     pub fn log_names(&self) -> impl Iterator<Item = &str> {
         self.logs().map(|(name, _)| name)
     }
 
-    /// Never reopen a path on disk. A later attempt may have replaced it already.
+    // no-trace: local projection of sensitive log text without I/O.
     pub fn log_preview(&self, name: &str) -> Option<LogPreview> {
         let (_, content) = self.logs().find(|(log, _)| *log == name)?;
         let (text, counts) = self.redactor.redact(content);
@@ -96,6 +94,7 @@ impl RunReport {
         })
     }
 
+    // no-trace: in-memory lookup in the captured launch report.
     pub fn primary_location(&self) -> Option<LogLocation> {
         if let Some(primary) = &self.analysis.primary {
             return LogLocation::for_finding(primary);
@@ -107,7 +106,7 @@ impl RunReport {
         })
     }
 
-    /// Redact the whole event before extracting the line shown next to the jump link.
+    // no-trace: local projection of sensitive log text without I/O.
     pub fn evidence_excerpt(&self, finding: &Finding) -> Option<String> {
         let item = finding.evidence.first()?;
         self.redact_text(&item.text)
@@ -116,7 +115,7 @@ impl RunReport {
             .map(str::to_owned)
     }
 
-    /// Use the most specific exception available, even without a matching rule.
+    // no-trace: local projection of sensitive log text without I/O.
     pub fn primary_excerpt(&self) -> Option<String> {
         if let Some(primary) = &self.analysis.primary {
             return self.evidence_excerpt(primary);
@@ -128,7 +127,7 @@ impl RunReport {
             .map(str::to_owned)
     }
 
-    /// Use the same session-specific masking for diagnostic excerpts and logs.
+    // no-trace: local projection of sensitive log text without I/O.
     pub fn redact_text(&self, text: &str) -> String {
         self.redactor.redact(text).0
     }
@@ -151,6 +150,7 @@ impl RunReport {
     pub fn termination(&self) -> axlauncher_spi::game::GameTermination {
         self.termination
     }
+    // no-trace: in-memory lookup in the captured launch report.
     pub fn has_console_output(&self) -> bool {
         self.log_names()
             .any(|name| name == log_name(LogSource::Console))
@@ -205,7 +205,12 @@ impl LaunchAttempt {
     ) -> Result<(), LaunchFailure> {
         let axlauncher_launch::LaunchOutcome { run, command, .. } = outcome;
         let has_report = record(self.scope(), &self.job, &command, &run, session)
-            .inspect_err(|error| tracing::error!(%error, "game diagnosis could not be prepared"))
+            .inspect_err(|_| {
+                tracing::error!(
+                    error_kind = "diagnosis",
+                    "game diagnosis could not be prepared"
+                )
+            })
             .unwrap_or(false);
         self.observation.record_run(run.exit, has_report);
         let outcome = match run.termination {

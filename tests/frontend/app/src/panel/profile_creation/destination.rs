@@ -161,6 +161,7 @@ fn desktop_window(
     let (loaded, settings) = load_startup_with_events(data.clone(), &events);
     let startup = Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(data), loaded.settings.as_ref()),
         loaded,
         settings,

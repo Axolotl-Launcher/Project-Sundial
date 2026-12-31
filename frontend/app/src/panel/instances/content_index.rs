@@ -54,7 +54,6 @@ enum PanelError {
 
 pub(in crate::panel) struct OpenContentProject(pub ProjectRef);
 pub(in crate::panel) struct ContentFeedback(pub String);
-/// Asks the shell to open Discover bound to the panel's instance.
 pub(in crate::panel) struct BrowseContent;
 
 impl EventEmitter<OpenContentProject> for ContentIndexDebug {}

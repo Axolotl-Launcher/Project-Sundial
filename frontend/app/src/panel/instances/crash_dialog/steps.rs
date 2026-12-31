@@ -13,29 +13,10 @@ fn plan(guide: &Guide) -> [&'static str; 3] {
     if finding.is_some_and(|item| item.id == "manual-debug-crash") {
         return ["crash.debug-keys", "crash.debug-report", "crash.test-game"];
     }
-    let action = finding
+    let choice = finding
         .and_then(|item| item.actions.first())
-        .map(String::as_str);
-    let (check, change) = match action {
-        Some("change-java") => ("crash.check-java", "crash.choose-java"),
-        Some("raise-memory") => ("crash.check-memory", "crash.raise-memory"),
-        Some("review-memory") => ("crash.check-memory", "crash.reduce-memory"),
-        Some("review-mods") => ("crash.check-mods", "crash.isolate-mods"),
-        Some("review-world") => ("crash.backup", "crash.inspect-copy"),
-        Some("repair-installation") => ("crash.check-install", "crash.restore-install"),
-        Some("update-driver") => ("crash.check-driver", "crash.install-driver"),
-        _ if guide.attempt.needs_install() => ("crash.check-install", "crash.restore-install"),
-        _ if guide.attempt.needs_java() => ("crash.check-java", "crash.choose-java"),
-        _ if guide.attempt.startup() => ("crash.check-start", "crash.unknown-start"),
-        _ if guide
-            .report
-            .as_ref()
-            .is_some_and(|report| report.log_names().next().is_none()) =>
-        {
-            ("crash.check-game", "crash.unknown-start")
-        }
-        _ => ("crash.check-game", "crash.unknown-game"),
-    };
+        .and_then(|action| action_steps(action));
+    let (check, change) = choice.unwrap_or_else(|| fallback_steps(guide));
     [
         check,
         change,
@@ -45,6 +26,46 @@ fn plan(guide: &Guide) -> [&'static str; 3] {
             "crash.test-game"
         },
     ]
+}
+
+fn action_steps(action: &str) -> Option<(&'static str, &'static str)> {
+    [
+        ("change-java", "crash.check-java", "crash.choose-java"),
+        ("raise-memory", "crash.check-memory", "crash.raise-memory"),
+        ("review-memory", "crash.check-memory", "crash.reduce-memory"),
+        ("review-mods", "crash.check-mods", "crash.isolate-mods"),
+        ("review-world", "crash.backup", "crash.inspect-copy"),
+        (
+            "repair-installation",
+            "crash.check-install",
+            "crash.restore-install",
+        ),
+        (
+            "update-driver",
+            "crash.check-driver",
+            "crash.install-driver",
+        ),
+    ]
+    .into_iter()
+    .find_map(|(id, check, change)| (action == id).then_some((check, change)))
+}
+
+fn fallback_steps(guide: &Guide) -> (&'static str, &'static str) {
+    if guide.attempt.needs_install() {
+        ("crash.check-install", "crash.restore-install")
+    } else if guide.attempt.needs_java() {
+        ("crash.check-java", "crash.choose-java")
+    } else if guide.attempt.startup() {
+        ("crash.check-start", "crash.unknown-start")
+    } else if guide
+        .report
+        .as_ref()
+        .is_some_and(|report| report.log_names().next().is_none())
+    {
+        ("crash.check-game", "crash.unknown-start")
+    } else {
+        ("crash.check-game", "crash.unknown-game")
+    }
 }
 
 pub(super) fn suggestions(guide: &Guide, cx: &App) -> Div {
@@ -80,3 +101,7 @@ pub(super) fn suggestions(guide: &Guide, cx: &App) -> Div {
     }
     list
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/instances/crash_dialog/steps.rs"]
+mod tests;

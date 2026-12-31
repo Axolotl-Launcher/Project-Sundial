@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Whole-workspace relocation with a same-volume rename fast path.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -27,13 +25,11 @@ pub enum RelocationOutcome {
     Copied,
 }
 
-/// A selected workspace target can receive a move or be used as it stands.
 pub enum WorkspaceDestination {
     Move,
     Switch,
 }
 
-/// Opens a selected workspace or creates the default workspace when absent.
 pub fn prepare_workspace(data: &mut DataDir, selected: Option<&Path>) -> io::Result<()> {
     if let Some(path) = selected
         && !fs::metadata(path)?.is_dir()
@@ -75,7 +71,6 @@ fn classify_directory(data: &DataDir, path: &Path) -> io::Result<WorkspaceDestin
     ))
 }
 
-/// Refuses a destination whose parent cannot host the temporary move stage.
 pub fn check_workspace_destination_writable(path: &Path) -> io::Result<()> {
     for ancestor in path.ancestors() {
         match fs::metadata(ancestor) {
@@ -90,7 +85,6 @@ pub fn check_workspace_destination_writable(path: &Path) -> io::Result<()> {
     Err(io::ErrorKind::NotFound.into())
 }
 
-/// Moves a workspace and reports scanning, copying, verification and publication.
 pub fn relocate_tree(
     from: &Path,
     to: &Path,
@@ -308,7 +302,6 @@ fn check_cancelled(cancel: &AtomicBool) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes a publication receipt once the destination is recorded in locations.
 pub fn finish_relocation_receipt(from: &Path, to: &Path) -> io::Result<()> {
     let receipt = checkpoint::MoveCheckpoint::new(from, to).marker(to);
     match fs::remove_file(receipt) {
@@ -317,14 +310,12 @@ pub fn finish_relocation_receipt(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// A recovered relocation can only use a destination carrying its receipt.
 pub fn workspace_move_published(from: &Path, to: &Path) -> io::Result<bool> {
     checkpoint::MoveCheckpoint::new(from, to)
         .published()
         .map(|outcome| outcome.is_some())
 }
 
-/// Removes the source once the saved destination covers all of its remaining data.
 pub fn cleanup_relocated_tree(data: &DataDir, from: &Path, to: &Path) -> io::Result<()> {
     if !from.try_exists()? {
         return Ok(());

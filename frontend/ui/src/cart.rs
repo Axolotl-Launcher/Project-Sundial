@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ardot's install list panel beside the catalog: the destination selector,
-//! the list header and its rows. The caller owns the list and its actions.
-
 use gpui_kit::{base::LogicalStyledExt, component::button::ButtonCustomVariant};
 
 use crate::{
@@ -45,7 +42,6 @@ const TITLE_LINE: crate::Pixels = px(20.);
 const HEADER_ACTION_HEIGHT: crate::Pixels = px(24.);
 const HEADER_ACTION_GAP: crate::Pixels = px(5.);
 const HEADER_ACTION_INSET: crate::Pixels = px(4.);
-/// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
 fn hairline(color: u32, x: crate::Pixels, y: crate::Pixels) -> BoxShadow {
@@ -58,7 +54,6 @@ fn hairline(color: u32, x: crate::Pixels, y: crate::Pixels) -> BoxShadow {
     }
 }
 
-/// Builds the 300px panel with a hairline along its start edge.
 pub fn cart_panel(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     v_flex()
@@ -68,7 +63,6 @@ pub fn cart_panel(cx: &App) -> Div {
         .shadow(vec![hairline(colors.menu_separator, px(1.), px(0.))])
 }
 
-/// Builds the panel's top section for the destination, search and install actions.
 pub fn cart_section() -> Div {
     v_flex()
         .w_full()
@@ -78,7 +72,6 @@ pub fn cart_section() -> Div {
         .pb(SECTION_BOTTOM)
 }
 
-/// Builds the small caption above the destination selector.
 pub fn cart_caption(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_size(list::META_TEXT)
@@ -88,7 +81,6 @@ pub fn cart_caption(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds the selector's loader mark, loader name and game version line.
 pub fn cart_instance_meta(
     kind: &str,
     loader: impl Into<SharedString>,
@@ -109,7 +101,6 @@ pub fn cart_instance_meta(
         .child(div().min_w_0().truncate().child(version.into()))
 }
 
-/// Builds the destination trigger with the instance art, name and meta line.
 pub fn cart_instance_selector(
     id: impl Into<ElementId>,
     art: impl crate::IntoElement,
@@ -166,7 +157,6 @@ pub(super) fn selector_body(
         .child(trailing)
 }
 
-/// Builds the list area under the top section.
 pub fn cart_list(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     v_flex()
@@ -176,7 +166,6 @@ pub fn cart_list(cx: &App) -> Div {
         .shadow(vec![hairline(colors.menu_separator, px(0.), px(1.))])
 }
 
-/// Builds the list header; the caller fills the selection and removal groups.
 pub fn cart_list_header() -> Div {
     h_flex()
         .w_full()
@@ -186,7 +175,6 @@ pub fn cart_list_header() -> Div {
         .justify_between()
 }
 
-/// Builds the list header's title beside its selection checkbox.
 pub fn cart_list_title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_size(TITLE_TEXT)
@@ -196,7 +184,6 @@ pub fn cart_list_title(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds the header's quiet text action with a leading trash icon.
 pub fn cart_header_action(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -205,10 +192,11 @@ pub fn cart_header_action(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
         .foreground(cx.theme().muted_foreground)
         .hover(hover)
-        .active(hover);
+        .active(active);
     Button::new(id)
         .custom(style)
         .disabled(disabled)
@@ -225,7 +213,6 @@ pub fn cart_header_action(
         .label(label.into())
 }
 
-/// Builds the install action that fills the width of the panel's action row.
 pub fn cart_install_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -239,7 +226,6 @@ pub fn cart_install_button(
         .label(label.into())
 }
 
-/// Builds a list row whose fill alternates by `index` like the catalog rows.
 pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Div> {
     let colors = Palette::current(cx).list_colors();
     let fill = if index.is_multiple_of(2) {
@@ -258,21 +244,18 @@ pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Di
         .bg(rgb(fill))
 }
 
-/// Fits a progress bar and its status beneath the row name.
 pub fn cart_progress_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Div> {
     cart_row(id, index, cx)
         .h(PROGRESS_ROW_HEIGHT)
         .items_center()
 }
 
-/// Builds the 32px art well of a list row.
 pub fn cart_art(cx: &App) -> Div {
     crate::list_art(crate::ListRowKind::Content, cx)
         .size(ROW_ART)
         .rounded(ROW_ART_RADIUS)
 }
 
-/// Builds a row's name line, which may carry a badge, above its version.
 pub fn cart_row_text(name: Div, version: impl Into<SharedString>, cx: &App) -> Div {
     v_flex().flex_1().min_w_0().gap_0p5().child(name).child(
         div()
@@ -285,7 +268,6 @@ pub fn cart_row_text(name: Div, version: impl Into<SharedString>, cx: &App) -> D
     )
 }
 
-/// Builds the name line of a list row; append a badge for dependencies.
 pub fn cart_row_name(name: impl Into<SharedString>, cx: &App) -> Div {
     h_flex().min_w_0().gap_1p5().child(
         div()
@@ -299,7 +281,6 @@ pub fn cart_row_name(name: impl Into<SharedString>, cx: &App) -> Div {
     )
 }
 
-/// Builds a row's quiet remove action.
 pub fn cart_remove_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -307,10 +288,11 @@ pub fn cart_remove_button(
 ) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
+    let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
         .foreground(cx.theme().muted_foreground)
         .hover(hover)
-        .active(hover);
+        .active(active);
     let label = label.into();
     Button::new(id)
         .custom(style)

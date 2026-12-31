@@ -25,7 +25,6 @@ pub struct ContentList {
 }
 
 impl DesktopContent {
-    /// The supported catalog filters for an instance, including installed shader loaders.
     pub async fn browse_targets(
         &self,
         instance: &ContentInstance,
@@ -34,7 +33,6 @@ impl DesktopContent {
             .await
     }
 
-    /// Local saves eligible for data pack installation in this instance.
     pub async fn data_pack_worlds(
         &self,
         instance: &ContentInstance,
@@ -59,7 +57,6 @@ impl DesktopContent {
             .map_err(|_| ContentError::Runtime)?
     }
 
-    /// The current location of an indexed archive, validated without catalog access.
     pub fn entry_path(
         &self,
         instance: &ContentInstance,
@@ -76,7 +73,6 @@ impl DesktopContent {
         self.content_location(instance, Some(relative_path))
     }
 
-    /// The existing mods directory of the selected instance.
     pub fn mods_path(&self, instance: &ContentInstance) -> Result<PathBuf, ContentError> {
         self.content_location(instance, None)
     }

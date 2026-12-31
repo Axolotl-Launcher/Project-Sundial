@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep local skins with the owning Minecraft identity across account switches.
 use crate::model::{SavedSkin, SkinEdit, Wardrobe};
 use axlauncher_network_spi::auth::AuthNetwork;
 use axlauncher_spi::credentials::CredentialStore;
@@ -116,7 +115,6 @@ impl<S: CredentialStore> AccountService<S> {
         network: &impl AuthNetwork,
     ) -> Result<(), AccountError> {
         let access_token = self.microsoft_access(key, network).await?;
-        // Preserve the old texture before the service replaces it, even if the reply is lost.
         if let Some(previous) = previous {
             self.update_skins(key, |library| save(library, previous))?;
         }

@@ -6,6 +6,8 @@ use std::num::NonZeroUsize;
 use tokio::sync::Semaphore;
 use url::Url;
 
+const MIRROR_SCHEME: &str = "https://";
+
 const BMCLAPI_CONNECTIONS: usize = 16;
 const MCIM_CONNECTIONS: usize = 4;
 const ALIYUN_CONNECTIONS: usize = 16;
@@ -14,7 +16,6 @@ static BMCLAPI_BUFFERED: Semaphore = Semaphore::const_new(BMCLAPI_CONNECTIONS);
 static MCIM_BUFFERED: Semaphore = Semaphore::const_new(MCIM_CONNECTIONS);
 static ALIYUN_BUFFERED: Semaphore = Semaphore::const_new(ALIYUN_CONNECTIONS);
 
-/// The user's order for public sources.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MirrorPreference {
     #[default]
@@ -23,7 +24,6 @@ pub enum MirrorPreference {
     MirrorPreferred,
 }
 
-/// Endpoints supplied by the application for the supported public mirrors.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MirrorHosts {
     pub bmclapi: Option<ServiceHost>,
@@ -56,7 +56,6 @@ impl Mirror {
     }
 }
 
-/// Source preferences and configured endpoints for downloads.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MirrorSettings {
     pub metadata: MirrorPreference,
@@ -144,7 +143,7 @@ impl Mirrors {
             return None;
         }
         let preferred = preference == MirrorPreference::MirrorPreferred;
-        let mut url = Url::parse(&format!("https://{host}{path}")).ok()?;
+        let mut url = Url::parse(&format!("{MIRROR_SCHEME}{host}{path}")).ok()?;
         url.set_query(original.query());
         Some(Alternate {
             url: url.into(),

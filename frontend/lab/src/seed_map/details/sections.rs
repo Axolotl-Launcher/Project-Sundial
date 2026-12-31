@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The inspector's actions, capability summary, overview facts, limits and identifiers.
-
 use super::{Inspector, labels};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{
@@ -11,10 +9,10 @@ use axlauncher_core::desktop::seed_map::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, IconName, Label, SurfaceLevels, div, h_flex, v_flex,
+    ActiveTheme, AnyElement, App, Context, IconName, Label, SurfaceLevels, code_block, code_tag,
+    div, h_flex, motion, px, v_flex,
 };
 
-/// The original's capability rows, in display order.
 const CAPABILITIES: [(&str, &str); 7] = [
     ("variant", "seed-map.details.capability.variant"),
     ("projection", "seed-map.details.capability.projection"),
@@ -32,8 +30,8 @@ const INCOMPLETE: [&str; 3] = [
     "layout_unavailable",
     "piece_positions_unavailable",
 ];
-/// Limits explained under every tab, with their notes.
-const LIMIT_NOTES: [(&str, &str); 4] = [
+const LIMIT_NOTES: [(&str, &str); 5] = [
+    ("legacy_decoration", "seed-map.details.legacy-decoration"),
     ("partial_layout", "seed-map.details.partial"),
     ("terrain_unverified", "seed-map.details.terrain"),
     (
@@ -131,9 +129,7 @@ fn capability_names(rows: &[(bool, &'static str)], on: bool, cx: &App) -> Vec<&'
     names
 }
 
-/// Rotation, mirror and variant rows of the overview's definition list.
 fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) -> Vec<AnyElement> {
-    let muted = cx.theme().muted_foreground;
     let mut facts = Vec::new();
     if labels::has_rotation(kind) {
         let value = Label::new(labels::rotation(variant.rotation, cx)).into_any_element();
@@ -148,8 +144,12 @@ fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) 
         .map(|piece| piece.name.clone())
         .collect::<Vec<_>>();
     if let Some((name, id)) = labels::variant(kind, variant, &names, cx) {
-        let ids = id.map(|id| Label::new(id).text_xs().text_color(muted));
-        let value = v_flex().min_w_0().child(Label::new(name)).children(ids);
+        let ids = id.map(|id| code_tag("structure-variant-id", id, cx));
+        let value = v_flex()
+            .min_w_0()
+            .gap_1()
+            .child(Label::new(name))
+            .children(ids);
         facts.extend(fact(
             tr(cx, "seed-map.details.variant").into(),
             value.into_any_element(),
@@ -164,7 +164,6 @@ fn fact(term: String, value: AnyElement) -> [AnyElement; 2] {
 }
 
 impl Inspector {
-    /// The collapsible supported / not supported summary.
     pub(super) fn capabilities(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let rows = CAPABILITIES.map(|(key, label)| (supported(key, layout), label));
@@ -255,11 +254,7 @@ impl Inspector {
             lines.push(count("seed-map.details.eyes", usize::from(eyes), cx));
         }
         lines.push(count("seed-map.details.pieces", insight.pieces().len(), cx));
-        lines.push(count(
-            "seed-map.details.containers",
-            insight.containers().len(),
-            cx,
-        ));
+        lines.extend(super::rooms::facts(kind, insight, cx));
         lines.extend(super::landmarks::summary(insight, cx));
         v_flex()
             .gap_3()
@@ -276,7 +271,6 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// Notes for the engine's stated limits, then the technical identifiers.
     pub(super) fn footer(&self, insight: &Insight, cx: &Context<'_, Self>) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let muted = cx.theme().muted_foreground;
@@ -316,11 +310,11 @@ impl Inspector {
             .children(notes.into_iter().map(|note| Label::new(note).id(note)))
             .child(technical)
             .when(self.technical_open, |footer| {
-                footer.child(
-                    Label::new(self.technical(insight))
-                        .id("structure-technical-text")
-                        .text_xs(),
-                )
+                footer.child(motion::unfold_above(
+                    code_block("structure-technical-text", self.technical(insight), cx),
+                    "structure-technical-block",
+                    px(8.),
+                ))
             })
             .into_any_element()
     }
@@ -332,6 +326,8 @@ impl Inspector {
                 "engineName": piece.name,
                 "position": piece.position,
                 "rotation": piece.rotation,
+                "mirror": piece.mirror,
+                "floor": piece.floor,
                 "identifier": labels::piece_id(&piece.name, insight.variant().as_ref()),
             })
         });

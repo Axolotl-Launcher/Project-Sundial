@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Duration, FetchError, Network, Transfer, TransferError};
+
+const SAMPLE_HEADER_GRACE: std::time::Duration = Duration::from_millis(1500);
+
 impl<Net: Network> Transfer<'_, Net> {
     pub(super) async fn with_deadline<T>(
         &self,
@@ -25,7 +28,7 @@ impl<Net: Network> Transfer<'_, Net> {
             && self.network.download_estimate(self.source).cold_loss
         {
             let timeout = || self.timeout("asset sample timed out");
-            return timed(&self.signal, request, Duration::from_millis(1500), timeout).await;
+            return timed(&self.signal, request, SAMPLE_HEADER_GRACE, timeout).await;
         }
         Ok(request.await)
     }
@@ -52,8 +55,6 @@ impl<Net: Network> Transfer<'_, Net> {
     }
 }
 
-// The request polls its own send admission. It can publish a health generation
-// while still queued, so arm the timer only once sending is allowed.
 async fn timed<T, E>(
     signal: &crate::watch::Signal,
     request: impl Future<Output = T>,

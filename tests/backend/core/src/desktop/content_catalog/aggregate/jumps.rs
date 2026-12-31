@@ -291,7 +291,6 @@ async fn a_failed_download_probe_keeps_buffered_rows_and_the_healthy_source() {
 #[tokio::test]
 async fn a_late_probe_failure_rolls_back_the_speculative_prefix() {
     let mut fetch = RankedCatalogs::new([160, 160]);
-    // The first probe succeeds and consumes a Modrinth prefix. Its next probe fails.
     fetch.fail_from = Some((Modrinth, 64));
     let first = results(&fetch, "", None, Arc::default()).await;
     let jump = first.page.next.unwrap().for_search_page(8);
@@ -348,7 +347,6 @@ async fn duplicate_only_refills_keep_the_current_page_and_resume_the_pending_jum
 async fn check_duplicate_refills(term: &str) {
     let fetch = Catalogs::default();
     let query = || request(term, ProjectKind::Mod);
-    // The first two windows admit one project. The next two admit none.
     for offset in [0, 16, 32, 48] {
         fetch.window_with_total(
             Modrinth,

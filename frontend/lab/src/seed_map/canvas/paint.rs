@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Canvas painting in the original order: tiles, grid, structures, layouts, spawn, ruler, area.
-
 use super::{
     Camera, SeedMap,
     journal::completed_key,
@@ -19,7 +17,6 @@ use axlauncher_ui::{
 };
 use std::sync::Arc;
 
-/// The checkerboard behind unloaded tiles uses 32 px squares.
 const CHECKER: f32 = 32.;
 const SLIME_FILL: u32 = 0x83B735;
 const SLIME_STROKE: u32 = 0x0F1214DB;
@@ -49,34 +46,31 @@ impl SeedMap {
 
     pub(super) fn paint_marks(&self, window: &mut Window) {
         let camera = self.camera;
+        let markers = self.markers();
         if self.chrome.grid || self.chrome.chunk_grid {
             paint_grid(camera, window);
         }
         if self.surface_mode == super::Mode::Structures {
-            self.paint_structures(window);
+            self.paint_structures(&markers, window);
         }
         self.paint_ores(window);
-        for marker in self
-            .markers()
-            .into_iter()
-            .filter(|m| m.kind == Feature::Spawn)
-        {
+        for marker in markers.into_iter().filter(|m| m.kind == Feature::Spawn) {
             self.paint_spawn(marker, window);
         }
         self.paint_ruler(window);
         self.paint_area(window);
     }
 
-    fn paint_structures(&self, window: &mut Window) {
+    fn paint_structures(&self, markers: &[Marker], window: &mut Window) {
         let done = self.completed_set();
-        let drawn = self
-            .markers()
-            .into_iter()
+        let drawn = markers
+            .iter()
+            .copied()
             .filter(|m| m.kind != Feature::Spawn && !self.projected(*m));
-        for marker in drawn {
-            self.paint_feature(marker, &done, window);
-        }
         self.paint_layouts(window);
+        for marker in drawn {
+            self.paint_feature(marker, done, window);
+        }
     }
 
     fn paint_tiles(&self, camera: Camera, window: &mut Window) {
@@ -85,7 +79,6 @@ impl SeedMap {
             .iter()
             .filter(|(key, _)| camera.tile_bounds(**key).intersects(&camera.bounds))
             .collect::<Vec<_>>();
-        // Retain the previous level underneath the incoming tiles during zoom.
         visible.sort_by_key(|(key, _)| {
             (
                 key.scale == camera.level(),
@@ -111,6 +104,8 @@ impl SeedMap {
         let scale = icon_scale(self.camera.scale);
         if marker.kind == Feature::SlimeChunk {
             paint_slime(window, center, self.camera.scale, selected, completed);
+        } else if let Feature::DataPack(index) = marker.kind {
+            paint_pack_start(window, center, index, scale, selected);
         } else if let Some(image) = self.icons.poi(marker, completed) {
             paint_poi(window, center, scale, selected, image);
         }
@@ -132,15 +127,19 @@ impl SeedMap {
     }
 
     fn paint_ruler(&self, window: &mut Window) {
-        let points = self
-            .ruler
-            .iter()
-            .map(|at| self.camera.screen(*at))
-            .collect::<Vec<_>>();
-        if let [a, b] = points.as_slice() {
-            dashed(window, *a, *b);
+        let segment = self.measurement();
+        if let Some([a, b]) = segment.and_then(|points| visible_segment(self.camera, points)) {
+            dashed(window, a, b);
         }
-        for at in points {
+        let points = segment
+            .as_ref()
+            .map_or(self.ruler.as_slice(), |pair| pair.as_slice());
+        let visible = self.camera.bounds.dilate(px(4.));
+        for at in points
+            .iter()
+            .map(|&p| self.camera.screen(p))
+            .filter(|p| visible.contains(p))
+        {
             disc(window, at, 4., rgb(RULER));
         }
     }
@@ -156,6 +155,40 @@ impl SeedMap {
                 .border_color(rgb(AREA_STROKE)),
         );
     }
+}
+
+fn visible_segment(camera: Camera, [a, b]: [[i32; 2]; 2]) -> Option<[Point<Pixels>; 2]> {
+    if a == b {
+        return None;
+    }
+    let lo = camera.world(camera.bounds.origin);
+    let hi = camera.world(camera.bounds.bottom_right());
+    let mut start = 0_f64;
+    let mut end = 1_f64;
+    let delta = [f64::from(b[0] - a[0]), f64::from(b[1] - a[1])];
+    for axis in 0..2 {
+        let origin = f64::from(a[axis]);
+        if delta[axis] == 0. {
+            (lo[axis]..=hi[axis]).contains(&origin).then_some(())?;
+            continue;
+        }
+        let l = (lo[axis] - origin) / delta[axis];
+        let r = (hi[axis] - origin) / delta[axis];
+        start = start.max(l.min(r));
+        end = end.min(l.max(r));
+    }
+    if start >= end {
+        return None;
+    }
+    Some([start, end].map(|t| {
+        let offset = |axis: usize| {
+            px(
+                ((f64::from(a[axis]) + t * delta[axis] - camera.center[axis]) / camera.scale)
+                    as f32,
+            )
+        };
+        camera.bounds.center() + point(offset(0), offset(1))
+    }))
 }
 
 fn dashed(window: &mut Window, a: Point<Pixels>, b: Point<Pixels>) {
@@ -235,8 +268,12 @@ fn paint_tile(
     }
 }
 
-/// Icons carry a baked drop shadow, so their image extends past the nominal icon side.
-fn paint_icon(center: Point<Pixels>, side: f32, image: Arc<RenderImage>, window: &mut Window) {
+pub(super) fn paint_icon(
+    center: Point<Pixels>,
+    side: f32,
+    image: Arc<RenderImage>,
+    window: &mut Window,
+) {
     let full = side * super::icons::SHADOW_FRAME;
     let rect = Bounds::centered_at(center, size(px(full), px(full)));
     if let Err(error) = window.paint_image(rect, rect, Corners::default(), image, 0, false) {
@@ -244,9 +281,15 @@ fn paint_icon(center: Point<Pixels>, side: f32, image: Arc<RenderImage>, window:
     }
 }
 
-/// Grid lines every chunk, coarsening in whole chunks once a chunk is under 16 px.
-pub(super) fn grid_step(scale: f64) -> i32 {
-    16.max(16 * (scale / 16.).ceil() as i32)
+fn grid_step(scale: f64) -> i32 {
+    16 * (scale.ceil() as u32).max(1).next_power_of_two() as i32
+}
+
+fn grid_opacity(at: i32, step: i32, scale: f64) -> f32 {
+    if at.rem_euclid(2 * step) == 0 {
+        return 1.;
+    }
+    ((f64::from(step) / scale - 16.) / 8.).clamp(0., 1.) as f32
 }
 
 fn paint_grid(camera: Camera, window: &mut Window) {
@@ -257,19 +300,39 @@ fn paint_grid(camera: Camera, window: &mut Window) {
     let [right, bottom] = camera
         .world(camera.bounds.bottom_right())
         .map(|v| v.ceil() as i32);
-    let ink = rgba(0xFFFFFF3D);
+    let ink = |at| rgba(0xFFFFFF3D).opacity(grid_opacity(at, step, camera.scale));
     for x in (left..=right).step_by(step as usize) {
         let origin = point(camera.screen([x, 0]).x, camera.bounds.top());
         window.paint_quad(fill(
             Bounds::new(origin, size(px(1.), camera.bounds.size.height)),
-            ink,
+            ink(x),
         ));
     }
     for z in (top..=bottom).step_by(step as usize) {
         let origin = point(camera.bounds.left(), camera.screen([0, z]).y);
         window.paint_quad(fill(
             Bounds::new(origin, size(camera.bounds.size.width, px(1.))),
-            ink,
+            ink(z),
         ));
     }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/seed_map/canvas/paint.rs"]
+mod tests;
+
+fn paint_pack_start(
+    window: &mut Window,
+    center: Point<Pixels>,
+    index: u16,
+    scale: f32,
+    selected: bool,
+) {
+    let palette = super::journal::MARKER_COLORS;
+    let color = palette[usize::from(index) % palette.len()];
+    let radius = if selected { 12. } else { 9. } * scale;
+    disc(window, center, radius + 1., rgb(0x1C2130));
+    disc(window, center, radius - 1., rgb(color));
+    disc(window, center, radius * 0.42, rgb(0x1C2130));
+    ring(window, center, if selected { radius + 3. } else { radius });
 }

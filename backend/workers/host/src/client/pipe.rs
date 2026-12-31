@@ -6,7 +6,6 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use crate::protocol::{self, Event, Input};
 use axlauncher_observability::TraceContext;
 
-/// Reply stream and cancellation handle for one in-flight request.
 pub struct Request<Reply> {
     pub(super) receiver: UnboundedReceiver<Event<Reply>>,
     pub(super) writer: mpsc::Sender<WriteFrame>,

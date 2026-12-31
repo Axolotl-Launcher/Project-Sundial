@@ -53,8 +53,6 @@ pub fn record_error(span: &Span, error_kind: &'static str) {
     });
 }
 
-/// Records an operation when it leaves scope. The default outcome is failure
-/// so an early `?` cannot look like a success.
 pub struct OperationGuard {
     span: Span,
     started: Instant,
@@ -68,6 +66,16 @@ impl OperationGuard {
             started: Instant::now(),
             outcome: Outcome::Failure,
         }
+    }
+
+    #[must_use]
+    pub fn cancellable(mut self) -> Self {
+        self.outcome = Outcome::Cancelled;
+        self
+    }
+
+    pub fn record_error(&self, kind: &'static str) {
+        record_error(&self.span, kind);
     }
 
     pub fn enter(&self) -> tracing::span::Entered<'_> {
@@ -89,12 +97,15 @@ impl OperationGuard {
 
 impl Drop for OperationGuard {
     fn drop(&mut self) {
-        record_outcome(&self.span, self.started, self.outcome);
+        let outcome = if self.outcome == Outcome::Cancelled && std::thread::panicking() {
+            Outcome::Panic
+        } else {
+            self.outcome
+        };
+        record_outcome(&self.span, self.started, outcome);
     }
 }
 
-/// Instruments one fallible asynchronous operation and records only its
-/// bounded outcome, never the error payload.
 pub async fn instrument_result<T, E>(
     operation: &'static str,
     trace: TraceContext,

@@ -24,6 +24,9 @@ use crate::desktop::{
 
 use super::{ModpackInstallError, blocking, catalog::has_archive};
 
+const CHECK_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+const LATEST_TIMEOUT: std::time::Duration = Duration::from_secs(25);
+
 #[derive(Clone)]
 struct Check(ContentInstance);
 
@@ -40,9 +43,7 @@ pub(super) fn check(
     data: DataRoot,
     source: ContentInstance,
 ) -> Reply<Option<PackUpdate>, ModpackInstallError> {
-    const CHECK: CallbackOptions =
-        CallbackOptions::new("modpack-check-update", 0, Duration::from_secs(30));
-    // A private scope keeps the check off the System lane that modpack finalization reserves.
+    const CHECK: CallbackOptions = CallbackOptions::new("modpack-check-update", 0, CHECK_TIMEOUT);
     let scope = EventScope::Installation(Uuid::new_v4());
     let request = EventEnvelope::new(scope, EventOrigin::User, Check(source));
     let content = ContentClient::new(events).bind(data.clone());
@@ -62,7 +63,7 @@ async fn latest_with_timeout(
     data: &DataRoot,
     installed: PackLink,
 ) -> Result<Option<PackUpdate>, String> {
-    tokio::time::timeout(Duration::from_secs(25), latest(data, installed))
+    tokio::time::timeout(LATEST_TIMEOUT, latest(data, installed))
         .await
         .map_err(|_| "The catalog lookup timed out.".to_owned())?
 }

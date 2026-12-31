@@ -3,7 +3,6 @@
 
 use std::num::NonZeroUsize;
 
-/// Admission limits for one backend role instance.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     active_scopes: NonZeroUsize,

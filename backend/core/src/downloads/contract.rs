@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! User-visible download tasks and stage-scoped transfers.
-
 use std::num::NonZeroU16;
 use std::time::Instant;
 
@@ -22,19 +20,21 @@ pub mod debug;
 
 pub use super::download_sources::{SourceName, SourceState, SourceStatus, source_status};
 
-/// Total received bytes for the Downloads page's throughput sample.
-pub fn bytes_received() -> u64 {
-    super::download_transport::stats().bytes_received
+pub(super) fn minecraft(
+    options: &DownloadOptions,
+    drivers: super::composition::DesktopDrivers,
+) -> super::download_transport::Downloads {
+    super::download_transport::Downloads::new(
+        super::download_transport::Route::Mirrors(options.mirrors()),
+        drivers,
+    )
 }
 
-pub(super) fn minecraft(options: &DownloadOptions) -> super::download_transport::Downloads {
-    super::download_transport::Downloads::new(super::download_transport::Route::Mirrors(
-        options.mirrors(),
-    ))
-}
-
-pub(super) fn untracked(options: &DownloadOptions) -> impl axlauncher_download_spi::FileDownloader {
-    minecraft(options)
+pub(super) fn untracked(
+    options: &DownloadOptions,
+    drivers: super::composition::DesktopDrivers,
+) -> impl axlauncher_download_spi::FileDownloader {
+    minecraft(options, drivers)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -247,7 +247,6 @@ impl StageSnapshot {
 #[error("Downloads are shutting down.")]
 pub struct DownloadsClosed;
 
-/// A revision of the in-memory task list and stage structure.
 #[derive(Clone, Copy)]
 pub struct DownloadTasksChanged(u64);
 

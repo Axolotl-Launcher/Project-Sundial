@@ -19,7 +19,6 @@ pub use cursor::PageCursor;
 pub(super) use cursor::{Cursor, Pending, SearchCursor};
 pub(super) use fusion::Take;
 
-/// All catalog relationships for display, independent of the installer's required files.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Relation {
     pub kind: RelationKind,
@@ -71,12 +70,10 @@ impl Relation {
     }
 }
 
-/// A project that a release cannot work without, as published by its catalog.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RequiredDependency {
     pub provider: Provider,
     pub project_id: Option<String>,
-    /// The exact release the author pinned, when the catalog records one.
     pub version_id: Option<String>,
 }
 
@@ -117,7 +114,6 @@ impl Relations {
     }
 }
 
-/// The outcome of a source participating in this search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceStatus {
     Ok,
@@ -152,22 +148,16 @@ pub struct ProjectSummary {
     pub name: String,
     pub summary: String,
     pub icon_url: Option<String>,
-    /// The project's own showcase image for a grid cover.
     pub cover_url: Option<String>,
-    /// The display name of the project's owner.
     pub author: Option<String>,
     pub kinds: Vec<ProjectKind>,
     pub name_zh: Option<String>,
     pub name_en: Option<String>,
-    /// Lifetime downloads as reported by the catalog.
     pub downloads: Option<u64>,
-    /// Followers on Modrinth or likes on CurseForge, when the catalog reports them.
     pub follows: Option<u64>,
-    /// When the project last changed, as an RFC 3339 timestamp.
     pub updated: Option<String>,
     pub(super) published: Option<String>,
     pub loaders: Vec<String>,
-    /// Catalog categories: Modrinth slugs or CurseForge display names.
     pub categories: Vec<String>,
 }
 
@@ -191,7 +181,6 @@ pub struct ProjectDetails {
     pub description: Result<Description, String>,
     pub versions: Result<Page<VersionSummary>, String>,
     pub preview_target: Option<super::SearchTarget>,
-    /// A target-specific preview, independent of pagination in the full project view.
     pub matching_release: Result<Option<VersionSummary>, String>,
 }
 
@@ -208,7 +197,6 @@ pub enum DescriptionFormat {
     Html,
 }
 
-/// The channel published by a catalog for a version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReleaseChannel {
     Release,
@@ -239,7 +227,6 @@ pub struct VersionSummary {
     pub loaders: Vec<String>,
     pub files: Vec<VersionFile>,
     pub(in crate::desktop) external_downloads: Vec<ExternalDownload>,
-    /// Projects this release directly requires; empty for catalogs without file downloads.
     pub dependencies: Vec<RequiredDependency>,
     pub relations: Vec<Relation>,
 }
@@ -256,7 +243,6 @@ impl VersionSummary {
         self.primary_file().filter(|file| file.download_available())
     }
 
-    /// Links that let the browser download an archive for the selected version.
     pub fn external_downloads(&self) -> &[ExternalDownload] {
         &self.external_downloads
     }

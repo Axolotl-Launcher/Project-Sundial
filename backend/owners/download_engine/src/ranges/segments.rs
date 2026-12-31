@@ -77,14 +77,10 @@ impl Segments {
     }
 
     pub(super) fn request_slots(&self, remaining: usize) -> usize {
-        // The request budget already excludes dispatched ranges. Only
-        // requests still waiting for admission need a credit from it.
         let active = self.running.iter().filter(|s| s.dispatched()).count();
         active + remaining.saturating_sub(2)
     }
 
-    // The first response already had headers when its peers were dispatched.
-    // Count its bytes in total throughput, but compare only peers that started together.
     fn peers(&self) -> &[Arc<SegmentActivity>] {
         &self.running[usize::from(self.first_open)..]
     }
@@ -102,8 +98,6 @@ impl Segments {
         moved.sort_unstable();
         let first = moved[moved.len() / 4];
         let third = moved[moved.len() * 3 / 4];
-        // A shared queue can synchronize a burst on most connections.
-        // On a slow link, require agreement across the whole group.
         let (minimum, spread, tolerance) = if slow {
             (48 * 1024, moved[moved.len() - 1] - moved[0], first / 8)
         } else {
@@ -139,7 +133,6 @@ impl Segments {
             .filter_map(|(_, _, speed)| *speed)
             .collect();
         speeds.sort_by(f64::total_cmp);
-        // Estimate unsampled segments using the same rate so their order follows size.
         let estimate = median(&speeds).unwrap_or(1.0);
         candidates.sort_by(|(_, a, v_a), (_, b, v_b)| {
             seconds(b, v_b.unwrap_or(estimate))
@@ -154,8 +147,6 @@ impl Segments {
     }
 }
 
-// A new or restarted group still needs to warm up. Reserve the smallest
-// endgame pieces for idle connections which are already warm.
 pub(super) fn opening_minimum(base: u64, endgame: bool) -> u64 {
     minimum(base, endgame).max(base / 3)
 }

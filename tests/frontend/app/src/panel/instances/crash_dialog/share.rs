@@ -116,3 +116,12 @@ fn sharing_errors_use_the_active_locale_and_keep_server_payloads_out_of_alerts()
     });
     app.quit();
 }
+
+#[test]
+fn a_share_code_requires_a_link_that_fits_a_single_symbol() {
+    let image = qr::render("https://mclo.gs/Example").unwrap();
+    assert_eq!(image.frame_count(), 1);
+    let size = image.size(0);
+    assert_eq!(size.width, size.height);
+    assert!(qr::render(&"a".repeat(4000)).is_none());
+}

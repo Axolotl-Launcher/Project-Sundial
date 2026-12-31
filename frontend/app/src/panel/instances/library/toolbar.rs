@@ -51,7 +51,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let width = f32::from(window.viewport_size().width);
-        PageLayout::new(window).catalog_header(
+        PageLayout::new(window, cx).catalog_header(
             tr(cx, "navigation.instances"),
             self.library_tools(cx),
             self.library_filters(width, cx),

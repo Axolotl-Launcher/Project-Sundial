@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Catalog transfers continue in the download center after their chooser closes.
-
 use std::path::PathBuf;
 
 use super::Discover;
@@ -132,7 +130,6 @@ pub(super) fn failed(error: &str, window: &mut Window, cx: &mut App) {
     window.push_notification(quiet_toast(NotificationType::Error, message, cx), cx);
 }
 
-/// What a multi-file save did, naming any file that failed.
 fn report_text(report: &SaveReport, cx: &App) -> String {
     let failed: Vec<_> = report.unsaved().map(|file| file.name.as_str()).collect();
     if !failed.is_empty() {

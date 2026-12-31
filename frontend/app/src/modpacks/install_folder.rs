@@ -18,7 +18,6 @@ pub(crate) fn suggested(
     destination: Option<&MinecraftRoot>,
     cx: &App,
 ) -> String {
-    // A short seed leaves room for the numeric suffix when a name is taken.
     const MAX_SEED_BYTES: usize = 220;
     let title = title[..title.floor_char_boundary(MAX_SEED_BYTES)]
         .trim()

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A shared Minecraft directory has one set of saves, even with several launcher profiles.
-
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -19,6 +17,8 @@ use futures::{Stream, StreamExt, stream};
 use crate::panel::instances::InstancesState;
 
 use super::RootView;
+
+const SCAN_INTERVAL: std::time::Duration = Duration::from_secs(60);
 
 type ScanResult = (PathBuf, std::io::Result<Inventory>);
 
@@ -57,7 +57,7 @@ impl Folder {
 
     fn needs_scan(&self) -> bool {
         self.scanned
-            .is_none_or(|time| time.elapsed() >= Duration::from_secs(60))
+            .is_none_or(|time| time.elapsed() >= SCAN_INTERVAL)
     }
 
     fn record(&mut self, result: std::io::Result<Inventory>) {

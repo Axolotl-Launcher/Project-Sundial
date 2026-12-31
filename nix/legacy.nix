@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The binary for traditional distributions: linked against the glibc of the
-# oldest supported release, with a system interpreter and no store reference.
 
 {
   common,
@@ -16,21 +14,12 @@
 let
   inherit (common) src version meta;
 
-  # crane cannot be instantiated on the 22.11 package set, so these are plain
-  # derivations: the old stdenv links, the current toolchain compiles, and crane
-  # only supplies the vendored sources and the stubbed tree.
   vendorDir = craneLib.vendorCargoDeps { cargoLock = ../Cargo.lock; };
 
-  # Keep launcher sources out of the dependency cache key.
   dummySrc = craneLib.mkDummySrc {
     inherit src;
-    inherit (common) extraDummyScript;
   };
 
-  # A store path in the binary counts as a reference and drags the whole build
-  # closure into an artifact that is meant to be store-free. Rewrite every input
-  # to a fixed name; the build directory is rewritten in the build phase, where
-  # its path is known.
   remap = lib.concatStringsSep " " [
     "--remap-path-prefix=${toolchain}=/build/toolchain"
     "--remap-path-prefix=${vendorDir}=/build/vendor"
@@ -45,17 +34,13 @@ let
 
   cargoLinkerVariable = "CARGO_TARGET_${target.cargoTarget}_LINKER";
 
-  # nixos-22.11 defaults to gcc 9 on aarch64 and gcc 11 on x86_64. The Cubiomes
-  # C sources rely on C23 unnamed parameters, which gcc 9 rejects.
   stdenvOld = pkgsOld.gcc11Stdenv;
 
   shared = {
     strictDeps = true;
     dontConfigure = true;
-    # patchelf runs after the link; this stdenv must not add store paths back.
     dontFixup = true;
 
-    # The old compiler decides which glibc symbols the link records.
     CC = "${stdenvOld.cc}/bin/cc";
     CXX = "${stdenvOld.cc}/bin/c++";
     CMAKE_C_COMPILER = "${stdenvOld.cc}/bin/cc";

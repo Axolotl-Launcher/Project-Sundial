@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cavity-facing faces of a chunk volume, sorted into the original X-ray layers.
-
 use axlauncher_core::desktop::seed_map::underground::{
     AIR, BEDROCK, LAVA, NETHERRACK, ORE_BASE, STONE, VOLUME_SIDE, Volume, WATER,
 };
 
-/// The six layers the view can hide, in the original toggle order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Layer {
     Terrain,
@@ -43,13 +40,11 @@ impl Layer {
         }
     }
 
-    /// Fluids blend over the opaque pass.
     pub fn translucent(self) -> bool {
         matches!(self, Self::Water | Self::Lava)
     }
 }
 
-/// Outward normals of the six faces: -X, +X, -Y, +Y, -Z, +Z.
 pub(super) const NORMALS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
@@ -59,7 +54,6 @@ pub(super) const NORMALS: [[i32; 3]; 6] = [
     [0, 0, 1],
 ];
 
-/// One visible block face in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Face {
     pub at: [i32; 3],
@@ -68,15 +62,12 @@ pub(super) struct Face {
     pub layer: Layer,
 }
 
-/// A chunk's faces and the best place to start flying from.
 #[derive(Default)]
 pub(super) struct Mesh {
     pub faces: Vec<Face>,
-    /// An open spot two blocks tall nearest the focus height, in world coordinates.
     pub spawn: Option<[f64; 3]>,
 }
 
-/// The original meshes at most this many faces per chunk.
 const FACE_LIMIT: usize = 150_000;
 const EYE_HEIGHT: f64 = 1.6;
 
@@ -91,7 +82,6 @@ fn layer_of(block: u8) -> Option<Layer> {
     }
 }
 
-/// Whether `block`'s face toward `neighbour` is visible in its layer.
 fn shows(layer: Layer, block: u8, neighbour: u8) -> bool {
     let open = neighbour == AIR;
     match layer {
@@ -141,7 +131,6 @@ impl Builder<'_> {
             .flatten()
     }
 
-    /// The surface block draws its sides only where the neighbouring top differs.
     fn surface(&mut self, x: usize, z: usize) {
         let Some(top) = self
             .surface_at(x, z)
@@ -204,7 +193,6 @@ impl Builder<'_> {
         }
     }
 
-    /// `None` for faces on the volume's open border, which the neighbouring chunk owns.
     fn face_visible(
         &self,
         [x, y, z]: [usize; 3],
@@ -227,7 +215,6 @@ impl Builder<'_> {
     }
 }
 
-/// Faces for the inner 16 × 16 columns; the halo only informs visibility.
 pub(super) fn build(volume: &Volume, nether: bool, focus_y: i32) -> Mesh {
     let height = volume.height;
     let focus = usize::try_from(focus_y - volume.origin[1])

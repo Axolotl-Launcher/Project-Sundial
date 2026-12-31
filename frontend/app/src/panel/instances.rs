@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Profile discovery, selection and desktop actions.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -191,7 +189,6 @@ impl RootView {
         let Some((paths, target)) = self.paths.as_ref().zip(self.instances.find(&directory)) else {
             return;
         };
-        // The workspace can report duplicate UUIDs. Their rows still select by directory.
         let root = self.root_for(target);
         let scope = root.scope(paths, &self.events);
         let revision = root.state_version(paths, &self.events);

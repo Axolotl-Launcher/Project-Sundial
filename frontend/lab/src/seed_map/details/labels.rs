@@ -1,21 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Translated structure, piece, loot table and effect names, keeping upstream identifiers apart.
-
 use crate::i18n::{language, tr};
 use crate::seed_map::biomes::{BIOMES, biome};
 use crate::seed_map::items::Items;
-use axlauncher_core::desktop::seed_map::{Feature, structure::Variant};
+use axlauncher_core::desktop::seed_map::{
+    Feature,
+    structure::{Variant, loot::LootItem},
+};
 use axlauncher_ui::App;
 use keys::{end_key, piece_key, ship_key, table_key};
 
 mod jigsaw;
 mod keys;
+mod rooms;
 pub(super) use jigsaw::{job, mob};
 
-/// Vanilla names the curses differently from their enchantment ids.
-pub(super) fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
+fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
     let path = id.trim_start_matches("minecraft:");
     let path = match path {
         "curse_of_binding" => "binding_curse",
@@ -27,13 +28,13 @@ pub(super) fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-enchantment").to_owned())
 }
 
-pub(super) fn enchantment_level(level: u32, items: &Items, cx: &App) -> String {
+fn enchantment_level(level: u32, items: &Items, cx: &App) -> String {
     items
         .translate(&format!("enchantment.level.{level}"), language(cx))
         .unwrap_or_else(|| level.to_string())
 }
 
-pub(super) fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> String {
+fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> String {
     let path = effect.trim_start_matches("minecraft:");
     let name = items
         .translate(&format!("effect.minecraft.{path}"), language(cx))
@@ -49,7 +50,24 @@ pub(super) fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx
     }
 }
 
-/// Shipwreck templates in the engine's start order; the second half is degraded.
+pub(in crate::seed_map) fn loot_notes(item: &LootItem, items: &Items, cx: &App) -> Vec<String> {
+    let variant = items.variant(&item.id, language(cx));
+    let enchantments = item.enchantments.iter().map(|entry| {
+        tr(cx, "seed-map.details.enchantment-level")
+            .replace("{name}", &enchantment_name(&entry.id, items, cx))
+            .replace("{level}", &enchantment_level(entry.level, items, cx))
+    });
+    let effect = item
+        .effect
+        .as_deref()
+        .map(|id| effect_text(id, item.duration, items, cx));
+    variant
+        .into_iter()
+        .chain(enchantments)
+        .chain(effect)
+        .collect()
+}
+
 const SHIP_TEMPLATES: [&str; 10] = [
     "with_mast",
     "upsidedown_full",
@@ -62,7 +80,6 @@ const SHIP_TEMPLATES: [&str; 10] = [
     "rightsideup_fronthalf",
     "rightsideup_backhalf",
 ];
-/// Beached shipwrecks pick from this subset of the template list.
 const BEACHED_STARTS: [usize; 11] = [0, 4, 5, 6, 7, 8, 9, 10, 17, 18, 19];
 const OCEAN_BIOMES: [i32; 10] = [0, 10, 24, 44, 45, 46, 47, 48, 49, 50];
 
@@ -70,7 +87,6 @@ fn numbered(key: &'static str, number: impl std::fmt::Display, cx: &App) -> Stri
     tr(cx, key).replace("{number}", &number.to_string())
 }
 
-/// The biome's template slug, such as `snowy_plains`.
 fn biome_slug(id: i32) -> Option<String> {
     let id = u8::try_from(id).ok()?;
     let key = BIOMES.iter().find(|entry| entry.id == id)?.key;
@@ -90,7 +106,6 @@ fn with_biome(name: String, biome_id: i32, cx: &App) -> String {
         .replace("{name}", &name)
 }
 
-/// Trailing decimal digits of `text`, parsed.
 fn trailing_number(text: &str) -> Option<u32> {
     let digits = text.rsplit(|c: char| !c.is_ascii_digit()).next()?;
     digits.parse().ok()
@@ -150,7 +165,6 @@ fn camp_piece(id: &str, variant: Option<&Variant>, cx: &App) -> Option<String> {
     Some(with_biome(numbered(key, number, cx), biome_id, cx))
 }
 
-/// A translated piece name; unknown pieces fall back to a generic label.
 pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &App) -> String {
     let id = name.trim_start_matches("minecraft:");
     if let Some(key) = piece_key(id) {
@@ -161,11 +175,11 @@ pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &A
         return tr(cx, key).to_owned();
     }
     template_piece(id, variant, cx)
+        .or_else(|| rooms::piece(id, cx))
         .or_else(|| jigsaw::piece(id, cx))
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-piece").to_owned())
 }
 
-/// The upstream template identifier with abandoned camp biome placeholders filled in.
 pub(super) fn piece_id(name: &str, variant: Option<&Variant>) -> Option<String> {
     if !name.contains('%') {
         return (name != "unknown").then(|| name.to_owned());
@@ -177,7 +191,6 @@ pub(super) fn piece_id(name: &str, variant: Option<&Variant>) -> Option<String> 
     Some(name.replace("%s", &slug))
 }
 
-/// A variant's name and template id, as the overview lists it.
 pub(super) fn variant(
     kind: Feature,
     value: &Variant,
@@ -301,7 +314,6 @@ pub(super) fn mirror(value: i32, cx: &App) -> &'static str {
     }
 }
 
-/// Structures whose variant rotates; only ruined portals and igloos also mirror.
 pub(super) fn has_rotation(kind: Feature) -> bool {
     matches!(
         kind,
@@ -312,6 +324,9 @@ pub(super) fn has_rotation(kind: Feature) -> bool {
             | Feature::Igloo
             | Feature::Shipwreck
             | Feature::Outpost
+            | Feature::Monument
+            | Feature::Mansion
+            | Feature::TrailRuins
             | Feature::DesertPyramid
             | Feature::JungleTemple
             | Feature::SwampHut
@@ -336,7 +351,6 @@ pub(super) fn table(id: &str, cx: &App) -> &'static str {
         .map_or_else(|| tr(cx, "seed-map.names.unknown-table"), |key| tr(cx, key))
 }
 
-/// Ticks as `m:ss`; instant effects and empty durations show no time.
 pub(super) fn effect_duration(ticks: u32) -> Option<String> {
     let seconds = (ticks > 0).then_some(ticks / 20)?;
     Some(format!("{}:{:02}", seconds / 60, seconds % 60))

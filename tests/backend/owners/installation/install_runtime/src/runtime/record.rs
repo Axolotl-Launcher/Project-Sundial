@@ -186,7 +186,6 @@ fn a_name_that_leaves_the_directory_never_matches() {
     let root = tempfile::tempdir().expect("tempdir");
     let runtime = root.path().join("runtime");
     fs::create_dir(&runtime).expect("runtime");
-    // The traversal target exists, so only refusing the name can keep this false.
     fs::write(root.path().join("escape"), JAVA).expect("outside file");
     let recorded = record_of(&[("../escape", JAVA)]);
 

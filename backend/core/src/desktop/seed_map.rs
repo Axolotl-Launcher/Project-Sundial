@@ -1,24 +1,54 @@
-//! The desktop data scope for seed map queries.
-
 use super::data::DataRoot;
 use discovery::Rect;
 use ores::{OreChunk, OreKind};
 use profile::VersionProfile;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use structure::{Container, Insight, loot::Loot};
 use underground::Volume;
 
 pub use axlauncher_seed_map::{
-    Block, Dimension, Feature, InvalidSlice, LANES, Layers, Layout, Marker, Part, Region,
-    TILE_SIZE, Tile, WORLD_LIMIT, World, discovery, ores, profile, structure, underground,
-    versions, world_import,
+    Block, Dimension, Feature, InvalidSlice, LANES, Layers, Layout, Marker, Part, QueryError,
+    Region, TILE_SIZE, Tile, WORLD_LIMIT, World, data_packs::DataPacks, discovery, ores, profile,
+    structure, underground, versions, world_import,
 };
 
-/// An active worker lane that accepts the desktop session's data root.
+// no-trace: both paths use the seed map owner's single data pack query.
+pub async fn add_data_pack(
+    root: &DataRoot,
+    packs: Option<&DataPacks>,
+    path: PathBuf,
+    version: &str,
+    large: bool,
+) -> Result<Arc<DataPacks>, String> {
+    if let Some(current) = packs.filter(|p| p.matches(version, large)) {
+        current.add(&root.0, path).await
+    } else {
+        axlauncher_seed_map::data_packs::load(&root.0, &[path], version, large).await
+    }
+}
+
+// no-trace: the imported world owns the query across file selection and worker calls.
+pub async fn world_data_packs(
+    root: &DataRoot,
+    folder: &Path,
+    world: &world_import::ImportedWorld,
+) -> Result<Option<Arc<DataPacks>>, String> {
+    world.data_packs(&root.0, folder).await
+}
+
 pub struct Renderer(axlauncher_seed_map::Renderer);
 
 impl Renderer {
     pub fn acquire(lane: usize) -> Result<Self, InvalidSlice> {
         axlauncher_seed_map::Renderer::acquire(lane).map(Self)
+    }
+
+    // no-trace: passes the shared snapshot to the renderer without starting a query.
+    pub fn with_data_packs(self, packs: Option<Arc<DataPacks>>) -> Self {
+        Self(self.0.with_data_packs(packs))
     }
 
     pub async fn render(
@@ -60,7 +90,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Layout, String> {
+    ) -> Result<Layout, QueryError> {
         self.0.structure(&root.0, world, marker).await
     }
 
@@ -69,7 +99,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Vec<Part>, String> {
+    ) -> Result<Vec<Part>, QueryError> {
         self.0.footprints(&root.0, world, marker).await
     }
 
@@ -78,7 +108,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Insight, String> {
+    ) -> Result<Insight, QueryError> {
         self.0.insight(&root.0, world, marker).await
     }
 
@@ -88,8 +118,27 @@ impl Renderer {
         world: World,
         marker: Marker,
         container: &Container,
-    ) -> Result<Loot, String> {
+    ) -> Result<Loot, QueryError> {
         self.0.loot(&root.0, world, marker, container).await
+    }
+
+    pub async fn loot_many(
+        &self,
+        root: &DataRoot,
+        world: World,
+        marker: Marker,
+        containers: &[Container],
+    ) -> Vec<Result<Loot, QueryError>> {
+        self.0.loot_many(&root.0, world, marker, containers).await
+    }
+
+    pub async fn scan_nearby(
+        &self,
+        root: &DataRoot,
+        world: World,
+        query: &mut discovery::NearbySearch,
+    ) -> Result<(), QueryError> {
+        self.0.scan_nearby(&root.0, world, query).await
     }
 
     pub async fn structures_in(
@@ -99,7 +148,7 @@ impl Renderer {
         region: Region,
         rect: Rect,
         kinds: &[Feature],
-    ) -> Result<Vec<Marker>, InvalidSlice> {
+    ) -> Result<Vec<Marker>, QueryError> {
         self.0
             .structures_in(&root.0, world, region, rect, kinds)
             .await

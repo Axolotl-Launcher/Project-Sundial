@@ -29,7 +29,8 @@ use super::{
 mod submit;
 pub use submit::ContentOperation;
 
-/// The result and inventory revision produced by a content mutation.
+const CONTENT_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct ContentOutput<R> {
     pub report: R,
@@ -37,7 +38,7 @@ pub struct ContentOutput<R> {
 }
 
 pub(super) const CONTENT_HANDLER: CallbackOptions =
-    CallbackOptions::new("content-mutation", 0, Duration::from_hours(24));
+    CallbackOptions::new("content-mutation", 0, CONTENT_HANDLER_TIMEOUT);
 
 pub(super) enum ContentRequest {
     Install(ContentPlan, std::sync::Mutex<Option<oneshot::Sender<()>>>),

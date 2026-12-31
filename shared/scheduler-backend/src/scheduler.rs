@@ -4,6 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use axlauncher_scheduler::{
     CallbackOptions, EventEnvelope, EventId, EventMetadata, EventPayload, EventScope, Reply,
@@ -16,7 +17,6 @@ use tokio::sync::Notify;
 use crate::lane::IdWindow;
 use crate::limits::Limits;
 
-/// The backend role instance. Core owns it; the frontend package cannot name it.
 #[derive(Clone)]
 pub struct BackendScheduler {
     shared: Arc<Shared>,
@@ -25,6 +25,7 @@ pub struct BackendScheduler {
 struct Shared {
     runtime: tokio::runtime::Handle,
     limits: Limits,
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
     state: Mutex<State>,
     drained: Notify,
 }
@@ -49,10 +50,19 @@ struct Job {
 
 impl BackendScheduler {
     pub fn new(runtime: tokio::runtime::Handle, limits: Limits) -> Self {
+        Self::with_clock(runtime, limits, Instant::now)
+    }
+
+    pub fn with_clock(
+        runtime: tokio::runtime::Handle,
+        limits: Limits,
+        now: impl Fn() -> Instant + Send + Sync + 'static,
+    ) -> Self {
         Self {
             shared: Arc::new(Shared {
                 runtime,
                 limits,
+                now: Arc::new(now),
                 state: Mutex::new(State {
                     closed: false,
                     lanes: HashMap::new(),
@@ -65,7 +75,10 @@ impl BackendScheduler {
         }
     }
 
-    /// Runs a read-only query through the same admission and drain as commands.
+    pub(crate) fn now(&self) -> Instant {
+        (self.shared.now)()
+    }
+
     pub fn query<Q, T, E, F>(
         &self,
         query: EventEnvelope<Q>,
@@ -93,9 +106,6 @@ impl BackendScheduler {
         }
     }
 
-    /// Admits a commit and keeps its lane until the write and publication finish.
-    ///
-    /// An admitted commit drains even if the caller drops its reply.
     pub fn commit<T, E>(
         &self,
         cause: &EventMetadata,
@@ -113,7 +123,6 @@ impl BackendScheduler {
         }
     }
 
-    /// Admits prepared work into the lane for `scope` and returns admission.
     pub(crate) fn enqueue(
         &self,
         scope: EventScope,
@@ -137,23 +146,28 @@ impl BackendScheduler {
         Ok(())
     }
 
-    /// Stops admission. Admitted commands continue to drain.
     pub fn close(&self) {
         self.shared.state().closed = true;
         self.shared.drained.notify_waiters();
     }
 
-    /// Resolves once closed and every admitted command has replied.
-    pub async fn drained(&self) {
+    pub async fn drained(&self, timeout: Duration) {
         let shared = Arc::clone(&self.shared);
-        shared.drained().await;
+        if tokio::time::timeout(timeout, shared.drained())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                ?timeout,
+                "scheduler lanes did not drain within the shutdown budget"
+            );
+        }
     }
     pub fn limits(&self) -> Limits {
         self.shared.limits
     }
 }
 
-/// Runs one read until it finishes or its caller drops the reply.
 async fn run_query<T, E: From<SchedulerError>>(
     options: CallbackOptions,
     read: impl Future<Output = Result<T, E>>,

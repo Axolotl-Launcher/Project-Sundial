@@ -30,9 +30,6 @@ pub(super) fn sponge_block_entities_to_litematic(
         let Some(position) = preserved_entry_position(compound) else {
             continue;
         };
-        // Some writers store `Pos` as a list of numbers instead of an int
-        // array. Accepting either shape keeps the payload instead of dropping
-        // the whole block entity, which would lose its container contents.
         let block = position_as_block(position);
         let mut data = sponge_entry_data(compound);
         for (axis, key) in ["x", "y", "z"].into_iter().enumerate() {
@@ -59,8 +56,6 @@ pub(super) fn sponge_entities_to_litematic(
         let Some(position) = preserved_entry_position(compound) else {
             continue;
         };
-        // A block-space position is turned into the centre of its cell so the
-        // entity is not dropped just because its `Pos` was written as numbers.
         let point = match position {
             PreservedPosition::Point(values) => values,
             PreservedPosition::FlatBlock(values) | PreservedPosition::ArrayBlock(values) => [
@@ -146,8 +141,6 @@ pub(super) fn export_sponge_v3(session: &PreviewSession) -> Result<Vec<u8>, Stri
     let dimensions = session.manifest.size;
     validate_dimensions(dimensions)?;
     let (palette, block_data) = encode_sponge_blocks(session);
-    // A Sponge source keeps everything the preview does not edit; a Litematic
-    // source has to be converted entry by entry.
     let preserved = session.sponge_preserved();
     let mut preserved_schematic =
         preserved.and_then(|p| p.root.compound("Schematic").ok().cloned());

@@ -10,6 +10,7 @@ pub struct JvmFatalError {
 }
 
 impl JvmFatalError {
+    // no-trace: pure JVM crash text parser inside launch analysis.
     pub(crate) fn frame(text: &str) -> Option<(usize, &str)> {
         let mut lines = text.lines().enumerate();
         lines
@@ -18,6 +19,7 @@ impl JvmFatalError {
         lines.next().map(|(index, line)| (index + 1, line))
     }
 
+    // no-trace: pure JVM crash text parser inside launch analysis.
     pub fn parse(text: &str) -> Self {
         Self {
             problematic_frame: Self::frame(text).map(|(_, line)| line.chars().take(1000).collect()),

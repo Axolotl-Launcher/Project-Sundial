@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Counting primitives shared by the ratchet catalogue.
-//
-// These functions answer "how many" and "where"; the catalogue decides which
-// of them are ceilings, floors or coverage placeholders.
 
 import { findLines } from "./ratchet-rust.ts";
 import {
@@ -45,13 +41,8 @@ export const DEBT_MARKERS =
   ")\\b";
 export const FRONTEND_CLIPPING_CALL =
   "\\.(?:overflow_hidden|overflow_y_scrollbar|overflow_y_scroll|overflow_x_scrollbar|overflow_x_scroll|overflow_scroll)\\s*\\(";
-/// Method syntax (.open_dialog() and qualified trait-function syntax
-/// (WindowExt::open_dialog() both open a raw dialog.
 export const RAW_DIALOG_OPEN =
   "(?:\\.|::)\\s*(?:open_dialog|open_alert_dialog)\\s*\\(";
-/// The only functions allowed to open a raw dialog: the quiet dialog
-/// helpers themselves and the fullscreen image preview. Raw calls elsewhere
-/// in these files still count, matching the ui_focus_rings policy test.
 const RAW_DIALOG_SITES: ReadonlyMap<string, readonly string[]> = new Map([
   [
     "frontend/ui/src/overlays.rs",
@@ -189,10 +180,6 @@ export function shutdownOwnersMissingDeadlines(snapshot: RepositorySnapshot): Me
   return { actual: offenders.length, offenders };
 }
 
-/// Line ranges (1-based, inclusive) spanned by the named functions' bodies,
-/// minus any nested function bodies inside them: only calls directly in an
-/// approved helper are exempt, matching the ui_focus_rings policy test.
-/// Brace counting is safe here because the input is comment/string-stripped.
 function allowedFunctionRanges(
   text: string,
   functions: readonly string[] | undefined,
@@ -239,7 +226,6 @@ function withoutNestedFunctions(
   return segments;
 }
 
-/// Brace-matched line range starting at the 0-based signature line.
 function braceRange(
   lines: readonly string[],
   start: number,

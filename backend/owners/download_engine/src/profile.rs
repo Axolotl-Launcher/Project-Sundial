@@ -8,7 +8,6 @@ use std::num::{NonZeroU64, NonZeroUsize};
 pub(crate) const DEFAULT_BUFFER_BUDGET: NonZeroUsize = NonZeroUsize::new(16 * 1024 * 1024).unwrap();
 pub(crate) const DEFAULT_MIN_SPLIT: NonZeroU64 = NonZeroU64::new(512 * 1024).unwrap();
 
-/// Limits and per-purpose parameters shared by this engine.
 #[derive(Debug, Clone, Copy)]
 pub struct DownloadPolicy {
     pub connections: NonZeroUsize,
@@ -82,6 +81,7 @@ pub fn tiny(size: Option<u64>) -> bool {
     size.is_some_and(|n| n <= 1024 * 1024)
 }
 impl Profile {
+    // no-trace: pure per-job connection profile derivation
     pub fn for_job(job: crate::DownloadJob<'_>, policy: &DownloadPolicy, host: HostKind) -> Self {
         use DownloadPurpose::*;
         let small = tiny(job.size);
@@ -101,8 +101,6 @@ impl Profile {
                 _ => 4,
             }
         };
-        // Sixteen stripes can use independent connections instead of
-        // competing for the same multiplexed pools.
         let negotiated = small || host == HostKind::Mojang && job.size.is_none_or(|n| n < MEDIUM);
         Self {
             parallel_start: matches!(host, HostKind::Mojang | HostKind::ContentCdn),

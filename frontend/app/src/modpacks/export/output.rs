@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preserve the draft while choosing a destination or recovering from a failed export.
 use super::{ExportPage, ExportRequest, Load, StopExport, suggested_name};
 use crate::i18n::tr;
 use axlauncher_core::desktop::modpacks::{

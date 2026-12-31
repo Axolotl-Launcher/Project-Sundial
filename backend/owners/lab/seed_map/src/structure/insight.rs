@@ -1,16 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the details panel shows besides geometry: variant, pieces, containers and limits.
-
-use super::native::{Capabilities, Container, Landmark, Native, Piece, Position, Variant};
+use super::native::{
+    Capabilities, Container, Landmark, MansionPart, Native, Piece, Position, Variant,
+};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-/// The limit reported when any container uses an estimated loot seed.
 const LOOT_SEED_ESTIMATED: &str = "loot_seed_estimated";
 
-/// Structure facts shared by the inspector and area searches.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "Native")]
 pub struct Insight {
@@ -20,9 +18,7 @@ pub struct Insight {
     pub capabilities: Capabilities,
     pieces: Vec<PieceInfo>,
     containers: Vec<Container>,
-    /// Gameplay-dependent vaults, spawners and empty containers have no seeded inventory.
     markers: Vec<Landmark>,
-    /// Counts of village buildings by profession, independent of occupied jobs.
     professions: BTreeMap<String, u32>,
     pub limits: Vec<String>,
 }
@@ -32,10 +28,11 @@ pub struct PieceInfo {
     pub id: usize,
     pub name: String,
     pub rotation: i32,
-    /// `None` when the engine knows the piece but not where it sits.
+    pub mirror: u8,
+    pub role: Option<MansionPart>,
+    pub floor: Option<u8>,
     pub position: Option<Position>,
     pub eyes: Option<u8>,
-    /// Whether the engine reported a footprint the 2D map can project.
     pub bounded: bool,
 }
 
@@ -45,6 +42,9 @@ impl From<&Piece> for PieceInfo {
             id: piece.id,
             name: piece.name.clone(),
             rotation: piece.rotation,
+            mirror: piece.mirror,
+            role: piece.role,
+            floor: piece.floor,
             position: (piece.position_known != Some(false)).then(|| piece.position.xyz()),
             eyes: piece.portal_eyes,
             bounded: piece.position_known != Some(false)
@@ -72,7 +72,12 @@ impl From<Native> for Insight {
                 variant: native.variant.is_some(),
                 containers: !native.containers.is_empty(),
             }),
-            pieces: native.pieces.iter().map(PieceInfo::from).collect(),
+            pieces: native
+                .pieces
+                .iter()
+                .filter(|p| !super::guide(&p.name))
+                .map(PieceInfo::from)
+                .collect(),
             containers: native.containers,
             markers: native.markers,
             professions: native.professions,

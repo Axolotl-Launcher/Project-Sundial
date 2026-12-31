@@ -1,9 +1,6 @@
-//! Runs the launcher's embedded libraries in on-demand worker processes.
-
 mod bootstrap;
 mod client;
-#[path = "workers/dns.rs"]
-mod dns;
+mod limits;
 mod native;
 mod process;
 mod protocol;
@@ -15,6 +12,5 @@ pub use client::{
     Lease, LifecycleObserver, LifecycleSubscription, Request, Service, WorkerKind, WorkerLifecycle,
     WorkerState, subscribe_lifecycle,
 };
-pub use dns::{configure_dns, dns_resolution};
 pub use native::Image;
 pub use protocol::Event;

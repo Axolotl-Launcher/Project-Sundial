@@ -11,10 +11,12 @@ pub struct LogEvent {
 }
 
 impl LogEvent {
+    // no-trace: pure log event parser inside launch analysis.
     pub fn parse(text: &str) -> Vec<Self> {
         matching(text, |_| true).collect()
     }
 
+    // no-trace: pure log event parser inside launch analysis.
     pub(crate) fn errors(text: &str) -> impl Iterator<Item = Self> {
         matching(text, |level| matches!(level, "ERROR" | "FATAL"))
     }

@@ -28,6 +28,11 @@ mod form;
 pub use authorization::{Gate, SakuraGuest, guest};
 pub use certificate::certificate_pin;
 
+const PROBE_TIMEOUT: std::time::Duration = Duration::from_secs(3);
+const HELPER_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+const PORT_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+const HELPER_URL: &str = "http://127.0.0.1:";
+
 const LIMIT: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,7 +148,6 @@ pub enum ProbeFailure {
     Invalid,
 }
 
-/// A batch shares DNS lookups, including nodes listed by the same operator.
 pub struct NodeProber(DohResolver);
 
 impl NodeProber {
@@ -154,7 +158,7 @@ impl NodeProber {
     }
 
     pub async fn probe(&self, endpoint: &str) -> Result<(), ProbeFailure> {
-        timeout(Duration::from_secs(3), self.check(node_url(endpoint)?))
+        timeout(PROBE_TIMEOUT, self.check(node_url(endpoint)?))
             .await
             .map_err(|_| ProbeFailure::Timeout)?
     }
@@ -261,9 +265,8 @@ async fn connect(addresses: Vec<SocketAddr>) -> Result<(), ProbeFailure> {
     reached.then_some(()).ok_or(ProbeFailure::Connection)
 }
 
-/// The private helper is always reached directly on this machine.
 pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Result<Vec<u8>> {
-    let mut url = Url::parse(&format!("http://127.0.0.1:{port}/{route}"))
+    let mut url = Url::parse(&format!("{HELPER_URL}{port}/{route}"))
         .map_err(|_| io::ErrorKind::InvalidInput)?;
     if !query.is_empty() {
         url.query_pairs_mut().extend_pairs(query.iter().copied());
@@ -271,7 +274,7 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
     let client = Client::builder()
         .no_proxy()
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(2))
+        .timeout(HELPER_TIMEOUT)
         .build()
         .map_err(|_| io::ErrorKind::NotConnected)?;
     let response = client
@@ -284,12 +287,11 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
         .ok_or(io::ErrorKind::InvalidData.into())
 }
 
-/// Read the game port selected by Terracotta after it reports `host-ok`.
+// no-trace: local port probe under the enclosing room operation span
 pub async fn terracotta_server_port(scaffolding: NonZeroU16) -> io::Result<NonZeroU16> {
-    timeout(Duration::from_secs(2), async {
+    timeout(PORT_TIMEOUT, async {
         let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, scaffolding.get())).await?;
         socket.write_all(b"\x0dc:server_port\0\0\0\0").await?;
-        // The server keeps the stream open. Read one success frame with a two-byte body.
         let mut header = [0; 5];
         socket.read_exact(&mut header).await?;
         if header != [0, 0, 0, 0, 2] {

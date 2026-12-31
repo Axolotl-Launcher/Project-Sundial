@@ -133,7 +133,6 @@ impl ContentFinalizer {
     }
 }
 
-/// Enablement and removal change no remote metadata, so they skip the refresh.
 fn refreshes_metadata(kind: ContentOperationKind) -> bool {
     !matches!(
         kind,

@@ -68,7 +68,6 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        // A double click on the original share action is not a second decision.
         if event.click_count() > 1 || !std::mem::take(&mut self.confirming_share) {
             return;
         }

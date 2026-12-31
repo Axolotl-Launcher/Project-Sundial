@@ -143,7 +143,6 @@ fn diagnosis(
             .child(advice(guide, Some(&reader), cx))
             .child(actions::no_log_output(guide, cx));
     }
-    // Leave room for several results when a short viewport also has a filter bar.
     let expanded = height >= px(352.) || !reader.read(cx).search_open();
     let amount = super::transition_progress("crash-summary-open", expanded, window, cx);
     column
@@ -365,7 +364,6 @@ fn diagnostic_lines(
     kind: &'static str,
     lines: impl Iterator<Item = String>,
 ) -> impl Iterator<Item = Label> {
-    // Each report's lines keep their order for the lifetime of the dialog.
     lines.enumerate().map(move |(index, text)| {
         Label::new(text)
             .id(ElementId::named_usize(kind, index))

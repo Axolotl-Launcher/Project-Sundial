@@ -8,12 +8,15 @@ use std::sync::Arc;
 
 pub(super) fn render(url: &str) -> Option<Arc<RenderImage>> {
     let code = QrCode::encode_text(url, QrCodeEcc::Medium).ok()?;
-    // Four white modules on each edge keep the code scannable in both themes.
-    let side = u32::try_from(code.size() + 8).ok()? * 6;
-    let image = RgbaImage::from_fn(side, side, |x, y| {
-        let dark = code.get_module((x / 6) as i32 - 4, (y / 6) as i32 - 4);
-        let shade = if dark { 0 } else { 255 };
-        Rgba([shade, shade, shade, 255])
-    });
+    let side = u32::try_from(code.size().checked_add(8)?)
+        .ok()?
+        .checked_mul(6)?;
+    let mut image = RgbaImage::new(side, side);
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let column = i32::try_from(x / 6).ok()? - 4;
+        let row = i32::try_from(y / 6).ok()? - 4;
+        let shade = if code.get_module(column, row) { 0 } else { 255 };
+        *pixel = Rgba([shade, shade, shade, 255]);
+    }
     Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
 }

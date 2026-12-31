@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Loads and decodes document images through the supplied transport.
-
 use std::hash::{Hash, Hasher};
 use std::io::Cursor;
 use std::sync::Arc;
@@ -18,6 +16,8 @@ use image::{
 };
 use url::Url;
 
+const BACKDROP_CONCURRENCY: usize = 1;
+
 mod svg;
 
 const MAX_IMAGE_EDGE: u32 = 4096;
@@ -28,7 +28,6 @@ pub(super) const SKELETON_HEIGHT: u32 = 90;
 const SKELETON_CYCLE_MS: u32 = 2_000;
 const SKELETON_FRAME_MS: u32 = 50;
 
-/// A document image can be unavailable because of a missing URL, decode limit or load error.
 pub enum ImageState {
     Loading,
     Ready(Arc<RenderImage>),
@@ -40,7 +39,6 @@ pub(super) fn skeleton(window: &mut Window, cx: &mut App) -> Option<Arc<RenderIm
     window.use_asset::<InlineSkeleton>(&color, cx)
 }
 
-// TextView accepts image frames, which GPUI plays while the image request is pending.
 struct InlineSkeleton;
 
 impl Asset for InlineSkeleton {
@@ -54,7 +52,6 @@ impl Asset for InlineSkeleton {
 
 async fn make_skeleton(color: u32) -> Arc<RenderImage> {
     let [red, green, blue, alpha] = color.to_be_bytes();
-    // Match GPUI Kit's Skeleton curve and opacity range without changing the image layout.
     let ease = bounce(ease_in_out);
     let delay =
         Delay::from_saturating_duration(Duration::from_millis(u64::from(SKELETON_FRAME_MS)));
@@ -72,8 +69,6 @@ async fn make_skeleton(color: u32) -> Arc<RenderImage> {
 
 fn skeleton_pixels(fill: image::Rgba<u8>) -> RgbaImage {
     RgbaImage::from_fn(SKELETON_WIDTH, SKELETON_HEIGHT, |x, y| {
-        // Windows linearly samples atlas tiles without padding. Leave a transparent texel
-        // around the fill to keep adjacent animation frames from showing through at its edge.
         if x == 0 || x == SKELETON_WIDTH - 1 || y == 0 || y == SKELETON_HEIGHT - 1 {
             image::Rgba([0; 4])
         } else {
@@ -113,7 +108,6 @@ pub(super) fn decode(
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_EDGE);
     limits.max_image_height = Some(MAX_IMAGE_EDGE);
-    // Commit the budget only after the complete image has decoded successfully.
     let mut remaining = *document_bytes;
     let frames = match reader.format() {
         Some(ImageFormat::Gif) => {
@@ -199,35 +193,21 @@ fn bgra_frame(mut frame: Frame) -> Frame {
     frame
 }
 
-/// Small raster for a blurred fallback cover. Magnification at the card size
-/// turns this into a soft wash of the icon's colors without blurring full size images.
 const BACKDROP_WIDTH: u32 = 96;
 const BACKDROP_HEIGHT: u32 = 64;
-/// GPUI's DirectX texture atlas samples linearly with wrap addressing and no
-/// padding between tiles. Duplicate edge pixels into a hidden gutter so a
-/// neighbouring atlas tile cannot bleed a bright fringe into the visible cover.
 const BACKDROP_GUTTER: u32 = 4;
-/// Style multipliers that map the padded raster's visible interior onto its well.
-/// The outer gutter sits outside the clipped parent.
 pub const BLURRED_BACKDROP_OFFSET_X: f32 = -(BACKDROP_GUTTER as f32) / BACKDROP_WIDTH as f32;
 pub const BLURRED_BACKDROP_OFFSET_Y: f32 = -(BACKDROP_GUTTER as f32) / BACKDROP_HEIGHT as f32;
 pub const BLURRED_BACKDROP_SCALE_X: f32 =
     (BACKDROP_WIDTH + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_WIDTH as f32;
 pub const BLURRED_BACKDROP_SCALE_Y: f32 =
     (BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_HEIGHT as f32;
-/// Gaussian sigma in the small raster's pixels.
 const BACKDROP_BLUR_SIGMA: f32 = 6.0;
-/// Slight dimming keeps the foreground icon prominent over bright artwork.
 const BACKDROP_BRIGHTNESS: f32 = 0.75;
-/// Pale highlights fade faster than saturated colors. Blurring the enlarged
-/// icon's white or cream outlines otherwise leaves a faint white rim next to
-/// the foreground icon. Whiteness is the smallest RGB channel, so only light,
-/// low-chroma pixels are affected while dark and saturated artwork keeps its tone.
 const BACKDROP_HIGHLIGHT_START: f32 = 40.0;
 const BACKDROP_HIGHLIGHT_END: f32 = 150.0;
 const BACKDROP_HIGHLIGHT_REDUCTION: f32 = 0.48;
-// Leave background workers available for downloads and real covers during a grid refresh.
-static BACKDROP_JOBS: Semaphore = Semaphore::new(1);
+static BACKDROP_JOBS: Semaphore = Semaphore::new(BACKDROP_CONCURRENCY);
 
 #[derive(Clone)]
 pub(super) struct BackdropRequest {
@@ -248,7 +228,6 @@ impl BackdropRequest {
         blur_icon_backdrop(&self.image, self.background)
     }
 
-    /// Drops a rendered backdrop from the atlas and asset cache on document release.
     pub(super) fn release(&self, cx: &mut App) {
         if let Some(Some(image)) = cx.fetch_asset::<IconBackdrop>(self) {
             cx.drop_image(image, None);
@@ -257,7 +236,6 @@ impl BackdropRequest {
     }
 }
 
-/// An icon-derived, dimmed Gaussian backdrop cached by the window's asset cache.
 pub(super) struct IconBackdrop;
 
 impl Asset for IconBackdrop {
@@ -272,8 +250,6 @@ impl Asset for IconBackdrop {
     }
 }
 
-/// Brightness multiplier for one blurred RGB pixel. Dark and saturated colors
-/// only receive the base dimming; near-white highlights receive extra rolloff.
 fn backdrop_gain(red: u8, green: u8, blue: u8) -> f32 {
     let whiteness = f32::from(red.min(green).min(blue));
     let rolloff = ((whiteness - BACKDROP_HIGHLIGHT_START)
@@ -283,8 +259,6 @@ fn backdrop_gain(red: u8, green: u8, blue: u8) -> f32 {
     BACKDROP_BRIGHTNESS * (1.0 - BACKDROP_HIGHLIGHT_REDUCTION * smooth)
 }
 
-/// Composite straight-alpha BGRA pixels as the resampler reads them. This avoids
-/// copying the full frame and keeps invisible RGB out of the filtered result.
 struct IconPixels<'a> {
     pixels: &'a [[u8; 4]],
     width: u32,
@@ -338,8 +312,6 @@ fn backdrop_raster(image: &RenderImage, background: [u8; 3]) -> Option<RgbaImage
         height,
         background,
     };
-    // Crop the borrowed view first. Scaling a tall strip to fill before cropping
-    // would allocate a raster many times larger than either the input or output.
     let w = width.min((height * BACKDROP_WIDTH + BACKDROP_HEIGHT / 2) / BACKDROP_HEIGHT);
     let h = height.min((width * BACKDROP_HEIGHT + BACKDROP_WIDTH / 2) / BACKDROP_WIDTH);
     let crop = source.view((width - w) / 2, (height - h) / 2, w, h);

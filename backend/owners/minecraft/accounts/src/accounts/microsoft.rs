@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Microsoft OAuth and Minecraft: Java Edition account verification.
-
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::auth::{AuthNetwork, Body, Request, Response, TransportError};
@@ -15,7 +13,10 @@ use uuid::Uuid;
 mod oauth;
 pub use oauth::{BrowserLogin, CALLBACK_PATH, CALLBACK_PORT, DeviceLogin};
 
-// The public OAuth application registration used by Axolotl-2.0.
+const XBOX_RELYING_PARTY: &str = "http://auth.xboxlive.com";
+const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
+const SKINS_ACTIVE_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins/active";
+
 const CLIENT_ID: &str = "c7104738-eff0-4fc9-a4ad-59e2c72ec691";
 const USER_AGENT: &str = "Axolotl-2.0";
 const XBOX_AUTH: &str = "https://user.auth.xboxlive.com/user/authenticate";
@@ -25,7 +26,6 @@ const LICENSE: &str = "https://api.minecraftservices.com/entitlements/license";
 const PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
 const REFRESH_MARGIN: Duration = Duration::from_secs(300);
 
-/// A failed stage of Microsoft or Minecraft authentication.
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum MicrosoftError {
     #[error("Could not reach {0}. Check your connection and try again.")]
@@ -52,7 +52,6 @@ pub enum MicrosoftError {
     WrongAccount,
 }
 
-/// A verified Minecraft profile and its current credentials.
 pub struct VerifiedAccount {
     pub(super) profile: Profile,
     pub(super) session: Tokens,
@@ -235,7 +234,7 @@ async fn authorize_xbox(
                 "SiteName": "user.auth.xboxlive.com",
                 "RpsTicket": format!("d={access}"),
             },
-            "RelyingParty": "http://auth.xboxlive.com",
+            "RelyingParty": XBOX_RELYING_PARTY,
             "TokenType": "JWT",
         }),
     );
@@ -270,15 +269,10 @@ pub(super) async fn change_skin(
     skin: Option<(Vec<u8>, bool)>,
 ) -> Result<(), MicrosoftError> {
     let request = match skin {
-        Some((png, slim)) => Request::new(
-            "https://api.minecraftservices.com/minecraft/profile/skins",
-            USER_AGENT,
-        )
-        .with_body(Body::Skin { png, slim }),
-        None => Request::delete(
-            "https://api.minecraftservices.com/minecraft/profile/skins/active",
-            USER_AGENT,
-        ),
+        Some((png, slim)) => {
+            Request::new(SKINS_URL, USER_AGENT).with_body(Body::Skin { png, slim })
+        }
+        None => Request::delete(SKINS_ACTIVE_URL, USER_AGENT),
     };
     change_appearance(
         network,

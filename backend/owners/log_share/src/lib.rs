@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Fixed LogShare routes, bounded uploads and deletion-token handling.
 #![forbid(unsafe_code)]
 
 use axlauncher_network_spi::auth::{AuthNetwork, Body, Request, Response, TransportError};
@@ -13,6 +12,11 @@ mod models;
 pub use models::*;
 
 const MCLOGS: &str = "https://api.mclo.gs/1/log";
+const MCLOGS_PUBLIC: &str = "https://mclo.gs";
+const MCLOGS_MAX_BYTES: usize = 10 * 1024 * 1024;
+const MCLOGS_MAX_LINES: usize = 25_000;
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 const BASE: &str = "https://api.logshare.cn";
 const USER_AGENT: &str = concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION"));
 const MAX_RETRY_AFTER: u32 = 30;
@@ -47,6 +51,7 @@ impl<N: AuthNetwork> LogShare<N> {
         Ok(result)
     }
 
+    // no-trace: covered by the log_share.upload operation around the provider call in Core.
     pub async fn upload_mclogs(&self, content: &str) -> Result<Uploaded, LogShareError> {
         validate_mclogs(content)?;
         let body = serde_json::to_string(&LogContent { content })
@@ -55,15 +60,18 @@ impl<N: AuthNetwork> LogShare<N> {
             return Err(LogShareError::TooLarge);
         }
         let request = request_for(MCLOGS, None, None, false).with_body(Body::Json(body));
-        // A repeated POST can create another public log with a different deletion token.
         let response = self.network.send(request).await.map_err(transport)?;
-        let result: Uploaded = decode(response)?;
-        if result.url.as_str() != format!("https://mclo.gs/{}", result.id.as_str()) {
+        let mut result: Uploaded = decode(response)?;
+        if result.url.as_str() != format!("{MCLOGS_PUBLIC}/{}", result.id.as_str()) {
             return Err(LogShareError::InvalidResponse);
+        }
+        if result.deduplicated {
+            result.token = None;
         }
         Ok(result)
     }
 
+    // no-trace: covered by the log_share.delete operation around the provider call in Core.
     pub async fn delete_mclogs(
         &self,
         token: &DeleteToken,
@@ -139,11 +147,12 @@ struct Confirmation {
     success: bool,
 }
 
+// no-trace: pure size and content validation before upload.
 pub fn validate_mclogs(content: &str) -> Result<(), LogShareError> {
     if content.trim().is_empty() {
         return Err(LogShareError::InvalidRequest);
     }
-    if content.len() > 10 * 1024 * 1024 || content.lines().nth(25_000).is_some() {
+    if content.len() > MCLOGS_MAX_BYTES || content.lines().nth(MCLOGS_MAX_LINES).is_some() {
         return Err(LogShareError::TooLarge);
     }
     Ok(())
@@ -173,7 +182,7 @@ fn request_for<'a>(
     } else {
         Request::new(url, USER_AGENT)
     }
-    .with_timeout(Duration::from_secs(30))
+    .with_timeout(REQUEST_TIMEOUT)
     .with_response_limit(8 * 1024 * 1024);
     if let Some(body) = body {
         request = request.with_body(Body::GzipJson(body.to_owned()));

@@ -39,7 +39,6 @@ fn transition_progress(
     )
 }
 
-/// The shared desktop runtime that drives log share requests from dialogs.
 pub(crate) struct LogShareRuntime(pub(crate) DesktopRuntime);
 
 impl Global for LogShareRuntime {}

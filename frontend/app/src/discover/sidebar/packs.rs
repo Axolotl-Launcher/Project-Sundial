@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Modrinth indexes dependencies across releases, including past releases.
-
 use super::{Browse, hint, related_placeholder, request, section, tr};
 use axlauncher_core::desktop::content_catalog::{PackPage, ProjectSummary, containing_packs};
 use axlauncher_ui::{

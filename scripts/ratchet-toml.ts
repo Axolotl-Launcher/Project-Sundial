@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Small TOML scanners for the flat policy files the ratchet owns.
-//
-// These helpers understand quoted strings, escapes, comments and nested
-// brackets. They intentionally do not implement all of TOML: they only need to
-// split the arrays and tables that carry policy exceptions.
 
 const QUOTE = '"';
 const APOSTROPHE = "'";
@@ -42,7 +37,6 @@ export function skipQuoted(text: string, index: number): number {
   return text.length;
 }
 
-/// Find the closing delimiter in TOML or Rust that has already been stripped.
 export function matchingDelimiter(
   text: string,
   openIndex: number,
@@ -140,7 +134,6 @@ function consumeTomlEntry(state: TomlEntryState, char: string): void {
   }
 }
 
-/// Locate top-level TOML entries outside comments and nested values.
 export function locatedEntries(body: string): { readonly text: string; readonly offset: number }[] {
   const state: TomlEntryState = {
     depth: 0,
@@ -172,7 +165,6 @@ export function topLevelEntries(body: string): string[] {
   return locatedEntries(body).map(({ text }) => text);
 }
 
-/// Count each top-level array value once, including inline tables.
 export function countTopLevelEntries(body: string): number {
   return locatedEntries(body).length;
 }

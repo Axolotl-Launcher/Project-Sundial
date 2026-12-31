@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Camera controls and the player canvas.
 use super::{Orbit, Studio, retained};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
@@ -12,7 +11,8 @@ use axlauncher_ui::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Room the stage leaves at its start for the slot column.
+const MIN_TIMER: std::time::Duration = Duration::from_millis(1);
+
 const SLOT_COLUMN_SPACE: axlauncher_ui::Pixels = px(96.);
 
 impl axlauncher_ui::Render for Studio {
@@ -45,9 +45,9 @@ impl Studio {
         self.dirty = false;
         let skin = self.skin.clone();
         let equipment = self.equipment.clone();
-        self.advance_turn(cx.reduce_motion());
+        self.advance_turn(axlauncher_ui::mode::reduced_motion(cx));
         let orbit = self.orbit;
-        let animated = !cx.reduce_motion();
+        let animated = axlauncher_ui::mode::long_timers_enabled(cx);
         if animated {
             self.time += self.clock.elapsed().as_secs_f32().min(0.1);
         }
@@ -86,9 +86,7 @@ impl Studio {
             40
         };
         let remaining = Duration::from_millis(interval).saturating_sub(self.clock.elapsed());
-        let delay = cx
-            .background_executor()
-            .timer(remaining.max(Duration::from_millis(1)));
+        let delay = cx.background_executor().timer(remaining.max(MIN_TIMER));
         self.wake = Some(cx.spawn(async move |view, cx| {
             delay.await;
             view.update(cx, |studio, cx| studio.redraw(cx))

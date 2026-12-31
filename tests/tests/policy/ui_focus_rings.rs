@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Rejects direct UI misuse that clips outward focus rings or bypasses the
-//! quiet dialog helpers. Broad clipping growth is tracked by the ratchet.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,9 +9,6 @@ use syn::visit::{self, Visit};
 use syn::{Expr, ExprCall, ExprLit, ExprMethodCall, ExprStruct, FieldValue, Lit, LitBool, Member};
 
 const WORKSPACE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-/// The only functions allowed to open a raw dialog: the quiet dialog
-/// helpers themselves and the fullscreen image preview. A raw call anywhere
-/// else, including elsewhere in these files, is an offence.
 const RAW_DIALOG_SITES: [(&str, &str); 3] = [
     ("frontend/ui/src/overlays.rs", "open_quiet_dialog"),
     ("frontend/ui/src/overlays.rs", "open_quiet_confirmation"),
@@ -241,9 +235,6 @@ struct FocusRingVisitor<'a> {
 
 impl FocusRingVisitor<'_> {
     fn raw_dialog_allowed(&self) -> bool {
-        // Only a call directly in an approved helper counts. A nested
-        // function inside the helper (even one reusing the helper's name)
-        // is a different function and stays an offence.
         self.functions.len() == 1
             && RAW_DIALOG_SITES.contains(&(self.file, self.functions[0].as_str()))
     }
@@ -296,8 +287,6 @@ impl<'ast> Visit<'ast> for FocusRingVisitor<'_> {
     }
 
     fn visit_expr_call(&mut self, node: &'ast ExprCall) {
-        // Qualified trait-function syntax (WindowExt::open_dialog(window, ..))
-        // is a plain call, not a method call, and must not evade the gate.
         let called = match &*node.func {
             Expr::Path(path) => path.path.segments.last().map(|segment| &segment.ident),
             _ => None,

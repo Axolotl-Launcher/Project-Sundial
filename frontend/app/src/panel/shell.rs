@@ -1,25 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The navigation sidebar and scrollable page layout.
-
 use axlauncher_core::desktop::instance_model::InstanceId;
 #[cfg(feature = "dev-tools")]
 use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, ElementId, Icon, IconName, IntoElement,
-    Label, MouseButton, NavigationDirection, PageLayout, Render, Window, WindowExt, div, h_flex,
-    navigation_rail, navigation_tile, page_scroll, quiet_toast, shell_title_bar, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, ElementId, Icon, IconName, IntoElement, Label,
+    MouseButton, NavigationDirection, NavigationLayout, PageLayout, Render, Window, WindowExt, div,
+    h_flex, page_scroll, quiet_toast, shell_title_bar, v_flex,
 };
 
 use crate::i18n::tr;
 
 use super::{CreationOrigin, RootView};
 
+mod backdrop;
 mod breadcrumbs;
 mod instance_content;
-mod navigation;
+pub(crate) mod navigation;
 pub(super) mod rooms;
 mod settings;
 mod sidebar;
@@ -58,30 +57,57 @@ impl From<CreationOrigin> for Page {
 }
 
 impl Page {
+    pub(super) fn navigation_id(self) -> &'static str {
+        match self {
+            Self::Home => "navigate-home",
+            Self::Article => "news-reader-page",
+            Self::NewInstance(_) => "new-instance-page",
+            Self::Instances
+            | Self::InstanceContent(_)
+            | Self::InstanceUpgrade(_)
+            | Self::InstanceExport(_) => "navigate-instances",
+            Self::Screenshots => "navigate-screenshots",
+            Self::Discover => "navigate-discover",
+            Self::Downloads => "navigate-downloads",
+            Self::Rooms => "navigate-rooms",
+            Self::Lab => "navigate-lab",
+            Self::Accounts => "navigate-accounts",
+            Self::Settings => "navigate-settings",
+            #[cfg(feature = "dev-tools")]
+            Self::Debug => "navigate-debug",
+            #[cfg(feature = "dev-tools")]
+            Self::ComponentPreview => "navigate-component-preview",
+        }
+    }
+
     fn is_workflow(self) -> bool {
         matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
     }
 
     fn label(self, cx: &axlauncher_ui::App) -> &'static str {
+        tr(cx, self.label_key())
+    }
+
+    fn label_key(self) -> &'static str {
         match self {
-            Self::Home => tr(cx, "navigation.home"),
-            Self::Article => tr(cx, "news.title"),
-            Self::Instances => tr(cx, "navigation.instances"),
-            Self::NewInstance(_) => tr(cx, "library.new"),
-            Self::Screenshots => tr(cx, "navigation.screenshots"),
-            Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
-            Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
-            Self::InstanceExport(_) => tr(cx, "instance-export.title"),
-            Self::Discover => tr(cx, "navigation.discover"),
-            Self::Downloads => tr(cx, "navigation.downloads"),
-            Self::Rooms => tr(cx, "navigation.rooms"),
-            Self::Lab => tr(cx, "navigation.lab"),
-            Self::Accounts => tr(cx, "navigation.accounts"),
-            Self::Settings => tr(cx, "navigation.settings"),
+            Self::Home => "navigation.home",
+            Self::Article => "news.title",
+            Self::Instances => "navigation.instances",
+            Self::NewInstance(_) => "library.new",
+            Self::Screenshots => "navigation.screenshots",
+            Self::InstanceContent(_) => "navigation.instance-content",
+            Self::InstanceUpgrade(_) => "upgrade.title",
+            Self::InstanceExport(_) => "instance-export.title",
+            Self::Discover => "navigation.discover",
+            Self::Downloads => "navigation.downloads",
+            Self::Rooms => "navigation.rooms",
+            Self::Lab => "navigation.lab",
+            Self::Accounts => "navigation.accounts",
+            Self::Settings => "navigation.settings",
             #[cfg(feature = "dev-tools")]
-            Self::Debug => tr(cx, "navigation.debug"),
+            Self::Debug => "navigation.debug",
             #[cfg(feature = "dev-tools")]
-            Self::ComponentPreview => tr(cx, "navigation.component-preview"),
+            Self::ComponentPreview => "navigation.component-preview",
         }
     }
 
@@ -108,19 +134,6 @@ impl Page {
     }
 }
 
-// Erase each button before collecting it: a full array of styled buttons
-// exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
-    [
-        tile(Page::Home),
-        tile(Page::Discover),
-        tile(Page::Instances),
-        tile(Page::Screenshots),
-        tile(Page::Rooms),
-        tile(Page::Lab),
-    ]
-}
-
 impl RootView {
     fn sync_panel_visibility(&mut self, page: Page, cx: &mut Context<'_, Self>) {
         if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
@@ -134,41 +147,6 @@ impl RootView {
             self.downloads
                 .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
         }
-    }
-
-    pub(super) fn manage_room_connections(
-        &mut self,
-        _: &axlauncher_ui::Entity<rooms::RoomsPanel>,
-        _: &rooms::ManageConnections,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.navigation.return_to_rooms = true;
-        self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
-        self.select_page(Page::Settings, window, cx);
-    }
-
-    fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
-        let footer = [
-            Page::Settings,
-            #[cfg(feature = "dev-tools")]
-            Page::Debug,
-            #[cfg(feature = "dev-tools")]
-            Page::ComponentPreview,
-        ]
-        .map(|page| self.navigation_button(page, cx).into_any_element());
-        navigation_rail("main-sidebar", primary, footer)
-    }
-
-    fn navigation_button(&self, page: Page, cx: &Context<'_, Self>) -> Button {
-        let id = ElementId::Name(page.navigation_id().into());
-        let selected = self.selected_page() == page;
-        let tile = navigation_tile(id, page.sidebar_icon(), page.label(cx), selected, cx);
-        tile.debug_selector(move || page.navigation_id().into())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.select_page(page, window, cx);
-            }))
     }
 
     pub(super) fn observe_instance_window(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -216,7 +194,6 @@ impl RootView {
         }
     }
 
-    /// Pages that draw their own toolbar band edge to edge and manage their scrolling.
     fn page_is_full_bleed(&self) -> bool {
         matches!(
             self.page,
@@ -303,9 +280,30 @@ impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.flush_toasts(window, cx);
         self.collect_artwork(window, cx);
-        let navigation = self.page_trail(cx);
-        // A client-decorated Linux window rounds its corners; every fill that
-        // touches one follows the radius.
+        let layout = NavigationLayout::current(cx);
+        let mut frame = layout.frame(window, cx);
+        let account = self.accounts.read(cx).title_account(cx, window);
+        frame.prepare_account(
+            account,
+            self.home_page_is_open(),
+            layout.is_top(),
+            window,
+            cx,
+        );
+        let navigation = self.page_trail(layout.is_top(), cx);
+        let back = navigation.as_ref().is_some_and(|path| path.back.is_some());
+        let menu = layout
+            .is_top()
+            .then(|| self.top_navigation(&mut frame, back, window, cx));
+        let header = shell_title_bar(
+            crate::DISPLAY_NAME,
+            navigation,
+            self.title_tools(frame, cx),
+            [tr(cx, "window.close"), tr(cx, "window.exit-fullscreen")],
+            (frame, menu),
+            window,
+            cx,
+        );
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
         v_flex()
             .size_full()
@@ -313,31 +311,29 @@ impl Render for RootView {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            // The title bar paints its own chrome fill. The root fill is the
-            // sidebar rail's surface, visible beside and below the page.
-            .bg(cx.theme().sidebar)
-            .when(navigation.back.is_some(), |root| {
+            .bg(cx.theme().sidebar.opacity(backdrop::chrome_opacity(
+                self.backdrop,
+                cx.theme().is_dark(),
+                window.appearance(),
+            )))
+            .when(back, |root| {
                 root.on_mouse_down(
                     MouseButton::Navigate(NavigationDirection::Back),
                     cx.listener(|view, _, window, cx| view.go_back(window, cx)),
                 )
             })
-            .child(shell_title_bar(
-                crate::DISPLAY_NAME,
-                navigation,
-                self.title_tools(cx),
-                tr(cx, "window.close"),
-                tr(cx, "window.exit-fullscreen"),
-                window,
-                cx,
-            ))
+            .child(header)
             .child(
                 h_flex()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.render_sidebar(cx))
-                    .child(self.render_page(window, cx).rounded_br(radii.bottom_right)),
+                    .child(self.render_sidebar(frame, window, cx))
+                    .child(
+                        self.render_page(window, cx)
+                            .rounded_br(radii.bottom_right)
+                            .when(layout.is_top(), |page| page.rounded_bl(radii.bottom_left)),
+                    ),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
     }
@@ -349,7 +345,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let page = v_flex().size_full().min_h_0().min_w_0().children(
             self.render_notices(cx)
                 .map(|notices| notices.px(layout.inset()).py_2()),

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::BTreeMap;
+
 use super::*;
 use axlauncher_storage::GameLayout;
 
@@ -108,8 +110,6 @@ fn a_declared_output_whose_digest_does_not_match_is_not_current() {
     };
     let version = version(Vec::new(), BTreeMap::new());
 
-    // The file exists but is not what the installer said the step writes, so
-    // the step that would repair it must run.
     assert!(!outputs_are_current(
         &processor,
         Path::new("libs"),

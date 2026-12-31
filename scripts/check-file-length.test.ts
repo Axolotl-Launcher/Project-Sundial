@@ -14,7 +14,6 @@ import {
   oversizedFiles,
 } from "./check-file-length.ts";
 
-/// The repository rule this check exists to enforce.
 const REQUIRED_LIMIT = 500;
 const TWO_LINES = 2;
 
@@ -35,8 +34,7 @@ void test("recognises source files and skips data and generated paths", () => {
   assert.equal(isCodeFile("eslint.config.js"), true);
   assert.equal(isCodeFile("Cargo.toml"), false);
   assert.equal(isCodeFile("README.md"), false);
-  assert.equal(isCodeFile("vendor/zbus/src/proxy/mod.rs"), false);
-  assert.equal(isCodeFile("tests/tests/policy/zbus_headers.rs"), true);
+  assert.equal(isCodeFile("tests/tests/policy/comment_policy.rs"), true);
   assert.equal(isCodeFile("node_modules/pkg/index.js"), false);
   assert.equal(isCodeFile("target\\debug\\build.rs"), false);
   assert.equal(isCodeFile("dist/bundle.js"), false);

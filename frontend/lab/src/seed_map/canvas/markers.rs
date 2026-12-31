@@ -1,40 +1,59 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::{Pick, SeedMap};
 use axlauncher_core::desktop::seed_map::Marker;
 use axlauncher_ui::{
     Bounds, Hsla, PathBuilder, Pixels, Point, Window, fill, outline, point, px, rgb, rgba, size,
 };
+use std::collections::HashSet;
+
 const COMPLETED_FILL: u32 = 0x1BD96A;
-/// The original map enlarges POI icons by half when closer than 4 blocks per pixel.
 pub(super) fn icon_scale(scale: f64) -> f32 {
     if scale < 4. { 1.5 } else { 1. }
 }
 
 impl SeedMap {
-    /// Markers of the current level whose tiles touch the view, in stable tile order.
-    pub(super) fn markers(&self) -> Vec<Marker> {
+    pub(super) fn cached_markers(&self, margin: Pixels) -> impl Iterator<Item = Marker> + '_ {
         let level = self.camera.level();
+        let pending = self.motion.is_some() || self.tiles.loading();
+        let bounds = self.camera.bounds.dilate(margin);
         let mut regions = self
             .tiles
             .iter()
-            .filter(|(key, _)| key.scale == level && !key.preview)
-            .filter(|(key, _)| {
-                self.camera
-                    .tile_bounds(**key)
-                    .intersects(&self.camera.bounds)
+            .filter(|(key, tile)| {
+                !key.preview && !tile.markers.is_empty() && (key.scale == level || pending)
             })
+            .filter(|(key, _)| self.camera.tile_bounds(**key).intersects(&bounds))
             .collect::<Vec<_>>();
-        regions.sort_unstable_by_key(|(key, _)| (key.x, key.z));
-        let padded = self.camera.bounds.dilate(axlauncher_ui::px(28.));
+        regions.sort_unstable_by_key(|(key, _)| (key.scale != level, key.scale, key.x, key.z));
+        let mut reused = HashSet::new();
         regions
             .into_iter()
-            .flat_map(|(_, tile)| tile.markers.iter().copied())
-            .filter(|marker| padded.contains(&self.camera.screen(marker.at)))
+            .flat_map(|(key, tile)| tile.markers.iter().map(move |&marker| (key.scale, marker)))
+            .filter(move |(_, marker)| bounds.contains(&self.camera.screen(marker.at)))
+            .filter(move |(scale, marker)| {
+                *scale == level
+                    || (level <= marker.kind.max_scale()
+                        && !self.tiles.markers_ready(marker.at, level)
+                        && reused.insert(*marker))
+            })
+            .map(|(_, marker)| marker)
+    }
+
+    pub(super) fn markers(&self) -> Vec<Marker> {
+        let selected = self.selected_marker();
+        let margin = px(28.);
+        let padded = self.camera.bounds.dilate(margin);
+        self.cached_markers(margin)
+            .filter(|marker| Some(*marker) != selected)
+            .chain(selected.filter(|marker| padded.contains(&self.camera.screen(marker.at))))
             .collect()
     }
 
     pub(super) fn selected_marker(&self) -> Option<Marker> {
         match self.pick {
-            Pick::Feature(marker) => Some(marker),
+            Pick::Feature(marker) if self.pin == Some(marker.at) => Some(marker),
             _ => None,
         }
     }
@@ -58,7 +77,6 @@ pub(super) fn ring(window: &mut Window, center: Point<Pixels>, radius: f32) {
     );
 }
 
-/// The visited badge: a green disc with a dark rim and a white check.
 pub(super) fn completion_badge(window: &mut Window, center: Point<Pixels>) {
     disc(window, center, 8., rgba(0x0F1214E6));
     disc(window, center, 7., rgb(COMPLETED_FILL));

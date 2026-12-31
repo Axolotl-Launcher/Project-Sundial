@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Manual download without an instance: choose a game version and loader,
-//! see the matching release and its required dependencies, then save one
-//! file, every file separately, or every file in one zip.
-
 use std::rc::Rc;
 
 use axlauncher_content_render::ContentImages;
@@ -30,7 +26,6 @@ mod view;
 use choices::ReleaseFacts;
 use choices::{default_game, game_choices, loader_choices, pick_release};
 
-/// Release pages read in the background so the version choices are complete.
 const MAX_PAGES: usize = 6;
 
 type DependencyKey = (String, String, Option<String>);
@@ -39,7 +34,6 @@ enum Dependencies {
     Idle,
     Loading {
         marker: Rc<()>,
-        /// Leaving Loading cancels the catalog request, even when the dialog closes.
         _cancel: oneshot::Sender<()>,
     },
     Ready(Vec<ResolvedDependency>),
@@ -70,7 +64,6 @@ pub(super) struct ManualDownload {
     game: Option<String>,
     loader: Option<String>,
     dependencies: Dependencies,
-    /// The selection deduplicates refreshes. Only the active request can apply a reply.
     resolved_for: Option<DependencyKey>,
     choosing: bool,
 }
@@ -155,18 +148,14 @@ impl ManualDownload {
         self.versions.iter().map(ReleaseFacts::of).collect()
     }
 
-    /// Game versions in catalog order, newest releases first.
     pub(super) fn game_versions(&self) -> Vec<String> {
         game_choices(&self.facts())
     }
 
-    /// Loaders that publish a release for the chosen game version.
     pub(super) fn loaders(&self) -> Vec<String> {
         loader_choices(&self.facts(), self.game.as_deref())
     }
 
-    /// Keeps the choices valid as pages arrive: the newest stable release
-    /// decides the default game version, and its loader the default loader.
     fn settle_choices(&mut self) {
         let facts = self.facts();
         let games = game_choices(&facts);
@@ -207,13 +196,10 @@ impl ManualDownload {
         pick_release(&self.facts(), self.game.as_deref(), self.loader.as_deref())
     }
 
-    /// The newest release for the chosen game version and loader, stable first.
     fn release(&self) -> Option<&VersionSummary> {
         self.versions.get(self.release_index()?)
     }
 
-    /// Resolves the release's required dependencies for the current choices,
-    /// ignoring answers for choices the player has since changed.
     fn refresh_dependencies(&mut self, cx: &mut Context<'_, Self>) {
         let Some(index) = self.release_index() else {
             self.dependencies = Dependencies::Idle;
@@ -261,7 +247,6 @@ impl ManualDownload {
             self.dependencies = Dependencies::Ready(Vec::new());
             return None;
         }
-        // Returning to an earlier choice must not accept its already queued reply.
         let marker = Rc::new(());
         let (sender, cancellation) = oneshot::channel();
         self.dependencies = Dependencies::Loading {
@@ -299,7 +284,6 @@ impl ManualDownload {
         self.loading.is_none() && self.paths.is_some() && !self.busy()
     }
 
-    /// GPUI keeps the body mounted during the dialog's exit animation.
     pub(super) fn dismiss(&mut self, _: &mut Context<'_, Self>) {
         self.loading = None;
         self.choosing = false;

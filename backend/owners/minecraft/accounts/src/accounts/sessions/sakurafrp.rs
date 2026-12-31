@@ -4,6 +4,10 @@
 use crate::external::Failure;
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Request};
 use std::time::Duration;
+
+const PROFILE_TIMEOUT: std::time::Duration = Duration::from_secs(15);
+const USER_INFO_URL: &str = "https://api.natfrp.com/v4/user/info";
+
 pub(super) fn valid_key(value: &str) -> Result<ApiKey, Failure> {
     if value.len() > 4096 {
         return Err(Failure::InvalidKey);
@@ -19,9 +23,9 @@ pub(super) struct UserInfo {
 }
 
 pub(super) async fn profile(network: &impl AuthNetwork, key: &ApiKey) -> Result<UserInfo, Failure> {
-    let request = Request::new("https://api.natfrp.com/v4/user/info", "Axolotl")
+    let request = Request::new(USER_INFO_URL, "Axolotl")
         .with_bearer(key.expose_secret())
-        .with_timeout(Duration::from_secs(15))
+        .with_timeout(PROFILE_TIMEOUT)
         .with_response_limit(64 * 1024);
     let response = network
         .send(request)

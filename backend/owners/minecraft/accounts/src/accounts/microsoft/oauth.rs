@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public-client authorization code and device code grants.
-
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 
@@ -10,6 +8,8 @@ use super::{
     AuthNetwork, Body, CLIENT_ID, Deserialize, Duration, Instant, MicrosoftError, OAuthToken,
     Request, USER_AGENT, Url, Uuid, VerifiedAccount, decode, send, verified,
 };
+
+const POLL_SLOWDOWN_STEP: std::time::Duration = Duration::from_secs(5);
 
 const REDIRECT_URI: &str = "http://127.0.0.1:53682/oauth/microsoft/callback";
 pub const CALLBACK_PORT: u16 = 53682;
@@ -20,7 +20,6 @@ const TOKEN: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/tok
 const SCOPE: &str = "XboxLive.signin offline_access";
 const MICROSOFT: &str = "Microsoft";
 
-/// One PKCE attempt, including the state required by its loopback listener.
 pub struct BrowserLogin {
     verifier: String,
     state: String,
@@ -59,7 +58,6 @@ impl BrowserLogin {
         &self.state
     }
 
-    /// Exchanges the code accepted by the loopback listener for a verified account.
     pub async fn finish(
         self,
         network: &impl AuthNetwork,
@@ -88,7 +86,6 @@ fn nonce() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-/// Device authorization and its server-specified polling schedule.
 pub struct DeviceLogin {
     grant: DeviceGrant,
     deadline: Instant,
@@ -141,7 +138,6 @@ impl DeviceLogin {
         &self.grant.user_code
     }
 
-    /// Waits for authorization, applying the server's polling and expiry rules.
     pub async fn finish(
         self,
         network: &impl AuthNetwork,
@@ -165,7 +161,7 @@ impl DeviceLogin {
             );
             match poll_reply(send(network, request, MICROSOFT).await?)? {
                 Poll::Pending => (),
-                Poll::SlowDown => interval += Duration::from_secs(5),
+                Poll::SlowDown => interval += POLL_SLOWDOWN_STEP,
                 Poll::Authorized(token) => return Ok(token),
             }
         }

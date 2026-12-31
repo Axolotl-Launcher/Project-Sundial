@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Interactive filter popup view for [`super::QuietFilterMenu`].
-
 use gpui_kit::{
     accesskit::Toggled,
     base::{TestSupportExt, actions::Cancel},
@@ -272,7 +270,6 @@ fn render_footer(
         .into_any_element()
 }
 
-/// Attaches an Ardot `Menu/Filter` dropdown to a button trigger.
 pub fn quiet_filter_dropdown(
     mut trigger: Button,
     anchor: Anchor,

@@ -207,7 +207,6 @@ fn an_index_already_on_disk_is_not_fetched_again() {
     fs::create_dir_all(path.parent().expect("parent")).expect("index directory");
     fs::write(&path, cached).expect("seed");
 
-    // An empty network: any fetch would fail.
     let network = FakeNetwork {
         bodies: BTreeMap::new(),
     };

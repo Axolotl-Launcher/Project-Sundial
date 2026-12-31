@@ -1,20 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! NeoForge: a Maven metadata document and an installer jar.
-//!
-//! Minecraft version conventions select the repository and interpret its
-//! listing. The provider locates the installer and parses the downloaded archive.
-
 use axlauncher_network_spi::Network;
 use axlauncher_spi::{
-    LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, LoaderVersion,
-    ModLoader,
+    LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
+    LoaderVersion, ModLoader,
 };
 
 use crate::{installer, maven_metadata};
 
-/// NeoForge's published loader versions.
 #[derive(Debug, Clone)]
 pub struct NeoForgeApi<N: Network> {
     network: N,
@@ -29,6 +23,14 @@ impl<N: Network> NeoForgeApi<N> {
 impl<N: Network> ModLoader for NeoForgeApi<N> {
     fn kind(&self) -> LoaderKind {
         LoaderKind::NeoForge
+    }
+
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
     }
 
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

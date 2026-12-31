@@ -1,27 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Seed, spawn and keyboard shortcuts that keep the map usable without a pointer.
-
 use super::SeedMap;
 use axlauncher_core::desktop::{
     seed_history::SeedSource,
-    seed_map::{
-        Dimension, Renderer, World,
-        world_import::{ImportedWorld, read_world},
-    },
+    seed_map::{Dimension, Renderer, World},
 };
-use axlauncher_ui::choose_directory;
 use axlauncher_ui::{AppContext, Context, KeyDownEvent, Window};
 
-/// Nether coordinates map to Overworld coordinates at a ratio of one to eight.
 const NETHER_RATIO: f64 = 8.;
-/// Keyboard panning never moves less than this many blocks.
 const MIN_KEY_PAN: f64 = 64.;
-/// Keyboard panning moves this fraction of the shorter viewport side.
 const KEY_PAN_FRACTION: f64 = 0.18;
 
-/// The view before a linked dimension switch, restored on an unchanged round trip.
 #[derive(Clone, Copy)]
 pub(super) struct Linked {
     target: Dimension,
@@ -30,20 +20,12 @@ pub(super) struct Linked {
     pin: Option<[i32; 2]>,
 }
 
-/// Converts a block position between the Overworld and the Nether.
 pub(super) fn linked_position(at: [f64; 2], from: Dimension, to: Dimension) -> Option<[f64; 2]> {
     match (from, to) {
         (Dimension::Nether, Dimension::Overworld) => Some(at.map(|v| v * NETHER_RATIO)),
         (Dimension::Overworld, Dimension::Nether) => Some(at.map(|v| (v / NETHER_RATIO).floor())),
         _ => None,
     }
-}
-
-fn read_task(
-    cx: &axlauncher_ui::AsyncWindowContext,
-    folder: std::path::PathBuf,
-) -> axlauncher_ui::Task<std::io::Result<ImportedWorld>> {
-    cx.background_spawn(async move { read_world(&folder) })
 }
 
 impl SeedMap {
@@ -55,47 +37,6 @@ impl SeedMap {
         self.generate(cx);
     }
 
-    pub(super) fn import_world(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let selection = choose_directory("Choose a Minecraft world folder", cx);
-        cx.spawn_in(window, async move |view, cx| {
-            let read = match selection.await {
-                Ok(Some(folder)) => read_task(cx, folder).await,
-                Ok(None) => return,
-                Err(error) => Err(std::io::Error::other(error)),
-            };
-            let update = view.update_in(cx, |lab, window, cx| lab.world_imported(read, window, cx));
-            update.unwrap_or_else(|error| tracing::debug!(%error, "Seed map closed"));
-        })
-        .detach();
-    }
-
-    fn world_imported(
-        &mut self,
-        read: std::io::Result<ImportedWorld>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let world = match read {
-            Ok(world) => world,
-            Err(error) => {
-                self.notice = Some(error.to_string());
-                cx.notify();
-                return;
-            }
-        };
-        self.notice = None;
-        self.seed_source = Some(SeedSource::World);
-        self.seed_label = Some(world.name);
-        let seed = world.seed.to_string();
-        self.seed
-            .update(cx, |field, cx| field.set_value(seed, window, cx));
-        if let Some(version) = world.version {
-            self.select_version(version, window, cx);
-        }
-        self.generate(cx);
-    }
-
-    /// Keeps the spawn while the Overworld generator is unchanged.
     pub(super) fn load_spawn(&mut self, previous: Option<World>, cx: &mut Context<'_, Self>) {
         let (Some(world), Some(root)) = (self.world, self.root.clone()) else {
             return;
@@ -134,28 +75,28 @@ impl SeedMap {
         let Some(spawn) = self.spawn else {
             return;
         };
-        self.details = None;
+        self.remember_jump(self.dimension, spawn);
+        self.chrome.dismiss_panels();
+        self.clear_selection();
         self.pin = Some(spawn);
         self.pick = super::Pick::Spawn;
         self.center_on(spawn, window, cx);
     }
 
-    /// Jumps to the closest loaded marker and opens it like a click would.
-    pub(super) fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [cx_, cz] = self.camera.center;
         let distance = |at: [i32; 2]| (f64::from(at[0]) - cx_).hypot(f64::from(at[1]) - cz);
         let Some(marker) = self
             .markers()
             .into_iter()
+            .filter(|m| super::features::searchable(m.kind))
             .min_by(|a, b| distance(a.at).total_cmp(&distance(b.at)))
         else {
             return;
         };
-        self.center_on(marker.at, window, cx);
-        self.select_marker(marker, window, cx);
+        self.visit_structure(marker, window, cx);
     }
 
-    /// Moves the view to the linked position when switching between Overworld and Nether.
     pub(super) fn link_dimension(&mut self, from: Dimension, to: Dimension) {
         let back = self
             .linked
@@ -188,6 +129,14 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.platform {
+            return;
+        }
+        if modifiers.alt {
+            self.visit_key(event, window, cx);
+            return;
+        }
         let pan = self.key_pan();
         let [x, z] = self.camera.center;
         let center = self.camera.bounds.center();
@@ -198,8 +147,9 @@ impl SeedMap {
             "down" => self.pan_to([x, z + pan], window, cx),
             "+" | "=" => self.zoom(center, 2., window, cx),
             "-" => self.zoom(center, 0.5, window, cx),
-            "f" => self.chrome.expanded = !self.chrome.expanded,
-            "escape" => self.dismiss(),
+            "f" if !event.is_held => self.chrome.expanded = !self.chrome.expanded,
+            "n" if !event.is_held && modifiers.shift => self.nearest_feature(window, cx),
+            "n" if !event.is_held => self.toggle_nearby(window, cx),
             _ => return,
         }
         cx.notify();
@@ -217,30 +167,66 @@ impl SeedMap {
     }
 
     fn pan_to(&mut self, at: [f64; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.zoom_target = None;
+        self.motion = None;
         self.camera.move_to(at);
         self.sync_center(window, cx);
         self.refresh(cx);
     }
 
-    fn dismiss(&mut self) {
-        self.pin = None;
-        self.drafting = false;
-        self.details = None;
-        self.chrome.settings_open = false;
-        self.chrome.layers_open = false;
-        self.chrome.expanded = false;
-    }
-
-    /// Centers the typed coordinates and selects that point.
-    pub(super) fn go_to_coordinates(&mut self, cx: &mut Context<'_, Self>) {
-        self.generate(cx);
-        if self.error.is_some() {
+    pub(super) fn reconcile_selection(&mut self, world: World) {
+        let same_generator = self.world.is_some_and(|old| old.same_ores(world));
+        if same_generator
+            && self
+                .selected_marker()
+                .is_some_and(|m| !self.layers.contains(m.kind))
+        {
+            self.clear_selection();
+        }
+        if same_generator {
             return;
         }
-        self.pin = Some(self.camera.center.map(|v| v.round() as i32));
-        self.pick = super::Pick::Point;
-        self.details = None;
+        if !self.world.is_some_and(|old| old.same_spawn(world)) {
+            self.linked = None;
+            self.visits = super::visits::Visits::default();
+        }
+        let point = self
+            .pin
+            .filter(|_| self.world.is_some_and(|old| old.same_seed(world)));
+        self.clear_selection();
+        self.pin = point;
+        self.close_analysis();
+        self.stop_measuring();
+    }
+
+    pub(super) fn dismiss_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.keystroke.key != "escape" || event.is_held || self.underground_mode() {
+            return;
+        }
+        if let Some(panel) = self.expanded_preview(cx) {
+            panel.update(cx, |panel, cx| panel.set_expanded(false, cx));
+        } else if self.chrome.layers_open || self.chrome.settings_open || self.chrome.nearby.open {
+            self.chrome.dismiss_panels();
+        } else if self.drafting {
+            self.drafting = false;
+        } else if self.chrome.measuring {
+            self.stop_measuring();
+        } else if self.pin.is_some() || self.details.is_some() {
+            self.clear_selection();
+        } else if self.area.selected.is_some() {
+            self.close_analysis();
+        } else if self.chrome.expanded {
+            self.chrome.expanded = false;
+        } else {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        cx.stop_propagation();
+        cx.notify();
     }
 }
 

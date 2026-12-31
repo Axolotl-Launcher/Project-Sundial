@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Counts the transfer requests attributed to one download stage.
-//!
-//! Each transfer writes its received bytes into an atomic counter the engine
-//! updates directly. A snapshot sums the live counters on demand, so progress
-//! costs no timer or message per file.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -68,7 +62,6 @@ impl TransferProgress {
 
     pub(super) fn requeue_failed(&self, files: usize, bytes: u64) {
         let mut progress = self.lock();
-        // Keep the original totals visible while replacement requests start.
         progress.planned_files = progress.planned_files.max(progress.requested_files);
         progress.planned_bytes = progress.planned_bytes.max(progress.requested_bytes);
         progress.requested_files = progress.requested_files.saturating_sub(files);
@@ -115,7 +108,6 @@ impl TransferProgress {
     }
 }
 
-/// One transfer's live byte counter inside a stage's progress.
 pub(super) struct Record {
     progress: Arc<TransferProgress>,
     id: u64,

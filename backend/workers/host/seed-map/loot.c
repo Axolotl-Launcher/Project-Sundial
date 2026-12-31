@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "renderer.h"
+#include "ops.h"
 #include "loot/loot_tables.h"
 #include "loot/mc_loot.h"
 #include "loot/loot_table_parser.h"
 #include "loot/cjson/cJSON.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -51,16 +53,47 @@ static void serialize_loot(cJSON *result, const LootTableContext *context, uint6
     if (truncated) cJSON_ReplaceItemInObject(result, "truncated", cJSON_CreateBool(1));
 }
 
-char *axolotl_seed_map_named_loot(const char *name, uint64_t seed, int32_t mc) {
+static cJSON *roll_named(const char *name, uint64_t seed, int32_t mc) {
     const LootTableContext *context = NULL;
     int supported = init_loot_table_name(&context, name, mc) && context;
     cJSON *result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "supported", supported);
     cJSON_AddBoolToObject(result, "truncated", 0);
     if (supported) serialize_loot(result, context, seed);
+    return result;
+}
+
+char *axolotl_seed_map_named_loot(const char *name, uint64_t seed, int32_t mc) {
+    cJSON *result = roll_named(name, seed, mc);
     char *json = cJSON_PrintUnformatted(result);
     cJSON_Delete(result);
     return json;
+}
+
+cJSON *axl_named_loot_batch(const cJSON *rolls, int mc) {
+    int count = cJSON_GetArraySize(rolls);
+    if (!cJSON_IsArray(rolls) || count < 1 || count > 64) return NULL;
+    cJSON *results = cJSON_CreateArray();
+    if (!results) return NULL;
+    const cJSON *row;
+    cJSON_ArrayForEach(row, rolls) {
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(row, "name"));
+        const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(row, "loot_seed"));
+        if (!name || !*name || strlen(name) > 256 || !text || !*text || strlen(text) > 20 ||
+            text[strspn(text, "0123456789")] != '\0') goto invalid;
+        errno = 0;
+        uint64_t seed = strtoull(text, NULL, 10);
+        if (errno == ERANGE) goto invalid;
+        cJSON *loot = roll_named(name, seed, mc);
+        if (!loot || !cJSON_AddItemToArray(results, loot)) {
+            cJSON_Delete(loot);
+            goto invalid;
+        }
+    }
+    return results;
+invalid:
+    cJSON_Delete(results);
+    return NULL;
 }
 
 char *axolotl_seed_map_generate_loot(

@@ -10,6 +10,8 @@ use axlauncher_network_spi::FetchError;
 use tokio::time::Instant;
 use url::Origin;
 
+const EXPIRY_WINDOW: std::time::Duration = Duration::from_secs(30);
+
 pub(crate) const RECOVERIES: usize = 3;
 pub(crate) const FIRST_BACKOFF_MS: u64 = 500;
 pub(crate) const COOLDOWN_JITTER_MS: u64 = 100;
@@ -42,7 +44,6 @@ impl Delay {
     }
 }
 
-/// A rejection can arrive before successful headers on the other connections.
 #[derive(Clone, Default)]
 pub(crate) struct Accepted(Arc<AtomicUsize>);
 
@@ -71,7 +72,7 @@ impl OriginLimit {
     }
 
     fn expires_in(&self) -> Duration {
-        self.retry.remaining_with(Duration::from_secs(30))
+        self.retry.remaining_with(EXPIRY_WINDOW)
     }
 
     fn active(&self) -> bool {
@@ -117,6 +118,7 @@ impl Cooldowns {
         (!remaining.is_zero()).then_some((limit.ceiling(), remaining))
     }
 
+    // no-trace: in-memory retry accounting for the active transfer
     pub(crate) fn observe(
         &self,
         origin: &Origin,
@@ -129,9 +131,6 @@ impl Cooldowns {
             return;
         };
         let mut duration = hint.unwrap_or_else(|| attempts.backoff(None).duration);
-        // An empty 429 can beat the successful headers. If streams are
-        // already open, also allow time for their resets to reach the
-        // origin before sending another group at the confirmed width.
         if status == TOO_MANY_REQUESTS
             && active > 1
             && let Some(accepted) = &peak
@@ -141,16 +140,11 @@ impl Cooldowns {
         }
         let mut limits = self.limits();
         limits.retain(|_, limit| limit.active());
-        // Many in-flight requests can be rejected together. Extend the wait
-        // for a longer Retry-After, but cut the origin's concurrency only once.
         let (cap, peak) = match limits.get(origin) {
             Some(old) if old.retry.remaining() > duration => return,
             Some(old) if old.same_wave() => (old.cap, old.peak.clone()),
             Some(old) => (recovery_width(old.ceiling().min(active)), None),
             None if status == TOO_MANY_REQUESTS && peak.is_some() => {
-                // A file or a host quota can stop halfway through a group.
-                // The live peak already excludes rejections, including those
-                // which arrived before the accepted headers.
                 (active.saturating_sub(1).max(1), peak)
             }
             None => (recovery_width(active), None),
@@ -167,8 +161,6 @@ impl Cooldowns {
     }
 }
 
-// Round down to a full ramp step. A 32-stream probe with two speculative
-// requests in flight must not restart at 17 against a 16-stream origin.
 fn recovery_width(active: usize) -> usize {
     let half = (active / 2).max(1);
     1 << half.ilog2()
@@ -283,7 +275,6 @@ impl Requests {
         self.rescue.store(true, Ordering::Relaxed);
     }
     fn limit(&self) -> usize {
-        // Keep the last request for rescue, including when progress resets recoveries.
         if self.rescue.load(Ordering::Relaxed) {
             12
         } else {

@@ -50,12 +50,13 @@ members = [
   "host/windows",
   "shared/attributes",
   "shared/i18n",
+  "shared/lab-minecraft",
+  "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
   "tests",
   "tools/mmc-convert",
 ]
-exclude = ["vendor/zbus"]
 
 [workspace.package]
 version = "0.1.0"
@@ -174,8 +175,6 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
-# Exercise the 5.x security backport in the Linux policy tests.
-zbus = "5.19.0"
 
 axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
@@ -196,11 +195,13 @@ axlauncher_install_runtime = { path = "backend/owners/installation/install_runti
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }
 axlauncher_java_discovery = { path = "backend/owners/java_discovery" }
 axlauncher_lab = { path = "frontend/lab" }
+axlauncher_lab_minecraft = { path = "shared/lab-minecraft" }
 axlauncher_launch = { path = "backend/owners/launch" }
 axlauncher_loader = { path = "backend/owners/installation/loader" }
 axlauncher_mc_version = { path = "backend/owners/minecraft/version" }
 axlauncher_minecraft_instances = { path = "backend/owners/minecraft/instances" }
 axlauncher_mod_metadata = { path = "backend/owners/content/mod_metadata" }
+axlauncher_mode = { path = "shared/mode" }
 axlauncher_modpack = { path = "backend/owners/modpack" }
 axlauncher_multiplayer = { path = "backend/owners/minecraft/multiplayer" }
 axlauncher_network = { path = "backend/owners/network" }
@@ -325,7 +326,3 @@ opt-level = 0
 debug = false
 lto = "off"
 codegen-units = 16
-
-# RUSTSEC-2026-0724 has no 5.x release. GPUI and keyring still require zbus 5.
-[patch.crates-io]
-zbus = { path = "vendor/zbus" }

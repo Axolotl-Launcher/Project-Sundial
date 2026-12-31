@@ -41,7 +41,6 @@ fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
 fn caption_buttons_are_nearly_square_on_the_44px_bar() {
     assert_eq!(TITLE_BAR_HEIGHT, px(44.));
     assert!(CONTROL_WIDTH >= TITLE_BAR_HEIGHT && CONTROL_WIDTH - TITLE_BAR_HEIGHT <= px(4.));
-    // The 14px traffic lights sit on the bar's center line.
     assert_eq!(TRAFFIC_LIGHT_Y * 2. + px(14.), TITLE_BAR_HEIGHT);
 }
 
@@ -66,7 +65,7 @@ impl crate::Render for TitleBarFixture {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
             "Axolotl 2",
-            TitleNavigation {
+            Some(TitleNavigation {
                 back: self.detail.then(|| {
                     crate::square_icon_button(
                         "go-back",
@@ -77,10 +76,10 @@ impl crate::Render for TitleBarFixture {
                     )
                 }),
                 trail,
-            },
+            }),
             Vec::new(),
-            CLOSE_WINDOW,
-            EXIT_FULL_SCREEN,
+            [CLOSE_WINDOW, EXIT_FULL_SCREEN],
+            (NavigationLayout::Sidebar.frame(window, cx), None),
             window,
             cx,
         )

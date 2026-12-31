@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Mineral count and loot search results.
-
 use super::{AreaPanel, Status, minerals::Tally as OreTally, search};
 use crate::i18n::{language, tr};
-use crate::seed_map::{features::container_name, ores::label_key};
+use crate::seed_map::{details::labels, features::container_name, ores::label_key};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, IntoElement, Label, SurfaceLevels, h_flex,
@@ -54,7 +52,6 @@ fn table_row(
         .into_any_element()
 }
 
-/// An item with its count, then one indented line per enchantment.
 fn item_text(
     item: &axlauncher_core::desktop::seed_map::structure::loot::LootItem,
     catalog: &crate::seed_map::items::Items,
@@ -62,21 +59,14 @@ fn item_text(
     cx: &App,
 ) -> String {
     let mut text = format!("{} ×{}", catalog.name(&item.id, lang), item.count);
-    for enchantment in &item.enchantments {
-        let level = catalog
-            .translate(&format!("enchantment.level.{}", enchantment.level), lang)
-            .unwrap_or_else(|| enchantment.level.to_string());
-        let path = enchantment.id.trim_start_matches("minecraft:");
-        let name = catalog
-            .translate(&format!("enchantment.minecraft.{path}"), lang)
-            .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-enchantment").to_owned());
-        text.push_str(&format!("\n  {name} {level}"));
+    for note in labels::loot_notes(item, catalog, cx) {
+        text.push_str("\n  ");
+        text.push_str(&note);
     }
     text
 }
 
 impl AreaPanel {
-    /// The scan notice for results that are still growing or were cut short.
     fn state_note(&self, cx: &App) -> Option<AnyElement> {
         let key = match self.status {
             Status::Running => "seed-map.area.scanning",
@@ -147,19 +137,15 @@ impl AreaPanel {
         if tally.unresolved {
             parts.push(small(tr(cx, "seed-map.area.missing"), cx));
         }
+        if tally.partial_layout {
+            parts.push(note(tr(cx, "seed-map.area.partial-layout"), cx));
+        }
         if tally.truncated {
-            parts.push(note(tr(cx, "seed-map.area.partial"), cx));
+            parts.push(note(tr(cx, "seed-map.area.truncated"), cx));
         }
         if tally.matches.is_empty() && self.status == Status::Complete {
             parts.push(note(tr(cx, "seed-map.area.no-loot"), cx));
         }
-        parts.extend(
-            tally
-                .matches
-                .iter()
-                .enumerate()
-                .map(|(index, found)| self.match_card(index, found, cx)),
-        );
         parts
     }
 
@@ -211,15 +197,34 @@ impl AreaPanel {
                 card.child(small(tr(cx, "seed-map.area.position-estimated"), cx))
             })
             .children(items.collect::<Vec<_>>())
-            .child(
-                h_flex().child(
-                    secondary_button(("area-locate", index), false, cx)
-                        .label(tr(cx, "seed-map.area.locate"))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(super::AnalysisAction::Locate(at))
-                        })),
-                ),
-            )
+            .child(self.match_actions(index, found, cx))
+            .into_any_element()
+    }
+
+    fn match_actions(
+        &self,
+        index: usize,
+        found: &search::Match,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let at = [found.container.x, found.container.z];
+        let marker = found.marker;
+        let id = found.container.id;
+        let locate = secondary_button(("area-locate", index), false, cx)
+            .label(tr(cx, "seed-map.area.locate"))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(super::AnalysisAction::Locate(at));
+            }));
+        let inspect = secondary_button(("area-source", index), false, cx)
+            .label(tr(cx, "seed-map.area.inspect"))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(super::AnalysisAction::Inspect(marker, id));
+            }));
+        h_flex()
+            .flex_wrap()
+            .gap_2()
+            .child(locate)
+            .child(inspect)
             .into_any_element()
     }
 }

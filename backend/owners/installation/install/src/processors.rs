@@ -1,19 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Installer templates and generated file checks shared by readiness and execution.
-
 use std::{
-    collections::BTreeMap,
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
 };
 
-use axlauncher_launch::{
-    Version, chain,
-    version::{DataEntry, Processor},
-};
+use axlauncher_launch::{Version, chain, version::Processor};
 use axlauncher_spi::{LoaderInstaller, LoaderProfile, ModLoader};
 use axlauncher_storage::{GameDir, VersionPath};
 
@@ -26,7 +20,6 @@ use templates::{launcher_data, library_path, resolve_template};
 
 const CLIENT: &str = "client";
 
-/// The cached Maven installers for one registered game tree.
 pub struct InstallerCache<'a>(&'a GameDir);
 
 impl<'a> InstallerCache<'a> {
@@ -34,7 +27,7 @@ impl<'a> InstallerCache<'a> {
         Self(game)
     }
 
-    /// Installed Forge and NeoForge outputs verified from the available installer recipe.
+    // no-trace: verifies cached installer outputs; installation owns the operation span.
     pub fn verify(
         &self,
         folder: &str,
@@ -45,16 +38,16 @@ impl<'a> InstallerCache<'a> {
         let Some(profile) = self.load(minecraft, loader, candidates)? else {
             return Ok(());
         };
-        let Some(recipe) = profile.installer_recipe else {
+        if profile.launch.processors.is_empty() {
             return Ok(());
-        };
+        }
         let mut version =
             chain::load_resolved(self.0, folder).map_err(|error| error.to_string())?;
-        apply_recipe(&mut version, &recipe).map_err(|error| error.to_string())?;
+        version.processors = profile.launch.processors;
+        version.data.extend(profile.launch.data);
         verify_outputs(self.0, minecraft, &version).map_err(|error| error.to_string())
     }
 
-    /// An available local installer, if the matching Maven file already exists.
     pub fn load(
         &self,
         minecraft: &str,
@@ -88,20 +81,6 @@ fn installer_path(game: &GameDir, file: &Path) -> Result<PathBuf, String> {
     Err("Invalid local installer path.".into())
 }
 
-fn apply_recipe(version: &mut Version, recipe: &[u8]) -> serde_json::Result<()> {
-    #[derive(serde::Deserialize)]
-    struct Recipe {
-        #[serde(default)]
-        processors: Vec<Processor>,
-        #[serde(default)]
-        data: BTreeMap<String, DataEntry>,
-    }
-    let recipe: Recipe = serde_json::from_slice(recipe)?;
-    version.processors = recipe.processors;
-    version.data.extend(recipe.data);
-    Ok(())
-}
-
 fn verify_outputs(game: &GameDir, base: &str, version: &Version) -> Result<(), ProcessorError> {
     use std::fmt::Write as _;
     let files = ProcessorFiles::new(game, version, base, None);
@@ -126,7 +105,6 @@ fn verify_outputs(game: &GameDir, base: &str, version: &Version) -> Result<(), P
     }
 }
 
-/// The tool, argument and output paths resolved for one client recipe.
 pub struct ProcessorFiles<'a> {
     game: &'a GameDir,
     version: &'a Version,
@@ -180,35 +158,22 @@ impl<'a> ProcessorFiles<'a> {
     }
 }
 
-/// Why the patch stage stopped.
 #[derive(Debug)]
 pub enum ProcessorError {
-    /// A tool could not be located under `libraries`.
     ToolMissing {
-        /// The coordinate the profile named.
         coordinate: String,
     },
-    /// A tool's manifest could not be read or names no entry point.
     ToolUnreadable {
-        /// The tool's jar.
         path: PathBuf,
-        /// What went wrong.
         reason: String,
     },
-    /// A tool exited non-zero.
     Failed {
-        /// The coordinate whose run failed.
         coordinate: String,
-        /// The exit code, when the tool returned one.
         code: Option<i32>,
-        /// The first few kilobytes written by the tool to standard error.
         diagnostics: String,
     },
-    /// The tool could not be started.
     Spawn {
-        /// The executable that could not be started.
         program: PathBuf,
-        /// Why.
         source: io::Error,
     },
     Cancelled,

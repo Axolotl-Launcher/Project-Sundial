@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The inspector's action row: copy /tp, add a marker and mark the structure visited.
-
 use super::{Action, Inspector, MarkerState};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -12,7 +10,6 @@ use axlauncher_ui::{
 };
 
 impl Inspector {
-    /// Copy /tp, add a marker with a name and color, and the visited checkbox.
     pub(super) fn actions(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let MarkerState {
             done,

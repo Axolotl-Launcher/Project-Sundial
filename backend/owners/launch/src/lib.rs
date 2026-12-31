@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launching: arguments, Java runtime selection and process lifecycle.
-
 pub mod arguments;
 pub mod artifacts;
 pub mod chain;
@@ -36,7 +34,6 @@ pub use plan::{Layout, Session};
 pub use rules::Target;
 pub use version::Version;
 
-/// Shared executable probes and path exclusions used by Java discovery.
 pub mod java_paths {
     #[cfg(windows)]
     pub use crate::platform::contains_excluded_java_directory;
@@ -50,7 +47,6 @@ pub use axlauncher_spi::{Java, JavaMode};
 
 use axlauncher_spi::game::Launcher;
 
-/// Starts the command as a child process and waits for it.
 #[derive(Debug, Default)]
 pub struct ProcessLauncher;
 

@@ -9,7 +9,6 @@ use cap_std::fs::File;
 
 use crate::log_fs::FileIdentity;
 
-/// Identities of files the writer currently holds open.
 #[derive(Debug, Default)]
 pub struct ActiveFiles {
     files: Mutex<HashMap<FileIdentity, usize>>,
@@ -31,7 +30,6 @@ impl ActiveFiles {
         }
     }
 
-    /// Opens a file and registers it before another thread can delete it.
     pub(crate) fn open_and_track(
         &self,
         open: impl FnOnce() -> io::Result<(File, FileIdentity)>,
@@ -42,7 +40,6 @@ impl ActiveFiles {
         Ok((file, identity))
     }
 
-    /// Runs deletion under the same lock as opening and registering a file.
     pub(crate) fn delete_unless_active<T>(
         &self,
         identity: FileIdentity,
