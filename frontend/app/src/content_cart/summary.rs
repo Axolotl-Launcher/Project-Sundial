@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The review's side column: where the content goes, how much it adds, and
-//! the action that hands the plan to the installer.
-
 use std::collections::BTreeSet;
 
 use axlauncher_core::desktop::content::{ContentPlan, ResourceKind, UnresolvedReason};
@@ -68,7 +65,6 @@ impl Review {
             + plan.enables().count()
     }
 
-    /// The counts, the total size and the install action.
     fn totals(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let plan = self.plan.as_ref();
         let added = plan.map_or(0, |plan| self.added_dependencies(plan));
@@ -171,7 +167,6 @@ impl Review {
     }
 }
 
-/// The heading for the chosen projects of each kind, such as "selected mods".
 pub(super) fn selected_key(kind: ResourceKind) -> &'static str {
     match kind {
         ResourceKind::Mod => "content-cart.selected-mods",

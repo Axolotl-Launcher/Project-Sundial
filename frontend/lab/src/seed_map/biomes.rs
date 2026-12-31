@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java biome IDs, the original seed map palette, picker groups and artwork.
-
 use super::SeedMap;
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
@@ -82,7 +80,6 @@ impl Category {
     }
 }
 
-/// One picker entry: ID, map colour, label key, artwork and group.
 #[derive(Clone, Copy)]
 pub(super) struct Biome {
     pub id: u8,

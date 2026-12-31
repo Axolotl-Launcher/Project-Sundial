@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Controls and feedback around the dependency graph.
-
 use super::{Browser, RelationKind, Resolution, style, tr};
 use axlauncher_ui::{
     ActiveTheme, Button, ButtonVariants, Context, DesignIcon, Div, IntoElement, QuietSwitch,

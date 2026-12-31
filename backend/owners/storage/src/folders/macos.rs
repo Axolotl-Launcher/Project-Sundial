@@ -10,7 +10,6 @@ use objc2_foundation::{
 };
 
 pub(super) fn recycle(path: &Path, is_dir: bool) -> io::Result<()> {
-    // The trash crate formats macOS errors as strings, losing the error code.
     let url = if is_dir {
         NSURL::from_directory_path(path)
     } else {

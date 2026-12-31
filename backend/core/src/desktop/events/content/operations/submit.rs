@@ -12,7 +12,6 @@ use super::super::super::{
 };
 use super::{ContentCommand, ContentOutput, ContentRequest, Report};
 
-/// The pending reply for an admitted content mutation.
 #[must_use = "await the operation to receive its report"]
 pub struct ContentOperation<R> {
     reply: Reply<ContentOutput<Report>, OperationError>,
@@ -79,7 +78,6 @@ impl DesktopContent {
         )
     }
 
-    /// Submits the plan and reports when its Downloads task has been registered.
     pub fn install(
         &self,
         plan: ContentPlan,
@@ -119,7 +117,6 @@ impl DesktopContent {
         )
     }
 
-    /// Enables or disables an indexed mod using its filename counterpart.
     pub fn set_enabled(
         &self,
         instance: &ContentInstance,

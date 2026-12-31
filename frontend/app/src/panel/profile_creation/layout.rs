@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Two independently scrollable columns with a fixed creation action.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Button, Context, DesignIcon, Disableable, Div, IntoElement, Label, PageLayout,
@@ -20,7 +18,7 @@ impl Render for ProfileCreation {
         if self.upgrading {
             return self.upgrade_fields(cx).into_any_element();
         }
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let inset = layout.inset();
         let versions = self
             .version_column(disabled, cx)

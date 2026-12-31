@@ -14,7 +14,6 @@ use futures::FutureExt;
 
 use crate::{Cancellation, CommandContext};
 
-/// One backend module's single command entry point.
 pub trait Handler<C: Command>: Send + Sync + 'static {
     fn handle<'work>(
         &'work self,
@@ -24,7 +23,6 @@ pub trait Handler<C: Command>: Send + Sync + 'static {
     ) -> futures::future::BoxFuture<'work, Result<HandlerOutcome, C::Error>>;
 }
 
-/// A bounded diagnostic observation for one finalized command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DispatchObservation {
     pub event_id: EventId,
@@ -33,7 +31,6 @@ pub struct DispatchObservation {
     pub elapsed: Duration,
 }
 
-/// A typed backend command envelope.
 pub trait Command: EventPayload {
     type Progress: Copy + Send + Sync + 'static;
     type Prepared: Send + 'static;
@@ -41,7 +38,6 @@ pub trait Command: EventPayload {
     type Error: From<SchedulerError> + Send + 'static;
 }
 
-/// Core-owned reserve, commit and publication callbacks for one command kind.
 pub trait Finalizer<C: Command>: Send + Sync + 'static {
     type Slots: Send + 'static;
     type Committed: Send + 'static;
@@ -68,7 +64,6 @@ pub trait Finalizer<C: Command>: Send + Sync + 'static {
     fn diverged(&self, command: &EventMetadata, reason: &str) -> !;
 }
 
-/// A handler plus its source label, explicit priority and deadline.
 pub struct Link<C: Command> {
     options: CallbackOptions,
     handler: Arc<dyn Handler<C>>,
@@ -83,7 +78,6 @@ impl<C: Command> Clone for Link<C> {
     }
 }
 
-/// A pipeline for one command type and finalizer.
 pub struct Pipeline<C: Command, F: Finalizer<C>> {
     backend: crate::BackendScheduler,
     links: Arc<[Link<C>]>,
@@ -111,11 +105,9 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
         self.enqueue(command, Cancellation::default(), None)
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
-    /// Stops admitting commands when the owning desktop service shuts down.
     pub fn shutdown(&self) {
         self.backend.close();
     }
-    /// Admits a cancellable command only if its reliable slots are available.
     pub fn submit_cancellable(
         &self,
         command: EventEnvelope<C>,
@@ -125,7 +117,6 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
 
-    /// Reports admission failures before a command enters the queue.
     pub fn try_submit_cancellable(
         &self,
         command: EventEnvelope<C>,
@@ -156,7 +147,6 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
     }
 }
 
-/// Collects and orders handler links before building a pipeline.
 pub struct Builder<C: Command, F: Finalizer<C>> {
     backend: crate::BackendScheduler,
     links: Vec<Link<C>>,

@@ -321,7 +321,6 @@ fn wrong_initial_range_headers_do_not_release_the_other_stripes() {
 fn parallel_start_observes_an_explicit_lower_file_limit() {
     let trace = paused(scenario(Case::Eager, 2 * MIB, 2));
     assert_eq!(trace.peak, 2, "{:?}", trace.calls);
-    // A finished slot can split the other range again after the initial pair.
     disjoint(&trace.calls[..2], 2, 2 * MIB);
 }
 

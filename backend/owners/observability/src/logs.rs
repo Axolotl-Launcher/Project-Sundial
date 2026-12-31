@@ -25,12 +25,10 @@ const FILE_ENABLED: &str = "AXLAUNCHER_LOG_FILE";
 const FILE_LEVEL: &str = "AXLAUNCHER_LOG_FILE_LEVEL";
 const DEFAULT_PANIC_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Where the installed subscriber writes its events.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum LogOutput {
     #[default]
     Stderr,
-    /// Worker diagnostics reserved for the host's bounded stderr forwarder.
     WorkerDiagnostics,
     File(FileSinkConfig),
     StderrAndFile(FileSinkConfig),
@@ -45,8 +43,6 @@ pub struct LogConfig {
 }
 
 impl LogConfig {
-    /// Local development keeps launcher debug logs and avoids third-party
-    /// dependency noise.
     pub fn local() -> Self {
         Self {
             filter: std::env::var("AXLAUNCHER_LOG")
@@ -57,7 +53,6 @@ impl LogConfig {
         }
     }
 
-    /// CI keeps warnings and launcher info, with machine-readable fields.
     pub fn ci() -> Self {
         Self {
             filter: std::env::var("AXLAUNCHER_LOG")
@@ -141,7 +136,6 @@ struct InstalledLogging {
 
 static INIT: OnceLock<Result<InstalledLogging, String>> = OnceLock::new();
 
-/// Installs the process-wide subscriber once.
 pub fn init(config: LogConfig) -> Result<(), LogInitError> {
     match INIT.get_or_init(|| install(config)) {
         Ok(installed) => {
@@ -163,19 +157,16 @@ pub fn init_from_environment() -> Result<(), LogInitError> {
     init(LogConfig::from_environment())
 }
 
-/// Installs the bounded stderr subscriber used when worker handoff is unavailable.
 pub fn init_worker_diagnostics_from_environment() -> Result<(), LogInitError> {
     let mut config = LogConfig::from_environment();
     use_worker_diagnostics(&mut config);
     init(config)
 }
 
-/// Starts the desktop sink under an already-resolved launcher logs root.
 pub fn init_main_from_environment(directory: impl Into<PathBuf>) -> Result<(), LogInitError> {
     init(LogConfig::from_environment().with_file_output(FileSinkConfig::main(directory), false))
 }
 
-/// Starts a worker sink under the desktop-resolved logs root.
 pub fn init_worker_from_environment(
     directory: impl Into<PathBuf>,
     module: &'static str,
@@ -348,7 +339,6 @@ fn existing_subscriber_result(
     Err("a subscriber is already installed; file logging unavailable".to_owned())
 }
 
-/// Replaces the console `EnvFilter`. An invalid expression keeps the old one.
 pub fn set_level(filter: &str) -> Result<(), LogInitError> {
     let installed = match INIT.get() {
         Some(Ok(installed)) => installed,
@@ -369,7 +359,6 @@ fn apply_filter(
         .map_err(|error| LogInitError(error.to_string()))
 }
 
-/// Changes the file-only level. Returns false when no file sink is installed.
 pub fn set_file_level(level: LevelFilter) -> bool {
     let Some(logging) = installed() else {
         return false;
@@ -387,7 +376,6 @@ pub fn set_file_level(level: LevelFilter) -> bool {
     }
 }
 
-/// Flushes records already queued for the file sink.
 pub fn flush() -> bool {
     let Some(logging) = installed() else {
         return false;
@@ -402,7 +390,6 @@ pub fn flush() -> bool {
     }
 }
 
-/// Stops the file sink once and returns its final report.
 pub fn shutdown() -> Option<ShutdownReport> {
     let logging = installed()?;
     let handle = logging
@@ -413,7 +400,6 @@ pub fn shutdown() -> Option<ShutdownReport> {
     Some(handle.shutdown(DEFAULT_SHUTDOWN_TIMEOUT))
 }
 
-/// Best-effort flush called from the panic hook before unwinding starts.
 pub(crate) fn flush_after_panic() -> bool {
     if crate::file_sink::on_writer_thread() {
         return false;
@@ -484,7 +470,6 @@ fn flush_before_panic() {
     }
 }
 
-/// Reports a fatal failure after the structured log may not be available.
 pub fn fatal(message: &str) {
     tracing::error!(target: "axlauncher::fatal", "{message}");
     eprintln!("{message}");

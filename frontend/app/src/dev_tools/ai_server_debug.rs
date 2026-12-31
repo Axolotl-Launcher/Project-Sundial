@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Debug page's runtime models.dev catalog, cache and provider selection panel.
-
 #[path = "ai_server_debug/feedback.rs"]
 mod feedback;
 #[path = "ai_server_debug/format.rs"]

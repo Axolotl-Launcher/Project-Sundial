@@ -11,7 +11,6 @@ use crate::ports::{CurseForgeCatalog, ModrinthCatalog};
 use super::candidates::{PublishedPage, curseforge_versions, merge_version, modrinth_versions};
 use super::{CandidateError, CandidateScope, PublishedVersion, VersionQuery};
 
-/// Exact-game mod versions that can be considered for an installation plan.
 pub async fn compatible_versions(
     modrinth: Option<&impl ModrinthCatalog>,
     curseforge: &impl CurseForgeCatalog,

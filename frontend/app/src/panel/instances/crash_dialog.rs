@@ -11,7 +11,6 @@ use std::path::Path;
 mod share;
 mod view;
 
-/// The shared desktop runtime that drives log share requests from dialogs.
 pub(crate) struct LogShareRuntime(pub(crate) DesktopRuntime);
 
 impl Global for LogShareRuntime {}

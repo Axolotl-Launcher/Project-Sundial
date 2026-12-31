@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Portable Home preferences and pinned servers.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

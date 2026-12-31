@@ -20,7 +20,6 @@ struct Records<'a> {
 }
 
 impl IndexSession<'_> {
-    /// Project metadata can advance while its icon source is temporarily unavailable.
     pub fn replace_project(
         &self,
         project: &ProjectRecord,
@@ -60,7 +59,6 @@ impl IndexSession<'_> {
             .execute([project.reference.as_str()])?;
         Ok(())
     }
-    /// Installs complete metadata and its references in a single transaction.
     pub fn store(
         &self,
         versions: &[VersionRecord],
@@ -107,7 +105,6 @@ impl IndexSession<'_> {
         })
     }
 
-    /// Saves fingerprints derived from local files independently of catalog results.
     pub fn store_fingerprints(&self, fingerprints: &[(Sha1, u32)]) -> Result<(), IndexError> {
         self.write(|transaction, now| write_fingerprints(transaction, fingerprints, now))
     }

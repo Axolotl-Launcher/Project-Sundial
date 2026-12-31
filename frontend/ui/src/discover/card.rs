@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover result cards and shared result metadata.
-
 use gpui_kit::{
     base::{LogicalStyledExt, Transition, transition},
     component::Colorize,
@@ -65,8 +63,6 @@ pub struct ProjectCard {
     pub action: Option<Div>,
 }
 
-/// Builds a grid card. Selected and previewed cards take distinct surfaces so
-/// a pending choice never reads like the open preview.
 pub fn project_card(
     id: impl Into<ElementId>,
     selected: bool,
@@ -138,7 +134,6 @@ fn card_surface() -> Div {
         .rounded(CARD_RADIUS)
 }
 
-/// Builds a card's cover well, with room for [`cover_fallback`] while the image is absent.
 pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
     cover(image, COVER_HEIGHT, COVER_RADIUS, COVER_BOTTOM_RADIUS, cx)
 }
@@ -241,7 +236,6 @@ fn badge_surface(compact: bool, cx: &App) -> Div {
         .bg(rgb(Palette::current(cx).colors().card))
 }
 
-/// The cover, badge, action and text occupy their final slots throughout loading.
 pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let fill = theme.secondary_hover;
@@ -294,7 +288,6 @@ pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<D
         .child(text)
 }
 
-/// Fits a project icon to its well, with a package glyph while the image is absent.
 pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {
     match image {
         Some(image) => image
@@ -309,7 +302,6 @@ pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyEl
     }
 }
 
-/// Places a card's action pill on the cover's lower end corner.
 fn card_action_slot() -> Div {
     h_flex()
         .absolute()
@@ -319,7 +311,6 @@ fn card_action_slot() -> Div {
         .justify_end()
 }
 
-/// Builds the action shared between the card and row layouts.
 pub fn card_action(id: impl Into<ElementId>, emphasized: bool, cx: &App) -> Button {
     let button = if emphasized {
         crate::primary_button(id, false, cx)
@@ -332,7 +323,6 @@ pub fn card_action(id: impl Into<ElementId>, emphasized: bool, cx: &App) -> Butt
         .font_weight(FontWeight::BOLD)
 }
 
-/// Gives an action built elsewhere the card action's pill shape.
 pub fn card_action_shape(button: Button) -> Button {
     button
         .h(PILL_HEIGHT)
@@ -352,7 +342,6 @@ pub fn card_text() -> Div {
         .px(CARD_BODY_X)
 }
 
-/// Builds a card's project name.
 pub fn card_title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .w_full()
@@ -378,7 +367,6 @@ pub fn card_facts() -> Div {
         .font_weight(tokens::INPUT_WEIGHT)
 }
 
-/// Builds the one-line project summary that ends a card.
 pub fn card_summary(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .w_full()

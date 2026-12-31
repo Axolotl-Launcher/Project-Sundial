@@ -3,7 +3,6 @@
 
 use super::{Book, Duration, Entry, Gate, Instant, Origin, PoisonError};
 
-/// Age after which a health sample is stale.
 const STALE_SAMPLE_AGE: std::time::Duration = Duration::from_secs(60);
 
 pub const BMCLAPI: &str = "bmclapi2.bangbang93.com";
@@ -50,7 +49,6 @@ pub(super) fn display_name(host: &str) -> SourceName {
     }
 }
 
-/// Measurements for desktop display. No candidate lookup or circuit admission occurs here.
 pub struct HostSample {
     pub name: SourceName,
     pub gate: Gate,

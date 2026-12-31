@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A directory that cleans itself up, matching the crate's other tests.
 struct TempRoot(PathBuf);
 
 impl TempRoot {

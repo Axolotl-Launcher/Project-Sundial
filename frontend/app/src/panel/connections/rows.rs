@@ -3,7 +3,6 @@
 
 use super::*;
 
-/// Shimu website origin.
 const SHIMU_ORIGIN: &str = "https://www.mcimg.com/";
 
 impl Connections {

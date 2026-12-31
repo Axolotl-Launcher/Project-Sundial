@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Opens the download dialog for a project while no instance is chosen.
-
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
@@ -19,7 +17,6 @@ use super::super::{Discover, DiscoverEvent};
 use super::manual_download::ManualDownload;
 use crate::i18n::{interpolate, tr};
 
-/// Wide enough for the game version and loader side by side, as in the reference.
 const DIALOG_WIDTH: axlauncher_ui::Pixels = px(620.);
 
 impl Discover {

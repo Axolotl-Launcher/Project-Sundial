@@ -1,14 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Validates Conventional Commit subjects for pull request titles, pull request
-// commit ranges and main push ranges.
-//
-// Squash merges reuse the pull request title for multi-commit requests and the
-// single commit title for one-commit requests. GitHub then appends ` (#N)` to
-// the squash commit subject, so main push ranges accept that one suffix while
-// pull request titles and branch commits do not. Merge commits are skipped:
-// their generated `Merge ...` subjects do not describe authored changes.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -76,7 +68,6 @@ function subjectProblem(subject: string, allowSquashSuffix: boolean): string | u
 }
 
 function commitSubjects(base: string, head: string): CommitSubject[] {
-  // %s trims trailing control characters before they can be validated.
   const output = git([
     "log", "--reverse", "--no-merges", "--no-show-signature", "-z",
     "--format=%h%x00%B", `${base}..${head}`, "--",

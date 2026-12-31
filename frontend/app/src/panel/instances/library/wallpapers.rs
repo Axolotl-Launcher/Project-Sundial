@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! On-demand Minecraft wallpapers for the instance settings dialog.
-
 use super::RootView;
 use crate::i18n::{interpolate, tr};
 use axlauncher_content_render::{ContentImages, ImageState};
@@ -23,7 +21,6 @@ use axlauncher_ui::{
 use futures::{FutureExt, channel::oneshot};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-/// Time a cached wallpaper stays fresh.
 const FRESH_WINDOW: std::time::Duration = Duration::from_hours(24);
 pub(super) struct Gallery {
     items: Vec<Wallpaper>,
@@ -268,7 +265,6 @@ impl Gallery {
             let item = item.clone();
             let apply = move |window: &mut Window, cx: &mut App| choose(&item, window, cx);
             let confirm = apply.clone();
-            // The dialog binds Enter to Confirm before a focused button receives a key press.
             grid = grid.child(
                 button
                     .on_action(move |_: &Confirm, window, cx| confirm(window, cx))

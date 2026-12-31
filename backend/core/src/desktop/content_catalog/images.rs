@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop access to project description images.
-
 use std::{future::Future, sync::OnceLock, time::Duration};
 
 use axlauncher_network::project_images::ImageKind;
@@ -20,7 +18,6 @@ const MAX_ACTIVE_REQUESTS: usize = 8;
 static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
 static REQUESTS: Semaphore = Semaphore::const_new(MAX_ACTIVE_REQUESTS);
 
-/// Downloads a project description image on the shared network runtime.
 pub async fn project_image(url: String) -> Result<Vec<u8>, ProjectImageError> {
     download(url, ImageKind::Description).await
 }

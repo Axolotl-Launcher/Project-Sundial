@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The resizable split between the map and the details pane.
-
 use super::SeedMap;
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -12,9 +10,7 @@ use axlauncher_ui::{
 };
 use std::{cell::Cell, rc::Rc};
 
-/// The map keeps this share of the width when details open.
 pub(super) const DEFAULT_FRACTION: f32 = 0.62;
-/// Below this width the details pane stacks under the map.
 const NARROW: f32 = 760.;
 const STACKED_MAP: f32 = 0.45;
 const KEY_STEP: f32 = 0.03;
@@ -44,7 +40,6 @@ impl Split {
         self.width() < NARROW
     }
 
-    /// Keeps at least 320 px of map and 296 px of details, within 35%–72%.
     pub fn clamp(&self, fraction: f32) -> f32 {
         let width = self.width();
         let minimum = (320. / width).max(0.35);
@@ -62,7 +57,6 @@ impl Split {
 }
 
 impl SeedMap {
-    /// Measures the split container so drags convert to a width fraction.
     pub(super) fn split_probe(&self) -> AnyElement {
         let bounds = self.split.bounds.clone();
         canvas(move |area, _, _| bounds.set(area), |_, (), _, _| {})
@@ -150,7 +144,6 @@ impl SeedMap {
         }
     }
 
-    /// The map pane's share of the split, or all of it while no details are open.
     pub(super) fn map_basis(&self) -> Option<axlauncher_ui::DefiniteLength> {
         self.side_open().then(|| relative(self.split.map_share()))
     }

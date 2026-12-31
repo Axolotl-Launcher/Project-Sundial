@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-/// A shell that starts a long-running grandchild and then waits itself.
 fn tree_command() -> Command {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("cmd");
@@ -67,4 +66,13 @@ fn a_finished_child_still_has_its_leftover_descendants_stopped() {
     );
     child.stop_tree().unwrap();
     assert!(child.tree.is_empty().unwrap());
+}
+
+#[cfg(windows)]
+#[test]
+fn creating_and_dropping_private_jobs_releases_handles() {
+    for _ in 0..64 {
+        let tree = super::platform::Tree::new().unwrap();
+        assert!(tree.is_empty().unwrap());
+    }
 }

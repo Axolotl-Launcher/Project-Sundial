@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Owns Minecraft account documents, sessions and authentication.
-
 mod accounts;
 mod client;
 mod dispatch;

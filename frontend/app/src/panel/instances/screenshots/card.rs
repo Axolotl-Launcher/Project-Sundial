@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Zoom thumbnails in place and slide the open caption between grid cells.
 use super::{
     CARD_RADIUS, Screenshot, Screenshots,
     hover::{Hover, HoverPreview, Sample, Slide},
@@ -225,12 +224,12 @@ impl RaisedCard {
         }
         let image = self.image.shadow(shadows);
         let growth = HOVER_GROWTH * self.zoom;
-        let reserve = if cx.reduce_motion() {
+        let reserve = if axlauncher_ui::mode::reduced_motion(cx) {
             below
         } else {
             (CAPTION + DETAILS) * self.zoom
         };
-        let bar_growth = if cx.reduce_motion() {
+        let bar_growth = if axlauncher_ui::mode::reduced_motion(cx) {
             Pixels::ZERO
         } else {
             HOVER_GROWTH * self.amount

@@ -32,7 +32,6 @@ pub(super) const SOURCE_ROOTS: [&str; 7] = [
     "tools",
 ];
 
-/// Crates that define managed or contract-fixed locations rather than consume them.
 const PATH_OWNERS: [&str; 3] = [
     "backend/contracts/install_marker/src/",
     "backend/owners/storage/src/",

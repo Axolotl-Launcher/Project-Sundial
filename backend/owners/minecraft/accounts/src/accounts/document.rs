@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Serialize only while holding the user store's cross-process lock.
 use crate::external::Provider;
 use axlauncher_storage::{AccountPaths, AtomicFile};
 use serde::{Deserialize, Serialize};
@@ -165,7 +164,6 @@ impl Root {
         &mut self.minecraft.accounts
     }
     pub(super) fn matching_player(&self, id: AccountId) -> Option<&McAccount> {
-        // Older launcher groups can have separate records for the same profile.
         self.players()
             .iter()
             .filter(|player| player.id == id)

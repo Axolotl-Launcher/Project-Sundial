@@ -8,8 +8,8 @@ use axlauncher_state::profile::{
 };
 use axlauncher_storage::{DataDir, open_selected_file};
 use std::{
-    io::{self, BufReader},
-    path::{Path, PathBuf},
+    io::{self, BufReader, Seek},
+    path::PathBuf,
 };
 
 use super::super::{ContentInstance, ResourceKind};
@@ -19,6 +19,7 @@ use super::{ContentWriter, OperationError, OperationOutcome, install::file_failu
 pub struct LocalArchive {
     source: PathBuf,
     stamp: ContentFileStamp,
+    digest: [u8; 32],
     kinds: Vec<ResourceKind>,
 }
 
@@ -30,8 +31,8 @@ fn stamp(file: &std::fs::File) -> io::Result<ContentFileStamp> {
     })
 }
 
-fn detect(path: &Path) -> io::Result<Vec<ResourceKind>> {
-    Ok(archive_kinds(BufReader::new(open_selected_file(path)?))?
+fn detect(file: &mut std::fs::File) -> io::Result<Vec<ResourceKind>> {
+    Ok(archive_kinds(BufReader::new(file))?
         .into_iter()
         .map(|kind| match kind {
             ArchiveKind::Mod => ResourceKind::Mod,
@@ -43,7 +44,10 @@ fn detect(path: &Path) -> io::Result<Vec<ResourceKind>> {
 }
 
 impl LocalArchive {
-    pub(in crate::desktop) fn inspect(source: PathBuf) -> io::Result<Self> {
+    pub(in crate::desktop) fn inspect(
+        source: PathBuf,
+        cancelled: impl Fn() -> bool,
+    ) -> io::Result<Self> {
         if !source
             .file_name()
             .and_then(|name| name.to_str())
@@ -51,14 +55,26 @@ impl LocalArchive {
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        let original = stamp(&open_selected_file(&source)?)?;
-        let kinds = detect(&source)?;
-        if kinds.is_empty() || stamp(&open_selected_file(&source)?)? != original {
+        let mut file = open_selected_file(&source)?;
+        let original = stamp(&file)?;
+        let kinds = detect(&mut file)?;
+        if kinds.is_empty() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        file.rewind()?;
+        let digest = axlauncher_storage::copy_selected_bytes(
+            &mut file,
+            io::sink(),
+            original.size,
+            cancelled,
+        )?;
+        if stamp(&file)? != original {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(Self {
             source,
             stamp: original,
+            digest,
             kinds,
         })
     }
@@ -142,10 +158,11 @@ impl LocalInstall {
         stage: &ContentStage,
         index: usize,
         taken: &mut std::collections::BTreeSet<String>,
+        cancelled: impl Fn() -> bool,
     ) -> Result<(String, PathBuf), String> {
         let key = self.name.to_lowercase();
         if !taken.contains(&key)
-            && let Ok(path) = self.copy(stage, index)
+            && let Ok(path) = self.copy(stage, index, cancelled)
         {
             taken.insert(key);
             Ok((self.name, path))
@@ -154,13 +171,25 @@ impl LocalInstall {
         }
     }
 
-    fn copy(&self, stage: &ContentStage, index: usize) -> io::Result<PathBuf> {
+    fn copy(
+        &self,
+        stage: &ContentStage,
+        index: usize,
+        cancelled: impl Fn() -> bool,
+    ) -> io::Result<PathBuf> {
         let mut file = open_selected_file(&self.archive.source)?;
         if stamp(&file)? != self.archive.stamp {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        let path = stage.copy_selected(index, &mut file)?;
-        if stamp(&file)? != self.archive.stamp || !detect(&path)?.contains(&self.destination.kind())
+        let path = stage.copy_selected(
+            index,
+            &mut file,
+            self.archive.stamp.size,
+            &self.archive.digest,
+            cancelled,
+        )?;
+        if stamp(&file)? != self.archive.stamp
+            || !detect(&mut open_selected_file(&path)?)?.contains(&self.destination.kind())
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -218,7 +247,9 @@ pub(super) fn stage(
         for item in items.extract_if(.., |item| item.destination == destination) {
             check_cancelled(&cancelled)?;
             index += 1;
-            match item.stage_file(&stage, index, &mut taken) {
+            let result = item.stage_file(&stage, index, &mut taken, &cancelled);
+            check_cancelled(&cancelled)?;
+            match result {
                 Ok(file) => files.push(file),
                 Err(name) => report.skipped.push(name),
             }

@@ -28,11 +28,11 @@ fn installed_packs_show_one_toast_with_an_action_and_data_pack_guidance() -> gpu
 }
 
 fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
-    // With no data root, account and Java startup tasks cannot wake GPUI during shutdown.
     let lifecycle = DesktopLifecycle::start()?;
     let events = lifecycle.events();
     let startup = crate::Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         loaded: crate::Loaded {
             paths: None,
             settings: None,
@@ -65,7 +65,6 @@ fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
         }));
         assert!(attempts.read(cx).iter().next().is_none());
     });
-    // Close panel subscriptions before the desktop lifecycle drains the event bus.
     app.quit();
     Ok(())
 }

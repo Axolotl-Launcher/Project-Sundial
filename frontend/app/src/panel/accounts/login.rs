@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runs sign-in attempts off the GPUI thread and routes browser actions to it.
-
 use std::sync::Arc;
 
 use axlauncher_core::desktop::accounts::{
@@ -22,7 +20,6 @@ pub(super) struct Attempt {
     pub(super) cancellation: SignInCancellation,
     pub(super) method: Method,
     expected: Option<AccountKey>,
-    /// The method to restart with once this attempt has been cancelled.
     restart: Option<Method>,
 }
 
@@ -125,7 +122,6 @@ impl AccountsPanel {
         }
     }
 
-    /// Cancels the running attempt and starts again with `method`.
     pub(super) fn switch_method(&mut self, method: Method, cx: &mut Context<'_, Self>) {
         let Some(attempt) = &mut self.login else {
             return;

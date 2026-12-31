@@ -9,6 +9,8 @@ use windows_sys::Win32::System::JobObjects::{
     QueryInformationJobObject, TerminateJobObject,
 };
 
+use crate::platform::{checked_byte_len, checked_u32};
+
 pub(crate) struct Tree {
     job: OwnedHandle,
     attached: bool,
@@ -77,6 +79,24 @@ impl Tree {
     }
 }
 
+fn byte_len(length: usize) -> io::Result<u32> {
+    checked_byte_len(length, size_of::<usize>())
+}
+
+fn process_id(value: usize) -> io::Result<u32> {
+    checked_u32(
+        value,
+        io::ErrorKind::InvalidData,
+        "job process id exceeds u32",
+    )
+}
+
+fn grow_capacity(capacity: usize) -> io::Result<usize> {
+    capacity
+        .checked_mul(2)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job capacity overflow"))
+}
+
 #[allow(
     unsafe_code,
     reason = "The aligned bounded buffer holds the job PID header and its usize process IDs."
@@ -85,31 +105,39 @@ fn process_ids(tree: &Tree, child: &Child) -> io::Result<Vec<u32>> {
     if !tree.attached {
         return Ok(vec![child.id()]);
     }
-    let mut capacity = 64;
+    let mut capacity: usize = 64;
     loop {
-        let mut buffer = vec![0usize; capacity + 1];
+        let slots = capacity
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job buffer overflow"))?;
+        let mut buffer = vec![0usize; slots];
+        let bytes = byte_len(buffer.len())?;
         let success = unsafe {
             QueryInformationJobObject(
                 tree.job.as_raw_handle(),
                 JobObjectBasicProcessIdList,
                 buffer.as_mut_ptr().cast(),
-                (buffer.len() * size_of::<usize>()) as u32,
+                bytes,
                 std::ptr::null_mut(),
             )
         };
         if success != 0 {
             let count = (buffer[0] >> 32) as usize;
-            return Ok(buffer
+            return buffer
                 .iter()
                 .skip(1)
                 .take(count.min(capacity))
-                .map(|pid| *pid as u32)
-                .collect());
+                .map(|pid| process_id(*pid))
+                .collect();
         }
         let error = io::Error::last_os_error();
         if error.raw_os_error() != Some(234) || capacity >= 4096 {
             return Err(error);
         }
-        capacity *= 2;
+        capacity = grow_capacity(capacity)?;
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "../../../../../../tests/backend/owners/launch/src/process/tree/windows.rs"]
+mod tests;

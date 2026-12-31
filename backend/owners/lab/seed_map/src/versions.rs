@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java Edition releases the seed map renders, with their Cubiomes version codes.
-
 pub(super) const VERSIONS: &[(&str, i32)] = &[
     ("26.4", 260400),
     ("26.3", 260300),
@@ -67,7 +65,6 @@ pub fn versions() -> Vec<&'static str> {
     VERSIONS.iter().map(|&(label, _)| label).collect()
 }
 
-/// The Cubiomes version code of a listed release label.
 pub(super) fn version_code(label: &str) -> Option<i32> {
     VERSIONS
         .iter()

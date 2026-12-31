@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ore toggle images and pixel-art map textures derived from the bundled artwork.
-
 use super::ores::{Art, ORES, OreDef};
 use crate::seed_map::{InvalidSlice, SeedMap, icons::render_image, items::Items};
 use axlauncher_core::desktop::seed_map::ores::OreKind;
@@ -10,15 +8,11 @@ use axlauncher_ui::{App, AppContext, Context, RenderImage};
 use image::{RgbaImage, imageops};
 use std::{collections::HashMap, sync::Arc};
 
-/// Toggle images are drawn at 24 px; this keeps them sharp at 2x density.
 const BUTTON_SIDE: u32 = 48;
-/// Map textures are pre-scaled with nearest sampling so blocks stay crisp.
 const TEXTURE_SIDE: u32 = 64;
-/// Candidate opacity, and the dimmer opacity of mined candidates.
 const ORE_ALPHA: f32 = 0.78;
 const MINED_ALPHA: f32 = 0.42;
 
-/// Ore artwork keyed by kind; map textures also by deepslate variant and mined state.
 #[derive(Default)]
 pub(in crate::seed_map) struct OreArt {
     buttons: HashMap<OreKind, Arc<RenderImage>>,
@@ -99,7 +93,6 @@ impl OreArt {
         self.buttons.get(&kind).cloned()
     }
 
-    /// The deepslate texture below Y 0 when the ore has one.
     pub fn texture(&self, kind: OreKind, y: i32, mined: bool) -> Option<Arc<RenderImage>> {
         let deep = y < 0 && self.textures.contains_key(&(kind, true, mined));
         self.textures.get(&(kind, deep, mined)).cloned()
@@ -119,13 +112,15 @@ impl SeedMap {
         });
     }
 
-    /// Decodes the item atlas and the ore artwork off the UI thread.
     pub(in crate::seed_map) fn load_items(&mut self, cx: &mut Context<'_, Self>) {
-        if self.root.is_none() || self.items.read(cx).is_loaded() || self.items_loading.is_some() {
+        if self.items.read(cx).is_loaded() || self.items_loading.is_some() {
             return;
         }
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         let job = cx.background_spawn(async move {
-            let items = Items::load()?;
+            let items = Items::load(&root)?;
             let art = OreArt::build(&items);
             Ok::<_, crate::seed_map::items::ItemsError>((items, art))
         });

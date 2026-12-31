@@ -1,20 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compile-time feature modules and the contributions they register.
-//!
-//! Cross-module UI contributions (settings sections and their sidebar groups)
-//! are declared here as static data and assembled at compile time. Modules are
-//! part of the binary: there is no in-process dylib loading or script plugin
-//! host, and none is planned for this registry. A third-party extension would
-//! have to run out of process or inside an explicitly capability-granted WASM
-//! sandbox, because anything loaded into this process would bypass the
-//! architecture's driver and adapter boundaries.
 use axlauncher_core::desktop::events::EventView;
 use axlauncher_core::desktop::settings::SettingsCommitted;
 use axlauncher_ui::{AnyElement, Context, DesignIcon, Window};
 
-/// A settings section a feature module contributes to the sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsSection {
     General,
@@ -24,29 +14,22 @@ pub(crate) enum SettingsSection {
     Network,
 }
 
-/// Everything navigation and search need to know about one settings section.
 pub(crate) struct SettingsSectionSpec {
     pub(crate) section: SettingsSection,
-    /// Stable button id and debug selector.
     pub(crate) id: &'static str,
-    /// Localized title key.
     pub(crate) title_key: &'static str,
     pub(crate) icon: DesignIcon,
-    /// Localized keywords searched in addition to the title.
     pub(crate) fields: &'static [&'static str],
-    /// Raw aliases searched without localization.
     pub(crate) aliases: &'static [&'static str],
 }
 
-/// A collapsible sidebar group of settings sections.
 pub(crate) struct SettingsGroupSpec {
     pub(crate) title_key: &'static str,
     pub(crate) sections: &'static [&'static SettingsSectionSpec],
 }
 
-/// A feature module registered at compile time.
 pub(crate) struct FeatureModule<View: 'static> {
-    pub(crate) settings_bodies: [fn(&View, &mut Context<'_, View>) -> AnyElement; 5],
+    pub(crate) settings_bodies: [fn(&View, &mut Window, &mut Context<'_, View>) -> AnyElement; 5],
     pub(crate) bind: fn(&View, &mut Window, &mut Context<'_, View>),
     pub(crate) apply_commit:
         fn(&mut View, Option<&EventView<SettingsCommitted>>, &mut Window, &mut Context<'_, View>),
@@ -59,7 +42,19 @@ static GENERAL: SettingsSectionSpec = SettingsSectionSpec {
     icon: DesignIcon::Palette,
     fields: &[
         "settings.appearance",
+        "settings.navigation.title",
+        "settings.navigation.position",
+        "settings.navigation.left",
+        "settings.navigation.top",
+        "settings.navigation.labels",
+        "settings.navigation.separate",
+        "settings.navigation.separate-description",
         "settings.theme",
+        "settings.motion.label",
+        "settings.motion.system",
+        "settings.motion.reduced",
+        "settings.motion.standard",
+        "settings.motion.overridden",
         "settings.languages",
         "settings.theme.dark",
         "settings.theme.light",
@@ -147,12 +142,10 @@ const SETTINGS_GROUPS: &[SettingsGroupSpec] = &[
     },
 ];
 
-/// The settings sidebar groups, in display order.
 pub(crate) fn settings_groups() -> &'static [SettingsGroupSpec] {
     SETTINGS_GROUPS
 }
 
-/// The registered metadata for one settings section.
 pub(crate) const fn spec(section: SettingsSection) -> &'static SettingsSectionSpec {
     match section {
         SettingsSection::General => &GENERAL,

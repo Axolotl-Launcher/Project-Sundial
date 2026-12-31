@@ -48,7 +48,6 @@ mod versions;
 #[cfg(test)]
 use versions::file_id;
 
-/// Space between the last result and the capsule once scrolled to the end.
 const CAPSULE_CLEARANCE: axlauncher_ui::Pixels = px(17.);
 
 fn result_slot(
@@ -144,7 +143,7 @@ impl Discover {
 
     fn change_page(&mut self, page: PageChange, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.pending_page = Some(page);
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             self.finish_page_change(window, cx);
         }
         cx.notify();
@@ -160,8 +159,6 @@ impl Discover {
         cx.notify();
     }
 
-    /// Keyboard shortcuts for the results, preview and full page. Text fields
-    /// keep their own keys; only Escape reaches past them.
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         let keystroke = &event.keystroke;
         let typing = self.input.read(cx).focus_handle(cx).is_focused(window);
@@ -202,7 +199,6 @@ impl Discover {
         }
     }
 
-    /// The header, the results bar and the scrolling results column.
     fn render_catalog(
         &self,
         reserve_capsule: bool,
@@ -211,7 +207,7 @@ impl Discover {
     ) -> impl IntoElement + use<> {
         let full_page = self.stashed.is_some();
         let scroll = self.catalog_scroll();
-        let body = PageLayout::new(window)
+        let body = PageLayout::new(window, cx)
             .body()
             .when_some(self.error.as_ref(), |body, error| {
                 body.child(div().pb_3().child(error_label(error, cx)))
@@ -237,8 +233,10 @@ impl Discover {
             .min_w_0()
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
+                let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
                 page.bg(colors.background)
-                    .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                    .rounded_tl(left)
+                    .rounded_tr(right)
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))
             })
@@ -346,7 +344,6 @@ impl Discover {
     }
 }
 
-// Labels derive their default accessibility ID from the caller's location.
 #[track_caller]
 fn muted(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> Label {
     Label::new(text)

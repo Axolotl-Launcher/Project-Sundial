@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Projects the desktop download center into the title bar and the Downloads page.
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -49,7 +47,6 @@ pub(super) enum ManualAction {
 
 impl EventEmitter<ManualAction> for DownloadsPanel {}
 
-/// A destination the download center asks the shell to show.
 #[derive(Clone, Copy)]
 pub(super) enum PageRequest {
     Tasks,
@@ -160,7 +157,6 @@ impl DownloadsPanel {
             .any(|task| task.state() == TaskState::Running)
     }
 
-    /// Tasks that have not reached a terminal state, newest first.
     fn unfinished(&self) -> impl Iterator<Item = &TaskSnapshot> {
         self.tasks.iter().filter(|task| !task.state().is_finished())
     }
@@ -174,7 +170,6 @@ impl DownloadsPanel {
         self.task_speeds.get(&id).copied().unwrap_or_default()
     }
 
-    /// Opens the Downloads page, scrolled to `task` when it is still listed.
     fn show_tasks(&mut self, task: Option<TaskId>, cx: &mut Context<'_, Self>) {
         self.history = task.is_none() && self.unfinished().next().is_none();
         self.located = task;
@@ -268,7 +263,7 @@ impl DownloadsPanel {
 
 impl Render for DownloadsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let muted = cx.theme().muted_foreground;
         let cards: Vec<_> = self
             .tasks

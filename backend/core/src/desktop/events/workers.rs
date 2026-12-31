@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Publishes host-owned embedded worker lifecycle observations.
-
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +16,6 @@ use uuid::Uuid;
 
 use super::DesktopEvents;
 
-/// A typed lifecycle observation for one embedded worker slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkerEvent {
     pub kind: WorkerKind,
@@ -61,7 +58,6 @@ impl WorkerEvents {
         worker_events
     }
 
-    /// Stops intake before the desktop bus closes; later worker exits stay silent.
     pub(super) fn close(&self) {
         *self.open.lock().expect("worker lifecycle intake") = false;
         if let Some(mut subscription) = self
@@ -107,7 +103,6 @@ fn record_worker_metric(events: &DesktopEvents, event: WorkerEvent) {
     if matches!(event.state, WorkerState::Reap { .. }) {
         metrics.counter(metric::WORKER_REAP).inc();
     }
-    // Busy and idle flip on every request, so they stay out of the default log.
     if matches!(event.state, WorkerState::Busy | WorkerState::Idle) {
         tracing::debug!(
             worker_kind = ?event.kind,

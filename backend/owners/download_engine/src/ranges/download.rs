@@ -20,7 +20,6 @@ use crate::stage::Stage;
 use crate::transfer::{Connection, CopyResult, SegmentActivity, Transfer, TransferError};
 use crate::weighted::FileShare;
 
-/// Maximum sleep between pause checks while downloading.
 const PAUSE_MAX_SLEEP: std::time::Duration = Duration::from_millis(600);
 
 pub(super) async fn download<Net: Network, Body: DownloadBody>(
@@ -102,8 +101,6 @@ where
             update_demand(share, &mut demand, parallelism);
         }
         let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments);
-        // The last scheduled stripe may still be waiting for admission. Its
-        // credit must not split an existing range while it waits.
         let can_split = !ramp.staged && budget.can_split(transfer.source);
         if cooldown.is_none() {
             let capacity = (allowed, can_split);
@@ -275,7 +272,6 @@ async fn pause_range(
         .await
         .expect("active range schedule")
         .expect("cooldown status");
-    // Count late successes inside Retry-After without delaying mirror failover.
     if status == 429
         && activity.dispatched()
         && !transfer.plan.budget.unsplit()

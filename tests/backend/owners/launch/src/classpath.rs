@@ -63,7 +63,6 @@ fn only_libraries_allowed_on_the_target_are_included() {
     );
     let entries: Vec<&str> = classpath.split(WINDOWS_SEPARATOR).collect();
 
-    // Paths are joined by the host, so only the entry names are asserted.
     assert_eq!(entries.len(), 3, "{classpath}");
     assert!(entries[0].ends_with("a.jar"), "{classpath}");
     assert!(entries[1].ends_with("b.jar"), "{classpath}");
@@ -142,9 +141,6 @@ fn a_native_classifier_jar_is_also_a_classpath_entry() {
     );
     let entries: Vec<&str> = classpath.split(WINDOWS_SEPARATOR).collect();
 
-    // Both jars are here. The loader finds its shared library through the
-    // classifier jar on the classpath, so keeping only the Java jar makes
-    // the game start and then fail inside LWJGL.
     assert_eq!(entries.len(), 3, "{classpath}");
     assert!(entries[0].ends_with("lwjgl-3.3.1.jar"), "{classpath}");
     assert!(
@@ -166,8 +162,6 @@ fn two_revisions_of_a_native_are_told_apart_by_their_classifier() {
         &target("linux"),
     );
 
-    // The Java jar must not be the key for a classifier: two natives of one
-    // artifact are different files and both belong on the classpath.
     assert!(classpath.contains("win.jar"), "{classpath}");
     assert!(classpath.contains("linux.jar"), "{classpath}");
 }

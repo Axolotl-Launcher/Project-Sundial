@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The read-only settings configuration shared by startup and the settings service.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_domain::memory::MemoryAllocation;
 use axlauncher_state::locations::{Locations, PendingWorkspace, load_locations};
 use axlauncher_state::{
-    self as state, DownloadSource, LauncherLanguage, MinecraftRoot, SettingsData, SettingsError,
-    SettingsOrigin, SourcePreference, ThemeChoice,
+    self as state, DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference, SettingsData,
+    SettingsError, SettingsOrigin, SourcePreference, ThemeChoice,
 };
 use axlauncher_storage::DataDir;
 
-/// Where the loaded settings came from, without the owner's private types.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum SettingsOriginView {
     Created,
@@ -44,7 +41,6 @@ impl From<SettingsOrigin> for SettingsOriginView {
     }
 }
 
-/// The download categories and the account proxy preference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ServiceSourceOptions {
     metadata: SourcePreference,
@@ -69,7 +65,6 @@ impl ServiceSourceOptions {
     }
 }
 
-/// A read-only projection of the persisted settings document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsSnapshot {
     data: SettingsData,
@@ -103,6 +98,16 @@ impl SettingsSnapshot {
 
     pub fn theme(&self) -> ThemeChoice {
         self.data.theme()
+    }
+
+    // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
+    pub fn navigation(&self) -> super::NavigationPreferences {
+        self.data.navigation()
+    }
+
+    // no-trace: reads the cached settings snapshot field for startup and UI consumers.
+    pub fn motion_preference(&self) -> MotionPreference {
+        self.data.motion_preference()
     }
 
     pub fn launcher_language(&self) -> LauncherLanguage {
@@ -150,12 +155,10 @@ impl SettingsSnapshot {
         self.data.download_limits().1
     }
 
-    /// Whether direct connections resolve public names through DNS over HTTPS.
     pub const fn use_doh(&self) -> bool {
         self.data.use_doh()
     }
 
-    /// Hands transfer limits and name resolution to the clients started next.
     pub(in crate::desktop) fn apply_network_settings(
         settings: Option<&Self>,
         drivers: &crate::desktop::composition::DesktopDrivers,
@@ -215,7 +218,6 @@ impl SettingsSnapshot {
     }
 }
 
-/// Reads the settings document for a data directory.
 pub fn load(data: &DataDir) -> Result<SettingsSnapshot, SettingsError> {
     let loaded = state::load_settings(data)?;
     let locations = load_locations(data).map_err(SettingsError::Locations)?;

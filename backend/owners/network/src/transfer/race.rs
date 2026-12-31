@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Only a response accepted by the caller can settle a race.
 use super::{
     ReqwestNetwork, download_cap_active, download_metrics, metadata, status_error, transfer,
 };
@@ -18,17 +17,11 @@ use std::{
 use tokio::time::{sleep, timeout};
 use tracing::Instrument;
 
-/// Timeout for a transfer race round.
 const RACE_TIMEOUT: std::time::Duration = Duration::from_secs(30);
-/// Default delay between transfer race rounds.
 const DEFAULT_ROUND_DELAY: std::time::Duration = Duration::from_millis(250);
-/// Lower bound of the transfer race round delay.
 const MIN_ROUND_DELAY: std::time::Duration = Duration::from_millis(300);
-/// Upper bound of the transfer race round delay.
 const MAX_ROUND_DELAY: std::time::Duration = Duration::from_millis(1500);
-/// Delay before retrying a failed race candidate.
 const RETRY_DELAY: std::time::Duration = Duration::from_millis(500);
-/// Concurrent cold race candidates.
 const COLD_CONCURRENCY: usize = 4;
 
 impl ReqwestNetwork {

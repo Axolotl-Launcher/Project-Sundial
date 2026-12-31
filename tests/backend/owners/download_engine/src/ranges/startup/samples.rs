@@ -5,8 +5,6 @@ use super::*;
 
 #[test]
 fn a_partial_record_after_a_late_handshake_does_not_pin_the_opening_at_five() {
-    // Measured after losing a SYN or receiving a late first record. One of
-    // the two progressing cold streams is less than one TLS record short.
     for (mib, sample, width) in [
         (16, [212768, 196376, 98072, 65305, 16154], 32),
         (32, [425758, 229144, 179992, 130840, 114456], 39),
@@ -40,8 +38,6 @@ fn late_but_advancing_cold_peers_can_catch_two_nearly_equal_leaders() {
 fn comparable_recent_progress_can_open_the_second_group_at_six_hundred_ms() {
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     let elapsed = Duration::from_millis(600);
-    // The second stream completed the handshake later. Its total is still
-    // small, but both streams have delivered multiple records this interval.
     for (previous, sample) in [
         ([48928, 0], [81696, 32536, 0, 0, 0]),
         ([98080, 16152], [229152, 81688, 0, 0, 0]),
@@ -58,8 +54,6 @@ fn comparable_recent_progress_can_open_the_second_group_at_six_hundred_ms() {
 fn one_accelerating_or_stalled_peer_cannot_open_the_second_group() {
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     for (previous, sample) in [
-        // Two records on a late handshake can look like a matching
-        // interval while the other stream has already delivered eight.
         ([64, 0], [128, 32, 0, 0, 0]),
         ([0, 64], [32, 128, 0, 0, 0]),
         ([48, 16], [160, 64, 0, 0, 0]),
@@ -96,7 +90,6 @@ fn the_probe_does_not_leave_half_a_fast_file_on_one_stream() {
 
 #[test]
 fn the_last_connections_in_a_wide_opening_get_less_work_to_finish() {
-    // Equal bytes per slot, but twice as many waves of response headers.
     let mut previous = None;
     for width in [32, 48, 64] {
         let p = policy(width);
@@ -129,8 +122,6 @@ fn the_last_connections_in_a_wide_opening_get_less_work_to_finish() {
 #[test]
 fn a_shared_slow_start_can_pass_the_byte_threshold_on_both_streams() {
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
-    // Headers arrived separately from the first record. The leading
-    // stream more than tripled its total in a single sample.
     plan.previous = [32 * KIB, 16 * KIB];
     for sample in [[112, 64, 0, 0, 0], [128, 48, 0, 0, 0]] {
         assert_eq!(
@@ -158,7 +149,6 @@ fn slow_handshakes_can_hide_a_cap_until_the_second_interval() {
             stream.record_written_for_test(stream.request().start + n);
         }
     };
-    // The fourth and fifth responses arrived just before the usual cutoff.
     record([474910, 261911, 229144, 32536, 16152]);
     assert_eq!(
         plan.assess(&mut work, &segments, Duration::from_millis(2224)),
@@ -220,8 +210,6 @@ fn resetting_the_bandwidth_sample_also_discards_the_delayed_measurement() {
 
 #[test]
 fn a_late_expansion_still_releases_the_large_first_suffix() {
-    // The first range had already delivered 1,638,174 bytes when the
-    // original split at about 1.46 MiB would have left all 14 MiB on it.
     let p = policy(64);
     let mut plan = Opening::new(&p, 32 * MIB).unwrap();
     let (mut work, mut segments) = group(plan, &p);
@@ -280,8 +268,6 @@ fn a_late_split_reduces_the_count_to_preserve_the_minimum_stripe() {
         });
     }
     parts.extend(std::iter::from_fn(|| work.next()).map(|w| w.interval()));
-    // Two extra stripes are already covered by the leader and one by
-    // the second stream. All other slots still carry useful work.
     assert_eq!(parts.len(), 61);
     parts.sort_by_key(|r| r.start);
     let mut end = 0;

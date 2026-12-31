@@ -34,6 +34,7 @@ fn desktop_window(
         axlauncher_core::desktop::bootstrap::load_startup_with_events(data.clone(), &events);
     let startup = Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
         events: events.clone(),
@@ -151,7 +152,6 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
     assert_selection(&cx, &view, Some(&first));
 
     let (sent, received) = mpsc::channel();
-    // The observer runs after the real GPUI bridge has accepted the commit.
     let _observe = events
         .register(
             scope,
@@ -181,7 +181,6 @@ fn assert_ignores_deliveries(
 ) {
     cx.update(|cx| {
         view.update(cx, |view, cx| {
-            // A second discovery would load the unrelated profile from disk.
             deliveries
                 .into_iter()
                 .map(|(scope, version, commit)| (scope, version, commit, None, None))

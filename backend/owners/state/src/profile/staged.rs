@@ -17,10 +17,20 @@ impl ContentStage {
     }
 
     // no-trace: content.stage_local covers the entire batch, including these private copies.
-    pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
+    pub fn copy_selected(
+        &self,
+        index: usize,
+        source: &mut fs::File,
+        size: u64,
+        expected: &[u8; 32],
+        cancelled: impl Fn() -> bool,
+    ) -> io::Result<PathBuf> {
         let path = self.path().join(index.to_string());
         let mut output = fs::File::create_new(&path)?;
-        io::copy(source, &mut output)?;
+        let digest = axlauncher_storage::copy_selected_bytes(source, &mut output, size, cancelled)?;
+        if &digest != expected {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         Ok(path)
     }
 
@@ -30,14 +40,12 @@ impl ContentStage {
     }
 }
 
-/// A new instance that becomes discoverable only when it is published.
 pub struct StagedProfile {
     staging: tempfile::TempDir,
     directory: PathBuf,
 }
 
 impl StagedProfile {
-    /// Places the staging tree on the same filesystem as the managed profiles.
     pub fn new(instances: &Path) -> io::Result<Self> {
         let (staging, directory) = stage_instance(instances)?;
         Ok(Self { staging, directory })
@@ -47,12 +55,10 @@ impl StagedProfile {
         &self.directory
     }
 
-    /// Reserves a same-filesystem download directory outside the publishable tree.
     pub fn stage_upgrade_download(&self) -> io::Result<ContentStage> {
         ContentStage::new_in(self.staging.path())
     }
 
-    /// A staged profile becomes visible with the version that was prepared for it.
     pub fn publish_installed(
         self,
         profile: Profile,
@@ -63,7 +69,6 @@ impl StagedProfile {
         self.publish(profile, version_id, destination, pack_lock)
     }
 
-    /// Publishes to the chosen folder and keeps staging intact if publishing fails.
     pub fn publish_named(
         &self,
         profile: Profile,

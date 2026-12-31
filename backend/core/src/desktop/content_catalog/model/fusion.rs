@@ -23,7 +23,6 @@ struct Scored {
     project: ProjectSummary,
 }
 
-/// Fuses ranked lists, with list zero reserved for local name matches.
 pub(super) fn rrf_window(
     lists: impl IntoIterator<Item = RankedWindow>,
     pairs: &PairMap,

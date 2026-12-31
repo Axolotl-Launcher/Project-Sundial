@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compare the embedded color runs with both Java block-state formats.
-//! A local set of server jars extends the check to the complete release history.
-
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -56,7 +53,6 @@ struct Structure {
 
 #[derive(Deserialize)]
 struct State {
-    // Block states before Java 26.3 store the ID in Name.
     #[serde(alias = "Name")]
     id: String,
     #[serde(default, alias = "Properties")]
@@ -138,7 +134,6 @@ fn template_path(entry: &str) -> Option<String> {
     .then(|| name.to_owned())
 }
 
-// Before the flattening, wood and textile variants lived in the block state.
 fn flatten(state: &mut State) {
     let name = state.id.trim_start_matches("minecraft:");
     let (key, material) = match name {
@@ -189,7 +184,6 @@ fn geometry(state: &State) -> BlockShape {
             else {
                 return BlockShape::Cube;
             };
-            // A north-facing stair rises along its north-west and north-east quarters.
             let north: u8 = match property("shape") {
                 "outer_left" => 0b1000,
                 "outer_right" => 0b0001,
@@ -225,7 +219,6 @@ impl Pack {
         if let Some(&index) = entries.get(name) {
             return Ok(index);
         }
-        // Reserve 0 for no change and 1 for clearing previously placed blocks.
         let index = u16::try_from(self.colors.len() + 2)?;
         entries.insert(name.to_owned(), index);
         if shape != BlockShape::Cube {

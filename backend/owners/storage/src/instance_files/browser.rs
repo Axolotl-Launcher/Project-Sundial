@@ -125,7 +125,6 @@ impl<'a> Entry<'a> {
     }
 
     fn recycle_with(self, recycle: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
-        // Native trash APIs require the original path. Rewalk it without links before handoff.
         let current = Self::open(self.root, self.relative, self.size, self.modified)?;
         let identity = |metadata: Metadata| (metadata.dev(), metadata.ino());
         if identity(self.parent.0.dir_metadata()?) != identity(current.parent.0.dir_metadata()?)
@@ -133,7 +132,6 @@ impl<'a> Entry<'a> {
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        // Windows requires releasing the selected directory for rename. Keep the parents open.
         #[cfg(windows)]
         if self.size.is_none() {
             drop(current.source);

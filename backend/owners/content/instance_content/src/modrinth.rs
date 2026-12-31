@@ -228,7 +228,6 @@ pub(super) fn newest(
         })
 }
 
-/// The primary file, or the only file when the provider leaves it unmarked.
 pub fn primary_file(version: &Version) -> Option<&axlauncher_spi::modrinth::VersionFile> {
     version
         .files

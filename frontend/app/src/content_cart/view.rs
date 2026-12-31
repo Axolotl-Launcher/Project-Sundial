@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The review's main column: the selected projects, the dependency check,
-//! optional dependencies and anything that still needs the player.
-
 use std::collections::BTreeSet;
 
 use axlauncher_core::desktop::content::{ContentPlan, ProjectRef, Suggestion};
@@ -61,7 +58,6 @@ impl Review {
             )
     }
 
-    /// The projects the player chose, each removable from the pending list.
     fn selected_section(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let count = interpolate(
             tr(cx, "content-cart.count"),
@@ -145,7 +141,6 @@ impl Review {
             .into_any_element()
     }
 
-    /// Dependencies the plan adds, enables or finds already installed.
     fn dependency_rows(&self, plan: &ContentPlan, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let roots: BTreeSet<_> = self.request.roots.iter().collect();
         let mut rows: Vec<AnyElement> = plan

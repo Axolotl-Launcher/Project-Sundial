@@ -7,7 +7,6 @@ use crate::process::Process;
 
 use super::{Running, State, WriteFrame};
 
-/// Maximum queue and execution time for a seed map request before the lane drains.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(1);
@@ -58,8 +57,6 @@ impl<Reply> Running<Reply> {
         if let Some(stopping) = state.stopping {
             return stopping.elapsed() >= STOP_TIMEOUT;
         }
-        // Native requests share one serial pipe. A stuck operation blocks
-        // every later response, so retire this lane and allow a fresh start.
         let expired = state.request_expired(Instant::now());
         if !closed.load(Ordering::Acquire) && !expired {
             return false;

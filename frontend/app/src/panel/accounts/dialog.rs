@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hosts the add-account steps in a dialog that follows the panel's sign-in state.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Entity, FontWeight, IntoElement, Render,
@@ -32,7 +30,6 @@ impl AccountDialog {
         }
     }
 
-    /// Closes the dialog once the panel has no sign-in step left to show.
     fn follow(
         &mut self,
         panel: Entity<AccountsPanel>,
@@ -83,7 +80,6 @@ pub(in crate::panel) fn show_dialog(
 }
 
 impl AccountsPanel {
-    /// Opens the dialog on the sign-in method choice.
     pub(in crate::panel) fn begin_adding(&mut self, cx: &mut Context<'_, Self>) {
         if self.service.is_none() || self.dialog_step().is_some() {
             return;
@@ -94,7 +90,6 @@ impl AccountsPanel {
         cx.notify();
     }
 
-    /// Abandons every open sign-in step so the dialog can close.
     fn dismiss_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.adding = false;
         if self.add_offline {
@@ -106,7 +101,6 @@ impl AccountsPanel {
         self.cancel_sign_in(cx);
     }
 
-    /// The back arrow: leave the open form for the method choice.
     fn dialog_back(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         match self.dialog_step() {
             Some(DialogStep::Offline) => self.close_offline_form(window, cx),

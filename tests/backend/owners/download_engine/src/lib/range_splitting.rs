@@ -96,7 +96,6 @@ fn a_slow_segments_tail_is_reassigned_after_a_peer_finishes() {
                 end: 4 * MIB
             }
         );
-        // The first connection has written 192 KiB and keeps the minimum 512 KiB.
         assert_eq!(
             calls[3],
             ByteRange {

@@ -1,5 +1,3 @@
-//! Classifies upstream Minecraft version conventions without I/O.
-
 #![forbid(unsafe_code)]
 
 mod java;

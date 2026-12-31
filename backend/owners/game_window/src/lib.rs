@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Enumeration and graceful close requests for game-owned top-level windows.
-
 use std::io;
 
 #[cfg(target_os = "macos")]

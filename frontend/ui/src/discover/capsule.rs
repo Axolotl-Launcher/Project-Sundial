@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's floating selection capsule at the bottom of the window and the
-//! pending list it unfolds. Scrolling content reserves room for it.
-
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::discover_overlay::float_elevation;
@@ -12,16 +9,12 @@ use crate::{
     SharedString, Styled, div, h_flex, px, rgb, v_flex,
 };
 
-/// Height of the selection capsule; scrolling content reserves this much plus [`CAPSULE_BOTTOM`].
 pub const CAPSULE_HEIGHT: crate::Pixels = px(64.);
-/// Gap between the capsule and the window's bottom edge.
 pub const CAPSULE_BOTTOM: crate::Pixels = px(28.);
 
-/// Inset fractions of the collapsed capsule within the page it expands over.
 const CAPSULE_SIDE: f32 = 0.3;
 const CAPSULE_TOP: f32 = 0.88;
 
-/// Grows a page-filling surface out of the selection capsule.
 pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
     let rest = 1. - progress;
     let capsule = rgb(Palette::current(cx).colors().floating_toolbar);
@@ -59,7 +52,6 @@ const LIST_WIDTH: crate::Pixels = px(420.);
 const LIST_MAX_HEIGHT: crate::Pixels = px(420.);
 const LIST_RADIUS: crate::Pixels = px(18.);
 
-/// Builds the floating capsule; the caller centres it and adds the controls.
 pub fn selection_capsule(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -74,7 +66,6 @@ pub fn selection_capsule(cx: &App) -> Div {
         .shadow(float_elevation(cx))
 }
 
-/// Builds the capsule's list glyph and count, the trigger for the pending list.
 pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     Button::new(id)
@@ -90,7 +81,6 @@ pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, c
         .label(label)
 }
 
-/// Builds the divider between the count and the project icons.
 pub fn capsule_rule(cx: &App) -> Div {
     div()
         .w_px()
@@ -99,7 +89,6 @@ pub fn capsule_rule(cx: &App) -> Div {
         .bg(cx.theme().border)
 }
 
-/// Builds one stacked project icon; later icons overlap earlier ones.
 pub fn capsule_art(first: bool, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -115,7 +104,6 @@ pub fn capsule_art(first: bool, cx: &App) -> Div {
         .bg(rgb(colors.project_cover))
 }
 
-/// Builds the capsule's next step, which expands into the review.
 pub fn capsule_next(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     crate::primary_button(id, disabled, cx)
         .h(NEXT_HEIGHT)
@@ -126,7 +114,6 @@ pub fn capsule_next(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
         .font_weight(FontWeight::BOLD)
 }
 
-/// Builds the pending list that unfolds above the capsule.
 pub fn selection_sheet(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     v_flex()

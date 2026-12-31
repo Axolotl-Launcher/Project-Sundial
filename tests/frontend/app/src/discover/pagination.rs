@@ -137,7 +137,6 @@ fn page_three_shows_the_last_page_for_every_source_before_it_is_loaded() -> gpui
             populate(view, cx);
             let pages = search_pages(view);
             pages.discard_after(3);
-            // The cursor has consumed 48 entries out of 368 after three full pages.
             let page = pages.loaded.get_mut(&3).unwrap();
             page.offset = 48;
             page.total = 368;
@@ -222,7 +221,6 @@ fn assert_disabled(window: &mut VisualTestContext, id: &'static str) {
             .find(|node| node.path().contains(&id))
             .expect("page control");
         assert_eq!(button.disabled(), Some(true));
-        // A short result page should still leave the controls at the window edge.
         let inset = window.viewport_size().height - button.bounds().center().y;
         assert!((px(26.)..=px(28.)).contains(&inset), "{inset:?}");
     });

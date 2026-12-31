@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Grid view cards: an instance card with a body and footer band, and
-//! the card that starts a new instance. The caller fills the slots and owns
-//! every interaction.
-
 use gpui_kit::component::button::ButtonCustomVariant;
 
 use crate::{
@@ -36,7 +32,6 @@ const GALLERY_GAP: crate::Pixels = px(8.);
 const FAVORITE_SIZE: crate::Pixels = px(30.);
 const FAVORITE_RADIUS: crate::Pixels = px(9.);
 const FAVORITE_ICON: crate::Pixels = px(15.);
-/// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
 struct CardColors {
@@ -64,7 +59,6 @@ fn card_colors(palette: Palette) -> &'static CardColors {
     }
 }
 
-/// Builds an instance card with a distinct fill and outline when selected.
 pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
     let palette = Palette::current(cx);
     let rows = palette.list_colors();
@@ -85,7 +79,6 @@ pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stat
         .bg(rgb(fill))
 }
 
-/// Builds the card body that holds the art, title and metadata.
 pub fn card_body() -> Div {
     v_flex()
         .w_full()
@@ -95,7 +88,6 @@ pub fn card_body() -> Div {
         .pb(BODY_BOTTOM)
 }
 
-/// Builds the recessed well for a card's instance art.
 pub fn card_art(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
@@ -108,7 +100,6 @@ pub fn card_art(cx: &App) -> Div {
         .bg(rgb(colors.menu_picker_well))
 }
 
-/// Builds the footer band whose actions align to the card's end.
 pub fn card_footer(cx: &App) -> Div {
     let palette = Palette::current(cx);
     h_flex()
@@ -123,7 +114,6 @@ pub fn card_footer(cx: &App) -> Div {
         .bg(rgba(card_colors(palette).footer))
 }
 
-/// Builds a gallery card's cover; the caller adds the image and the overlays.
 pub fn gallery_cover(cx: &App) -> Div {
     div()
         .relative()
@@ -134,7 +124,6 @@ pub fn gallery_cover(cx: &App) -> Div {
         .bg(rgb(Palette::current(cx).colors().menu_picker_well))
 }
 
-/// Builds the translucent instance badge at the cover's bottom start corner.
 pub fn gallery_badge(cx: &App) -> Div {
     h_flex()
         .absolute()
@@ -147,7 +136,6 @@ pub fn gallery_badge(cx: &App) -> Div {
         .bg(rgba(card_colors(Palette::current(cx)).badge))
 }
 
-/// Builds the translucent favorite action at the cover's top end corner.
 pub fn gallery_favorite(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -174,7 +162,6 @@ pub fn gallery_favorite(
         .tooltip(label)
 }
 
-/// Builds a gallery card's body under the cover.
 pub fn gallery_body() -> Div {
     v_flex()
         .w_full()
@@ -184,7 +171,6 @@ pub fn gallery_body() -> Div {
         .pb(GALLERY_BOTTOM)
 }
 
-/// Builds a card's loader item: the loader mark when one is drawn, then its name.
 pub fn card_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
     let mark =
         crate::LoaderMark::for_kind(kind).map(|mark| crate::loader_mark(mark, LOADER_MARK, cx));
@@ -202,7 +188,6 @@ pub fn card_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
         )
 }
 
-/// Builds the card that starts a new instance; the caller attaches the action.
 pub fn new_instance_card(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

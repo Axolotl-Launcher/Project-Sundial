@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Assembles the artifact set. One file per artifact, because each answers a
-# different question: which glibc, which layout, which packaging step.
 
 {
   craneLib,

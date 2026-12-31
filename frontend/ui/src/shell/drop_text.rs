@@ -2,18 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::Window;
+use std::sync::OnceLock;
 
-#[cfg(target_os = "linux")]
-pub fn drop_window(window: &Window) -> Option<u32> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
-        RawWindowHandle::Xcb(handle) => Some(handle.window.get()),
-        RawWindowHandle::Xlib(handle) => u32::try_from(handle.window).ok(),
-        _ => None,
-    }
+pub type DropRead = Box<dyn FnOnce() -> Option<String> + Send>;
+type DropReader = fn(&Window) -> Option<DropRead>;
+
+static READER: OnceLock<DropReader> = OnceLock::new();
+
+pub fn install_drop_reader(reader: DropReader) {
+    READER.get_or_init(|| reader);
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn drop_window(_: &Window) -> Option<u32> {
-    None
+pub fn drop_reader(window: &Window) -> Option<DropRead> {
+    READER.get()?(window)
 }

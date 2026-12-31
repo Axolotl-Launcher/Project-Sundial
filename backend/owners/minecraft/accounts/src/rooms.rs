@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Restricted operations for one temporary SakuraFrp tunnel. No arbitrary URLs or token export.
 use crate::external::{ConnectionId, Failure, Provider};
 use axlauncher_network::{DnsResolution, auth::AuthHttp, minecraft_status::rooms::valid_hostname};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request, Response};
@@ -15,15 +14,10 @@ mod journal;
 pub use host::Forward;
 use journal::Intent;
 
-/// Timeout for account room requests.
 const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(5);
-/// Endpoint for room service user information.
 const USER_INFO_URL: &str = "https://api.natfrp.com/v4/user/info";
-/// Endpoint listing room service nodes.
 const NODES_URL: &str = "https://api.natfrp.com/v4/nodes";
-/// Endpoint listing room service tunnels.
 const TUNNELS_URL: &str = "https://api.natfrp.com/v4/tunnels";
-/// Endpoint for deleting a room service tunnel.
 const TUNNEL_DELETE_URL: &str = "https://api.natfrp.com/v4/tunnel/delete";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +94,6 @@ struct Tunnel {
     status: u32,
 }
 
-/// Held from the final identity check through child termination and remote reconciliation.
 pub struct Access<N = AuthHttp> {
     lease: Lease,
     user: String,

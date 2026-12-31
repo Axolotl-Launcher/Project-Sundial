@@ -27,7 +27,6 @@ impl Drop for TempDir {
     }
 }
 
-/// Writes a real zip archive holding `files`.
 fn write_jar(path: &Path, files: &[(&str, &[u8])]) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("parent");

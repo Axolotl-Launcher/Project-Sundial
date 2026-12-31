@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Start with a small set of disjoint ranges, then spend more slots when they can help.
-
 use super::{
     Profile,
     schedule::Schedule,
@@ -14,9 +12,7 @@ use axlauncher_network_spi::{ByteRange, Network};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// Quiet time before the range ramp settles.
 const SETTLE_TIME: std::time::Duration = Duration::from_secs(3);
-/// Minimum delay before the next ramp probe.
 const PROBE_MIN_DELAY: std::time::Duration = Duration::from_secs(1);
 
 pub(crate) const INITIAL: usize = 8;
@@ -111,7 +107,6 @@ impl Ramp {
         now: Instant,
         capped: Option<usize>,
     ) -> usize {
-        // Do not mistake an explicit bandwidth limit for per-connection shaping.
         if capped.is_some() && self.next.is_some() {
             self.reset_sample(work.unwritten() + segments.unwritten(), now);
         }
@@ -148,7 +143,6 @@ impl Ramp {
             work.combine_fresh(INITIAL);
             return self.width;
         }
-        // Probe before expanding when the signal is late and ambiguous.
         let uncertain = elapsed >= SAMPLE * 6 && steady && (MIB..2. * MIB).contains(&rate);
         if uncertain || elapsed >= SETTLE_TIME && !(steady && rate < MIB) {
             return self.probe_slow_path(now, rate, steady);
@@ -167,7 +161,6 @@ impl Ramp {
     }
 
     pub(super) fn completed(&mut self) {
-        // The sample is meaningful only while the original group is intact.
         if self.opening.take().is_some() {
             self.next = None;
         }
@@ -195,8 +188,6 @@ impl Ramp {
         self.next = Some(now + SAMPLE);
     }
 
-    // Start after the first body sample so handshakes and a burst following
-    // a quiet period do not distort the rate used to judge the next step.
     fn sustained_rate(&self, elapsed: Duration) -> Option<f64> {
         let (startup, left) = self.startup?;
         let interval = elapsed - startup;
@@ -212,11 +203,7 @@ impl Ramp {
     }
 
     fn expand(&mut self, work: &mut Schedule, rate: f64, steady: bool, now: Instant) {
-        // With little work left, reusing warm connections can save a whole
-        // round of handshakes. Slow starts make that especially important.
         let (startup, _) = self.startup.unwrap_or_default();
-        // Similar progress across slow connections indicates a per-stream cap.
-        // In that case a new stream can pay for itself even on a shorter file.
         let capped = steady && rate <= 4. * MIB;
         let (rounds, trial) = if capped { (5., 32) } else { (8., TRIAL) };
         let reuse = if startup >= SAMPLE * 3 { INITIAL } else { 12 };
@@ -235,7 +222,6 @@ impl Ramp {
         (startup * 2).max(PROBE_MIN_DELAY)
     }
 
-    // Compare committed bytes over the probe interval, including setup cost.
     fn probe(&mut self, now: Instant, rate: f64, delay: Duration, trial: usize) {
         self.width = self.max.min(trial);
         self.baseline = Some(rate);
@@ -243,8 +229,6 @@ impl Ramp {
     }
 
     fn finish_probe(&mut self, work: &mut Schedule, now: Instant, rate: f64, prior: f64) -> usize {
-        // A successful 16-stream probe can still sit just below the server's
-        // throttle threshold. Give a rejection at 32 time to reach us.
         if rate > prior * 1.25 && self.width * 2 < self.max {
             self.probe(now, rate, self.probe_delay(), self.width * 2);
         } else if rate > prior * 1.25 {

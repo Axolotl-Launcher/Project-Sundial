@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cargo metadata exposes the original package name even for renamed, optional
-//! and target-specific dependencies that are inactive on the test host.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -227,6 +224,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
 fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
     match dependency {
         "axlauncher_event" => None,
+        "raw-window-handle" => Some(&["axlauncher_platform_linux"]),
         "x11rb" => Some(&["axlauncher_game_window"]),
         "listeners" => Some(&["axlauncher_launch"]),
         "if-addrs" => Some(&["axlauncher_network"]),
@@ -243,6 +241,18 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
 fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool {
     if name == "axlauncher_attributes" {
         return owner != "axlauncher_attributes";
+    }
+    if name == "axlauncher_lab_minecraft" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
+        );
+    }
+    if name == "axlauncher_mode" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_state" | "axlauncher_ui" | "axlauncher_frontend"
+        );
     }
     if name == "axlauncher_event" {
         return matches!(
@@ -298,6 +308,19 @@ fn production_dependencies_respect_crate_boundaries() {
                 "{} -> {} crosses a resource boundary. See .agents/docs/crates.md",
                 package.name, dependency.name
             );
+        }
+    }
+}
+
+#[test]
+fn native_drop_dependencies_are_not_available_to_ui_or_feature_crates() {
+    for (dependency, owner) in [
+        ("raw-window-handle", "axlauncher_platform_linux"),
+        ("x11rb", "axlauncher_game_window"),
+    ] {
+        assert!(dependency_allowed(owner, dependency, None));
+        for caller in ["axlauncher_ui", "axlauncher_frontend", "axlauncher_core"] {
+            assert!(!dependency_allowed(caller, dependency, None));
         }
     }
 }

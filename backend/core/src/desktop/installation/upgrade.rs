@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop workflow for safely upgrading a complete instance.
-
 use std::{path::PathBuf, time::Instant};
 
 use axlauncher_domain::{is_version_id, is_visible_instance_name};
@@ -26,7 +24,6 @@ use crate::desktop::{
 
 use super::{InstallRequest, InstallTarget};
 
-/// The preview owns the target and selections that will be applied.
 #[derive(Clone)]
 pub struct InstanceUpgradePlan {
     source: ContentInstance,
@@ -77,7 +74,6 @@ impl InstanceUpgradePlan {
         self.catalog_incomplete
     }
 
-    /// Recalculates the cached dependency decisions after an explicit override.
     pub fn set_keep_unverified(&mut self, path: &str, keep: bool) {
         let started = Instant::now();
         if override_upgrade_blocker(&mut self.mods, path, keep) {
@@ -103,7 +99,6 @@ pub enum InstanceUpgradeMode {
     InPlace { backup_name: String },
 }
 
-/// Binds the instance upgrade to the profile root and its desktop event scope.
 #[derive(Clone)]
 pub struct DesktopInstanceUpgrade {
     data: DataDir,
@@ -121,7 +116,6 @@ impl DesktopInstanceUpgrade {
         }
     }
 
-    /// Native versions can be upgraded into a separate workspace profile.
     pub fn source_game(instance: &Instance) -> Option<GameSelection> {
         if let Some(game) = instance.native_game() {
             return profile_game(game.minecraft(), game.loader()).map(Into::into);
@@ -130,7 +124,6 @@ impl DesktopInstanceUpgrade {
         (!game.is_runtime_isolated()).then(|| game.clone().into())
     }
 
-    /// Looks up mod compatibility without modifying the instance files.
     pub fn preview_upgrade(
         &self,
         source: ContentInstance,
@@ -161,7 +154,6 @@ impl DesktopInstanceUpgrade {
         })
     }
 
-    /// Publishes the prepared upgrade only after its files and shared game are ready.
     pub fn upgrade(
         &self,
         plan: &InstanceUpgradePlan,

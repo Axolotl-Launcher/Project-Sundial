@@ -3,6 +3,7 @@
 
 use super::{GameWindow, WindowProbe, game_class};
 use std::io;
+use std::mem::align_of;
 use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
@@ -40,12 +41,20 @@ pub(super) fn visible_windows(pids: &[u32]) -> io::Result<WindowProbe> {
     reason = "The callback context is the exclusive live Enumeration passed synchronously by visible_windows."
 )]
 extern "system" fn collect(window: HWND, parameter: LPARAM) -> i32 {
-    let enumeration = unsafe { &mut *(parameter as *mut Enumeration<'_>) };
+    let context = parameter as *mut Enumeration<'_>;
+    if context.is_null() || !(context as usize).is_multiple_of(align_of::<Enumeration<'_>>()) {
+        return 0;
+    }
+    let enumeration = unsafe { &mut *context };
     if let Some(window) = describe(window, enumeration.pids) {
         enumeration.windows.push(window);
     }
     1
 }
+
+#[cfg(all(test, windows))]
+#[path = "../../../../tests/backend/owners/game_window/src/windows.rs"]
+mod tests;
 
 #[allow(
     unsafe_code,

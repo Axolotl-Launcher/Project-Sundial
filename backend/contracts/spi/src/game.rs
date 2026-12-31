@@ -5,7 +5,6 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, atomic::AtomicBool};
 
-/// Supervises a prepared game until its classified exit.
 pub trait Launcher {
     fn launch(&self, launch: GameLaunch<'_>) -> impl Future<Output = Result<GameRun, LaunchError>>;
 }
@@ -28,7 +27,6 @@ impl GameLaunch<'_> {
     }
 }
 
-/// Receives lifecycle notifications from the supervising process.
 pub type GameObserver = dyn Fn(GameSignal) + Send + Sync;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +39,6 @@ pub enum GameSignal {
     SlowStart,
 }
 
-/// Shared stop intent survives the asynchronous launch handoff.
 pub type StopSignal = Arc<AtomicBool>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,10 +104,7 @@ pub struct RunArtifacts {
 pub struct LaunchCommand {
     pub program: String,
     pub args: Vec<String>,
-    /// The directory the game's working files are resolved against.
     pub working_directory: PathBuf,
-    /// Variables added to, or removed from, the inherited environment. A `None`
-    /// value removes the name.
     pub environment: Vec<(String, Option<String>)>,
 }
 
@@ -125,14 +119,10 @@ impl std::fmt::Debug for LaunchCommand {
     }
 }
 
-/// Why a launch did not reach a successful exit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchError {
-    /// The user canceled before the game process was created.
     Canceled,
-    /// The program could not be started, with the reason the platform gave.
     NotFound(String),
-    /// The process ran, but its console output could not be fully captured.
     ConsoleOutput(String),
 }
 

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The frontend's scheduler role instance over GPUI's foreground executor.
-
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{App, AsyncWindowContext, Context, WeakEntity, Window};
 use futures::task::SpawnError;
@@ -19,7 +17,6 @@ impl futures::task::LocalSpawn for ForegroundSpawner {
     }
 }
 
-/// Builds the frontend role instance for this application.
 pub(crate) fn ui_scheduler(cx: &App) -> FrontendScheduler {
     FrontendScheduler::new(ForegroundSpawner(cx.foreground_executor().clone()))
 }

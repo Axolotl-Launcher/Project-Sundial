@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop file manager and recycle bin integration.
-
 use std::path::Path;
 use std::{fs, io};
 
@@ -12,24 +10,20 @@ use axlauncher_storage_layout::portable::is_reparse_point;
 #[cfg(target_os = "macos")]
 mod macos;
 
-/// How the directory was removed from its original location.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderRemoval {
     Recycled,
     PermanentlyDeleted,
 }
 
-/// Opens a directory with the desktop's file manager.
 pub fn open_folder(directory: &Path) -> io::Result<()> {
     open::that(directory)
 }
 
-/// Moves a directory to the recycle bin, or removes it if recycling is unsupported.
 pub fn remove_folder(directory: &Path) -> io::Result<FolderRemoval> {
     finish_removal(directory, recycle(directory, true))
 }
 
-/// Recycles a directory without falling back to permanent deletion.
 pub fn recycle_folder(path: &Path) -> io::Result<()> {
     if !is_real_directory(&path.symlink_metadata()?) {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -37,7 +31,6 @@ pub fn recycle_folder(path: &Path) -> io::Result<()> {
     recycle(path, true)
 }
 
-/// Moves a regular file to the recycle bin if the platform supports it.
 pub fn recycle_file(path: &Path) -> io::Result<()> {
     recycle_regular_file(path, |path| recycle(path, false))
 }
@@ -71,12 +64,10 @@ fn recycle_regular_file(
     recycle(path)
 }
 
-/// Permanently unlinks a single file.
 pub fn remove_file_permanently(path: &Path) -> io::Result<()> {
     fs::remove_file(path).map_err(classify_file_removal)
 }
 
-/// Renames a file within its filesystem, preserving any occupied destination.
 pub fn move_file(source: &Path, destination: &Path) -> io::Result<()> {
     super::instance_folders::rename_noreplace(source, destination).map_err(classify_file_removal)
 }
@@ -160,7 +151,6 @@ fn recycle_unavailable(error: &trash::Error, directory: &Path) -> bool {
                         | io::ErrorKind::Unsupported
                 )
         }
-        // The Freedesktop backend has no separate error variant for a missing data home.
         trash::Error::Unknown { description } => {
             description == "Neither the XDG_DATA_HOME nor the HOME environment variable was found"
         }

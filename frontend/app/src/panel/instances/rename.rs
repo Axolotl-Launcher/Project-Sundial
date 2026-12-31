@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Coordinates instance rename jobs with the rest of the panel.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

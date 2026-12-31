@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Preparation of the pinned authlib-injector required for third-party play.
-
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -15,7 +13,6 @@ const SHA256: &str = "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d
 const SHA1: &str = "0e0e66d8a4f91a26f33b9c09f5cdffce4a11f0b8";
 const SIZE: u64 = 349_681;
 
-/// A verified Java agent in the shared game directory.
 pub async fn prepare(downloader: &impl FileDownloader, data: &DataDir) -> Result<PathBuf, String> {
     let path =
         std::path::absolute(data.path(DataPath::AuthAgent)).map_err(|error| error.to_string())?;

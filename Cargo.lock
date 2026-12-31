@@ -850,6 +850,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]
@@ -902,12 +903,14 @@ dependencies = [
  "axlauncher_install_runtime",
  "axlauncher_instance_content",
  "axlauncher_java_discovery",
+ "axlauncher_lab_minecraft",
  "axlauncher_launch",
  "axlauncher_loader",
  "axlauncher_log_share",
  "axlauncher_mc_version",
  "axlauncher_minecraft_instances",
  "axlauncher_mod_metadata",
+ "axlauncher_mode",
  "axlauncher_modpack",
  "axlauncher_multiplayer",
  "axlauncher_network",
@@ -1011,6 +1014,7 @@ dependencies = [
  "axlauncher_i18n",
  "axlauncher_lab",
  "axlauncher_launch",
+ "axlauncher_mode",
  "axlauncher_render",
  "axlauncher_scheduler",
  "axlauncher_state",
@@ -1150,6 +1154,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
+ "axlauncher_lab_minecraft",
  "axlauncher_render",
  "axlauncher_storage",
  "axlauncher_ui",
@@ -1157,11 +1162,23 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
- "serde",
  "serde_json",
  "tempfile",
  "tracing",
  "xz2",
+]
+
+[[package]]
+name = "axlauncher_lab_minecraft"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
 ]
 
 [[package]]
@@ -1272,6 +1289,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_mode"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "axlauncher_modpack"
 version = "0.1.0"
 dependencies = [
@@ -1369,6 +1393,7 @@ name = "axlauncher_platform_linux"
 version = "0.1.0"
 dependencies = [
  "axlauncher_host",
+ "raw-window-handle",
 ]
 
 [[package]]
@@ -1493,6 +1518,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
+ "axlauncher_mode",
  "axlauncher_storage",
  "dunce",
  "serde",
@@ -1508,6 +1534,7 @@ version = "0.1.0"
 dependencies = [
  "atomicwrites",
  "axlauncher_attributes",
+ "axlauncher_lab_minecraft",
  "axlauncher_spi",
  "axlauncher_storage_layout",
  "block2 0.6.2",
@@ -1553,10 +1580,10 @@ dependencies = [
 name = "axlauncher_ui"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_mode",
  "gpui-component",
  "gpui-kit",
  "image",
- "raw-window-handle",
  "skrifa 0.50.0",
  "tracing",
  "xz2",

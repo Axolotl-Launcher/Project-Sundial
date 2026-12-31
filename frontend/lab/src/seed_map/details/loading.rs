@@ -1,16 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Load a selected structure on demand and restore the visible inspector on return.
-
 use super::{DataRoot, Inspector, Layout, QueryError, Tab, World};
 use axlauncher_core::desktop::seed_map::Renderer;
 use axlauncher_ui::{AppContext, Context};
 use std::sync::Arc;
 
 impl Inspector {
-    /// Keep the user's room, camera and filters across sidebar navigation.
-    /// The decoded layout and its GPU image belong only to a visible map.
     pub(in crate::seed_map) fn suspend(&mut self, cx: &mut Context<'_, Self>) {
         self.loading = None;
         self.rendering = None;
@@ -59,7 +55,6 @@ impl Inspector {
         };
         let restoring = std::mem::take(&mut self.restoring);
         if restoring {
-            // The same marker and world produce the same part and container IDs.
             self.layout = Some(Arc::new(layout));
         } else {
             self.install_layout(layout, cx);

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The steps of the add-account dialog: sign-in methods and their forms.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div,
@@ -15,7 +13,6 @@ use crate::i18n::tr;
 use super::login::{Method, Stage};
 use super::{AccountAction, AccountsPanel};
 
-/// What the add-account dialog is showing.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::panel) enum DialogStep {
     Methods,
@@ -36,7 +33,6 @@ impl DialogStep {
 }
 
 impl AccountsPanel {
-    /// The dialog's current step, or none while no sign-in surface is open.
     pub(in crate::panel) fn dialog_step(&self) -> Option<DialogStep> {
         if self.add_offline {
             Some(DialogStep::Offline)
@@ -317,7 +313,6 @@ pub(super) fn microsoft_mark() -> Div {
         .child(row([0x00a4ef, 0xffb900]))
 }
 
-/// A sign-in method tile: an icon well above its name.
 struct MethodTile {
     button: Button,
     art: AnyElement,

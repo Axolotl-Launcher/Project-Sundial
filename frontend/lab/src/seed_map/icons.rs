@@ -86,19 +86,13 @@ const SOURCES: &[(Feature, &[u8])] = &[
     (Feature::Spawn, include_bytes!("icons/spawn_point.webp")),
 ];
 
-/// Biome artwork is shown at 22 logical pixels; this keeps it sharp at 2x density.
 const BIOME_ART_SIDE: u32 = 48;
-/// POI art is normalised to the largest drawn size (42 px) at 2x density.
 const POI_SIDE: u32 = 84;
-/// Room around the icon for the baked drop shadow, on each side.
 const SHADOW_PAD: u32 = 24;
-/// How much larger the painted image is than the nominal icon side.
 pub(super) const SHADOW_FRAME: f32 = (POI_SIDE + 2 * SHADOW_PAD) as f32 / POI_SIDE as f32;
-/// Canvas shadow: 5 px blur (sigma 2.5), 2 px down, black at 48%, scaled to 3x art.
 const SHADOW_SIGMA: f32 = 7.5;
 const SHADOW_DROP: u32 = 6;
 const SHADOW_ALPHA: f32 = 0.48;
-/// Completed structures are drawn at this opacity.
 const COMPLETED_ALPHA: f32 = 0.48;
 
 struct Art {
@@ -114,7 +108,6 @@ pub(super) struct Icons {
 }
 
 impl Icons {
-    /// Map icons only; biome art loads separately so markers never wait for it.
     pub fn load(&mut self) -> Result<(), image::ImageError> {
         if self.poi.len() == SOURCES.len() + 2 {
             return Ok(());
@@ -152,12 +145,10 @@ impl Icons {
         exact.or_else(|| self.poi.get(&(marker.kind, None)))
     }
 
-    /// The plain artwork for toolbars and lists.
     pub fn get(&self, marker: Marker) -> Option<Arc<RenderImage>> {
         self.art(marker).map(|art| art.plain.clone())
     }
 
-    /// Map artwork with its drop shadow, faded when the structure is completed.
     pub fn poi(&self, marker: Marker, completed: bool) -> Option<Arc<RenderImage>> {
         let art = self.art(marker)?;
         Some(if completed {
@@ -186,7 +177,6 @@ pub(super) fn render_image(mut img: RgbaImage) -> Arc<RenderImage> {
     Arc::new(RenderImage::new(vec![Frame::new(img)]))
 }
 
-/// Biome art ships at its display size, so the resize only runs for larger sources.
 fn decode_scaled(bytes: &[u8], side: u32) -> image::ImageResult<Arc<RenderImage>> {
     let source = image::load_from_memory(bytes)?;
     if source.width() == side && source.height() == side {
@@ -199,7 +189,6 @@ fn decode_scaled(bytes: &[u8], side: u32) -> image::ImageResult<Arc<RenderImage>
     ))
 }
 
-/// Composites the icon over a blurred, offset copy of its alpha like a canvas shadow.
 fn with_shadow(icon: &RgbaImage) -> RgbaImage {
     let side = icon.width() + 2 * SHADOW_PAD;
     let mut shadow = RgbaImage::new(side, side);
@@ -221,7 +210,6 @@ fn with_shadow(icon: &RgbaImage) -> RgbaImage {
     frame
 }
 
-/// Plain, shadowed and faded variants of one POI artwork.
 fn poi_art(bytes: &[u8]) -> image::ImageResult<Art> {
     let source = image::load_from_memory(bytes)?;
     let fitted = source

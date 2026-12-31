@@ -50,7 +50,7 @@ impl Render for Workshop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.confirm_discard(window, cx);
         self.schedule(window, cx);
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let mut page = v_flex()
             .id("workshop")
             .size_full()

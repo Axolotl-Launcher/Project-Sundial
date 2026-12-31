@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Enforces the desktop lifecycle registry in config/lifecycle.toml against the
-// source tree: owners, modules, events, hooks, deadlines, status, and known
-// unbounded wait points.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -318,7 +315,6 @@ function checkExclusion(
   }
 }
 
-/// Runs the whole check against a repository checkout.
 export function checkRepository(root: string): RepositoryReport {
   const text = readFileSync(join(root, REGISTRY_PATH), "utf8");
   const { registry, problems } = parseRegistry(text);

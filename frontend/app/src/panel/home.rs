@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home scrolls through three sections: the instance, its information and the news.
-
 use axlauncher_core::desktop::settings::{HomePreferences, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -33,7 +31,6 @@ mod widgets;
 
 pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
 
-/// The page's content inset on either side.
 const INSET: Pixels = px(72.);
 const INSET_COMPACT: Pixels = px(28.);
 const COMPACT_WIDTH: Pixels = px(1000.);
@@ -44,7 +41,6 @@ const TITLE_GUTTER: Pixels = px(16.);
 const TITLE_WIDTH_EM: f32 = 12.;
 const SWITCHER_CELL: Pixels = px(42.);
 
-/// One of Home's three stacked sections, in scrolling order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Section {
     Instance,
@@ -111,7 +107,6 @@ struct WidgetLayout {
     pinned_scroll: axlauncher_ui::ScrollHandle,
 }
 
-/// Quick Play data, page content and scroll position.
 pub(super) struct HomeState {
     news: news::Feed,
     reader: Option<axlauncher_ui::Entity<news::Reader>>,
@@ -145,13 +140,10 @@ impl HomeState {
     }
 }
 
-/// Where the sections sit for the current window size.
 #[derive(Clone, Copy)]
 struct Geometry {
-    /// Height of the page area, which is also the height of the first section.
     page: Pixels,
     inset: Pixels,
-    /// Size of the instance name, which shrinks with the window.
     name: Pixels,
 }
 
@@ -160,8 +152,8 @@ impl Geometry {
         px(if self.inset < INSET { 40. } else { 84. })
     }
 
-    fn section(self, window: &Window) -> (Div, Pixels) {
-        let layout = axlauncher_ui::PageLayout::new(window);
+    fn section(self, window: &Window, cx: &axlauncher_ui::App) -> (Div, Pixels) {
+        let layout = axlauncher_ui::PageLayout::new(window, cx);
         let inset = self.inset.max(SWITCHER_END + SWITCHER_CELL + px(16.));
         let width = layout.content_width() + layout.inset() * 2. - inset * 2.;
         let section = v_flex()
@@ -173,7 +165,7 @@ impl Geometry {
         (section, width)
     }
 
-    fn new(window: &Window) -> Self {
+    fn new(window: &Window, cx: &axlauncher_ui::App) -> Self {
         let size = window.viewport_size();
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
@@ -181,7 +173,7 @@ impl Geometry {
             INSET
         };
         Self {
-            page: (size.height - axlauncher_ui::TITLE_BAR_HEIGHT).max(px(480.)),
+            page: axlauncher_ui::NavigationLayout::current(cx).page_height(window),
             inset,
             name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
         }
@@ -190,14 +182,15 @@ impl Geometry {
 
 impl RootView {
     pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
-        // GPUI applies inherited opacity to each layer, which weakens the cover wash.
         let opacity = page.style().opacity.take().unwrap_or(1.);
         let shade = cx.theme().background.opacity(1. - opacity);
+        let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
         page.child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                .rounded_tl(left)
+                .rounded_tr(right)
                 .bg(shade),
         )
     }
@@ -237,7 +230,6 @@ impl RootView {
         cx.notify();
     }
 
-    /// Lays the three sections out in one scroll area under the pinned bar and switcher.
     pub(super) fn render_home(
         &mut self,
         open: OpenArticle,
@@ -269,7 +261,6 @@ impl RootView {
             .into_any_element()
     }
 
-    /// Section shortcuts stay fixed while the page scrolls.
     fn home_switcher(&self, geometry: Geometry, current: Section, cx: &Context<'_, Self>) -> Div {
         let surfaces = SurfaceLevels::current(cx);
         let mut column = v_flex()
@@ -351,7 +342,6 @@ pub(super) fn dock_button(button: Button) -> Button {
         .content_gap(px(8.))
 }
 
-/// A section's large heading.
 fn section_title(title: &'static str, cx: &axlauncher_ui::App) -> Div {
     div()
         .text_size(px(30.))

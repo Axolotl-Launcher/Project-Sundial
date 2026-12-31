@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launch button state shared by the desktop's instance views.
-
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::Context;
 

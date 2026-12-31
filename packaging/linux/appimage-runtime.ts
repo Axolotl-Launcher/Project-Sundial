@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Fetches the AppImage type-2 runtime with bounded retries and reuses a
-// verified local copy when one is available.
 
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -17,8 +15,6 @@ import { dirname, join } from "node:path";
 
 import type { Architecture } from "./package.ts";
 
-/// Upstream publishes the runtime under a moving tag, so the bytes are pinned,
-/// per architecture.
 const RUNTIMES: Record<Architecture, RuntimeSpec> = {
   x86_64: {
     url: "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
@@ -109,8 +105,6 @@ export function runtimeRequest(architecture: Architecture): RuntimeRequest {
   return { architecture, spec: RUNTIMES[architecture] };
 }
 
-/// GitHub Actions keys the runtime cache by both values, so moving the pin
-/// starts a new cache entry instead of reusing different bytes.
 export function runtimeCacheKey(architecture: Architecture): string {
   return `appimage-runtime-${architecture}-${RUNTIMES[architecture].sha256}`;
 }
@@ -125,9 +119,6 @@ export function runtimeCachePath(
   );
 }
 
-/// Returns the runtime bytes only after the recorded SHA-256 matches. A valid
-/// cache entry avoids the network; a corrupt one is replaced by a verified
-/// download.
 export async function resolveRuntime(
   request: RuntimeRequest,
   options: RuntimeOptions = {},

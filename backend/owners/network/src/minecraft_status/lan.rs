@@ -12,7 +12,6 @@ use std::{
 };
 use tokio::net::UdpSocket;
 
-/// Time a LAN server announcement stays valid.
 const SEEN_TTL: std::time::Duration = Duration::from_secs(5);
 
 #[derive(Clone, PartialEq, Eq)]

@@ -66,7 +66,6 @@ pub(super) async fn open(
     Ok(describe(response).await?)
 }
 
-// CurseForge edge.forgecdn.net answers ranged GETs with HTTP 404 instead of redirecting.
 #[derive(Debug, Clone)]
 pub(super) struct RangeRedirect {
     host: &'static str,
@@ -90,7 +89,6 @@ impl RangeRedirect {
         }
     }
 
-    /// Looks for a redirect on an origin that can answer ranged requests with 404.
     async fn resolve(&self, response: &Response) -> Option<Url> {
         if response.status() != StatusCode::NOT_FOUND
             || response.url().host_str() != Some(self.host)
@@ -243,7 +241,6 @@ async fn download_error(mut response: Response) -> FetchError {
 }
 
 fn is_transient_status(status: StatusCode) -> bool {
-    // Include the CDN status codes used for transient upstream timeouts.
     matches!(
         status,
         StatusCode::REQUEST_TIMEOUT

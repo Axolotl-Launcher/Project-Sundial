@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version comparison and feedback shared across the upgrade steps.
 use super::UpgradeEditor;
 use crate::i18n::tr;
 use axlauncher_core::desktop::data::GameSelection;

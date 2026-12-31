@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Per-player commands shared by the account menu: switch, remove and sign in again.
 use super::{AccountAction, AccountSnapshot, AccountsPanel, login::Method};
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::accounts::{Account, AccountId, AccountKey, Persistence};
@@ -57,7 +56,6 @@ impl AccountsPanel {
         }
     }
 
-    /// Signs a saved online account in again inside the account dialog.
     pub(super) fn reauthenticate(
         &mut self,
         key: AccountKey,
@@ -85,7 +83,6 @@ impl AccountsPanel {
     }
 }
 
-/// The provider line under an account's name, with its saved-session state.
 pub(super) fn account_detail(
     account: &Account,
     persistence: Option<Persistence>,

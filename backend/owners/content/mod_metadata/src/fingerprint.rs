@@ -3,14 +3,12 @@
 
 const MURMUR_MULTIPLIER: u32 = 0x5bd1_e995;
 
-/// CurseForge fingerprints use MurmurHash2 with seed 1 and omit four whitespace bytes.
 pub fn murmurhash2(bytes: &[u8]) -> u32 {
     let mut fingerprint = Fingerprint::new(fingerprint_length(bytes));
     fingerprint.update(bytes);
     fingerprint.finish()
 }
 
-/// The number of bytes in a chunk that contribute to a CurseForge fingerprint.
 pub fn fingerprint_length(bytes: &[u8]) -> u64 {
     fingerprint_bytes(bytes).count() as u64
 }
@@ -22,7 +20,6 @@ fn fingerprint_bytes(bytes: &[u8]) -> impl Iterator<Item = u8> + '_ {
         .filter(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' '))
 }
 
-/// A streaming CurseForge fingerprint seeded with the complete filtered length.
 pub struct Fingerprint {
     hash: u32,
     tail: [u8; 4],
@@ -30,7 +27,6 @@ pub struct Fingerprint {
 }
 
 impl Fingerprint {
-    /// `filtered_length` is the sum of `fingerprint_length` over all input chunks.
     pub fn new(filtered_length: u64) -> Self {
         Self {
             hash: 1 ^ filtered_length as u32,

@@ -15,12 +15,6 @@
     };
   };
 
-  # The public binary cache. `nixConfig` is applied only with
-  # `--accept-flake-config`; CONTRIBUTING.md documents the explicit flags.
-  #
-  # Two caches: `axlmc` keeps release artifacts, and a separate one takes the
-  # rebuildable CI products, because cachix evicts the oldest entries once a
-  # cache exceeds its quota and a burst of build output would push a release out.
   nixConfig = {
     extra-substituters = [
       "https://axlmc-cache.cachix.org"
@@ -51,7 +45,6 @@
             inherit system;
             overlays = [ rust-overlay.overlays.default ];
           };
-          # The legacy build links against the oldest supported glibc.
           pkgsOld = import nixpkgs-old { inherit system; };
           toolchain = pkgs.rust-bin.stable."1.100.0".minimal.override {
             extensions = [
@@ -95,8 +88,6 @@
     {
       packages = lib.genAttrs systems (system: (perSystem system).packages);
       checks = lib.genAttrs systems (system: (perSystem system).checks);
-      # Raw binaries; `newest` is what the wrapper and the AppImage use, `legacy`
-      # only feeds native packaging and is not published to the binary cache.
       __axlbin = lib.genAttrs systems (system: (perSystem system).bin);
       apps = lib.genAttrs systems (system: (perSystem system).apps);
       devShells = lib.genAttrs systems (system: (perSystem system).devShells);

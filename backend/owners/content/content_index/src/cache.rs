@@ -15,21 +15,18 @@ use crate::{ContentPath, Sha1};
 const HEADER: &str = "axlcache\t1\t";
 const RACY_WINDOW_NS: i64 = 2_000_000_000;
 
-/// File metadata used to decide whether a cached hash can be reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileStamp {
     pub size: u64,
     pub mtime_ns: i64,
 }
 
-/// A file on disk whose hash can be computed separately from its inventory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheRow {
     pub stamp: FileStamp,
     pub sha1: Option<Sha1>,
 }
 
-/// The last persisted per-instance inventory.
 #[derive(Debug, Default)]
 pub struct Cache {
     written_at: i64,
@@ -37,7 +34,6 @@ pub struct Cache {
 }
 
 impl Cache {
-    /// A missing file or unrecognized header describes an empty inventory.
     pub fn read(path: &Path) -> io::Result<Self> {
         let file = match open_cache(path) {
             Ok(file) => file,
@@ -60,11 +56,6 @@ impl Cache {
             && self.written_at.saturating_sub(stamp.mtime_ns) < RACY_WINDOW_NS
     }
 
-    /// Moves one row to a renamed path, keeping its stamp and hash.
-    ///
-    /// A rename keeps size and modification time, so the row still describes
-    /// the file. Keeping the original write time keeps racy rows racy.
-    /// The caller holds the profile writer lock and checks the instance identity.
     pub fn save_renamed(
         &self,
         path: &Path,
@@ -79,8 +70,6 @@ impl Cache {
         self.save(path, &rows, self.written_at, false)
     }
 
-    /// An unchanged inventory needs a write only after a racy hash was verified.
-    /// The caller holds the profile writer lock and checks the instance identity.
     pub fn save(
         &self,
         path: &Path,

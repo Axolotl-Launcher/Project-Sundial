@@ -38,12 +38,10 @@ pub use axlauncher_instance_content::plan::{
     PlanNote, PlanNoteKind, Suggestion, Unresolved, UnresolvedReason,
 };
 
-/// Timeout for content plan queries.
 const PLAN_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(120);
 
 const PLAN_QUERY: CallbackOptions = CallbackOptions::new("content-plan", 0, PLAN_QUERY_TIMEOUT);
 
-/// A reviewed plan bound to the instance and target used for dependency resolution.
 #[derive(Clone)]
 pub struct ContentPlan(Arc<Plan>);
 
@@ -116,10 +114,10 @@ impl ContentPlan {
     pub fn notes(&self) -> &[PlanNote] {
         &self.0.resolved.notes
     }
+    // no-trace: pure projection over planned byte counts
     pub fn total_bytes(&self) -> u64 {
         self.0.resolved.total_bytes
     }
-    /// The download size of the file planned for `project`, when it is downloaded.
     pub fn install_bytes(&self, project: &ProjectRef) -> Option<u64> {
         self.downloads()
             .iter()
@@ -154,7 +152,6 @@ impl From<SchedulerError> for ContentError {
 }
 
 impl DesktopContent {
-    /// Resolves a cart against the current instance and cancels pending catalog work when dropped.
     pub async fn plan(
         &self,
         instance: &ContentInstance,

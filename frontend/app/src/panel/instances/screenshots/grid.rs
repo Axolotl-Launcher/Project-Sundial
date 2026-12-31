@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Section headers and thumbnail rows share a single virtual scroll surface.
 use super::{
     Screenshots,
     card::{HEIGHT_RATIO, HOVER_GROWTH},

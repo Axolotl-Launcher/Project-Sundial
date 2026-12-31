@@ -16,7 +16,6 @@ mod cards;
 mod cart;
 mod content;
 
-/// Retained editors, selections and toggles for the list examples.
 pub(super) struct ListPreview {
     library_search: Entity<InputState>,
     content_search: Entity<InputState>,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared geometry for the launcher's top-level pages.
-
 use crate::prelude::*;
 use crate::{ActiveTheme, App, Div, FontWeight, Pixels, Window, div, h_flex, px, tokens, v_flex};
 use crate::{DesignIcon, Icon, IntoElement, SurfaceLevels, motion, percentage};
@@ -13,7 +11,24 @@ const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
-/// One reversible spring drives both the chevron and the measured group height.
+pub fn settings_reveal(
+    key: &'static str,
+    visible: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<impl FnOnce(Div) -> MotionReveal + use<>> {
+    let progress = transition(
+        (key, "visibility"),
+        if visible { 1_f32 } else { 0. },
+        Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
+        window,
+        cx,
+    );
+    (progress > 0.).then_some(move |row: Div| {
+        MotionReveal::new(key, progress, row.opacity(progress).into_any_element())
+    })
+}
+
 pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
     expanded: bool,
@@ -46,9 +61,9 @@ pub fn settings_disclosure<V, T: IntoElement>(
 #[derive(Clone, Copy)]
 pub struct PageLayout {
     width: Pixels,
+    sidebar: Pixels,
 }
 
-/// Slide each settings section in the direction of the selected category.
 pub fn settings_transition(
     layout: PageLayout,
     titles: impl Iterator<Item = (DesignIcon, &'static str)>,
@@ -88,7 +103,16 @@ pub fn settings_transition(
 
 impl PageLayout {
     fn moving_title(self, icon: DesignIcon, title: &'static str, offset: f32, cx: &App) -> Div {
-        let blur = offset.abs();
+        let blur = if crate::mode::expensive_effects_enabled(cx) {
+            offset.abs()
+        } else {
+            0.
+        };
+        let glyph = (self.content_width() >= tokens::SETTINGS_ICON_MIN_WIDTH).then(|| {
+            Icon::new(icon)
+                .size_6()
+                .text_color(SurfaceLevels::current(cx).accent_text)
+        });
         let layer = |dy: f32, alpha: f32| {
             h_flex()
                 .absolute()
@@ -96,18 +120,13 @@ impl PageLayout {
                 .gap_3()
                 .top(px(22.) * offset + px(dy) * blur)
                 .opacity(alpha * (1. - blur))
-                .child(
-                    Icon::new(icon)
-                        .size_6()
-                        .text_color(SurfaceLevels::current(cx).accent_text),
-                )
+                .children(glyph.clone())
                 .child(self.title(title, cx).min_w_0().flex_1())
         };
         let title = div().absolute().inset_0();
         if blur == 0. {
             return title.child(layer(0., 1.));
         }
-        // Fade the outer samples into a single sharp layer as the title settles.
         let spread = (blur * 4.).min(1.) / 64.;
         let samples = [
             (-6., 1.),
@@ -122,9 +141,10 @@ impl PageLayout {
             .child(layer(0., 1. - 44. * spread))
     }
 
-    pub fn new(window: &Window) -> Self {
+    pub fn new(window: &Window, cx: &App) -> Self {
         Self {
             width: window.viewport_size().width,
+            sidebar: crate::NavigationLayout::current(cx).sidebar_width(),
         }
     }
 
@@ -137,7 +157,7 @@ impl PageLayout {
     }
 
     pub fn content_width(self) -> Pixels {
-        self.width - tokens::SIDEBAR_WIDTH - self.inset() * 2.
+        self.width - self.sidebar - self.inset() * 2.
     }
 
     pub fn title(self, title: &'static str, cx: &App) -> Div {
@@ -155,7 +175,6 @@ impl PageLayout {
             .child(title)
     }
 
-    /// Keep the title on the first line even when the controls wrap.
     pub fn header(self, title: &'static str, tools: Div, cx: &App) -> Div {
         let row = h_flex()
             .debug_selector(|| "page-heading".into())
@@ -174,7 +193,6 @@ impl PageLayout {
             .child(row)
     }
 
-    /// Search, filters and ordering stay above the scrolling collection.
     pub fn catalog_header(
         self,
         title: &'static str,
@@ -188,7 +206,6 @@ impl PageLayout {
             .child(order.min_h(tokens::CONTROL_HEIGHT))
     }
 
-    /// Place inside the scroll viewport so the scrollbar stays at the window edge.
     pub fn body(self) -> Div {
         v_flex()
             .debug_selector(|| "page-body".into())

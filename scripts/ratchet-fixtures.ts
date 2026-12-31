@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Temporary repositories used by the ratchet tests.
-//
-// The ratchet reads only tracked files, so every fixture is a real Git
-// repository. Tests can then add, modify or remove files exactly as a
-// contributor would before running the checker.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
@@ -52,7 +47,6 @@ export function writeFixture(
   writeFileSync(path, content);
 }
 
-/// Create a committed fixture repository from `files`.
 export function createRepository(
   files: Readonly<Record<string, string>>,
 ): string {
@@ -70,7 +64,6 @@ export function removeRepository(root: string): void {
   rmSync(root, { recursive: true, force: true });
 }
 
-/// A complete baseline with all keys at zero except the required metadata.
 export function baselineTemplate(): string {
   const lines = [
     COPYRIGHT_HEADER,
@@ -103,7 +96,6 @@ export function baselineTemplate(): string {
   return `${lines.join("\n")}\n`;
 }
 
-/// The smallest file set that every metric can scan.
 export function baseFiles(): Record<string, string> {
   return {
     "Cargo.toml": "[workspace]\n",
@@ -127,7 +119,6 @@ function childEnvironment(
   return environment;
 }
 
-/// Run the ratchet CLI in `root`.
 export function runRatchet(
   root: string,
   args: readonly string[],
@@ -140,7 +131,6 @@ export function runRatchet(
   });
 }
 
-/// Create a repository and tighten the baseline to its actual values.
 export function updatedRepository(
   files: Readonly<Record<string, string>> = {},
 ): string {

@@ -124,8 +124,6 @@ pub(super) fn parse_litematic(
     Ok(session)
 }
 
-/// Strips the two region keys that every export regenerates from the session,
-/// so retaining the original NBT does not duplicate the block array.
 pub(super) fn preserved_litematic_root(mut root: NbtCompound) -> NbtCompound {
     let Ok(regions) = root.compound_mut("Regions") else {
         return root;
@@ -151,7 +149,6 @@ pub(super) struct RegionHeader<'a> {
     volume: usize,
 }
 
-/// The combined volume must fit before the first block stream is expanded.
 pub(super) fn validate_litematic_regions(
     regions: &NbtCompound,
 ) -> Result<Vec<RegionHeader<'_>>, String> {
@@ -230,7 +227,6 @@ fn decode_region(
         size,
         min,
     )?;
-    // BlockStates always starts at the minimum corner, even when Size is negative.
     for block_index in 0..volume {
         if block_index % CHUNK_VOLUME == 0 {
             ensure_not_cancelled(cancellation)?;

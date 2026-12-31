@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The inspector frame: header, tabs and the tab content each tab shows.
-
 use super::{Inspector, Tab};
 use crate::{i18n::tr, seed_map::features};
 use axlauncher_core::desktop::seed_map::Layout;
@@ -91,7 +89,6 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// The model and loot filters stay in view while their lists scroll.
     fn content(
         &self,
         layout: &Layout,

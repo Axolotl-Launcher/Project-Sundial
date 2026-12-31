@@ -4,7 +4,6 @@
 use super::*;
 use axlauncher_core::desktop::seed_map::underground::{STONE, VOLUME_SIDE};
 
-/// Solid stone with one air block at local `(9, 10, 9)`.
 pub(crate) fn pocket() -> Volume {
     let height = 32;
     let mut volume = Volume {

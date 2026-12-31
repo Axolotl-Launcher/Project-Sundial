@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The layer strip above the map: mode switch, name toggle, icon toggles and the checklist.
-
 use super::{Feature, Mode, SeedMap, features};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Dimension, Layers, Marker};
@@ -13,13 +11,10 @@ use axlauncher_ui::{
     square_icon_button, v_flex,
 };
 
-/// The original icon toggle is 2.5rem wide; named toggles grow to 8rem.
 const TOGGLE_SIDE: f32 = 40.;
 const NAMED_TOGGLE: f32 = 128.;
 const TOGGLE_ICON: f32 = 24.;
-/// Layers whose markers are hidden at the current scale render at this opacity.
 const HIDDEN_OPACITY: f32 = 0.68;
-/// The checklist hangs over the map, which paints after the strip.
 const CHECKLIST_LAYER: usize = 1;
 
 impl SeedMap {
@@ -205,7 +200,6 @@ impl SeedMap {
             .into_any_element()
     }
 
-    /// Ore toggles, the End notice and the spawn toggle, as the original ore strip.
     fn ore_options(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let ores = self.available_ores(cx);
         let mut options = Vec::new();

@@ -5,7 +5,6 @@ use super::*;
 
 #[test]
 fn the_reference_width_fits_four_columns_and_narrow_windows_keep_one() {
-    // 1512 × 1050 reference: 1370 px of results between the page insets.
     assert_eq!(grid_columns(px(1370.)), 4);
     assert_eq!(grid_columns(px(1128.)), 4);
     assert_eq!(grid_columns(px(1000.)), 3);
@@ -27,7 +26,6 @@ fn switching_layouts_keeps_the_first_visible_project() {
         first_visible(ResultLayout::List, columns, list, count, false),
         first
     );
-    // Returning to the grid lands on the row that holds the same project.
     let grid = offset_of(ResultLayout::Grid, columns, first, false);
     assert_eq!(
         first_visible(ResultLayout::Grid, columns, grid, count, false),
@@ -37,7 +35,6 @@ fn switching_layouts_keeps_the_first_visible_project() {
         first_visible(ResultLayout::List, columns, px(-40.), count, false),
         0
     );
-    // An offset past the end lands on the last row rather than beyond the results.
     assert_eq!(
         first_visible(ResultLayout::List, columns, px(1.0e6), count, false),
         count - 1

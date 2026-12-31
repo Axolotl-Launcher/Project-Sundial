@@ -61,7 +61,6 @@ impl<'a> Overlay<'a> {
         if self.main.is_none() && self.layers.is_empty() {
             return Ok(());
         }
-        // The chosen replacement is read once after every patch has been applied.
         let base = match self.main {
             Some(main) => {
                 let path = self.work.join("replacement.jar");

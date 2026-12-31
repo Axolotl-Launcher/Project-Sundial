@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public project metadata shared by the preview and project page.
-
 use axlauncher_spi::{curseforge::Mod, modrinth::Project};
 use url::Url;
 

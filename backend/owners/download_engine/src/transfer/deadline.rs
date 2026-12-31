@@ -3,7 +3,6 @@
 
 use super::{Duration, FetchError, Network, Transfer, TransferError};
 
-/// Grace period for sampling transfer headers.
 const SAMPLE_HEADER_GRACE: std::time::Duration = Duration::from_millis(1500);
 
 impl<Net: Network> Transfer<'_, Net> {
@@ -56,8 +55,6 @@ impl<Net: Network> Transfer<'_, Net> {
     }
 }
 
-// The request polls its own send admission. It can publish a health generation
-// while still queued, so arm the timer only once sending is allowed.
 async fn timed<T, E>(
     signal: &crate::watch::Signal,
     request: impl Future<Output = T>,

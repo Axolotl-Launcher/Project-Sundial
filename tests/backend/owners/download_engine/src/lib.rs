@@ -16,9 +16,7 @@ use futures::executor::block_on;
 use crate::retry_tests::paused;
 use crate::test_tempfile as tempfile;
 
-/// SHA-1 of `abc`, as `sha1sum` reports it.
 const ABC_SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
-/// SHA-1 of `axlauncher`, as `sha1sum` reports it.
 const WORD_SHA1: &str = "43ad1705f06e8b0d18583bd70a2f721ae9ec93a8";
 const ABC: &[u8] = b"abc";
 const WORD: &[u8] = b"axlauncher";
@@ -325,7 +323,6 @@ fn download_all_bounds_concurrency() {
     assert!(peak > 1, "requests never overlapped");
 }
 
-/// Answers each URL with a fixed result.
 struct FixedNetwork {
     responses: BTreeMap<String, Result<Vec<u8>, FetchError>>,
 }
@@ -339,7 +336,6 @@ impl Network for FixedNetwork {
     }
 }
 
-/// Holds every request open across several polls and records the peak overlap.
 struct SlowNetwork {
     body: Vec<u8>,
     calls: AtomicUsize,
@@ -371,8 +367,6 @@ impl Network for SlowNetwork {
     }
 }
 
-/// A future that is pending once and ready on the next poll, waking the task
-/// in between.
 struct YieldOnce {
     yielded: bool,
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Filesystem and cache primitives.
-
 #[cfg(test)]
 #[path = "../../../../tests/support/marked_child.rs"]
 mod marked_child;
@@ -20,6 +18,9 @@ pub use atomic_file::partial::{
     PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
 };
 pub use fonts::cached_fonts;
+#[path = "atomic_file/lab_minecraft.rs"]
+mod lab_minecraft;
+pub use lab_minecraft::{LabMinecraft, cached_lab_minecraft};
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod account_paths;
@@ -54,9 +55,38 @@ pub use relocation::{
 };
 pub use workspace_use::{WorkspaceAccess, lock_workspace};
 
-/// Opens an existing file for sequential verification.
 pub fn open_for_read(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
+}
+
+// no-trace: streaming verification runs inside the caller's drop inspection or staging span.
+pub fn copy_selected_bytes(
+    source: impl io::Read,
+    mut output: impl io::Write,
+    size: u64,
+    cancelled: impl Fn() -> bool,
+) -> io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::BufRead;
+    let mut input = io::BufReader::new(source.take(size));
+    let mut digest = Sha256::new();
+    while input.get_ref().limit() > 0 {
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let bytes = match input.fill_buf() {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if bytes.is_empty() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        output.write_all(bytes)?;
+        digest.update(bytes);
+        let count = bytes.len();
+        input.consume(count);
+    }
+    Ok(digest.finalize().into())
 }
 
 // no-trace: the drop inspection and staging spans cover file opens without recording paths.
@@ -69,12 +99,10 @@ pub fn open_selected_file(path: &Path) -> io::Result<fs::File> {
     Ok(file)
 }
 
-/// Lists the names already taken in a destination folder, including directories and links.
 pub fn folder_entry_names(folder: &Path) -> io::Result<impl Iterator<Item = io::Result<OsString>>> {
     Ok(fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.file_name())))
 }
 
-/// Removes a disposable SQLite database and its journal files if present.
 pub fn remove_database_files(path: &Path) -> io::Result<()> {
     for suffix in ["-wal", "-shm", "-journal", ""] {
         let mut file = path.as_os_str().to_owned();
@@ -89,7 +117,6 @@ pub fn remove_database_files(path: &Path) -> io::Result<()> {
 }
 
 mod console_log;
-/// A platform directory a caller-owned save dialog can start from.
 pub fn user_directory() -> io::Result<PathBuf> {
     let directory = dirs::download_dir()
         .or_else(dirs::document_dir)
@@ -122,7 +149,6 @@ pub use memory::PhysicalMemory;
 mod worker_library;
 pub use worker_library::WorkerLibrary;
 
-/// A persistent cache directory for the outputs of a single download test batch.
 pub fn new_download_debug_batch(data: &DataDir) -> io::Result<PathBuf> {
     let batches = data.path(DataPath::Cache).join("download-debug-batches");
     fs::create_dir_all(&batches)?;
@@ -132,20 +158,12 @@ pub fn new_download_debug_batch(data: &DataDir) -> io::Result<PathBuf> {
         .map(tempfile::TempDir::keep)
 }
 
-/// The physical filesystem path in the ordinary spelling accepted by Java.
 pub fn canonical_game_path(path: &Path) -> io::Result<PathBuf> {
     dunce::canonicalize(path)
 }
 
 pub use axlauncher_storage_layout::{portable::rebase, startup::launcher_executable};
 
-/// Replaces `path` with `bytes` by writing a sibling temporary file and renaming
-/// it over the target.
-///
-/// A half-written settings file is worse than no file: the next start would
-/// read a truncated document. `fs::rename` replaces an existing target on every
-/// platform this project targets, so a reader sees either the old document or
-/// the new one.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let started = std::time::Instant::now();
     let _span = tracing::info_span!("storage.write_atomic", bytes = bytes.len()).entered();

@@ -43,7 +43,6 @@ use view::optional_pages;
 
 type InstallFinished = Rc<dyn Fn(Result<&ContentInstallReport, OperationError>, &mut App)>;
 
-/// The instance the review installs into, as the target card shows it.
 pub(crate) struct ReviewTarget {
     pub(crate) name: String,
     pub(crate) detail: String,
@@ -56,16 +55,12 @@ pub(crate) struct ReviewRequest {
     pub(crate) roots: Vec<ProjectRef>,
     pub(crate) analysis: Option<Analysis>,
     pub(crate) target: ReviewTarget,
-    /// Names and icons the pending list already knows, shown before the plan resolves.
     pub(crate) labels: BTreeMap<ProjectRef, CartEntry>,
     pub(crate) images: ContentImages,
 }
 
-/// What the review asks of the page that shows it.
 pub(crate) enum ReviewEvent {
-    /// Leaves the review for browsing; the pending list stays as it is.
     Close,
-    /// Take this project out of the pending list.
     Remove(ProjectRef),
 }
 
@@ -124,7 +119,6 @@ impl Review {
         view
     }
 
-    /// Reviews a changed selection, such as after a project was removed here.
     pub(crate) fn set_roots(
         &mut self,
         roots: Vec<ProjectRef>,
@@ -138,7 +132,6 @@ impl Review {
         self.reload(window, cx);
     }
 
-    /// Whether the plan was handed to the installer, so leaving must wait.
     pub(crate) fn is_installing(&self) -> bool {
         self.state == State::Installing
     }
@@ -245,7 +238,6 @@ impl Review {
         cx.notify();
     }
 
-    /// Leaves for browsing once the task is admitted; Downloads tracks the rest.
     fn close_after_admission(
         &mut self,
         admitted: Result<(), futures::channel::oneshot::Canceled>,
@@ -290,7 +282,6 @@ fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
     plan.project_name(project).unwrap_or(project.as_str())
 }
 
-/// The dependency's initial in its well; the plan carries no icon for it.
 fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
     let initial = name.chars().next().map(|c| c.to_uppercase().to_string());
     Label::new(initial.unwrap_or_default())
@@ -298,7 +289,6 @@ fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
         .text_color(cx.theme().muted_foreground)
 }
 
-/// A selected project's icon from the pending list, or a package glyph.
 fn row_icon(
     entry: Option<&CartEntry>,
     images: &ContentImages,

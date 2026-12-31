@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The third-party sign-in form and its pending profile selection.
-
 use std::sync::Arc;
 
 use axlauncher_core::desktop::accounts::{
@@ -19,7 +17,6 @@ use crate::i18n::tr;
 
 use super::{AccountsPanel, DesktopAccounts, FormInput, SignInCancellation};
 
-/// Placeholder for the Yggdrasil authentication URL.
 const YGGDRASIL_PLACEHOLDER: &str = "https://example.com/api/yggdrasil";
 
 type ResultState = Result<Outcome, String>;
@@ -263,7 +260,6 @@ impl Form {
 }
 
 impl AccountsPanel {
-    /// The handle that regains focus when the third-party form closes.
     pub(super) fn third_party_trigger(&self) -> FocusHandle {
         self.third_party.trigger.clone()
     }

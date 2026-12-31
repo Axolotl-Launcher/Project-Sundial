@@ -6,7 +6,6 @@ use std::marker::PhantomData;
 
 use url::Url;
 
-/// A borrowed value whose `Debug` and `Display` output never reveal it.
 #[derive(Clone, Copy)]
 pub struct Redacted<'a>(PhantomData<&'a str>);
 
@@ -22,7 +21,6 @@ impl fmt::Display for Redacted<'_> {
     }
 }
 
-/// An owned value whose formatting never reveals it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Secret<T>(T);
 
@@ -52,8 +50,6 @@ impl<T> fmt::Display for Secret<T> {
     }
 }
 
-/// A URL reduced to scheme, host and port. User info, path, query and
-/// fragment can carry credentials or signed tokens, so they are never logged.
 #[derive(Clone, Copy)]
 pub struct UrlSummary<'a>(&'a str);
 

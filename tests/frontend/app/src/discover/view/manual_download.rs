@@ -182,7 +182,6 @@ fn only_a_completed_lookup_can_authorize_a_root_only_save() {
 
 #[test]
 fn choices_follow_the_newest_stable_release_and_the_chosen_game_version() {
-    // Newest first, as the catalog lists them.
     let (alpha_games, alpha_loaders) = (strings(&["26.3"]), strings(&["fabric"]));
     let (stable_games, stable_loaders) = (strings(&["1.21.1"]), strings(&["fabric", "neoforge"]));
     let (old_games, old_loaders) = (strings(&["1.20.1"]), strings(&["forge"]));
@@ -204,7 +203,6 @@ fn choices_follow_the_newest_stable_release_and_the_chosen_game_version() {
         },
     ];
     assert_eq!(game_choices(&releases), ["26.3", "1.21.1", "1.20.1"]);
-    // A pre-release never decides the default while a stable release exists.
     assert_eq!(default_game(&releases).as_deref(), Some("1.21.1"));
     assert_eq!(
         loader_choices(&releases, Some("1.21.1")),

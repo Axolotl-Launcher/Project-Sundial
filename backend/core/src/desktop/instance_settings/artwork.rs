@@ -88,7 +88,6 @@ pub(super) fn commit_artwork(
             .content_instance()
             .ok_or_else(|| edit_error(io::ErrorKind::InvalidInput))?;
         let _writer = target.files(&data.0).map_err(edit_error)?;
-        // Shared Minecraft instances still own their artwork in versions/<folder>.
         let directory = entry.location().directory();
         let files = InstanceFiles::new(directory);
         if let Some(bytes) = bytes {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The third step: name the pack and choose its format.
-
 use axlauncher_core::desktop::modpacks::{
     ModpackExportFormat, ModpackExportMetadata, ModpackExportSnapshot,
 };
@@ -22,7 +20,6 @@ const FORMATS: [ModpackExportFormat; 2] = [
     ModpackExportFormat::CurseForge,
 ];
 
-/// The metadata fields and archive format of the written pack.
 pub(super) struct PackageForm {
     pub(super) name: Entity<InputState>,
     version: Entity<InputState>,
@@ -119,7 +116,6 @@ impl ExportPage {
             .into_any_element()
     }
 
-    /// How many selected files the chosen format can reference instead of storing.
     fn source_summary(&self, snapshot: &ModpackExportSnapshot, cx: &Context<'_, Self>) -> Div {
         let selected = snapshot
             .files

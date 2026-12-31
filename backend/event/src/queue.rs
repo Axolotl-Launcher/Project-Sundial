@@ -117,7 +117,6 @@ impl Queue {
         self.check_duplicate(metadata)
     }
 
-    /// Enqueues an admitted job and reports whether its scope needs a runner.
     pub(crate) fn push(&mut self, job: Job) -> bool {
         let metadata = job.metadata();
         self.pending.insert(metadata.id);
@@ -126,7 +125,6 @@ impl Queue {
         !std::mem::replace(&mut lane.running, true)
     }
 
-    /// Claims the next job or retires its idle lane atomically with admission.
     pub(crate) fn next(&mut self, scope: EventScope) -> Option<Job> {
         let lane = self.lanes.get_mut(&scope).expect("running scope lane");
         let next = lane.waiting.pop_front();
@@ -162,7 +160,6 @@ impl Queue {
         }
     }
 
-    /// Keeps the lane reserved until its interrupted receipts are dropped.
     pub(crate) fn interrupt(&mut self, scope: EventScope) -> Lane {
         self.close();
         self.interrupted = true;

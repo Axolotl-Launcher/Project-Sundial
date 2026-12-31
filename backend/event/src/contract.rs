@@ -5,7 +5,6 @@ use std::time::SystemTime;
 
 use uuid::Uuid;
 
-/// Routing and lifecycle classification of a credential-free payload type.
 pub trait EventPayload: Sized + Send + Sync + 'static {
     const CATEGORY: EventCategory;
     const PHASE: LifecyclePhase;
@@ -16,13 +15,11 @@ pub trait EventPayload: Sized + Send + Sync + 'static {
 pub(crate) type Before<E> = fn(&EventEnvelope<E>) -> Result<PreOutcome, CallbackError>;
 pub(crate) type After<E> = fn(&EventEnvelope<E>, DispatchOutcome) -> Result<(), CallbackError>;
 
-/// The type-owned decision that runs before scoped pre-hooks and handlers.
 pub enum Preprocessor<E> {
     PassThrough,
     Apply(Before<E>),
 }
 
-/// The type-owned post-dispatch route and optional initial callback.
 pub enum Postprocessor<E> {
     NoHandleChange,
     HandleHooks,
@@ -32,8 +29,6 @@ pub enum Postprocessor<E> {
     },
 }
 
-/// Each payload declares both dispatch phases. Callbacks are synchronous and
-/// must complete promptly without blocking or performing I/O.
 pub struct EventProcessors<E> {
     pub(crate) pre: Preprocessor<E>,
     pub(crate) post: Postprocessor<E>,
@@ -58,7 +53,6 @@ impl<E> EventProcessors<E> {
     }
 }
 
-/// Error classification for dispatch diagnostics and retry policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallbackError {
     Retryable,
@@ -79,7 +73,6 @@ pub enum EventDecision {
     Cancelled,
 }
 
-/// Result available to every post-hook for the same event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DispatchOutcome {
     pub decision: EventDecision,
@@ -146,7 +139,6 @@ pub struct EventKind {
     pub payload_type: &'static str,
 }
 
-/// Identity of a publication, preserved across retries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EventId(Uuid);
 
@@ -160,7 +152,6 @@ impl EventId {
     }
 }
 
-/// Exact routing keys with opaque identifiers for entities within a scope kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EventScope {
     Device(Uuid),
@@ -230,10 +221,6 @@ pub enum EventOrigin {
     System,
 }
 
-/// Correlation identity carried by an event and every event it causes.
-///
-/// The event bus owns this value; consumers may copy it into worker frames and
-/// spans but must not put payload data in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TraceContext {
     pub trace_id: Uuid,
@@ -259,13 +246,11 @@ impl TraceContext {
     }
 }
 
-/// Credential-free header shared by delivery receipts and diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EventMetadata {
     pub id: EventId,
     pub kind: EventKind,
     pub schema_version: NonZeroU16,
-    /// The committed state represented by this event in its scope, when applicable.
     pub state_version: Option<NonZeroU64>,
     pub occurred_at: SystemTime,
     pub scope: EventScope,
@@ -282,12 +267,10 @@ pub struct EventEnvelope<E> {
 }
 
 impl<E: EventPayload> EventEnvelope<E> {
-    /// Starts a new correlation chain.
     pub fn new(scope: EventScope, origin: EventOrigin, payload: E) -> Self {
         Self::build(scope, origin, payload, None)
     }
 
-    /// A new event in the cause's correlation chain.
     pub fn caused_by(
         scope: EventScope,
         origin: EventOrigin,
@@ -297,7 +280,6 @@ impl<E: EventPayload> EventEnvelope<E> {
         Self::build(scope, origin, payload, Some(cause))
     }
 
-    /// Attaches a committed state version supplied by the publisher.
     pub const fn with_state_version(mut self, version: NonZeroU64) -> Self {
         self.metadata.state_version = Some(version);
         self

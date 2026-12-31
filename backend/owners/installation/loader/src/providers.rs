@@ -9,7 +9,6 @@ use axlauncher_spi::{
 
 use crate::{LoaderApi, forge::ForgeApi, maven_metadata, neoforge::NeoForgeApi};
 
-/// Local Maven installer names for a pinned loader build, in lookup order.
 pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<LoaderInstaller> {
     let Ok(target) = maven_metadata::target(kind, game) else {
         return Vec::new();
@@ -31,7 +30,6 @@ pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<Lo
         .collect()
 }
 
-/// The capabilities the adapter for `kind` declares, or why this build has none.
 // no-trace: constructs a probe adapter to report declared capabilities.
 pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     struct CapabilityProbe;
@@ -46,14 +44,12 @@ pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError>
 
     Ok(provider(CapabilityProbe, kind)?.capabilities())
 }
-/// The loader kinds with a backend in this build, in picker order.
 pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
     LoaderKind::ALL
         .into_iter()
         .filter(|kind| *kind != LoaderKind::OptiFine)
 }
 
-/// One provider for both catalog lookup and installation.
 pub fn provider<N: Network>(network: N, kind: LoaderKind) -> Result<impl ModLoader, LoaderError> {
     let provider = match kind {
         LoaderKind::Fabric => Provider::Metadata(LoaderApi::fabric(network)),

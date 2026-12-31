@@ -3,7 +3,6 @@
 
 pub(super) fn templates(version: i32) -> Option<&'static [u8]> {
     Some(match version {
-        // The 81 non-jigsaw templates only changed their DataVersion in 26.4.
         260400 | 260300 => include_bytes!("assets/26.3/structures.xz"),
         260200 => include_bytes!("assets/26.2/structures.xz"),
         260102 => include_bytes!("assets/26.1.2/structures.xz"),

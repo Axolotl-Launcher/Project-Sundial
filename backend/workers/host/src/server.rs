@@ -4,7 +4,6 @@
 use crate::protocol::{self, Output};
 use std::io;
 
-/// Reports a bootstrap failure before accepting any requests.
 pub(super) fn startup_failed(error: impl std::fmt::Display) -> i32 {
     if let Err(failure) = protocol::write(
         &mut io::stdout().lock(),

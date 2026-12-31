@@ -7,7 +7,6 @@ use axlauncher_ui::{
     ScrollDelta, ScrollEvent, Window,
 };
 
-/// Browser wheels report about 100 px per notch, which Windows spreads over three lines.
 const WHEEL_LINE_PIXELS: f64 = 100. / 3.;
 const WHEEL_PIXELS_PER_ZOOM: f64 = 600.;
 const WHEEL_LIMIT: f64 = 300.;
@@ -120,7 +119,6 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        // The original map converts wheel pixels to log4 zoom at 600 px per step.
         let pixels = match event.delta {
             ScrollDelta::Pixels(delta) => f64::from(f32::from(delta.y)),
             ScrollDelta::Lines(lines) => f64::from(lines.y) * WHEEL_LINE_PIXELS,

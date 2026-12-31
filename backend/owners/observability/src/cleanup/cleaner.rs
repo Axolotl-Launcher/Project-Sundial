@@ -20,13 +20,11 @@ struct CleanerShared {
     initial: Arc<(Mutex<bool>, Condvar)>,
 }
 
-/// A dedicated retention thread with startup, periodic and explicit triggers.
 #[derive(Clone)]
 pub struct CleanerHandle {
     shared: Arc<CleanerShared>,
 }
 
-/// A non-blocking trigger handed to the writer for post-rotation sweeps.
 #[derive(Clone)]
 pub struct CleanerTrigger {
     wake: SyncSender<()>,
@@ -107,7 +105,6 @@ impl CleanerHandle {
             .clone()
     }
 
-    /// Waits until the startup sweep on the cleaner thread has completed.
     pub fn wait_for_initial_sweep(&self, timeout: Duration) -> bool {
         let (done, wake) = &*self.shared.initial;
         let done = done

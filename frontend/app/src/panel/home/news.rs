@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft articles and release notes share one feed and a dedicated reader.
-
 mod reader;
 use super::{Geometry, OpenArticle, RootView, recent};
 use crate::i18n::tr;
@@ -149,7 +147,7 @@ impl RootView {
             view.home.news.toggle_releases();
             cx.notify();
         });
-        let (section, width) = g.section(window);
+        let (section, width) = g.section(window, cx);
         let size = Grid::new(width);
         let section = section.min_h(g.page).gap(GAP).child(news_heading(cx));
         let feed = &self.home.news;

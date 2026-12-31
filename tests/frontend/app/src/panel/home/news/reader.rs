@@ -27,7 +27,6 @@ fn with_feed(
     view.update(&mut test, |root, cx| {
         super::super::tests::long_feed(root);
         let feed = &mut root.home.news;
-        // Keep the fixture offline by using a URL rejected before any request.
         feed.stories[0].url = "https://www.minecraft.net/en-us/article/".into();
         let mut log = feed.stories[0].clone();
         log.url.push_str("?test");
@@ -73,7 +72,7 @@ fn stories_and_change_logs_open_in_place_and_return_to_the_same_offset() -> gpui
 #[test]
 fn reader_and_feed_slide_in_opposite_directions_without_moving_the_news_list() -> gpui::Result<()> {
     with_feed(|app, test, view| {
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         let frame = |test: &mut VisualTestContext, ms| {
             app.executor()
                 .advance_clock(std::time::Duration::from_millis(ms));

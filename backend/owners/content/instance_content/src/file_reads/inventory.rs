@@ -13,7 +13,6 @@ use crate::{ContentEntry, UpdateState};
 
 use super::LocalHash;
 
-/// A reconciled local file list and the hashes observed in this round.
 pub struct Inventory {
     files: BTreeMap<ContentPath, InventoryFile>,
     hashed: usize,
@@ -30,7 +29,6 @@ struct InventoryFile {
 }
 
 impl Inventory {
-    /// The current files and the paths that still need hashing.
     pub fn from_scan(
         cache: &Cache,
         files: impl IntoIterator<Item = (ScanFile, ResourceKind, bool)>,

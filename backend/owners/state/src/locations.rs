@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Workspace selection and native Minecraft root registrations.
-
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -102,12 +100,10 @@ pub enum LocationsError {
     Java(#[from] crate::javas::JavasError),
 }
 
-/// Resolves registrations, creating an empty document on the first read.
 pub fn load_locations(data: &DataDir) -> Result<Locations, LocationsError> {
     update_locations(data, |_| Ok(())).map(|write| write.locations)
 }
 
-/// Rebases paths carried by a moved portable launcher and records its current location.
 pub fn prepare_portable(
     data: &DataDir,
     refresh_java: impl FnOnce(&DataDir, &[PathBuf]) -> Result<(), crate::javas::JavasError>,
@@ -169,7 +165,6 @@ pub struct LocationsWrite<T> {
     pub changed: bool,
 }
 
-/// Reads, validates and writes locations under one writer lock.
 pub fn update_locations<T>(
     data: &DataDir,
     edit: impl FnOnce(&mut Locations) -> Result<T, LocationsError>,

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The camera and visibility tests are shared with the software renderer and picking.
 use super::{BACKGROUND, ChunkFaces, FOG_DEPTH, Frame, NEAR, Textures, View, alpha};
 use axlauncher_render::{
     Viewport,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Coordinates the account document with the system credential store.
-
 use crate::model::Persistence;
 use axlauncher_spi::credentials::CredentialStore;
 

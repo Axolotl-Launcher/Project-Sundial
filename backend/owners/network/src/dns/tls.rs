@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared TLS trust anchors for outbound HTTP clients.
-//!
-//! The platform chain builder on Windows performs synchronous online
-//! revocation retrieval. Loading the installed roots once and letting rustls
-//! verify certificates without network retrieval keeps requests pollable and
-//! cancellable on the desktop runtime.
-
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 

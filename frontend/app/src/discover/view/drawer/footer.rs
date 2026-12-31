@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The drawer's footer for the context's action, and the instance list that
-//! unfolds above it when the player chooses where to install.
-
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -18,19 +15,13 @@ use super::super::super::{Discover, DiscoverEvent};
 use super::super::muted;
 use crate::i18n::tr;
 
-/// How far the instance list rises from the footer.
 const PICKER_TRAVEL: axlauncher_ui::Pixels = axlauncher_ui::px(8.);
-/// Height of the footer actions, matching the primary pill.
 const FOOTER_ACTION_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(44.);
-/// Height of one instance in the unfolded list.
 const CHOICE_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(48.);
-/// The unfolded list scrolls past this height so the footer stays in view.
 const PICKER_MAX_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(260.);
-/// Loader kinds that cannot run mods.
 const VANILLA: &str = "vanilla";
 
 impl Discover {
-    /// Explains that no instance can take content and offers instance management.
     fn no_instances(cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         v_flex()
             .gap_2()
@@ -72,7 +63,6 @@ impl Discover {
         }
     }
 
-    /// The bound instance's action: selection, or the installation state.
     fn drawer_instance_action(
         &self,
         project: &ProjectSummary,
@@ -98,7 +88,6 @@ impl Discover {
         .into_any_element()
     }
 
-    /// The instance action on the full page, matching the drawer's footer.
     pub(in crate::discover) fn instance_buttons(
         &self,
         project: &ProjectSummary,
@@ -137,7 +126,6 @@ impl Discover {
         .into_any_element()
     }
 
-    /// Opens the same download choices as the result action.
     fn drawer_download(&self, preview: &Preview, cx: &Context<'_, Self>) -> AnyElement {
         let project = super::preview_project(preview).cloned();
         let button = drawer_action("discover-drawer-download", project.is_none(), cx)
@@ -153,7 +141,6 @@ impl Discover {
             .into_any_element()
     }
 
-    /// The instances the previewed project can go to, unfolded above the footer.
     pub(super) fn drawer_picker(
         &self,
         project: Option<&ProjectSummary>,
@@ -192,7 +179,6 @@ impl Discover {
         motion::unfold_above(list, "discover-drawer-picker", PICKER_TRAVEL).into_any_element()
     }
 
-    /// One instance in the unfolded list; choosing it carries the project there.
     fn picker_choice(
         &self,
         index: usize,
@@ -225,7 +211,6 @@ impl Discover {
     }
 }
 
-/// Selected projects take a quiet surface with a way back out; others offer selection.
 fn selection_button(selected: bool, cx: &App) -> Button {
     if selected {
         return secondary_button("discover-drawer-select", false, cx)

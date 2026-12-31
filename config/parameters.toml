@@ -3284,7 +3284,7 @@ name = "MAX_NAME_BYTES"
 owner = "backend/owners/state/src/profile/folders.rs"
 kind = "number"
 value = "255"
-summary = "Maximum folder name bytes."
+summary = "Maximum bytes in an instance folder or a resource file name, including its extension."
 
 [[parameter]]
 name = "HISTORY_LIMIT"
@@ -3341,6 +3341,20 @@ owner = "backend/owners/storage/src/atomic_file/fonts.rs"
 kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum font face bytes."
+
+[[parameter]]
+name = "MAX_CACHED_DIGESTS"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "number"
+value = "2"
+summary = "Maximum number of extracted Lab Minecraft bundle versions kept in the machine cache."
+
+[[parameter]]
+name = "STAGING_MAX_AGE"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_secs(24 * 60 * 60)"
+summary = "Age after which an abandoned Lab Minecraft staging directory is removed."
 
 [[parameter]]
 name = "MAX_TREE_DEPTH"
@@ -3612,7 +3626,7 @@ summary = "Maximum waiting event subscriptions."
 name = "WINDOW_HEIGHT"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "820."
+value = "840."
 summary = "Initial window height."
 
 [[parameter]]
@@ -3633,7 +3647,7 @@ summary = "Minimum window width."
 name = "WINDOW_WIDTH"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "1080."
+value = "1260."
 summary = "Initial window width."
 
 [[parameter]]
@@ -3803,6 +3817,13 @@ owner = "frontend/app/src/panel/instances/screenshots/hover.rs"
 kind = "duration"
 value = "Duration::from_millis(500)"
 summary = "Hover delay for screenshot cards."
+
+[[parameter]]
+name = "CHROME_TINT_RATIO"
+owner = "frontend/app/src/panel/shell/backdrop.rs"
+kind = "number"
+value = "0.7"
+summary = "Opacity of the shell tint over macOS blur or when the app and Windows themes differ."
 
 [[parameter]]
 name = "SAKURA_DOWNLOAD_URL"
@@ -4498,6 +4519,13 @@ value = "Duration::from_millis(200)"
 summary = "Slide duration of page transitions."
 
 [[parameter]]
+name = "UNDERLINE_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Time for the top navigation underline to stretch and settle."
+
+[[parameter]]
 name = "MAX_BYTES"
 owner = "frontend/ui/src/palette/fonts.rs"
 kind = "number"
@@ -4517,6 +4545,13 @@ owner = "frontend/ui/src/shell/title_tools.rs"
 kind = "number"
 value = "99"
 summary = "Count limit of the title tools."
+
+[[parameter]]
+name = "MAX_FILE_BYTES"
+owner = "shared/lab-minecraft/src/bundle.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum size of a single file in the Lab Minecraft bundle."
 
 [[excluded]]
 name = "SHA1_HEX_LENGTH"

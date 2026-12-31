@@ -248,7 +248,6 @@ fn read_exact_size(reader: impl Read, size: u64) -> Result<Vec<u8>, Failure> {
     Ok(bytes)
 }
 
-// Read the two pinned members into memory. No archive path is ever written to disk.
 fn terracotta_files(reader: impl Read) -> Result<(Vec<u8>, Vec<u8>), Failure> {
     let stream = GzDecoder::new(reader).take(10 * 1024 * 1024);
     let mut archive = tar::Archive::new(stream);

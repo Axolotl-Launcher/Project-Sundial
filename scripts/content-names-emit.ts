@@ -74,7 +74,6 @@ function insertEntries(database: DatabaseSync, entries: Iterable<Entry>, resolut
       pair.run(`modrinth:${item.modern}`, `curseforge:${item.forge}`);
     }
   }
-  // Separate source entries can disagree even when each entry has one match.
   database.exec(`INSERT INTO project_pair
     SELECT modern, forge FROM (
       SELECT modern, forge,

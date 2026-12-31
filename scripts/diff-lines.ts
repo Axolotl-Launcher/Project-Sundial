@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Parses unified diffs into the changed files and the added lines they carry,
-// so the PR guardrails can inspect only the code a pull request touches.
 
 import { constants as bufferConstants } from "node:buffer";
 import { execFileSync } from "node:child_process";
@@ -231,9 +229,6 @@ function applyHeader(state: ParseState, raw: string): void {
   }
 }
 
-/// Collects the changed file names, added lines and removed lines from a
-/// `git diff -U0` body. Removed lines keep the current-file line where the
-/// deletion happened so callers can inspect the enclosing code.
 export function parseUnifiedDiff(diff: string): DiffSummary {
   const state: ParseState = {
     files: new Set<string>(),
@@ -260,7 +255,6 @@ export function parseUnifiedDiff(diff: string): DiffSummary {
     removed: state.removed,
   };
 }
-/// Returns the merge base of `base` and HEAD, or null when it cannot be found.
 export function mergeBase(root: string, base: string): string | null {
   try {
     const output = runGit(root, ["merge-base", base, "HEAD"]).trim();
@@ -302,8 +296,6 @@ function untrackedLines(root: string): AddedLine[] {
   return added;
 }
 
-/// Diffs `base` against HEAD, or HEAD against the working tree when `base` is
-/// null, and includes untracked files in the working-tree case.
 export function collectDiff(root: string, base: string | null): DiffSummary {
   const hasHead = revParse(root, "HEAD") !== null;
   const range = base === null ? ["HEAD"] : [base, "HEAD"];
@@ -332,8 +324,6 @@ export function collectDiff(root: string, base: string | null): DiffSummary {
   return { files: [...files], added: [...summary.added, ...extra], removed: summary.removed };
 }
 
-/// Resolves the base revision from an explicit argument or PR_BASE_SHA and
-/// returns the diff against HEAD.
 export function collectPullRequestDiff(
   root: string,
   base: string | undefined,
@@ -349,13 +339,10 @@ export function collectPullRequestDiff(
   return { summary: collectDiff(root, anchor), base: anchor };
 }
 
-/// Groups added lines by file.
 export function linesByFile(summary: DiffSummary): Map<string, AddedLine[]> {
   return groupLines(summary.added);
 }
 
-/// Groups added and removed line positions by file so deletion-only edits
-/// still identify the code they touch.
 export function changedLinesByFile(summary: DiffSummary): Map<string, AddedLine[]> {
   return groupLines([...summary.added, ...summary.removed]);
 }
@@ -373,7 +360,6 @@ function groupLines(lines: readonly AddedLine[]): Map<string, AddedLine[]> {
   return grouped;
 }
 
-/// Lists tracked files under a path prefix.
 export function trackedFiles(root: string, prefix: string): string[] {
   return runGit(root, ["ls-files", "-z", "--", prefix])
     .split("\0")

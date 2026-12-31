@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! HTTP and protocol clients.
-
 mod digest;
 pub use digest::{verify, verify_reader, verify_reader_any};
 use std::sync::Arc;
@@ -43,17 +41,13 @@ pub use dns::{DnsResolution, DohConfig, DohUpstream};
 pub use metadata::UnimplementedNetwork;
 pub use mirrors::{MirrorHosts, MirrorPreference, MirrorSettings};
 
-/// Default timeout for response headers.
 const DEFAULT_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(15);
-/// Lower bound of the adaptive header timeout.
 const MIN_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(4);
-/// Upper bound of the adaptive header timeout.
 const MAX_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(20);
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(120);
 static DOWNLOAD_CAP_ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// Pause route probing and throughput sampling while downloads are rate limited.
 pub fn set_download_cap_active(active: bool) {
     DOWNLOAD_CAP_ACTIVE.store(active, Ordering::Relaxed);
 }
@@ -62,7 +56,6 @@ fn download_cap_active() -> bool {
     DOWNLOAD_CAP_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// An HTTP provider backed by a `reqwest::Client` supplied by the caller.
 #[derive(Debug, Clone)]
 pub struct ReqwestNetwork {
     health: Arc<health::Book>,
@@ -75,7 +68,6 @@ pub struct ReqwestNetwork {
 }
 
 impl ReqwestNetwork {
-    /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
         Self {
             health: Arc::default(),
@@ -94,12 +86,10 @@ impl ReqwestNetwork {
         }
     }
 
-    /// The desktop client with bounded connection and request times.
     pub fn desktop() -> Result<Self, FetchError> {
         Self::with_doh(DohConfig::default())
     }
 
-    /// The desktop client with the current download source preferences.
     pub fn desktop_with_mirrors(
         settings: MirrorSettings,
         dns: DnsResolution,
@@ -107,12 +97,10 @@ impl ReqwestNetwork {
         Self::build(DohConfig::for_resolution(dns), settings, None, None)
     }
 
-    /// Builds separate pools for metadata and file transfers with one DNS policy.
     pub fn with_doh(config: DohConfig) -> Result<Self, FetchError> {
         Self::build(config, MirrorSettings::default(), None, None)
     }
 
-    /// A desktop client scoped to the caller's allowed origins, including redirects.
     pub fn desktop_with_download_policy(
         dns: DnsResolution,
         allow: fn(&Url) -> bool,
@@ -373,11 +361,6 @@ impl ReqwestNetwork {
     }
 }
 
-/// The error a non-success response stands for.
-///
-/// The body travels with a client error because an API can answer "this
-/// version does not exist" as a 4xx whose body says so. A server error is
-/// retryable and its body is a page, not an answer, so it is not kept.
 fn status_error(status: reqwest::StatusCode, body: Vec<u8>) -> FetchError {
     if status.is_client_error() {
         return FetchError::Rejected {

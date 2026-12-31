@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A private process group led by the contained child.
-
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
@@ -15,7 +13,6 @@ pub(super) struct Tree {
     leader: Option<Pid>,
 }
 
-/// Starts the child as the leader of a new process group.
 pub(super) fn isolate(command: &mut Command) {
     command.process_group(0);
 }
@@ -69,7 +66,6 @@ impl Tree {
     }
 }
 
-/// macOS reports EPERM for a group that holds only already-dead processes.
 fn zombie_group(error: Errno) -> bool {
     cfg!(target_os = "macos") && error == Errno::PERM
 }

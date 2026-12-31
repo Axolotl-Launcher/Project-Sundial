@@ -4,7 +4,6 @@
 use super::*;
 use axlauncher_ui::{QuietMenuItem, RoomMark};
 
-/// Homepage URL of Terracotta.
 const TERRACOTTA_URL: &str = "https://github.com/burningtnt/Terracotta";
 
 impl Provider {

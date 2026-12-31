@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rejects JavaScript source files in this repository.
-//
-// TypeScript is the only language for scripts here, so a `.js` or `.mjs` file
-// is a mistake or a regression. Generated output and dependencies are skipped
-// by name; everything else that git tracks is checked.
 
 import { execFileSync } from "node:child_process";
 
@@ -18,8 +13,6 @@ const IGNORED_PATH_SEGMENTS = [
   ".turbo/",
 ] as const;
 
-/// ESLint loads its config before any TypeScript tooling exists, so that one
-/// file has to be JavaScript. Nothing else may be.
 const ALLOWED_FILES = ["eslint.config.js"] as const;
 
 function trackedFiles(): string[] {

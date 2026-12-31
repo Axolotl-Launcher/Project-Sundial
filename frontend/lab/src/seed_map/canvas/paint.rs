@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Canvas painting in the original order: tiles, grid, structures, layouts, spawn, ruler, area.
-
 use super::{
     Camera, SeedMap,
     journal::completed_key,
@@ -19,7 +17,6 @@ use axlauncher_ui::{
 };
 use std::sync::Arc;
 
-/// The checkerboard behind unloaded tiles uses 32 px squares.
 const CHECKER: f32 = 32.;
 const SLIME_FILL: u32 = 0x83B735;
 const SLIME_STROKE: u32 = 0x0F1214DB;
@@ -82,7 +79,6 @@ impl SeedMap {
             .iter()
             .filter(|(key, _)| camera.tile_bounds(**key).intersects(&camera.bounds))
             .collect::<Vec<_>>();
-        // Retain the previous level underneath the incoming tiles during zoom.
         visible.sort_by_key(|(key, _)| {
             (
                 key.scale == camera.level(),
@@ -161,8 +157,6 @@ impl SeedMap {
     }
 }
 
-/// Clip before tessellating dashes. A world-spanning ruler can reach nearly a billion
-/// screen pixels at the closest zoom.
 fn visible_segment(camera: Camera, [a, b]: [[i32; 2]; 2]) -> Option<[Point<Pixels>; 2]> {
     if a == b {
         return None;
@@ -274,7 +268,6 @@ fn paint_tile(
     }
 }
 
-/// Icons carry a baked drop shadow, so their image extends past the nominal icon side.
 pub(super) fn paint_icon(
     center: Point<Pixels>,
     side: f32,
@@ -288,7 +281,6 @@ pub(super) fn paint_icon(
     }
 }
 
-/// Every second line survives the transition to the next coarser grid.
 fn grid_step(scale: f64) -> i32 {
     16 * (scale.ceil() as u32).max(1).next_power_of_two() as i32
 }

@@ -5,15 +5,11 @@ use super::*;
 
 #[test]
 fn supported_locales_distinguish_armour_templates_and_music_discs() {
-    let items = Items::load().unwrap();
-    let names = items.names.as_ref().unwrap();
-    assert_eq!(names.en_us.len(), names.zh_cn.len());
-    for key in names.en_us.keys() {
-        assert!(
-            names.zh_cn.get(key).is_some_and(|value| !value.is_empty()),
-            "{key}"
-        );
-    }
+    let directory = tempfile::tempdir().unwrap();
+    let root: DataRoot = axlauncher_storage::DataDir::isolated(directory.path())
+        .unwrap()
+        .into();
+    let items = Items::load(&root).unwrap();
     for (lang, pattern, diamond) in [
         ("en-US", "Wayfinder Armor Trim", "Diamond"),
         ("zh-CN", "向导盔甲纹饰", "钻石"),

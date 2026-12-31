@@ -1,18 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The settings finalizer: reserve, commit off-thread, publish once.
-
 use std::sync::Arc;
 
 use axlauncher_event::{Delivery, EventEnvelope, EventMetadata, Reservation, ReserveError};
+use axlauncher_observability::{
+    Metrics, OperationGuard, TraceContext, metric, operation_span, record_error,
+};
 use axlauncher_scheduler_backend::{DispatchObservation, Finalizer, SchedulerError};
 use axlauncher_state::locations::{load_locations, update_locations};
 use axlauncher_state::{self as state, SettingsOrigin};
 use axlauncher_storage::DataDir;
 
 use super::super::events::{
-    DesktopEvents, EventView, RootEvents, fatal_delivery, publish_reserved,
+    DesktopEvents, EventView, RootEvents, event_trace, fatal_delivery, publish_reserved,
 };
 use super::command::{PreparedSettings, SettingsCommand, SettingsMutation};
 use super::{
@@ -51,12 +52,14 @@ impl Finalizer<SettingsCommand> for SettingsFinalizer {
 
     fn commit(
         &self,
-        _: &EventEnvelope<SettingsCommand>,
+        command: &EventEnvelope<SettingsCommand>,
         prepared: PreparedSettings,
     ) -> futures::future::BoxFuture<'_, Result<Self::Committed, SettingsCommandError>> {
         let paths = self.data.clone();
+        let metrics = self.events.metrics();
+        let trace = event_trace(*command.metadata()).child();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || commit_settings(paths, prepared))
+            tokio::task::spawn_blocking(move || observed_commit(paths, prepared, trace, &metrics))
                 .await
                 .map_err(|_| SettingsCommandError::Scheduler(SchedulerError::Interrupted))?
         })
@@ -73,13 +76,19 @@ impl Finalizer<SettingsCommand> for SettingsFinalizer {
     ) {
         let [state_slot, terminal_slot] = slots;
         let metadata = *command.metadata();
+        let span = operation_span("settings.publish", event_trace(metadata).child());
+        let _entered = span.enter();
         let result = outcome
             .map(|commit| commit.map(|commit| self.publish_state(state_slot, &metadata, commit)));
         let (outcome, version) = match &result {
             Ok(Some(state)) => (SettingsOutcome::Committed, state.metadata().state_version),
             Ok(None) => (SettingsOutcome::Unchanged, None),
-            Err(_) => (SettingsOutcome::Failed, None),
+            Err(error) => {
+                record_error(&span, error_kind(error));
+                (SettingsOutcome::Failed, None)
+            }
         };
+        tracing::info!(event_id = %metadata.id.as_uuid(), ?outcome, "settings request settled");
         let terminal = terminal_slot.envelope(
             metadata.origin,
             SettingsRequestSettled { outcome },
@@ -148,6 +157,40 @@ impl SettingsFinalizer {
             );
         });
     }
+}
+
+fn error_kind(error: &SettingsCommandError) -> &'static str {
+    match error {
+        SettingsCommandError::Scheduler(_) => "scheduler",
+        SettingsCommandError::Settings(_) => "storage",
+        SettingsCommandError::HeapEdit(_) => "heap_edit",
+        SettingsCommandError::InvalidGameLanguage => "invalid_game_language",
+    }
+}
+
+fn observed_commit(
+    paths: DataDir,
+    prepared: PreparedSettings,
+    trace: TraceContext,
+    metrics: &Metrics,
+) -> Result<Option<SettingsCommit>, SettingsCommandError> {
+    let operation = OperationGuard::new("settings.commit", trace);
+    let result = {
+        let _span = operation.enter();
+        commit_settings(paths, prepared)
+    };
+    metrics
+        .histogram(metric::STORAGE_DURATION)
+        .observe(operation.elapsed());
+    match &result {
+        Ok(Some(_)) => metrics.counter(metric::STORAGE_COMMITS).inc(),
+        Ok(None) => {}
+        Err(_) => metrics.counter(metric::STORAGE_FAILURES).inc(),
+    }
+    if result.is_ok() {
+        operation.success();
+    }
+    result
 }
 
 fn commit_settings(

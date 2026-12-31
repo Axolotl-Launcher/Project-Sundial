@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home's first section: the current instance over its cover, with the launch row below.
-
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::kit::base::{ElementExt as _, Presence, Transition};
 use axlauncher_ui::prelude::*;
@@ -45,7 +43,7 @@ impl RootView {
             .transition(Transition::new(axlauncher_ui::motion::SWAP_DURATION))
             .sample(window, cx)
             .progress;
-        if progress < 1. && !cx.reduce_motion() {
+        if progress < 1. && !axlauncher_ui::mode::reduced_motion(cx) {
             return Some((path.clone(), 1. - progress));
         }
         self.home.titles.previous = None;
@@ -144,7 +142,6 @@ impl RootView {
             })
     }
 
-    /// The instance's icon, its name as the instance picker, and its version tags.
     fn hero_heading(
         &self,
         instance: &Instance,
@@ -211,7 +208,6 @@ impl RootView {
         )
     }
 
-    /// The account, the play statistics and the launch actions along the bottom edge.
     fn hero_dock(&self, instance: &Instance, compact: bool, cx: &Context<'_, Self>) -> Div {
         let stats = super::recent::play_stats(instance, cx);
         let id = instance.id();
@@ -286,7 +282,6 @@ impl RootView {
             }))
     }
 
-    /// The first section when there is no instance to show.
     fn home_empty(
         &self,
         content: Div,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A larger viewport for the same frame, orbit, cut plane and selected piece.
-
 use super::{Inspector, SeedMap, Tab, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Layout;
@@ -86,8 +84,6 @@ impl Inspector {
     }
 }
 
-/// Measure the room left after the localized controls wrap. Only the
-/// element changes size. The model stays at the user's current zoom.
 fn fit_preview(
     width: Pixels,
     resize: impl FnOnce(&Pixels, &mut Window, &mut App) + 'static,

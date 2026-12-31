@@ -87,7 +87,6 @@ pub enum CandidateError {
     CurseForge(#[from] cf::CatalogError),
 }
 
-/// The available provider versions for one identified content entry.
 pub async fn candidates(
     modrinth: Option<&impl ModrinthCatalog>,
     curseforge: &impl CurseForgeCatalog,

@@ -16,7 +16,6 @@ pub struct ModManifest {
     pub mixin_configs: Vec<String>,
 }
 
-/// Bounded descriptors from one untrusted mod archive.
 // no-trace: descriptor decoder over a caller-supplied reader, invoked per archive during scans.
 pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
     let mut archive = zip::ZipArchive::new(jar).map_err(io::Error::other)?;

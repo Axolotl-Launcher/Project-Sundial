@@ -8,8 +8,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// Duration buckets in microseconds. The last bucket catches every longer
-/// operation in its own overflow counter.
 const DURATION_BUCKETS_MICROS: [u64; 16] = [
     1_000,
     5_000,
@@ -29,10 +27,6 @@ const DURATION_BUCKETS_MICROS: [u64; 16] = [
     300_000_000,
 ];
 
-/// A process-local metrics registry.
-///
-/// Low-frequency boundaries use [`Metrics::global`]. Tests create their own
-/// registry so they never depend on another test's counters.
 #[derive(Clone, Debug, Default)]
 pub struct Metrics(Arc<MetricsInner>);
 
@@ -46,7 +40,6 @@ struct MetricsInner {
 static GLOBAL: OnceLock<Metrics> = OnceLock::new();
 
 impl Metrics {
-    /// The registry shared by the desktop process and its instrumentation.
     pub fn global() -> Metrics {
         GLOBAL.get_or_init(Metrics::default).clone()
     }
@@ -85,7 +78,6 @@ impl Metrics {
         }
     }
 
-    /// Bound cardinality even for arbitrary third-party pack URLs.
     pub fn download_ttfb(&self, origin: u64, duration: Duration) {
         let mut histograms = self.0.histograms.lock().expect("metrics histograms");
         let mut key = format!("{}.{origin:016x}", crate::metric::DOWNLOAD_TTFB);

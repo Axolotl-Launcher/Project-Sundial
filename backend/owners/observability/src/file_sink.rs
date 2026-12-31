@@ -1,15 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A thin, non-blocking file sink for the launcher's structured logs.
-//!
-//! Files are flat daily slices inside a one-level functional module directory:
-//! `<logs>/<module>/main-YYYY-MM-DD.log` for the desktop process and
-//! `<logs>/<module>/worker-<kind>-YYYY-MM-DD.log` for a worker process.
-//! The sink never renames a file; a date change closes the previous handle and
-//! opens the new date directly, which keeps Windows file sharing and restart
-//! append semantics simple.
-
 mod clock;
 mod counters;
 mod handle;
@@ -40,7 +31,6 @@ pub use handle::{
 };
 pub use layer::FileSinkLayer;
 
-/// The default bounded queue between tracing callbacks and the writer thread.
 pub const DEFAULT_QUEUE_CAPACITY: usize = 4_096;
 
 thread_local! {
@@ -55,16 +45,12 @@ pub(super) fn mark_writer_thread() {
     WRITER_THREAD.with(|flag| flag.set(true));
 }
 
-/// How a sink decides which module directory receives a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModuleRouting {
-    /// Route every event by its tracing target. Used by the desktop process.
     ByTarget,
-    /// Route every event to one validated module. Used by a worker process.
     Fixed { module: &'static str },
 }
 
-/// The process identity encoded in file names and JSON records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessKind {
     Main,
@@ -72,7 +58,6 @@ pub enum ProcessKind {
 }
 
 impl ProcessKind {
-    /// The file-name prefix, for example `main` or `worker-downloads`.
     pub fn prefix(&self) -> String {
         match self {
             Self::Main => MAIN_PREFIX.to_owned(),
@@ -81,8 +66,6 @@ impl ProcessKind {
     }
 }
 
-/// File sink configuration. The root is supplied by the caller so the
-/// observability crate has no dependency on `axlauncher_storage_layout`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSinkConfig {
     pub directory: PathBuf,
@@ -95,7 +78,6 @@ pub struct FileSinkConfig {
 }
 
 impl FileSinkConfig {
-    /// A desktop-process sink that routes each event by target.
     pub fn main(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: directory.into(),
@@ -108,7 +90,6 @@ impl FileSinkConfig {
         }
     }
 
-    /// A worker-process sink with one fixed module directory.
     pub fn worker(
         directory: impl Into<PathBuf>,
         module: &'static str,
@@ -126,7 +107,6 @@ impl FileSinkConfig {
     }
 }
 
-/// The error returned when a sink cannot start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSinkError(String);
 
@@ -144,12 +124,10 @@ impl std::fmt::Display for FileSinkError {
 
 impl std::error::Error for FileSinkError {}
 
-/// Starts a file sink with the production system clock.
 pub fn layer(config: FileSinkConfig) -> Result<(FileSinkLayer, FileSinkHandle), FileSinkError> {
     layer_with_metrics(config, Arc::new(SystemClock::new()), Metrics::global())
 }
 
-/// Starts a file sink with an injected clock.
 pub fn layer_with_clock(
     config: FileSinkConfig,
     clock: Arc<dyn Clock>,

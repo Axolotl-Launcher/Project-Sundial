@@ -50,7 +50,10 @@ pub enum DroppedFile {
 
 const MAX_SHORTCUT_BYTES: u64 = 8192;
 
-pub(super) fn inspect_drop(path: PathBuf) -> Result<DroppedFile, PackError> {
+pub(super) fn inspect_drop(
+    path: PathBuf,
+    cancelled: impl Fn() -> bool,
+) -> Result<DroppedFile, PackError> {
     use std::io::Read;
     let file = axlauncher_storage::open_selected_file(&path)?;
     if path.extension().is_some_and(|extension| {
@@ -60,7 +63,7 @@ pub(super) fn inspect_drop(path: PathBuf) -> Result<DroppedFile, PackError> {
         file.take(MAX_SHORTCUT_BYTES + 1)
             .read_to_string(&mut text)?;
         let mut urls = text.lines().filter_map(|line| line.strip_prefix("URL="));
-        if text.len() as u64 <= MAX_SHORTCUT_BYTES
+        if u64::try_from(text.len()).is_ok_and(|size| size <= MAX_SHORTCUT_BYTES)
             && let Some(url) = urls.next()
             && urls.next().is_none()
         {
@@ -73,7 +76,7 @@ pub(super) fn inspect_drop(path: PathBuf) -> Result<DroppedFile, PackError> {
     match inspect(path.clone()) {
         Ok(pack) => Ok(DroppedFile::Pack(pack)),
         Err(PackError::UnknownFormat) => Ok(DroppedFile::Resource(
-            crate::desktop::content::LocalArchive::inspect(path)?,
+            crate::desktop::content::LocalArchive::inspect(path, cancelled)?,
         )),
         Err(error) => Err(error),
     }

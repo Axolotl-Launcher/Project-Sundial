@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page-level navigation follows the origin of the open view.
 use super::{Page, RootView};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::InstanceId;
@@ -31,8 +30,11 @@ impl RootView {
         }
     }
 
-    pub(super) fn page_trail(&self, cx: &Context<'_, Self>) -> TitleNavigation {
+    pub(super) fn page_trail(&self, top: bool, cx: &Context<'_, Self>) -> Option<TitleNavigation> {
         let detail = self.origin_trail(cx).or_else(|| self.detail_trail(cx));
+        if top && detail.is_none() {
+            return None;
+        }
         let back = detail.as_ref().map(|_| {
             square_icon_button(
                 "navigate-back",
@@ -44,7 +46,7 @@ impl RootView {
             .debug_selector(|| "navigate-back".into())
             .on_click(cx.listener(|view, _, window, cx| view.go_back(window, cx)))
         });
-        let items = detail.unwrap_or_else(|| {
+        let mut items = detail.unwrap_or_else(|| {
             vec![
                 breadcrumb_item("current-page", self.page.label(cx), true, cx)
                     .debug_selector(|| "current-page".into())
@@ -52,8 +54,13 @@ impl RootView {
                     .hover_tooltip(false),
             ]
         });
-        let trail = breadcrumb(items, cx).debug_selector(|| "page-breadcrumbs".into());
-        TitleNavigation { back, trail }
+        let trail = if top {
+            breadcrumb(items.pop(), cx)
+        } else {
+            breadcrumb(items, cx)
+        }
+        .debug_selector(|| "page-breadcrumbs".into());
+        Some(TitleNavigation { back, trail })
     }
 
     fn origin_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {
@@ -66,7 +73,8 @@ impl RootView {
             Self::library_link(cx),
             self.catalog_parent(Some(id), cx)
                 .debug_selector(|| "instance-origin".into()),
-            breadcrumb_item("current-destination", title, true, cx),
+            breadcrumb_item("current-destination", title, true, cx)
+                .debug_selector(|| "current-destination".into()),
         ])
     }
 

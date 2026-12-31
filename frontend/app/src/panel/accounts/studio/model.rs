@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Six articulated body parts share their joint transforms with the worn layers.
 use super::armor::Piece;
 use super::projection::{Block, Orbit, Painter, Surface, draw_overlay};
 use super::texture::{self, Skin};
@@ -199,9 +198,6 @@ impl<T: Painter> Player<'_, T> {
     }
 }
 
-// Vanilla `ElytraModel`: a 10x20x2 box inflated by 1 on each wing, pivoted at
-// the shoulders, tilted 15 degrees back and 15 degrees out. The layer's
-// 0.125-block z offset moves the wings 2 pixels behind the body.
 const WING_TILT: f32 = 0.261_799_4;
 
 fn folded_wing(side: f32) -> Block {

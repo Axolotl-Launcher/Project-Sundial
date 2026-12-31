@@ -17,7 +17,6 @@ use crate::desktop::instances::{
 
 use super::*;
 
-/// A pack's files can be staged before the installer touches the shared game tree.
 pub struct StagedMinecraftPack {
     target: NativeStage,
 }
@@ -75,7 +74,6 @@ impl StagedMinecraftPack {
         Ok(command.with_minecraft(self.target.install_target(), lock))
     }
 
-    /// Publishes a prepared pack under a fresh root install lock.
     pub(in crate::desktop) fn publish(
         self,
         data: &DataDir,
@@ -244,7 +242,6 @@ impl NativeStage {
 }
 
 impl InstallRequest {
-    /// Restores files in the instance's registered root from its installed version.
     pub fn repair_minecraft(
         self,
         instance: &Instance,
@@ -259,7 +256,6 @@ impl InstallRequest {
         )
     }
 
-    /// Installs and publishes a named version in a registered root.
     pub fn install_minecraft(
         self,
         root: &MinecraftRoot,

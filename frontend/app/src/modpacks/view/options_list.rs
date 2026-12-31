@@ -14,7 +14,6 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
-/// The width occupied by the cart's remove action on other rows.
 const REMOVE_SLOT: axlauncher_ui::Rems = rems(1.5);
 
 pub(crate) type ToggleOption = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;

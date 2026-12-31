@@ -48,7 +48,6 @@ pub struct ReplacedContent {
     pub backup: BackupOutcome,
 }
 
-/// Reserves an operation directory under the current instance's staging root.
 pub fn stage_content(
     paths: &DataDir,
     directory: &Path,
@@ -57,7 +56,6 @@ pub fn stage_content(
     lock_content_files(paths, directory, id)?.stage()
 }
 
-/// An existing content archive or the mods directory in the selected instance.
 pub fn content_location(
     paths: &DataDir,
     directory: &Path,
@@ -97,7 +95,6 @@ pub fn content_file_location(
     Ok(path)
 }
 
-/// Removes one unchanged mod under the selected profile's writer lock.
 pub fn remove_content(
     paths: &DataDir,
     directory: &Path,
@@ -109,7 +106,6 @@ pub fn remove_content(
     lock_content_files(paths, directory, id)?.remove(relative_path, expected, removal)
 }
 
-/// Mutations in the current physical game directory under its writer lock.
 pub struct ContentFiles {
     directory: PathBuf,
     staging: PathBuf,
@@ -175,7 +171,6 @@ impl ContentFiles {
         }
     }
 
-    /// Recycle only the file the user selected under this writer's game directory.
     pub fn recycle_screenshot(
         &self,
         name: &str,
@@ -243,7 +238,6 @@ impl ContentFiles {
     }
 }
 
-/// Applies the requested enabled state by renaming an unchanged mod in place.
 pub fn set_content_enabled(
     paths: &DataDir,
     directory: &Path,
@@ -255,7 +249,6 @@ pub fn set_content_enabled(
     lock_content_files(paths, directory, id)?.set_enabled(relative_path, expected, enabled)
 }
 
-/// Publishes a verified staged file and recycles the previous version.
 pub fn replace_content(
     paths: &DataDir,
     directory: &Path,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Adds image preview actions to GPUI's native HTML image nodes.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -60,7 +58,6 @@ fn wrap_image(node: &mut Handle, inside_link: bool, images: &mut Vec<PreviewImag
     };
     let is_link = name.local == local_name!("a");
     if is_link {
-        // Only links generated for this document may invoke preview actions.
         attrs.borrow_mut().retain(|attr| {
             attr.name.local != local_name!("href") || preview_index(attr.value.trim()).is_none()
         });

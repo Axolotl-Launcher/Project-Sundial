@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Residency rules for the desktop lifecycle registry: an on-demand service
-// releases its state through shutdown or terminal hooks and is never started
-// from the desktop startup path, and a transient service settles through a
-// terminal hook.
 
 import {
   DESKTOP_DIR,
@@ -15,8 +11,6 @@ import {
 } from "./lifecycle-registry.ts";
 import { parseSymbol } from "./lifecycle-rust.ts";
 
-/// Files on the desktop startup path that construct resident services. An
-/// on-demand service must not be initialized from any of them.
 const STARTUP_PATH_FILES = [
   DESKTOP_FILE,
   `${SRC_DIR}/bootstrap.rs`,
@@ -55,7 +49,6 @@ function checkOnDemandStartup(
   }
 }
 
-/// Checks the residency rules of one `[[service]]` entry.
 export function checkResidency(
   service: LifecycleService,
   sources: ReadonlyMap<string, string>,

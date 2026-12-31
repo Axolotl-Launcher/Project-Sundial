@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop modpack inspection, acquisition and staged profile publication.
-//!
 mod acquisition;
 mod archive;
 use archive::{artwork, catalog};

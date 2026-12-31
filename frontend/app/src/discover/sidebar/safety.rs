@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Switching projects drops the previous card and its request.
-
 use super::section;
 use crate::i18n::{ago, interpolate, tr};
 use axlauncher_core::desktop::{

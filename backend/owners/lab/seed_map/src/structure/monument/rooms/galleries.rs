@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Interior supports and lighting in merged monument cells.
-
 use super::super::GOLD;
 use super::{BRICK, Brush, DARK, LEFT, LIGHT, Position, RIGHT, STONE};
 
@@ -85,7 +83,6 @@ pub(super) fn arches(brush: &mut Brush<'_>) {
     }
 }
 
-/// A door on the upper storey adds a platform supported from below.
 pub(super) fn landings(brush: &mut Brush<'_>, front: u8, back: u8) {
     brush.fill([3, 1, 7], [4, 7, 8], DARK);
     for y in [2, 6] {

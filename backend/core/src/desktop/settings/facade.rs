@@ -1,20 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop settings queries and commands.
-//!
-//! The frontend reads [`SettingsSnapshot`] values and sends every change
-//! through [`SettingsClient`]. Core owns the pipeline; a command reserves
-//! event capacity before the owner writes the document, then publishes the
-//! committed snapshot.
-
 use axlauncher_domain::memory::MemoryAllocation;
 use axlauncher_event::{EventEnvelope, EventOrigin, EventScope};
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_scheduler_backend::{Cancellation, Pipeline};
 use axlauncher_storage::DataDir;
 
-use super::super::events::DesktopEvents;
+use super::super::events::{DesktopEvents, event_trace};
 use super::configuration;
 
 use super::GlobalHeap;
@@ -26,7 +19,6 @@ use super::command::{
 use super::finalize::SettingsFinalizer;
 use axlauncher_state::SettingsError;
 
-/// The settings command surface bound to one launcher data root.
 #[derive(Clone)]
 pub struct SettingsClient {
     scope: EventScope,
@@ -34,7 +26,6 @@ pub struct SettingsClient {
     pipeline: Pipeline<SettingsCommand, SettingsFinalizer>,
 }
 
-/// Cancels a heap edit only before the settings pipeline starts finalization.
 pub struct SettingsCancellation(Cancellation);
 
 impl SettingsCancellation {
@@ -61,7 +52,6 @@ impl SettingsClient {
         }
     }
 
-    /// Reads the document for a data directory without publishing a commit.
     pub fn load(data: &DataDir) -> Result<SettingsSnapshot, SettingsError> {
         configuration::load(data)
     }
@@ -70,7 +60,6 @@ impl SettingsClient {
         axlauncher_storage::os_version()
     }
 
-    /// The data root bound to this settings client.
     pub fn data_root(&self) -> super::super::data::DataRoot {
         self.data.clone().into()
     }
@@ -84,14 +73,19 @@ impl SettingsClient {
     }
 
     pub fn submit(&self, request: SettingsRequest) -> SettingsReply {
-        self.pipeline.submit(EventEnvelope::new(
+        let command = EventEnvelope::new(
             self.scope,
             EventOrigin::User,
             SettingsCommand(SettingsEdit::Preferences(request)),
-        ))
+        );
+        let metadata = *command.metadata();
+        let _span =
+            axlauncher_observability::operation_span("settings.submit", event_trace(metadata))
+                .entered();
+        tracing::debug!(event_id = %metadata.id.as_uuid(), "submitting preferences");
+        self.pipeline.submit(command)
     }
 
-    /// Validates and queues a heap edit against the value originally displayed.
     pub fn submit_global_heap(
         &self,
         expected: MemoryAllocation,
@@ -110,7 +104,6 @@ impl SettingsClient {
     }
 }
 
-/// The configured third-party sign-in proxy, or a direct connection.
 pub fn fallen_proxy(settings: Option<&SettingsSnapshot>) -> Option<ServiceHost> {
     settings
         .filter(|settings| settings.service_sources().fallen_proxy())

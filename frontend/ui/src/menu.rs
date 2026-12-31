@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quiet dropdown menus for the launcher.
-
 mod anchored;
 mod dropdown;
 mod filter;
@@ -34,7 +32,6 @@ use item::MenuEntry;
 pub use item::QuietMenuItem;
 
 const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
-/// Quiet dropdown menu surface matching Ardot's Menu specification.
 pub struct QuietMenu {
     focus_handle: FocusHandle,
     entries: Vec<MenuEntry>,
@@ -70,13 +67,11 @@ impl QuietMenu {
         }
     }
 
-    /// Appends a non-interactive section heading.
     pub fn section(mut self, label: impl Into<SharedString>) -> Self {
         self.entries.push(MenuEntry::Section(label.into()));
         self
     }
 
-    /// Appends a 1px horizontal divider, ignoring leading or duplicate dividers.
     pub fn separator(mut self) -> Self {
         if self.entries.is_empty() || matches!(self.entries.last(), Some(MenuEntry::Separator)) {
             return self;
@@ -85,37 +80,31 @@ impl QuietMenu {
         self
     }
 
-    /// Appends a menu item.
     pub fn item(mut self, item: QuietMenuItem) -> Self {
         self.entries.push(MenuEntry::Item(Box::new(item)));
         self
     }
 
-    /// Overrides the default 224px minimum menu width.
     pub fn min_w(mut self, width: Pixels) -> Self {
         self.min_width = Some(width);
         self
     }
 
-    /// Overrides the default maximum menu width.
     pub fn max_w(mut self, width: Pixels) -> Self {
         self.max_width = Some(width);
         self
     }
 
-    /// Overrides the default maximum height when scrollable.
     pub fn max_h(mut self, height: Pixels) -> Self {
         self.max_height = Some(height);
         self
     }
 
-    /// Enables vertical scrolling and a scrollbar for long option lists.
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.scrollable = scrollable;
         self
     }
 
-    /// Prepends a recessed search field that filters non-pinned menu entries.
     pub fn searchable(
         mut self,
         placeholder: impl Into<SharedString>,

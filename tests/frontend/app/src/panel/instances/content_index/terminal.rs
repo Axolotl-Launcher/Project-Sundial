@@ -37,7 +37,6 @@ fn rebinding_a_refresh_terminal_before_the_old_task_runs_is_safe() {
         panel.update(cx, |view, cx| {
             view.watch(ticket, cx);
             view.bind(None, false, cx);
-            // The executor cannot poll the cancelled task between these calls.
             view.watch(ticket, cx);
         });
     });

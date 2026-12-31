@@ -1,5 +1,3 @@
-//! Installs game files without depending on desktop state or the download engine.
-
 pub mod loader;
 pub mod prepare;
 pub mod runtime;

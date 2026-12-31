@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::{fs, io};
 
-/// A unique console log that is removed on drop until the child starts.
 pub fn open_instance_console_log(instance: &Path) -> io::Result<tempfile::NamedTempFile> {
     let instance = instance.canonicalize()?;
     let logs = instance.join("logs");

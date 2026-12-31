@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Trial rooms sit at different elevations. Open each shell independently so
-//! the upper rooms stay visible above a lower corridor in a single view.
-
 use axlauncher_core::desktop::seed_map::Part;
 
 fn ceiling(part: &Part) -> Option<i32> {
@@ -36,11 +33,7 @@ fn roof_cut(part: &Part) -> i32 {
     }
 }
 
-/// Sub-templates such as platforms, vaults and hanging lights inherit the
-/// containing room's cut. Test all three axes to distinguish stacked rooms.
 pub(super) fn ceilings(parts: &[Part]) -> Vec<i32> {
-    // The monument shell surrounds every room. Removing it must not also
-    // cut the interior rooms via the containment rule for trial chambers.
     if parts
         .first()
         .is_some_and(|p| p.name == "monument/building" || p.name == "woodland_mansion/entrance")

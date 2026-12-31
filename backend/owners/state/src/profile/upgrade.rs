@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Copies and edits private instance staging before an upgrade is published.
-
 use std::{
     io,
     path::{Path, PathBuf},
@@ -22,7 +20,6 @@ use super::{
     save,
 };
 
-/// The source data read into private staging.
 pub struct InstanceUpgradeSnapshot {
     directory: PathBuf,
     profile: Profile,
@@ -30,7 +27,6 @@ pub struct InstanceUpgradeSnapshot {
 }
 
 impl StagedProfile {
-    /// Records the new pack lock before the upgraded profile becomes visible.
     pub fn stage_upgrade_pack_lock(
         &self,
         profile: &Profile,
@@ -40,7 +36,6 @@ impl StagedProfile {
             .map_err(io::Error::other)
     }
 
-    /// Captures the selected profile and its data while the owner holds the source idle.
     pub fn copy_for_upgrade(
         &self,
         data: &DataDir,
@@ -69,7 +64,6 @@ impl StagedProfile {
         ))
     }
 
-    /// Replaces the original instance and retains its previous files as a visible backup.
     pub fn publish_upgrade_in_place(
         self,
         snapshot: InstanceUpgradeSnapshot,
@@ -104,14 +98,12 @@ impl StagedProfile {
         Ok(backup_path)
     }
 
-    /// Only a portable archive in the staged mods directory can be edited.
     pub fn upgrade_mod_path(&self, relative_path: &str) -> Result<PathBuf, ContentFileError> {
         let mods = ResourceDirectory::existing(self.directory(), ContentDestination::Mods)?;
         let (name, _) = mods.content_file(relative_path)?;
         Ok(mods.file_path(name))
     }
 
-    /// Renames a staged mod to its disabled name, preserving both files on conflict.
     pub fn disable_upgrade_mod(&self, relative_path: &str) -> Result<(), ContentFileError> {
         let mods = ResourceDirectory::existing(self.directory(), ContentDestination::Mods)?;
         let (name, state) = mods.content_file(relative_path)?;
@@ -121,7 +113,6 @@ impl StagedProfile {
         mods.toggle(name, state)
     }
 
-    /// Replaces only the staged copy, and never overwrites a different mod.
     pub fn replace_upgrade_mod(
         &self,
         previous: &str,
@@ -172,7 +163,6 @@ fn prepare_upgraded_profile(
 }
 
 fn seed_profile_marker(directory: &Path, marker: &[u8]) -> io::Result<()> {
-    // The normal profile save merges fields written by a newer build.
     write_atomic(&DirectoryDocument::Profile.path(directory), marker)
 }
 

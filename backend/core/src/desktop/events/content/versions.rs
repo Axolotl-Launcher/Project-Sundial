@@ -23,7 +23,6 @@ use super::{
 };
 
 impl DesktopContent {
-    /// Provider versions for the selected indexed file and instance target.
     pub async fn versions(
         &self,
         instance: &ContentInstance,

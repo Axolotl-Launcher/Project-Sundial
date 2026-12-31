@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quiet feedback for user-visible results and ongoing operations.
-
 use std::{
     sync::OnceLock,
     time::{Duration, Instant},
@@ -30,7 +28,6 @@ use crate::{
 const INDETERMINATE_WIDTH: f32 = 0.38;
 const INDETERMINATE_DURATION: Duration = Duration::from_millis(1350);
 
-/// Announce loading once for a group of placeholders.
 pub fn skeleton_group(id: &'static str, label: &'static str) -> Stateful<Div> {
     v_flex()
         .id(id)
@@ -51,7 +48,6 @@ pub fn skeleton_line(id: &'static str, width: f32, cx: &App) -> impl IntoElement
         .child(skeleton_block(cx).h_3())
 }
 
-/// Progress percentages are provided on a 0–100 scale by the operation owner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProgressState {
     Determinate(f32),
@@ -60,7 +56,6 @@ pub enum ProgressState {
     Error(Option<f32>),
 }
 
-/// Accessible linear progress indicator supporting determinate and indeterminate runs.
 #[derive(gpui_kit::IntoElement)]
 pub struct QuietProgress {
     id: ElementId,
@@ -81,7 +76,7 @@ impl Styled for QuietProgress {
 impl RenderOnce for QuietProgress {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let fill_color: Background = self.color.into();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = crate::mode::reduced_motion(cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let radius = if cx.theme().radius.is_zero() {
             px(0.)
@@ -207,8 +202,6 @@ fn indeterminate_span(delta: f32) -> (f32, f32) {
     (start, end_inset)
 }
 
-/// Builds an accessible progress bar. Supply adjacent status text for completion
-/// and failure. An unknown running total uses `Indeterminate`.
 pub fn quiet_progress(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -239,8 +232,6 @@ pub fn quiet_progress(
     }
 }
 
-/// Builds a window-scoped toast. Errors remain until explicitly dismissed.
-/// Use `.title`, `.action` or `.on_close` before pushing it with `WindowExt`.
 pub fn quiet_toast(
     kind: NotificationType,
     message: impl Into<SharedString>,
@@ -259,7 +250,6 @@ pub fn quiet_toast(
         .py(px(14.))
 }
 
-/// The notification dismisses itself before its secondary action runs.
 pub fn quiet_toast_action(
     toast: Notification,
     id: &'static str,

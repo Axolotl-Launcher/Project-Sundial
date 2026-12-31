@@ -133,6 +133,8 @@ fn data_root_reload_keeps_its_scope_and_reads_the_latest_version() {
     assert_eq!(instances.len(), 1);
     let commit = futures::executor::block_on(settings.submit(SettingsRequest::Environment {
         theme: Some(ThemeChoice::Light),
+        navigation: None,
+        motion_preference: None,
         default_game_language: None,
     }))
     .unwrap()
@@ -243,7 +245,6 @@ fn observe_startup(paths: std::io::Result<DataDir>) -> (StartupSnapshot, Vec<Lif
         Stage::ContentProviders,
     ];
     let observed = expected.map(|stage| {
-        // Boot can still be queued when this test registers its observer.
         let mut event = received.recv_timeout(Duration::from_secs(5)).unwrap();
         if event.stage == Stage::Boot {
             event = received.recv_timeout(Duration::from_secs(5)).unwrap();

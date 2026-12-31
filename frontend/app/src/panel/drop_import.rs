@@ -202,10 +202,10 @@ impl RootView {
     }
 
     fn receive_text(&self, window: &Window, cx: &mut Context<'_, Self>) {
-        let id = axlauncher_ui::drop_window(window);
+        let reader = axlauncher_ui::drop_reader(window);
         let text = cx
             .background_executor()
-            .spawn(async move { dropped_server(id) });
+            .spawn(async move { reader.and_then(dropped_server) });
         submit_window_reply(
             &self.ui,
             "drop-text",

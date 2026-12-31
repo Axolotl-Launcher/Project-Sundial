@@ -18,7 +18,6 @@ pub struct Statistics {
     pub files: u64,
 }
 
-/// Public incident notices, not creator analytics.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AnalyticsEvent {
     pub id: String,
@@ -29,7 +28,6 @@ pub struct AnalyticsEvent {
     pub ends: String,
 }
 
-/// Anonymous payment-method availability, not a user payout account.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PaymentMethod {
     pub id: String,
@@ -56,7 +54,6 @@ pub enum Amount {
     Decimal(String),
 }
 
-/// Platform-wide aggregates as decimal strings, without account or transaction details.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PlatformRevenue {
     pub all_time: String,
@@ -71,7 +68,6 @@ pub struct RevenuePoint {
     pub creator_revenue: String,
 }
 
-/// A verified Modrinth API or CDN location. No automatic download is started.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Redirect {
     pub status: u16,

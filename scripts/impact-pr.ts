@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Builds the impact-report artifacts for a pull request.
-//
-// Run from the analysis job after `codegraph init` indexed the pull request as
-// data. It reads the index through the CodeGraph CLI, then writes the report and
-// its JSON form to an output directory. No GitHub API call happens here.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -28,7 +23,6 @@ const KIB_PER_MIB = 1024;
 const MAX_OUTPUT_MIB = 64;
 const MAX_OUTPUT_BYTES = MAX_OUTPUT_MIB * KIB_PER_MIB * BYTES_PER_KIB;
 
-/// `codegraph cycles` reports a project that has cycles with this exit status.
 const CYCLES_FOUND_STATUS = 1;
 
 function required(name: string): string {
@@ -47,8 +41,6 @@ function git(args: readonly string[], cwd: string): Buffer {
   });
 }
 
-/// The commit the pull request branched from, not the current base tip. A
-/// two-dot diff against the tip would include base-branch drift.
 function mergeBase(baseSha: string, headSha: string, cwd: string): string {
   return git(["merge-base", baseSha, headSha], cwd).toString("utf8").trim();
 }
@@ -74,9 +66,6 @@ function outputDirectory(): string {
   return resolve(required("IMPACT_OUTPUT"));
 }
 
-/// The workflow supplies the executable and its arguments: the npm shim on
-/// Windows and the Linux launcher take different paths, and spawning either
-/// through a shell would make argument handling differ.
 function codegraphCommand(): { command: string; args: readonly string[] } {
   const parsed: unknown = JSON.parse(required("CODEGRAPH_ARGS"));
   if (
@@ -162,8 +151,6 @@ function callCodegraph(
     const failed = error as { status?: unknown; stdout?: unknown; stderr?: unknown };
     const stdout = typeof failed.stdout === "string" ? failed.stdout : "";
     const stderr = typeof failed.stderr === "string" ? failed.stderr : "";
-    /// `codegraph cycles` exits 1 when the project has cycles, which is its
-    /// documented gate behaviour and still a successful query.
     if (args[0] === "cycles" && failed.status === CYCLES_FOUND_STATUS) {
       return stdout;
     }
@@ -196,9 +183,6 @@ interface GraphAnswers {
   readonly cycles: readonly Cycle[];
 }
 
-/// A failure here aborts the analysis instead of publishing an empty report:
-/// "no affected tests" is a plausible-looking lie when the graph was never
-/// queried, and an advisory report must not claim more than it checked.
 function queryGraph(
   invocation: { command: string; args: readonly string[] },
   worktree: string,

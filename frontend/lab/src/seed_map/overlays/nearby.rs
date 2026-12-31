@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Structure lookup from a fixed map center, including starts beyond the viewport.
-
 use super::{Feature, LANES, Marker, Mode, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
@@ -127,7 +125,6 @@ impl SeedMap {
         }
     }
 
-    /// A version profile can arrive after the first request.
     pub(super) fn sync_nearby(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.chrome.nearby.open {
             return;
@@ -197,7 +194,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    /// Yield between worker requests so closing or replacing the query stops the scan.
     async fn scan_nearby(
         mut query: NearbySearch,
         source: Source,

@@ -151,7 +151,9 @@ fn ice_caves_and_new_loot_have_art_and_localized_labels() {
     use crate::seed_map::{biomes::biome, items::Items};
 
     assert_eq!(biome(189), (0x37C5C8, "seed-map.biome.ice-caves"));
-    let items = Items::load().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let root: DataRoot = DataDir::isolated(directory.path()).unwrap().into();
+    let items = Items::load(&root).unwrap();
     for (id, labels) in [
         (
             "minecraft:chiseled_soulshale",

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Request and result state for the Discover page.
-
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentRenderer};
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
@@ -60,7 +58,6 @@ enum ProjectTab {
 
 struct PendingLookup {
     query: Query,
-    /// Dropping the sender cancels the catalog request.
     _cancel: oneshot::Sender<()>,
 }
 
@@ -74,8 +71,6 @@ pub(super) struct Discover {
     tab: ProjectTab,
     input: Entity<InputState>,
     renderer: ContentRenderer,
-    /// Icons and covers for the preview and the pending list, kept across frames
-    /// so their loads can finish.
     images: ContentImages,
     idle_release: Option<Task<()>>,
     request: Option<PendingLookup>,
@@ -96,9 +91,7 @@ pub(super) struct Discover {
     open_related: sidebar::Open,
     pending_page: Option<preview::PageChange>,
     preview_scheduler: FrontendScheduler,
-    /// Search results kept aside while a project is open as a full page.
     stashed: Option<history::Stash>,
-    /// The install review grown out of the capsule, while it is shown.
     checkout: Option<checkout::Checkout>,
     focus: FocusHandle,
 }
@@ -328,7 +321,6 @@ impl Discover {
         }
     }
 
-    /// Instance content links address the project directly, independently of the search field.
     pub(crate) fn open_project(
         &mut self,
         provider: Provider,

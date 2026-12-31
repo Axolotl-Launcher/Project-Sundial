@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The desktop workspace and state shared across its pages.
-
 use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
 
 use axlauncher_core::desktop::accounts::SignInProxy;
@@ -13,8 +11,8 @@ use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoo
 use axlauncher_core::desktop::launching::{LaunchJob, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    MinecraftRoot, SettingsClient, SettingsCommandError, SettingsCommitted, SettingsReply,
-    SettingsSnapshot, ThemeChoice, fallen_proxy,
+    MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError, SettingsCommitted,
+    SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{AppContext, Context, Entity, InputState, NotificationType, Task, Window};
@@ -68,6 +66,7 @@ pub(crate) struct RootView {
     page: shell::Page,
     home: home::HomeState,
     navigation: shell::Navigation,
+    backdrop: axlauncher_ui::WindowBackgroundAppearance,
     events: DesktopEvents,
     ui: FrontendScheduler,
     paths: Option<DataRoot>,
@@ -80,6 +79,8 @@ pub(crate) struct RootView {
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,
+    navigation_preferences: NavigationPreferences,
+    motion_preference: axlauncher_mode::MotionPreference,
     workspace_input: Entity<InputState>,
     root_editing: bool,
     accounts: Entity<accounts::AccountsPanel>,
@@ -198,7 +199,6 @@ impl RootView {
         }
     }
 
-    /// Drops the diagnostics preview, because what it described has changed.
     #[cfg(feature = "dev-tools")]
     fn invalidate_inspection(&mut self) {
         self.debug.inspection = instances::launch::Inspection::default();

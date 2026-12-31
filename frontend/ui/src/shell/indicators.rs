@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::NavigationFrame;
 use gpui_kit::{
-    base::{LogicalStyledExt, TestSupportExt as _},
+    base::{LogicalStyledExt, TestSupportExt as _, Transition, transition},
     component::{Selectable, button::ButtonCustomVariant},
     prelude::FluentBuilder,
 };
 
 use crate::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, Div, ElementId, Hsla, Icon,
-    InteractiveElement, Label, Palette, ParentElement, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, SurfaceLevels, div, h_flex, rgb, rgba, tokens,
-    tonal_button, v_flex,
+    InteractiveElement, Label, Palette, ParentElement, Placement, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, SurfaceLevels, Window, div, h_flex, motion, rgb, rgba,
+    tokens, tonal_button, v_flex,
 };
 
-/// Visual meaning of a non-interactive tag in a content row.
 #[derive(Clone, Copy)]
 pub enum TagKind {
     Primary,
@@ -25,7 +25,6 @@ pub enum TagKind {
     Count,
 }
 
-/// Renders metadata such as a content kind, provider, or count.
 pub fn tag(
     id: impl Into<ElementId>,
     kind: TagKind,
@@ -84,7 +83,6 @@ pub fn tag(
         )
 }
 
-/// Builds a category filter that exposes its current selection to assistive technology.
 pub fn category_chip(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -151,7 +149,6 @@ pub fn category_chip(
         )
 }
 
-/// An unselected chip has no fill until hovered.
 fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
     let hover = rgba(colors.icon_button_hover).into();
@@ -163,7 +160,6 @@ fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     Button::new(id).custom(style)
 }
 
-/// Builds a navigation tile with a visible icon and caption.
 pub fn navigation_tile(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -191,8 +187,8 @@ pub fn navigation_tile_with_art(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
     let label = label.into();
+    let colors = Palette::current(cx).colors();
     let selected_bg = rgb(colors.nav_selected).into();
     let foreground = if selected {
         cx.theme().sidebar_accent_foreground
@@ -203,9 +199,19 @@ pub fn navigation_tile_with_art(
         .foreground(foreground)
         .hover(rgba(colors.icon_button_hover).into())
         .active(selected_bg);
+    tile_button(id, label.clone(), selected, style)
+        .selected(selected)
+        .child(navigation_tile_content(icon, label, selected, 1.))
+}
+
+fn tile_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    selected: bool,
+    style: ButtonCustomVariant,
+) -> Button {
     Button::new(id)
         .custom(style)
-        .selected(selected)
         .toggled(selected)
         .w(tokens::NAV_WIDTH)
         .h(tokens::NAV_HEIGHT)
@@ -213,75 +219,159 @@ pub fn navigation_tile_with_art(
         .px_0()
         .rounded(tokens::NAV_RADIUS)
         .accessibility_label(label.clone())
-        .tooltip(label.clone())
-        .child(navigation_tile_content(icon, label, selected))
+        .tooltip(label)
+}
+
+impl NavigationFrame {
+    pub fn departing_tile(
+        self,
+        icon: Icon,
+        caption: &'static str,
+        selected: bool,
+        cx: &App,
+    ) -> Div {
+        let theme = cx.theme();
+        let glyph = icon.size(tokens::NAV_ICON_SIZE);
+        navigation_tile_content(glyph, caption.into(), selected, self.labels)
+            .w(self.tile_width())
+            .h(self.tile_height())
+            .rounded(tokens::NAV_RADIUS)
+            .text_color(theme.sidebar_foreground)
+            .when(selected, |tile| {
+                tile.bg(theme.sidebar_accent)
+                    .text_color(theme.sidebar_accent_foreground)
+            })
+    }
+
+    pub fn sidebar_tile(
+        self,
+        id: &'static str,
+        icon: Icon,
+        [label, caption]: [&'static str; 2],
+        selected: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Button {
+        let hovered = window.use_keyed_state((ElementId::from(id), "rail-hover"), cx, |_, _| false);
+        let fade = Transition::new(motion::EXIT_DURATION).easing(motion::DECELERATE_MID);
+        let hover = transition(
+            (id, "rail-tint"),
+            f32::from(*hovered.read(cx)),
+            fade,
+            window,
+            cx,
+        );
+        let amount = transition(
+            (id, "rail-selection"),
+            f32::from(selected),
+            Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
+            window,
+            cx,
+        );
+        let theme = cx.theme();
+        let tint = Hsla::from(rgba(Palette::current(cx).colors().icon_button_hover)).opacity(hover);
+        let selection = theme.sidebar_accent.opacity(amount);
+        let fill = if selection.a > 0. {
+            let alpha = tint.a + selection.a * (1. - tint.a);
+            selection.blend(tint.alpha(tint.a / alpha)).alpha(alpha)
+        } else {
+            tint
+        };
+        let foreground = theme
+            .sidebar_foreground
+            .blend(theme.sidebar_accent_foreground.opacity(amount));
+        let style = ButtonCustomVariant::new(cx)
+            .foreground(foreground)
+            .hover(fill)
+            .active(theme.secondary_active);
+        let glyph = icon.size(tokens::NAV_ICON_SIZE).text_color(foreground);
+        tile_button(id, label.into(), selected, style)
+            .w(self.tile_width())
+            .h(self.tile_height())
+            .bg(fill)
+            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .when(self.compact, |button| {
+                button
+                    .tooltip_show_delay(std::time::Duration::ZERO)
+                    .tooltip_placement(Placement::Right)
+            })
+            .child(navigation_tile_content(
+                glyph,
+                caption.into(),
+                selected,
+                self.labels,
+            ))
+    }
 }
 
 fn navigation_tile_content(
     icon: impl crate::IntoElement,
     label: SharedString,
     selected: bool,
+    visibility: f32,
 ) -> Div {
     v_flex()
         .size_full()
         .items_center()
         .justify_center()
-        .gap(tokens::NAV_GAP)
+        .gap(tokens::NAV_GAP * visibility)
         .child(icon)
-        .child(
-            div()
-                .w_full()
-                .truncate()
-                .text_center()
-                .text_size(tokens::SELECT_TEXT)
-                .line_height(tokens::SELECT_LINE)
-                .font_weight(if selected {
-                    crate::FontWeight::BOLD
-                } else {
-                    tokens::INPUT_WEIGHT
-                })
-                .child(label),
-        )
+        .when(visibility > 0., |tile| {
+            tile.child(
+                div()
+                    .h(tokens::SELECT_LINE * visibility)
+                    .opacity(visibility)
+                    .w_full()
+                    .whitespace_nowrap()
+                    .text_center()
+                    .text_size(if label.is_ascii() {
+                        tokens::NAV_CAPTION_SMALL
+                    } else {
+                        tokens::SELECT_TEXT
+                    })
+                    .line_height(tokens::SELECT_LINE)
+                    .font_weight(if selected {
+                        crate::FontWeight::BOLD
+                    } else {
+                        tokens::INPUT_WEIGHT
+                    })
+                    .child(label),
+            )
+        })
 }
 
-/// Vertical navigation rail separating primary and footer tiles.
-///
-/// The rail draws no fill: it sits on the shell's chrome surface, which also
-/// rounds the window's corners.
 pub fn navigation_rail(
     id: impl Into<ElementId>,
+    frame: NavigationFrame,
     primary: impl IntoIterator<Item = AnyElement>,
     footer: impl IntoIterator<Item = AnyElement>,
 ) -> AnyElement {
     use crate::IntoElement as _;
 
+    let group = || {
+        v_flex()
+            .w(frame.tile_width())
+            .relative()
+            .left(-frame.tile_width() * frame.top)
+            .gap(tokens::SIDEBAR_GROUP_GAP)
+    };
     v_flex()
         .id(id)
         .test_support()
         .h_full()
-        .w(tokens::SIDEBAR_WIDTH)
+        .w(frame.sidebar_width())
+        .opacity(1. - frame.top)
         .flex_shrink_0()
         .px(tokens::SIDEBAR_INSET_X)
         .pt(tokens::SIDEBAR_TOP)
         .pb(tokens::SIDEBAR_BOTTOM)
         .overflow_y_scroll()
-        .child(
-            v_flex()
-                .w_full()
-                .gap(tokens::SIDEBAR_GROUP_GAP)
-                .children(primary),
-        )
+        .child(group().children(primary))
         .child(div().flex_1().min_h(tokens::SIDEBAR_SPACER_MIN))
-        .child(
-            v_flex()
-                .w_full()
-                .gap(tokens::SIDEBAR_GROUP_GAP)
-                .children(footer),
-        )
+        .child(group().children(footer))
         .into_any_element()
 }
 
-/// Frames an icon-only group of edge navigation controls.
 pub fn edge_tabs(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     v_flex()

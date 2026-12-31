@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Constructs and connects the root view and its child panels.
-
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;
@@ -36,6 +34,28 @@ impl DebugTools {
 }
 
 impl RootView {
+    fn navigation_preferences(loaded: &crate::Loaded) -> NavigationPreferences {
+        loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.navigation())
+            .unwrap_or_default()
+    }
+
+    fn install_mode(
+        loaded: &crate::Loaded,
+        mode: axlauncher_mode::ModeSource,
+        cx: &mut Context<'_, Self>,
+    ) -> axlauncher_mode::MotionPreference {
+        let preference = loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::install_mode_runtime(cx, mode, preference);
+        preference
+    }
+
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let Startup {
             palette: _,
@@ -45,7 +65,9 @@ impl RootView {
             settings,
             modpacks,
             content,
+            mode,
         } = startup;
+        let motion_preference = Self::install_mode(&loaded, mode, cx);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
@@ -74,6 +96,7 @@ impl RootView {
                 workspace_input,
                 profile_creation,
                 theme,
+                motion_preference,
                 game_language,
                 modpacks,
                 modpack_attempts,
@@ -95,6 +118,8 @@ impl RootView {
     }
 
     fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        view.configure_backdrop(window, cx);
+        view.apply_navigation_layout(cx);
         view.initialize_events(window, cx);
         Self::bind_back_shortcut(window, cx);
         view.refresh_home(false, cx);
@@ -129,6 +154,7 @@ impl RootView {
     }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
+        let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
@@ -136,6 +162,7 @@ impl RootView {
             page: shell::Page::Home,
             home: home::HomeState::new(cx),
             navigation: shell::Navigation::default(),
+            backdrop: axlauncher_ui::WindowBackgroundAppearance::Opaque,
             settings_search: Self::new_settings_search(window, cx),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
             download_indicator: Self::new_download_indicator(&downloads, cx),
@@ -155,10 +182,12 @@ impl RootView {
             notice: loaded.notice,
             pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
+            navigation_preferences,
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
+            motion_preference: init.motion_preference,
             workspace_input: init.workspace_input,
             root_editing: false,
             accounts: init.accounts,

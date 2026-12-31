@@ -6,7 +6,6 @@ use sha2::{Digest, Sha512};
 
 use super::fingerprint_length;
 
-/// SHA-1 and byte counts accumulated in a single pass over a file.
 #[derive(Default)]
 pub struct FileDigest {
     sha1: Sha1,
@@ -14,7 +13,6 @@ pub struct FileDigest {
     filtered_length: u64,
 }
 
-/// A complete file's SHA-1 and the lengths used to verify and fingerprint it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct FileDigests {
     pub sha1: String,
@@ -38,12 +36,10 @@ impl FileDigest {
     }
 }
 
-/// The lowercase hexadecimal SHA-1 digest of the complete byte sequence.
 pub fn sha1(bytes: &[u8]) -> String {
     Sha1::from(bytes).digest().to_string()
 }
 
-/// The lowercase hexadecimal SHA-512 digest of the complete byte sequence.
 pub fn sha512(bytes: &[u8]) -> String {
     hex::encode(Sha512::digest(bytes))
 }

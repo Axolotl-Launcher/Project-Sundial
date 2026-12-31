@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The loot tab: one container or all of them, with item art, enchantments and copying.
-
 use super::{Inspector, Tab, labels};
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
@@ -25,10 +23,8 @@ mod locate;
 mod view;
 pub(in crate::seed_map) use filter::matches_item;
 
-/// Keep a complete trial chamber warm when switching between individual and grouped loot.
 const CACHE_LIMIT: usize = 256;
 
-/// The loot tab's container choice, cache and shown result.
 #[derive(Default)]
 pub(super) struct LootPanel {
     select: Option<Picker<Option<u32>>>,
@@ -70,13 +66,11 @@ impl LootPanel {
     }
 }
 
-/// Grouped results keep one source ID per stack. Single inventories use the picker.
 struct Shown {
     loot: Loot,
     sources: Vec<u32>,
 }
 
-/// Drops one cached container when a new one would exceed the cache limit.
 fn make_room(cache: &mut HashMap<u32, Loot>, incoming: u32) {
     if cache.len() < CACHE_LIMIT || cache.contains_key(&incoming) {
         return;
@@ -86,7 +80,6 @@ fn make_room(cache: &mut HashMap<u32, Loot>, incoming: u32) {
     }
 }
 
-/// The containers to fetch, with any loot already cached for them.
 struct Request {
     root: DataRoot,
     world: World,
@@ -114,7 +107,6 @@ async fn fetch(request: Request) -> Result<Vec<(u32, Loot)>, QueryError> {
     restore_order(request.cached, fresh)
 }
 
-/// Preserve the inspector's container order even when only a subset was fetched.
 fn restore_order(
     cached: Vec<(u32, Option<Loot>)>,
     fresh: Vec<Result<Loot, QueryError>>,
@@ -156,7 +148,6 @@ impl Inspector {
             .flat_map(|layout| layout.insight.containers())
     }
 
-    /// One label per container: table name, its number and position.
     pub(super) fn container_label(&self, container: &Container, cx: &App) -> String {
         let number = self
             .containers()
@@ -201,7 +192,6 @@ impl Inspector {
         self.refresh_loot_filter(window, cx);
     }
 
-    /// The container picker is available once structure details arrive.
     pub(super) fn sync_loot_select(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.loot.select.is_some() || self.containers().next().is_none() {
             return;
@@ -221,13 +211,11 @@ impl Inspector {
         .detach();
         self.loot.select = Some(select);
         self.install_loot_filter(window, cx);
-        // A source without a piece model opens its own inventory directly.
         if self.area_source.is_some() && self.tab == Tab::Loot {
             self.load_loot(cx);
         }
     }
 
-    /// `None` selects every container.
     fn chosen_container(&self, cx: &App) -> Option<Container> {
         let id = self
             .loot
@@ -264,7 +252,6 @@ impl Inspector {
         self.load_loot(cx);
     }
 
-    /// Fetches the chosen loot off the UI thread; a newer choice discards older replies.
     pub(super) fn load_loot(&mut self, cx: &mut Context<'_, Self>) {
         self.loot.cancel_loading();
         if self.tab != Tab::Loot || self.containers().next().is_none() {

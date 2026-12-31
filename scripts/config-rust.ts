@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rust source scanning for the parameter registry.
-//
-// `config-rust-lexer.ts` provides the two blanked views of a file and the
-// span helpers. Test-only items (`#[cfg(test)]`) are blanked from both views
-// before constants and inline literals are collected here.
 
 import {
   type Lexed,
@@ -37,7 +32,6 @@ export const PARAMETER_KINDS: readonly ParameterKind[] = [
   "array",
 ];
 
-/// Underscore-separated name parts that mark a constant as a tunable parameter.
 export const PARAMETER_TOKENS: ReadonlySet<string> = new Set([
   "TIMEOUT", "TIMEOUTS", "INTERVAL", "INTERVALS", "DELAY", "DELAYS", "TTL",
   "TICK", "DEBOUNCE", "COOLDOWN", "POLL", "POLLS", "PERIOD", "PERIODS",
@@ -97,7 +91,6 @@ export interface InlineLiteral {
   readonly file: string;
   readonly line: number;
   readonly text: string;
-  /// The enclosing `const` item when the literal sits in its initializer.
   readonly constName: string | null;
 }
 
@@ -163,8 +156,6 @@ export function isParameterName(name: string): boolean {
   return name.split("_").some((part) => PARAMETER_TOKENS.has(part));
 }
 
-/// Durations, numeric arrays, and URL strings are parameters by type or value;
-/// other numbers and strings need a parameter-shaped name.
 export function classifyConstant(
   constant: Pick<RustConstant, "name" | "type" | "value">,
 ): ParameterKind | null {
@@ -237,7 +228,6 @@ function inlineUrls(
   return urls;
 }
 
-/// Scans one Rust source file for constants and inline tunable literals.
 export function scanRust(file: string, text: string): RustScan {
   const lexed = lexRust(text);
   const spans = testSpans(lexed.code);
@@ -261,7 +251,6 @@ export function scanRust(file: string, text: string): RustScan {
   };
 }
 
-/// The content of a string literal expression, or `null` when it is not one.
 export function stringContent(value: string): string | null {
   const match = RAW_STRING.exec(value) ?? STRING_LITERAL.exec(value);
   return match?.[1] ?? null;

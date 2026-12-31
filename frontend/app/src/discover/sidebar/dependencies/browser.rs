@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The dialog owns a snapshot of the sidebar release and its on-demand lookups.
-
 use super::{
     Browse, RelationKind, Release,
     graph::{Graph, Resolution},

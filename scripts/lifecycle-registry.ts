@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Parses config/lifecycle.toml and validates its structure, names, ordering,
-// and module ownership.
 
 import { parse } from "smol-toml";
 import { WAIT_KINDS, type WaitKind } from "./lifecycle-rust.ts";
@@ -285,7 +283,6 @@ function checkOrder(entries: readonly { name: string }[], label: string, problem
   }
 }
 
-/// Parses config/lifecycle.toml and reports structural problems.
 export function parseRegistry(text: string): { registry: LifecycleRegistry; problems: string[] } {
   const problems: string[] = [];
   let document: unknown;

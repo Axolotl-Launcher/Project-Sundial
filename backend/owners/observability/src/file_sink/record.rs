@@ -12,7 +12,6 @@ use tracing::{Event, Level};
 use super::FileSinkConfig;
 use crate::log_format::LogFormat;
 
-/// One owned event, captured before the tracing callback returns.
 pub(super) struct LogRecord {
     pub timestamp: ZonedDateTime,
     pub level: Level,
@@ -24,7 +23,6 @@ pub(super) struct LogRecord {
     pub summary: bool,
 }
 
-/// The innermost span name and its already-redacted field values.
 #[derive(Debug, Clone, Default)]
 pub(super) struct SpanDetails {
     pub name: String,
@@ -89,7 +87,6 @@ impl Visit for FieldVisitor {
     }
 }
 
-/// Splits an event into its message and structured fields.
 pub(super) fn collect_event(event: &Event<'_>) -> (String, BTreeMap<String, String>) {
     let mut fields = FieldVisitor::default();
     event.record(&mut fields);
@@ -120,7 +117,6 @@ pub(super) fn timestamp(record: &LogRecord) -> String {
         .to_string()
 }
 
-/// Renders one deterministic, ANSI-free text line.
 pub(super) fn text_line(record: &LogRecord, process: &str) -> String {
     let mut line = format!(
         "{} {} [{}] {} {}: {}",
@@ -143,7 +139,6 @@ pub(super) fn text_line(record: &LogRecord, process: &str) -> String {
     line
 }
 
-/// Renders one JSON object with a stable key set.
 pub(super) fn json_line(record: &LogRecord, config: &FileSinkConfig, pid: u32) -> String {
     let spans = record.span.as_ref().map(|span| {
         let fields = span

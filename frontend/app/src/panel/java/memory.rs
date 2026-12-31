@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The launcher-wide heap preference and its editor.
-
 use std::rc::{Rc, Weak};
 
 use axlauncher_core::desktop::settings::{

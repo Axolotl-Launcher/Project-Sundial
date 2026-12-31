@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Allow DNS, TCP and TLS to run while a new connection waits for
-//! its origin's next request slot. The request still owns its normal quotas.
-
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::{FetchError, Phase, TransportFailure};
@@ -20,9 +17,6 @@ pub(super) fn deferred() -> bool {
         .unwrap_or(false)
 }
 
-// A redirect can warm a different origin on this client. A 429 can
-// also leave an idle connection even when origin readiness is cleared.
-// Only the first use of the client can rely on its connector alone.
 #[derive(Debug)]
 pub(super) struct Shard {
     client: Client,
@@ -67,8 +61,6 @@ async fn wait() -> Result<(), watch::error::RecvError> {
     Ok(())
 }
 
-// Both the transport deadline and the health estimate start at admission.
-// Continue polling the connector so DNS and TLS still overlap the wait.
 pub(crate) async fn response<T>(
     timeout: Duration,
     request: impl Future<Output = T>,
@@ -105,6 +97,7 @@ pub(super) fn client(builder: ClientBuilder) -> ClientBuilder {
 }
 
 impl super::FileClients {
+    // no-trace: handshake admission under the active fetch operation span
     pub(crate) async fn prepare<T, E: From<FetchError>>(
         &self,
         admission: impl Future<Output = Result<(), E>>,
@@ -115,7 +108,6 @@ impl super::FileClients {
             result?;
             return request.await.map_err(E::from);
         }
-        // Injected clients do not have our connector layer.
         if self.factory.is_none() {
             admission.await?;
             return request.await.map_err(E::from);
@@ -123,11 +115,8 @@ impl super::FileClients {
         let (release, admitted) = watch::channel(false);
         let mut request = std::pin::pin!(ADMITTED.scope(admitted, request));
         tokio::select! {
-            // A throttle can return an idle connection to the pool in the
-            // same poll. Cancel the waiter before it can reuse that socket.
             biased;
             result = admission => result?,
-            // DNS and handshake failures can arrive before admission.
             response = &mut request => return response.map_err(E::from),
         }
         release.send_replace(true);

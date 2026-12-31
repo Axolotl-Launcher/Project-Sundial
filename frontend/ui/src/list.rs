@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Rows share alternating fills, selection styling and
-//! column geometry; the caller fills the columns and owns every interaction.
-
 use gpui_kit::{base::LogicalStyledExt, component::button::ButtonCustomVariant};
 
 use crate::{
@@ -14,22 +11,14 @@ use crate::{
     v_flex,
 };
 
-/// A column shared by a row kind and its column header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListColumn {
-    /// The leading selection checkbox.
     Select,
-    /// The icon well.
     Art,
-    /// The title and metadata column that takes the remaining width.
     Primary,
-    /// The installed version and file name.
     Version,
-    /// The mod loader label.
     Loader,
-    /// The Minecraft version in a monospaced face.
     GameVersion,
-    /// The trailing actions.
     Actions,
 }
 
@@ -51,19 +40,14 @@ impl ListColumn {
     }
 }
 
-/// Density and column layout of a list row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListRowKind {
-    /// A 72px instance library row with loader, version and launch columns.
     Instance,
-    /// A 60px installed-content row with a version column and inline actions.
     Content,
-    /// A catalog result whose height follows its description and tags.
     Resource,
 }
 
 impl ListRowKind {
-    /// The fixed row height, or `None` when the row grows with its content.
     pub fn height(self) -> Option<crate::Pixels> {
         match self {
             Self::Instance => Some(list::INSTANCE_HEIGHT),
@@ -73,10 +57,8 @@ impl ListRowKind {
     }
 }
 
-/// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
-/// Builds a row whose fill alternates by `index` until selected.
 pub fn list_row(
     id: impl Into<ElementId>,
     kind: ListRowKind,
@@ -108,7 +90,6 @@ pub fn list_row(
     }
 }
 
-/// Picks the tier fill: even indexes take the first tier, and selection overrides both.
 fn row_fill(colors: &list::ListColors, index: usize, selected: bool) -> u32 {
     if selected {
         colors.selected
@@ -119,12 +100,10 @@ fn row_fill(colors: &list::ListColors, index: usize, selected: bool) -> u32 {
     }
 }
 
-/// Builds an empty column cell sized for `column` in a row of `kind`.
 pub fn list_cell(kind: ListRowKind, column: ListColumn) -> Div {
     column.sized(kind, h_flex().items_center())
 }
 
-/// Builds the recessed square that frames a row's icon or artwork.
 pub fn list_art(kind: ListRowKind, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     let radius = match kind {
@@ -149,7 +128,6 @@ fn art_size(kind: ListRowKind) -> crate::Pixels {
     }
 }
 
-/// Builds the primary column: a title line followed by the caller's metadata lines.
 pub fn list_primary(kind: ListRowKind, title: Div) -> Div {
     let gap = match kind {
         ListRowKind::Content => list::CONTENT_TITLE_GAP,
@@ -158,7 +136,6 @@ pub fn list_primary(kind: ListRowKind, title: Div) -> Div {
     ListColumn::Primary.sized(kind, v_flex().gap(gap).child(title))
 }
 
-/// Builds the trailing action column, aligned to the row's end.
 pub fn list_actions(kind: ListRowKind) -> Div {
     let gap = match kind {
         ListRowKind::Instance => list::INSTANCE_ACTION_GAP,
@@ -167,7 +144,6 @@ pub fn list_actions(kind: ListRowKind) -> Div {
     ListColumn::Actions.sized(kind, h_flex().gap(gap))
 }
 
-/// Builds a quiet icon action for a row; `label` names it for tooltips and assistive technology.
 pub fn list_icon_button(
     id: impl Into<ElementId>,
     kind: ListRowKind,
@@ -197,12 +173,10 @@ pub fn list_icon_button(
         .tooltip(label)
 }
 
-/// Keeps an empty action slot so the controls after it stay in their column.
 pub fn list_action_spacer() -> Div {
     div().size(list::ACTION_SIZE).flex_shrink_0()
 }
 
-/// Centers a non-interactive status glyph in the content row's action slot.
 pub fn list_slot_icon(icon: impl Into<Icon>, cx: &App) -> Div {
     list_action_spacer()
         .flex()
@@ -215,7 +189,6 @@ pub fn list_slot_icon(icon: impl Into<Icon>, cx: &App) -> Div {
         )
 }
 
-/// Builds the update-available glyph in a row action slot.
 pub fn list_update_icon(icon: impl Into<Icon>, cx: &App) -> Div {
     h_flex()
         .size(list::ACTION_SIZE)
@@ -229,14 +202,12 @@ pub fn list_update_icon(icon: impl Into<Icon>, cx: &App) -> Div {
         )
 }
 
-/// Direction of the active sort column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListSort {
     Ascending,
     Descending,
 }
 
-/// Builds the band above a group of rows; the caller appends trailing actions.
 pub fn list_group_header(id: impl Into<ElementId>, toggle: Button, cx: &App) -> Stateful<Div> {
     h_flex()
         .id(id)
@@ -251,7 +222,6 @@ pub fn list_group_header(id: impl Into<ElementId>, toggle: Button, cx: &App) -> 
         .child(toggle)
 }
 
-/// Builds the disclosure button with a group's name and member count.
 pub fn list_group_toggle(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -300,7 +270,6 @@ pub fn list_group_toggle(
         )
 }
 
-/// Builds the caption and rule that introduce rows outside every group.
 pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).list_colors();
     h_flex()
@@ -324,7 +293,6 @@ pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
         .child(div().flex_1().h_px().bg(rgba(colors.section_rule)))
 }
 
-/// Builds a column header row whose columns line up with rows of `kind`.
 pub fn list_header(kind: ListRowKind, cx: &App) -> Div {
     let colors = Palette::current(cx).list_colors();
     let header = h_flex()
@@ -343,7 +311,6 @@ pub fn list_header(kind: ListRowKind, cx: &App) -> Div {
     }
 }
 
-/// Builds a column caption; the active sort column carries the accent and an arrow.
 pub fn list_header_cell(
     kind: ListRowKind,
     column: ListColumn,

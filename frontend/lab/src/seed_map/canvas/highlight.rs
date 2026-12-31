@@ -1,17 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Biome highlighting tints cached rasters from their biome IDs without a new render.
-
 use axlauncher_core::desktop::seed_map::Dimension;
 use image::{Rgba, RgbaImage};
 
-/// Overworld colours outside the selection keep this share of their brightness.
 const DARKEN: u16 = 77;
-/// Nether and End colours outside the selection keep this share of their distance to white.
 const LIGHTEN: u16 = 51;
 
-/// A set of Java biome IDs with the tint rule of its dimension.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Tint {
     biomes: [u64; 4],
@@ -52,7 +47,6 @@ impl Tint {
         u8::try_from(faded).unwrap_or(u8::MAX)
     }
 
-    /// Fades every pixel whose biome is outside the selection.
     pub fn apply(self, base: &RgbaImage, ids: &[u8]) -> RgbaImage {
         let mut image = base.clone();
         let faded = image

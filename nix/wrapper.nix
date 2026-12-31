@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The user-facing package: a symlink to the binary plus the desktop entry and
-# the icon the entry names.
 
 {
   newest,

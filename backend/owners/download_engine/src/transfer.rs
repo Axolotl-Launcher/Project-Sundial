@@ -132,11 +132,9 @@ pub(crate) mod opening;
 pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,
-    // Closes the response body before admitting another request.
     _admission: Admission<'a>,
 }
 
-/// The connection capacity one request holds from dispatch until its body closes.
 pub(crate) struct Admission<'a> {
     fresh_range: bool,
     _host: Lease,
@@ -265,7 +263,6 @@ impl<Net: Network> Transfer<'_, Net> {
         if let Some(slot) = slot {
             slot.wait(|| self.check_cooldown()).await?;
         }
-        // Waiting for a send slot must not trigger a slow-header hedge.
         self.signal.sent();
         Ok(())
     }

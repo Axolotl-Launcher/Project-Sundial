@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A zoomable image surface for document dialogs and embedded previews.
-
 mod toolbar;
 
 use std::cell::Cell;
@@ -48,7 +46,6 @@ pub(super) fn open(image: Arc<RenderImage>, name: SharedString, window: &mut Win
     focus.focus(window, cx);
 }
 
-/// Zoom commands for a host toolbar or keyboard shortcut.
 #[derive(Clone, Copy)]
 pub enum ZoomAction {
     In,
@@ -56,7 +53,6 @@ pub enum ZoomAction {
     Fit,
 }
 
-/// A preview owns the transform for a single image.
 pub struct ImageViewer {
     image: Arc<RenderImage>,
     embedded: bool,
@@ -73,7 +69,6 @@ impl ImageViewer {
         Self::from_image(image, name, false, cx)
     }
 
-    /// Fit a host-owned preview to the frame and release its atlas entry on dismissal.
     pub fn embedded(
         image: Arc<RenderImage>,
         name: SharedString,

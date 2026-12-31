@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Microsoft OAuth and Minecraft: Java Edition account verification.
-
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::auth::{AuthNetwork, Body, Request, Response, TransportError};
@@ -15,14 +13,10 @@ use uuid::Uuid;
 mod oauth;
 pub use oauth::{BrowserLogin, CALLBACK_PATH, CALLBACK_PORT, DeviceLogin};
 
-/// Relying party used for Xbox Live authentication.
 const XBOX_RELYING_PARTY: &str = "http://auth.xboxlive.com";
-/// Endpoint for listing Minecraft skins.
 const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
-/// Endpoint for the active Minecraft skin.
 const SKINS_ACTIVE_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins/active";
 
-// The public OAuth application registration used by Axolotl-2.0.
 const CLIENT_ID: &str = "c7104738-eff0-4fc9-a4ad-59e2c72ec691";
 const USER_AGENT: &str = "Axolotl-2.0";
 const XBOX_AUTH: &str = "https://user.auth.xboxlive.com/user/authenticate";
@@ -32,7 +26,6 @@ const LICENSE: &str = "https://api.minecraftservices.com/entitlements/license";
 const PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
 const REFRESH_MARGIN: Duration = Duration::from_secs(300);
 
-/// A failed stage of Microsoft or Minecraft authentication.
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum MicrosoftError {
     #[error("Could not reach {0}. Check your connection and try again.")]
@@ -59,7 +52,6 @@ pub enum MicrosoftError {
     WrongAccount,
 }
 
-/// A verified Minecraft profile and its current credentials.
 pub struct VerifiedAccount {
     pub(super) profile: Profile,
     pub(super) session: Tokens,

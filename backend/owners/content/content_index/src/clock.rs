@@ -5,7 +5,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const DAY: i64 = 86_400;
 
-/// The Unix time in seconds used for metadata expiry and collection.
 pub trait Clock: Send + Sync {
     fn now(&self) -> i64;
 }

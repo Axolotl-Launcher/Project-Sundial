@@ -50,6 +50,8 @@ members = [
   "host/windows",
   "shared/attributes",
   "shared/i18n",
+  "shared/lab-minecraft",
+  "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
   "tests",
@@ -193,11 +195,13 @@ axlauncher_install_runtime = { path = "backend/owners/installation/install_runti
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }
 axlauncher_java_discovery = { path = "backend/owners/java_discovery" }
 axlauncher_lab = { path = "frontend/lab" }
+axlauncher_lab_minecraft = { path = "shared/lab-minecraft" }
 axlauncher_launch = { path = "backend/owners/launch" }
 axlauncher_loader = { path = "backend/owners/installation/loader" }
 axlauncher_mc_version = { path = "backend/owners/minecraft/version" }
 axlauncher_minecraft_instances = { path = "backend/owners/minecraft/instances" }
 axlauncher_mod_metadata = { path = "backend/owners/content/mod_metadata" }
+axlauncher_mode = { path = "shared/mode" }
 axlauncher_modpack = { path = "backend/owners/modpack" }
 axlauncher_multiplayer = { path = "backend/owners/minecraft/multiplayer" }
 axlauncher_network = { path = "backend/owners/network" }

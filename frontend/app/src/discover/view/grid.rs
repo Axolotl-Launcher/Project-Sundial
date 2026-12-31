@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search results as a grid of cover cards. The column count follows the
-//! measured width, so a floating drawer never reflows the grid.
-
 use std::sync::Arc;
 
 use axlauncher_content_render::{ContentImages, ImageState};
@@ -27,8 +24,6 @@ use super::results::{Surface, result_id};
 const MAX_LOADER_MARKS: usize = 3;
 
 impl Discover {
-    /// A grid whose column count follows the width it measures, so cards and
-    /// their loading placeholders share the same columns.
     pub(super) fn measured_grid(&self, children: Vec<AnyElement>) -> AnyElement {
         let columns = self.presentation.columns();
         let width = self.presentation.width();
@@ -44,7 +39,6 @@ impl Discover {
                     .children(children),
             )
             .child(
-                // Records the available width; a change redraws with the new column count.
                 canvas(
                     move |bounds, window, _| {
                         record_width(&width, bounds.size.width, columns, window)
@@ -129,7 +123,6 @@ impl Discover {
             .children(info_pill(source, loaders, cx))
     }
 
-    /// Card-shaped placeholders in the same measured columns as the results.
     pub(super) fn grid_placeholder(&self, cx: &App) -> AnyElement {
         let placeholders = (0..usize::from(PAGE_SIZE))
             .map(|slot| {
@@ -160,7 +153,6 @@ fn card_cover(
     project_cover(None, cx).child(cover_fallback(name, icon.cloned().map(img), backdrop, cx))
 }
 
-/// Stores the measured results width and redraws when it changes the column count.
 fn record_width(
     width: &std::cell::Cell<axlauncher_ui::Pixels>,
     measured: axlauncher_ui::Pixels,

@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Process bootstrap for the desktop and embedded worker modes.
-//!
-//! The host initializes logging, dispatches worker subprocesses before GPUI is
-//! initialized, and supplies the desktop bootstrap that runs alongside GPUI setup.
-//! Worker mode must be dispatched before the desktop file sink is installed so
-//! the loaded worker library owns its own sink.
-
 use axlauncher_core::desktop::composition::DesktopComposition;
 use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
@@ -17,7 +10,11 @@ use std::rc::Rc;
 
 use axlauncher_worker::Images;
 
-/// Runs one launcher process in embedded worker or desktop mode.
+#[cfg(target_os = "linux")]
+pub use axlauncher_core::desktop::system_access::take_drop_text;
+#[cfg(target_os = "linux")]
+pub use axlauncher_frontend::{DropRead, DropWindow, install_drop_reader};
+
 pub fn run() -> std::process::ExitCode {
     if let Some(status) = Images.dispatch() {
         return status;

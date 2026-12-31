@@ -5,11 +5,12 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use axlauncher_core::desktop::settings::LauncherLanguage;
+use axlauncher_mode::{Mode, MotionPreference};
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
 use axlauncher_ui::kit::base::test_support::ElementSnapshot;
 use axlauncher_ui::{
-    ElementId, ExternalPaths, Palette, Role, WindowExt, accessibility_snapshots, px, size,
+    ElementId, ExternalPaths, Palette, Role, WindowExt, accessibility_snapshots, mode, px, size,
 };
 use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 
@@ -36,6 +37,14 @@ fn action_bounds(nodes: &[ElementSnapshot], name: &'static str, label: &str) -> 
     assert_eq!(button.label(), Some(label), "{name}");
     assert_ne!(button.disabled(), Some(true), "{name}");
     button.bounds()
+}
+
+fn set_review_motion(window: &mut VisualTestContext, current: Mode, animated: bool) {
+    window.update(|_, cx| {
+        mode::set_motion_preference(cx, MotionPreference::Standard);
+        mode::set_mode(cx, current);
+        assert_eq!(mode::animation_enabled(cx), animated);
+    });
 }
 
 fn check_actions(window: &mut VisualTestContext, language: LauncherLanguage, width: f32) {
@@ -92,8 +101,11 @@ fn drop_review_keeps_both_actions_visible_when_resized() -> gpui::Result<()> {
             crate::i18n::set_language(language, cx);
             palette.apply(cx);
         });
-        check_actions(&mut window, language, 640.);
-        check_actions(&mut window, language, 1128.);
+        for (current, animated) in [(Mode::Performance, false), (Mode::Balanced, true)] {
+            set_review_motion(&mut window, current, animated);
+            check_actions(&mut window, language, 640.);
+            check_actions(&mut window, language, 1128.);
+        }
     }
     app.quit();
     Ok(())

@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The loader spellings each manifest requires.
-
 use axlauncher_spi::LoaderKind;
 
 use super::ExportError;
 use crate::paths;
 
-/// Modrinth dependency entries, Minecraft first.
 pub(super) fn modrinth_dependencies(
     minecraft: &str,
     loader: Option<(&LoaderKind, &str)>,
@@ -29,7 +26,6 @@ pub(super) fn modrinth_dependencies(
     Ok(dependencies)
 }
 
-/// The CurseForge loader entry, which names the loader beside its version.
 pub(super) fn curseforge_loader(
     minecraft: &str,
     loader: Option<(&LoaderKind, &str)>,
@@ -50,7 +46,6 @@ pub(super) fn curseforge_loader(
     Ok(Some(format!("{prefix}-{version}")))
 }
 
-/// An instance may have stored the loader version with its game version.
 fn strip_minecraft_prefix(minecraft: &str, version: &str) -> Result<String, ExportError> {
     let stripped = version
         .strip_prefix(&format!("{minecraft}-"))
@@ -59,7 +54,6 @@ fn strip_minecraft_prefix(minecraft: &str, version: &str) -> Result<String, Expo
     Ok(stripped.to_owned())
 }
 
-/// CurseForge names the 1.20.1 NeoForge build by its full installation version.
 fn restore_neoforge_prefix(
     kind: &LoaderKind,
     minecraft: &str,

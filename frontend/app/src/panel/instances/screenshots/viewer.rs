@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the order in which the user opened the viewer, even while a scan completes.
 mod controls;
 
 use super::{OpenInstance, Screenshot, Screenshots};
@@ -95,7 +94,6 @@ impl Screenshots {
         if matches!(request, ViewerRequest::Recycle(_)) && self.reject_busy(window, cx) {
             return;
         }
-        // The subscription holds a weak viewer. Keep the dialog alive through delivery.
         window.close_dialog(cx);
         match request {
             ViewerRequest::Open(path) => cx.emit(OpenInstance(path.clone())),

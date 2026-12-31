@@ -34,7 +34,6 @@ pub(super) enum RowAction {
 
 pub(super) type RowHandler = dyn Fn(RowAction, &mut Window, &mut App);
 
-/// What one content row shows and which of its controls accept input.
 #[derive(Clone, Copy)]
 pub(super) struct RowContext<'a> {
     pub(super) index: usize,
@@ -43,7 +42,6 @@ pub(super) struct RowContext<'a> {
     pub(super) action: &'a Rc<RowHandler>,
 }
 
-/// Builds the rows for a visible slice; `context.index` is the slice's first index.
 pub(super) fn rows<'a>(
     entries: impl Iterator<Item = &'a ContentEntry>,
     context: RowContext<'_>,

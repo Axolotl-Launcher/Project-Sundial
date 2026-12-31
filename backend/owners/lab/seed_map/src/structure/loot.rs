@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Roll inventories using the placement seeds returned by the worker.
-
 use super::Container;
 pub use super::native::Enchantment;
 use crate::{
@@ -35,7 +33,6 @@ pub struct LootItem {
 }
 
 impl LootItem {
-    /// Stacks merge when everything but the count matches.
     fn same_kind(&self, other: &Self) -> bool {
         let mut mine = self.enchantments.clone();
         let mut theirs = other.enchantments.clone();
@@ -48,7 +45,6 @@ impl LootItem {
     }
 }
 
-/// Merges equal stacks in first-seen order, as the original loot list did.
 pub fn merge(items: Vec<LootItem>) -> Vec<LootItem> {
     let mut merged: Vec<LootItem> = Vec::new();
     for item in items {
@@ -75,7 +71,6 @@ fn fixed_loot(container: &Container) -> Loot {
     }
 }
 
-/// Keep even the most verbose supported tables well below the worker frame limit.
 const LOOT_BATCH: usize = 64;
 
 enum Roll<'a> {
@@ -117,7 +112,6 @@ fn decode(value: serde_json::Value, estimated: bool) -> Result<Loot, QueryError>
     Ok(loot)
 }
 
-/// A missing reply must never shift the remaining loot into the wrong container.
 fn assemble(
     rolls: Vec<Roll<'_>>,
     expected: usize,
@@ -141,7 +135,6 @@ fn assemble(
 }
 
 impl Renderer {
-    /// Generates one container's loot. Fixed template contents need no engine call.
     pub async fn loot(
         &self,
         root: &DataDir,
@@ -181,8 +174,6 @@ impl Renderer {
         }
     }
 
-    /// Rolls independent inventories in bounded groups. There is one result per
-    /// input in the original order, including fixed, missing and unsupported entries.
     pub async fn loot_many(
         &self,
         root: &DataDir,

@@ -20,7 +20,6 @@ use crate::desktop::modrinth::DesktopModrinth;
 
 use super::super::ModpackInstallError;
 
-/// Timeout for file hash lookups while identifying modpacks.
 const HASH_LOOKUP_TIMEOUT: std::time::Duration = Duration::from_secs(12);
 
 pub(in crate::desktop::modpacks) type Origins = BTreeMap<String, (ProjectRef, VersionRef)>;

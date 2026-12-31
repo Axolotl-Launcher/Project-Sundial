@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The floating project preview. Opening a project never changes the target,
-//! the pending list or installed files, and the results stay mounted behind it.
-
 use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider};
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_scheduler::UiKey;
@@ -22,7 +19,6 @@ pub(super) enum PageChange {
     Drawer,
 }
 
-/// The project a preview shows, by provider identity and its place in the results.
 #[derive(Clone)]
 pub(super) struct PreviewOrigin {
     pub(super) scroll: ScrollHandle,
@@ -47,7 +43,6 @@ impl PreviewOrigin {
         self.identifies(project.source, &project.id, project.counterpart.as_ref())
     }
 
-    /// Whether this is the project with `id` on `source`, or its confirmed equivalent.
     fn identifies(
         &self,
         source: Provider,
@@ -68,13 +63,9 @@ pub(super) enum PreviewDetails {
 pub(super) struct Preview {
     pub(super) origin: PreviewOrigin,
     pub(super) details: PreviewDetails,
-    /// True while the exit motion plays; the preview is dropped when it ends.
     pub(super) closing: bool,
-    /// Marks a press on a result, which replaces the preview instead of closing it.
     pub(super) keep_open: bool,
-    /// Whether the drawer lists instances to install the project into.
     pub(super) picking: bool,
-    /// Dropping the sender cancels the lookup for a project no longer shown.
     cancel: Option<oneshot::Sender<()>>,
 }
 
@@ -164,7 +155,6 @@ impl Discover {
         response: Result<Lookup, axlauncher_core::desktop::discovery::LookupError>,
         cx: &mut Context<'_, Self>,
     ) {
-        // A late answer for a project the player has moved past is ignored.
         let current = self
             .preview
             .as_ref()
@@ -192,9 +182,8 @@ impl Discover {
         cx.notify();
     }
 
-    /// Starts the drawer's exit motion; the preview is dropped once it ends.
     pub(super) fn close_preview(&mut self, cx: &mut Context<'_, Self>) {
-        if cx.reduce_motion() {
+        if axlauncher_ui::mode::reduced_motion(cx) {
             self.dismiss_preview(cx);
             return;
         }
@@ -208,15 +197,12 @@ impl Discover {
         cx.notify();
     }
 
-    /// A new selection can reopen the drawer before the deferred cleanup runs.
     pub(super) fn drop_closed_preview(&mut self, cx: &mut Context<'_, Self>) {
         if self.preview.as_ref().is_some_and(|preview| preview.closing) {
             self.dismiss_preview(cx);
         }
     }
 
-    /// Closes the drawer after a press outside it, unless the press landed on a
-    /// result (which replaces the preview) or a native chooser owns the moment.
     pub(super) fn dismiss_outside(&mut self, cx: &mut Context<'_, Self>) {
         let Some(preview) = &mut self.preview else {
             return;
@@ -227,7 +213,6 @@ impl Discover {
         self.close_preview(cx);
     }
 
-    /// Drops the preview at once, for changes that invalidate what it shows.
     pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
         if self.preview.take().is_some() {
             self.preview_scheduler.cancel_pending();
@@ -236,8 +221,6 @@ impl Discover {
     }
 }
 
-/// Keeps what the search result already showed when the project lookup
-/// omits it; the search index reports authors and covers the lookup may not.
 fn fill_missing(project: &mut ProjectSummary, known: Option<&ProjectSummary>) {
     let Some(known) = known else {
         return;

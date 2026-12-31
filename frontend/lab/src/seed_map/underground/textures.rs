@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla block textures for the X-ray view, chosen per block and face axis.
-
 use axlauncher_core::desktop::seed_map::underground::{
     BEDROCK, DEEPSLATE, DEEPSLATE_ORE, LAVA, NETHERRACK, ORE_BASE, WATER,
 };
 
 pub(super) const SIDE: usize = 16;
-/// One 16 × 16 texture as RGBA texels, row by row.
 pub(super) type Texture = [[u8; 4]; SIDE * SIDE];
 
 macro_rules! block {
@@ -20,7 +17,6 @@ macro_rules! block {
     };
 }
 
-/// Texture names in index order; `Textures::index` refers to these.
 const SOURCES: [(&str, &[u8]); 27] = [
     block!("stone"),
     block!("deepslate"),
@@ -51,7 +47,6 @@ const SOURCES: [(&str, &[u8]); 27] = [
     block!("deepslate_emerald_ore"),
 ];
 
-/// Ore textures by engine ore kind for the 13 minerals the volume places.
 const ORE_TEXTURES: [&str; 13] = [
     "diamond_ore",
     "iron_ore",
@@ -67,16 +62,13 @@ const ORE_TEXTURES: [&str; 13] = [
     "nether_quartz_ore",
     "nether_gold_ore",
 ];
-/// Water is a grey texture that the game tints blue.
 const WATER_TINT: [f32; 3] = [0.08, 0.25, 0.7];
 
 pub(super) struct Textures {
     textures: Vec<Texture>,
-    /// Texture index per block id and face axis.
     lookup: Vec<[u8; 3]>,
 }
 
-/// Mid grey, drawn if a texture index is ever out of range.
 const FALLBACK: Texture = [[128, 128, 128, 255]; SIDE * SIDE];
 
 fn find(name: &str) -> usize {
@@ -111,7 +103,6 @@ fn decode(bytes: &[u8], tint: Option<[f32; 3]>) -> image::ImageResult<Texture> {
 }
 
 impl Textures {
-    /// Blocking decode of the bundled textures; run off the UI thread.
     pub fn load() -> image::ImageResult<Self> {
         let textures = SOURCES
             .iter()
@@ -133,7 +124,6 @@ impl Textures {
         self.textures.get(index).unwrap_or(&FALLBACK)
     }
 
-    /// The texture index for `block` seen along `axis` (0 X, 1 Y, 2 Z).
     pub fn texture(&self, block: u8, axis: usize) -> u8 {
         self.lookup
             .get(usize::from(block))

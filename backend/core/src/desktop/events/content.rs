@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Background refresh and cached reads for instance content.
-
 use std::io;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -196,7 +194,6 @@ pub enum SetEnabledOutcome {
     Failed(String),
 }
 
-/// Instance content operations bound to the active profile root.
 #[derive(Clone)]
 pub struct DesktopContent {
     data: DataDir,
@@ -226,7 +223,6 @@ impl DesktopContent {
         self.tasks.refresh(&self.bus, &self.data, instance, mode)
     }
 
-    /// Revalidates one project's metadata, update targets and icon as a unit.
     pub fn force_refresh_project(
         &self,
         instance: &ContentInstance,
@@ -239,7 +235,6 @@ impl DesktopContent {
             .force_project(&self.bus, &self.data, instance, project)
     }
 
-    /// The published inventory and current cache freshness, read without remote requests.
     pub async fn list(&self, instance: &ContentInstance) -> Result<ContentList, ContentError> {
         if !instance.belongs_to(&self.data) {
             return Err(ContentError::InstanceChanged);

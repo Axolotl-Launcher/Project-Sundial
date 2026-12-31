@@ -21,7 +21,6 @@ pub struct PublishedVersion {
     pub download: Option<DownloadSource>,
 }
 
-/// One entry per requested version, with provider errors scoped to that platform.
 pub async fn published_versions(
     modrinth: Option<&impl ModrinthCatalog>,
     curseforge: &impl CurseForgeCatalog,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Application artwork and the same complete Lucide catalog used by DesignIcon.
-
 mod catalog;
 mod loader;
 mod rooms;

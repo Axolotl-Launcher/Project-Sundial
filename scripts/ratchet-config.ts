@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Counters for policy files that must not grow with each contribution.
-//
-// The files are small, flat and owned by this repository, so targeted text
-// parsers keep the ratchet dependency-free while still failing closed when a
-// new exception, ignore entry or duplicate crate appears.
 
 import { lineAt, stripRust } from "./ratchet-rust.ts";
 import type { RepositorySnapshot } from "./ratchet-snapshot.ts";
@@ -212,7 +207,6 @@ function loadingEntries(code: string, text: string): Offender[] {
   });
 }
 
-/// The permitted unsafe boundaries: exports, native loading and containment.
 export function unsafeAllowlistEntries(
   snapshot: RepositorySnapshot,
 ): MetricValue {
@@ -234,7 +228,6 @@ export function unsafeAllowlistEntries(
   return { actual: offenders.length, offenders };
 }
 
-/// The number of filesystem path policy exceptions.
 export function pathPolicyExceptions(
   snapshot: RepositorySnapshot,
 ): MetricValue {
@@ -251,7 +244,6 @@ export function pathPolicyExceptions(
   };
 }
 
-/// Total entries in every cargo-shear ignored-dependency list.
 export function cargoShearIgnoredDeps(
   snapshot: RepositorySnapshot,
 ): MetricValue {
@@ -316,7 +308,6 @@ function entriesInBlock(
   return { actual: offenders.length, offenders };
 }
 
-/// Entries in deny.toml exception arrays.
 export function denyExceptions(snapshot: RepositorySnapshot): MetricValue {
   if (!snapshot.has(DENY_FILE)) {
     return EMPTY;

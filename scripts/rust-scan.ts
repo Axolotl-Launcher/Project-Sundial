@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Lightweight Rust scanning for the pull request guardrails: public function
-// spans, test and trait regions, and the `// no-trace:` annotation.
 
 import { stripRustNoise } from "./lifecycle-rust.ts";
 
@@ -67,7 +65,6 @@ function braceEnd(clean: string, open: number): number {
   return clean.length - 1;
 }
 
-/// Finds the first `{` or `;` after `from`; returns the brace index or -1.
 function itemOpen(clean: string, from: number): number {
   for (let index = from; index < clean.length; index += 1) {
     const char = clean[index];
@@ -93,7 +90,6 @@ function attributeRanges(clean: string, pattern: RegExp): LineRange[] {
   return ranges;
 }
 
-/// Line ranges of `#[cfg(test)]` and `#[test]` items.
 export function testLineRanges(source: string): LineRange[] {
   const clean = stripRustNoise(source);
   return [...attributeRanges(clean, CFG_TEST), ...attributeRanges(clean, TEST_ATTR)];
@@ -111,7 +107,6 @@ export function isTestLine(ranges: readonly LineRange[], line: number): boolean 
   return inRanges(ranges, line);
 }
 
-/// Lists every function with a body; `isPublic` marks `pub` and `pub(crate)`.
 export function rustFunctions(source: string): RustFunction[] {
   const clean = stripRustNoise(source);
   const starts = lineStarts(clean);
@@ -146,8 +141,6 @@ export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/// True when a `// no-trace: <reason>` comment sits directly above `startLine`,
-/// optionally separated by attributes or other comment lines.
 export function hasNoTraceAbove(lines: readonly string[], startLine: number): boolean {
   for (let index = startLine - TWO; index >= 0; index -= 1) {
     const line = lines[index] ?? "";

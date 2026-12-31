@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Startup window for a pending workspace move or cleanup.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{

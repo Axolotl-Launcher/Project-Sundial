@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Centered, margin-free hover tooltip presentation for Quiet controls.
-
 use std::time::Duration;
 
 use gpui_kit::base::{
@@ -43,8 +41,6 @@ pub(crate) struct HoverTooltipSpec {
     pub(crate) show_delay: Option<Duration>,
 }
 
-/// Interactive wrapper element that shows a centered hover tooltip without changing
-/// the child's outer layout participation.
 pub(crate) fn hover_tooltip_host(
     id: ElementId,
     inner: AnyElement,
@@ -298,8 +294,6 @@ fn render_tooltip_bubble(label: SharedString, cx: &App) -> impl crate::IntoEleme
         )
 }
 
-/// Builds a tooltip for text truncation or other non-button triggers.
-/// Icon buttons can use Kit's managed `tooltip` and `tooltip_placement` builders.
 pub fn quiet_tooltip(label: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> AnyView {
     Tooltip::new(label.into())
         .m_0()

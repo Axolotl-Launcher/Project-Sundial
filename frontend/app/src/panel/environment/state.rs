@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The environment settings draft and its save feedback.
-
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, App, Entity, Input, InputState, Label, SharedString, Window};
 
@@ -61,7 +59,7 @@ impl EnvironmentFeedback {
         self.notice = None;
     }
 
-    pub(super) fn render(&self, cx: &App) -> impl Iterator<Item = Label> + use<> {
+    pub(in crate::panel) fn render(&self, cx: &App) -> impl Iterator<Item = Label> + use<> {
         [
             self.notice
                 .clone()

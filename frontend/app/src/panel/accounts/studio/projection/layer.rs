@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the textured shell and close the exposed sides of its opaque texels.
 use super::{Block, Painter, Point, faces};
 use image::RgbaImage;
 
@@ -49,8 +48,6 @@ fn shell(surface: &impl Painter, block: &Block) -> [Point; 8] {
     })
 }
 
-// Two or three atlas faces can describe the same edge voxel. Each owns its
-// outward color, while a missing wall borrows the first opaque texel.
 #[derive(Clone, Copy, Default)]
 struct Cell {
     painted: u8,
@@ -148,7 +145,6 @@ impl Grid {
         if at[axis] >= self.size[axis] {
             return false;
         }
-        // The inner body hides faces pointing into the solid core.
         let inside = (0..3).all(|i| at[i] > 0 && at[i] + 1 < self.size[i]);
         inside || self.cells[index(at, self.size)].painted != 0
     }

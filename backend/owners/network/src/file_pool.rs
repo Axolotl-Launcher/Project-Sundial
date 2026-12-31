@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Independent connection pools that spread multiplexed file transfers.
-//!
-//! One HTTP/2 connection caps throughput at its flow-control window per round
-//! trip and stalls every stream when it loses a packet. Each shard owns its own
-//! pool, so a burst of requests to one origin uses several connections.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -21,23 +15,16 @@ use url::Url;
 pub(crate) mod handshake;
 use handshake::Shard;
 
-/// Timeout for connecting to a download file pool.
 const CONNECT_TIMEOUT: std::time::Duration = Duration::from_secs(8);
-/// Timeout for file pool HEAD probes.
 const HEAD_TIMEOUT: std::time::Duration = Duration::from_secs(2);
-/// Extra cooldown after a file pool failure.
 const COOLDOWN_MARGIN: std::time::Duration = Duration::from_secs(30);
-/// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
 
-/// Large enough for about 100 MiB/s per connection at a 150 ms round trip.
 const CONNECTION_WINDOW: u32 = 16 * 1024 * 1024;
 const STREAM_WINDOW: u32 = 4 * 1024 * 1024;
-/// A silent connection fails within seconds instead of holding its streams.
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The shared client configuration for one network provider.
 #[derive(Clone)]
 pub(super) struct ClientFactory {
     pub(super) resolver: Arc<FileResolver>,
@@ -54,8 +41,6 @@ impl ClientFactory {
             .user_agent(&self.user_agent)
             .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            // Reqwest's connect_timeout wraps every custom layer, including
-            // our wait for a send slot. Time just the underlying connector.
             .connector_layer(tower::timeout::TimeoutLayer::new(CONNECT_TIMEOUT))
     }
 }
@@ -66,14 +51,11 @@ pub(super) fn build_client(builder: ClientBuilder) -> Result<Client, FetchError>
         .map_err(|error| FetchError::Fatal(error.to_string()))
 }
 
-/// Clients for each file transfer protocol.
 #[derive(Debug)]
 pub(super) struct FileTransports {
     pub(super) resolver: Option<Arc<FileResolver>>,
     pub(super) auto: FilePool,
     pub(super) http1: Client,
-    // Idle sockets bypass the connector. A request still waiting on its
-    // origin may only use a fresh connection, including after a redirect.
     pub(super) pending_http1: Option<Client>,
     pub(super) http2: FilePool,
 }
@@ -108,10 +90,6 @@ impl FileTransports {
     }
 }
 
-/// File transfer clients built on the first transfer.
-///
-/// The sharded pools hold most of a provider's clients, so a provider used
-/// only for metadata never builds them.
 pub(super) struct FileClients {
     factory: Option<ClientFactory>,
     transports: OnceLock<Result<FileTransports, String>>,
@@ -153,7 +131,6 @@ impl FileClients {
             return false;
         }
         let Ok(files) = self.get() else { return false };
-        // A bounded HEAD primes the actual transfer pool without copying paths or queries.
         let head = async |client: &Client| {
             let response = client
                 .head(origin)
@@ -161,7 +138,6 @@ impl FileClients {
                 .send()
                 .await
                 .map_err(|_| ())?;
-            // CDN roots can deny listings even when individual files are public.
             match response.status().as_u16() {
                 408 | 429 | 500..=599 => Err(()),
                 _ => Ok(()),
@@ -219,7 +195,6 @@ impl std::fmt::Debug for FileClients {
     }
 }
 
-/// Clients for file transfers whose protocol may multiplex requests.
 #[derive(Debug, Clone)]
 pub(super) struct FilePool {
     shards: Arc<[Shard]>,
@@ -233,10 +208,6 @@ struct OriginPool {
     limited: Mutex<Option<(Instant, Duration)>>,
 }
 
-/// Lets one request per origin establish a shard's connection before the rest.
-///
-/// Without it, a cold burst opens one TLS connection per request because the
-/// pool only learns the negotiated protocol after the first handshake.
 #[derive(Debug, Default)]
 struct Warmup {
     ready: AtomicBool,
@@ -256,7 +227,6 @@ impl FilePool {
         Ok(Self::from_shards(shards))
     }
 
-    /// A pool that sends every request through one caller-supplied client.
     pub(super) fn single(client: Client) -> Self {
         Self::from_shards(Arc::new([Shard::new(client)]))
     }
@@ -298,7 +268,6 @@ impl FilePool {
 }
 
 impl OriginPool {
-    // Warming a connection should leave its shard next in line for the file.
     async fn preconnect(
         &self,
         shards: &[Shard],
@@ -329,8 +298,6 @@ impl OriginPool {
         result
     }
 
-    // A keep-alive connection can still occupy the server's last slot.
-    // Match the engine's post-cooldown window. The engine owns retries.
     fn limit(&self, retry: Duration) {
         let mut limit = self
             .limited
@@ -351,8 +318,6 @@ impl OriginPool {
             return sequence % count;
         }
 
-        // Snapshot the accepted pools once. A late success can make another
-        // connection available while we choose among the previous ones.
         let mut ready = [0; SHARDS];
         let mut n = 0;
         let accepted = (0..count).filter(|&i| self.warmups[i].ready.load(Ordering::Acquire));

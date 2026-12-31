@@ -35,6 +35,10 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   Call OS operations only through the loaded OS shell module's re-exports, and
   lift reusable capabilities and shared assets into the shared layer instead of
   duplicating them or borrowing across features.
+  Read the performance or balanced mode through one shared mode-aware API, keep
+  the balanced-mode branch for every mode-dependent behavior, and route motion
+  through the explicit reduced or standard preference, which the performance
+  mode forces to reduced.
 - When changing business behavior, update the
   [CRUD feature inventory](.github/docs/feature-inventory.md) in the same change.
   Keep the affected module's operations, one-sentence descriptions, implementation
@@ -64,8 +68,14 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   delivery and review discipline, compatibility branches, hot-path performance,
   UI consistency and Product Copy, cache cleanup, content-addressed
   verification and disk I/O reuse, unsafe memory pointer validation, OS shell
-  re-exports and shared-layer reuse, shared foundation assets, and code comment
-  prohibition with positive and negative behavior tests.
+  re-exports and shared-layer reuse, shared foundation assets, performance and
+  balanced modes behind one mode-aware API, the explicit motion preference
+  linked to the performance mode, failure boundary tests for every problem
+  encountered with deferred remediation tracked rather than left as an
+  unrecorded risk, Yoda conditions with the variable on the left and the
+  constant on the right, language, runtime, database, and operating-system
+  pitfalls, and code comment prohibition with positive and negative behavior
+  tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
@@ -82,6 +92,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Validate external input at the boundary. Trust invariants established by types
   and constructors. Recheck mutable facts when they can change between steps,
   such as the active instance or a file about to be replaced.
+- Write comparisons with the variable or computed expression on the left and the
+  constant on the right (`value == 0`, never `0 == value`); a constant-first Yoda
+  condition fails ESLint `yoda` for scripts and is rejected in review for Rust.
 - Prefer early returns and direct expressions. Use `?` for fallible Rust calls.
   Handle unexpected errors explicitly. Avoid speculative retries, duplicate guards,
   silent `let _ =` error drops and panics. Show actionable failures to the user.
@@ -99,16 +112,15 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
-  [500-line code limit](scripts/check-file-length.ts). Allow only mandatory SPDX
-  headers and machine-readable directives required by the build or a checker.
-  This includes `// no-trace: <reason>` with a concrete reason where the
-  instrumentation checker requires an exemption. Express intent through
-  names, types, and structure, and record
-  rationale in commits, PRs, or documentation. Protect behavior with independent
-  positive and negative tests instead of comments. This supersedes the earlier
-  [comment policy](tests/tests/policy/comment_policy.rs) and the comment guidance
-  in `.agents/docs/zed-rules.md`; they remain until a separate Rust change
-  rewrites or removes them. See the Code comments and tests checklist in
+  [500-line code limit](scripts/check-file-length.ts). Program code contains no
+  comments except mandatory SPDX headers and machine-readable directives
+  required by the build or a checker. This includes `// no-trace: <reason>` with
+  a concrete reason where the instrumentation checker requires an exemption.
+  Express intent through names, types, and structure, and record rationale in
+  commits, PRs, or documentation. Protect behavior with independent positive and
+  negative tests instead of comments. The
+  [comment policy test](tests/tests/policy/comment_policy.rs) enforces this
+  rule. See the Code comments and tests checklist in
   `.agents/docs/development-standard.md` and P-22 in `.agents/docs/review-lessons.md`.
 - Write scripts in strippable TypeScript. Prefer `const`, inference and precise
   types over `any`. Catch errors where you can recover or add useful context.

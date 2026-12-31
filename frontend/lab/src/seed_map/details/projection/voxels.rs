@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cull internal faces and shade the exposed corners after slicing. A one-cell
-//! border keeps neighbor lookups local, even at the world's coordinate limit.
-
 use super::{Surface, Vec3, face, face_origin};
 use axlauncher_core::desktop::seed_map::{Block, structure::BlockShape};
 
@@ -35,7 +32,6 @@ impl Grid {
             origin: min.map(|v| v - 1),
             steps: [1, plane, width],
         };
-        // A fence or stair leaves part of its neighbor visible.
         for block in blocks
             .iter()
             .filter(|block| block.shape == BlockShape::Cube)
@@ -70,7 +66,6 @@ impl Grid {
         if !self.occupied(index + 1) && !self.occupied(index + self.steps[2]) {
             return 1.;
         }
-        // A stable variation keeps adjacent equal-colored blocks legible while orbiting.
         let [x, y, z] = block.at.map(|n| n as u32);
         let mixed = x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663) ^ z.wrapping_mul(83492791);
         0.93 + (mixed % 15) as f32 * 0.01
@@ -81,8 +76,6 @@ impl Grid {
     }
 }
 
-/// Projected offsets of the eight corners are sums of subsets of the three
-/// edges. One conservative range per axis works for every block in the frame.
 fn visible_origins(edges: &[Vec3; 3], axis: usize) -> std::ops::RangeInclusive<f32> {
     let high = edges.iter().map(|p| p[axis].max(0.)).sum::<f32>();
     let low = edges.iter().map(|p| p[axis].min(0.)).sum::<f32>();
@@ -90,7 +83,6 @@ fn visible_origins(edges: &[Vec3; 3], axis: usize) -> std::ops::RangeInclusive<f
 }
 
 pub(super) fn paint(surface: &mut Surface, blocks: &mut [&Block]) {
-    // Keep offscreen neighbors in the grid for culling and corner lighting.
     let grid = Grid::new(blocks);
     let edges = surface.projection.edges([0; 3], [0; 3]);
     let x = visible_origins(&edges, 0);

@@ -20,14 +20,10 @@ function check(cwd: string, args: readonly string[]): SpawnSyncReturns<string> {
   return spawnSync(process.execPath, [CHECKER, ...args], { cwd, encoding: "utf8" });
 }
 
-/// Commits the staged change with a message that carries a sign-off trailer.
 function signedCommit(cwd: string, subject: string): void {
   git(cwd, "commit", "--quiet", "-m", subject, "-m", SIGN_OFF);
 }
 
-/// Both branches change the same line, so the merge stops for a resolution.
-/// A resolving commit stages `resolution` if given; otherwise the caller
-/// finishes the merge itself.
 function conflictingBranches(cwd: string, resolution?: string): void {
   git(cwd, "switch", "--quiet", "main");
   writeFileSync(join(cwd, CONFLICTED), "base\n");
@@ -42,8 +38,6 @@ function conflictingBranches(cwd: string, resolution?: string): void {
   writeFileSync(join(cwd, CONFLICTED), "change\n");
   git(cwd, "add", CONFLICTED);
   signedCommit(cwd, "feat: change the file on the change branch");
-  // A user-level rerere cache would replay an earlier resolution and hide the
-  // conflict this fixture needs.
   const merge = spawnSync("git", [
     "-c", "rerere.enabled=false",
     "-c", "rerere.autoupdate=false",
@@ -57,9 +51,6 @@ function conflictingBranches(cwd: string, resolution?: string): void {
   git(cwd, "add", CONFLICTED);
 }
 
-/// One parent declares the file binary and the other treats it as text, so the
-/// merge cannot resolve the two-sided edit. The resolution is the text-mode
-/// three-way result, which also rewrites the attribute; the caller commits it.
 function binaryConflictMerge(cwd: string): void {
   git(cwd, "switch", "--quiet", "main");
   writeFileSync(join(cwd, ATTRIBUTES), "*.dat binary\n");
@@ -138,8 +129,6 @@ void test("fails an unsigned merge that the first parent's attributes cannot rep
   withRepository((cwd) => {
     binaryConflictMerge(cwd);
     git(cwd, "commit", "--quiet", "--no-edit");
-    // The merge commit's own attribute is text, so a replay that reads the
-    // checkout resolves the file and would call this merge routine.
     const replay = spawnSync("git", ["merge-tree", "--write-tree", "--no-messages", "change", "topic"], {
       cwd,
       encoding: "utf8",
@@ -181,8 +170,6 @@ void test("passes a clean merge that changes a file both parents changed", () =>
     git(cwd, "add", "both.txt");
     signedCommit(cwd, "feat: change the last line on the change branch");
     git(cwd, "merge", "--quiet", "--no-ff", "--no-edit", "topic");
-    // Both parents touched the file, so a combined diff lists it even though
-    // the clean merge introduced no content of its own.
     const merge = git(cwd, "rev-parse", "HEAD");
     assert.notEqual(git(cwd, "diff-tree", "--cc", "--no-commit-id", "--name-only", "-r", merge), "");
     const result = check(cwd, RANGE);

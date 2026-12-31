@@ -45,7 +45,6 @@ pub enum FailureKind {
     Panicked,
 }
 
-/// The bounded result of one callback attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallbackCompletion {
     Completed,
@@ -55,7 +54,6 @@ pub enum CallbackCompletion {
     Failed(FailureKind),
 }
 
-/// Timing and result for one pre-hook, handler or post-hook invocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CallbackObservation {
     pub completion: CallbackCompletion,
@@ -64,17 +62,12 @@ pub struct CallbackObservation {
     pub will_retry: bool,
 }
 
-/// A credential-free snapshot of the bus queues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueueStats {
     pub queued: usize,
     pub active_scopes: usize,
 }
 
-/// Receives bus-level observations without changing dispatch semantics.
-///
-/// Implementations must be fast and must not publish into this bus. A panic is
-/// isolated by the bus and cannot change an event's outcome.
 pub trait BusObserver: Send + Sync + 'static {
     fn admitted(&self, _event: EventMetadata, _queue: QueueStats) {}
 
@@ -85,7 +78,6 @@ pub trait BusObserver: Send + Sync + 'static {
     fn interrupted(&self, _event: EventMetadata) {}
 }
 
-/// Receives per-callback timing and outcomes for one registration.
 pub trait CallbackObserver: Send + Sync + 'static {
     fn started(&self, _event: EventMetadata, _stage: CallbackStage, _callback: &'static str) {}
 
@@ -122,7 +114,6 @@ pub struct TraceRecord {
     pub outcome: TraceOutcome,
 }
 
-/// A bounded stream of failures independent of the recent event trace.
 pub struct Diagnostics {
     receiver: Receiver<TraceRecord>,
     missed: Arc<AtomicUsize>,
@@ -133,7 +124,6 @@ impl Diagnostics {
         self.receiver.recv().await
     }
 
-    /// Failure records omitted when the diagnostic stream was full.
     pub fn missed(&self) -> usize {
         self.missed.load(Ordering::Relaxed)
     }

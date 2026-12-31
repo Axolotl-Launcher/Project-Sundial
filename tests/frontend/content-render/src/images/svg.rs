@@ -12,7 +12,6 @@ use super::{configure_sans_serif, rasterize};
 
 const STATUS_BADGE: &str = include_str!("../../fixtures/status-badge.svg");
 const RELEASE_BADGE: &str = include_str!("../../fixtures/release-badge.svg");
-// Synthetic Latin and symbol faces make these tests independent of host fonts.
 const BADGE_FONTS: &[u8] = include_bytes!("../../fixtures/badge-test-fonts.ttc");
 const TEST_SANS: &str = "Axolotl Test Sans";
 const TEST_SYMBOLS: &str = "Axolotl Test Symbols";
@@ -30,7 +29,6 @@ impl Fixture {
     fn new() -> Self {
         let mut fonts = Database::new();
         fonts.load_font_data(BADGE_FONTS.to_vec());
-        // Model a host with a missing generic alias but an installed fallback family.
         let sans_faces: Vec<_> = fonts
             .faces()
             .filter(|face| face.families[0].0 == TEST_SANS)

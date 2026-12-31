@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Retained, atlas-textured block models for orbit and first-person views.
 use super::{
     Gpu, Viewport, active_gpu,
     pipeline::{Culling, Pipeline},
@@ -18,9 +17,7 @@ pub struct Face {
     pub down: [f32; 3],
     pub uv: [f32; 4],
     pub tint: [u8; 4],
-    /// Vertical correction for the far corner of a sloping fluid quad.
     pub warp: f32,
-    /// Project the star field across adjacent portal faces in screen space.
     pub portal: u32,
 }
 
