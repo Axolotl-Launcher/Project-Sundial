@@ -3,7 +3,7 @@
 
 use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::DesktopEvents;
-use axlauncher_core::desktop::installation::InstallState;
+use axlauncher_core::desktop::installation::{CreationArtwork, InstallState};
 use axlauncher_core::desktop::launching::{self, LoaderBuild, LoaderKind, MinecraftCatalog};
 use axlauncher_core::desktop::settings::{DownloadOptions, LauncherLanguage, MinecraftRoot};
 use axlauncher_ui::component::IndexPath;
@@ -16,6 +16,7 @@ use crate::i18n::{language, text};
 use crate::modpacks::destination::Destination;
 
 mod adjuncts;
+mod artwork;
 mod choices;
 mod configuration;
 mod destination;
@@ -26,6 +27,7 @@ mod versions;
 mod view;
 
 use adjuncts::Adjuncts;
+use artwork::ArtworkSelection;
 use choices::{Choice, category_choices, loader_build_choices, loader_choices};
 
 const AUTOMATIC: &str = "";
@@ -100,6 +102,7 @@ pub(super) struct ProfileRequested {
     pub(super) name: String,
     pub(super) game: GameSelection,
     pub(super) root: Option<MinecraftRoot>,
+    pub(super) artwork: CreationArtwork,
 }
 
 pub(super) struct BrowseCreationDirectory;
@@ -118,6 +121,7 @@ pub(super) struct ProfileCreation {
     loader_catalog: LoaderCatalog,
     destination: Destination,
     adjuncts: Adjuncts,
+    artwork: ArtworkSelection,
     directory_editing: bool,
     install_progress: Option<InstallState>,
     enabled: bool,
@@ -196,6 +200,7 @@ impl ProfileCreation {
             loader_catalog: LoaderCatalog::default(),
             destination,
             adjuncts: Adjuncts::default(),
+            artwork: ArtworkSelection::default(),
             directory_editing: false,
             install_progress: None,
             enabled,
@@ -213,6 +218,7 @@ impl ProfileCreation {
     ) {
         self.upgrading = true;
         self.adjuncts.clear();
+        self.artwork.clear();
         self.manual_game.update(cx, |input, cx| {
             input.set_value(game.minecraft().to_owned(), window, cx);
         });

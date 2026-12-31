@@ -8,6 +8,7 @@ use super::{
 use crate::i18n::{language, tr};
 use axlauncher_core::desktop::{
     data::GameSelection,
+    installation::CreationArtwork,
     instances::{is_version_id, is_visible_instance_name},
     launching::LoaderKind,
 };
@@ -152,6 +153,13 @@ impl ProfileCreation {
         Some(self.with_adjuncts(game, cx))
     }
 
+    fn creation_artwork(&self, cx: &App) -> CreationArtwork {
+        if self.destination.selected(cx).is_some() {
+            return CreationArtwork::default();
+        }
+        self.artwork.selection()
+    }
+
     fn with_adjuncts(&self, mut game: GameSelection, cx: &App) -> GameSelection {
         if self.upgrading {
             return game;
@@ -178,6 +186,7 @@ impl ProfileCreation {
                 name,
                 game,
                 root: self.destination.selected(cx),
+                artwork: self.creation_artwork(cx),
             });
         }
     }
@@ -208,6 +217,7 @@ impl ProfileCreation {
                             .text_color(cx.theme().danger)
                     })),
             )
+            .child(self.artwork_fields(disabled, cx).w_full())
             .child(self.destination_field(disabled, cx).w_full())
             .child(
                 field(
