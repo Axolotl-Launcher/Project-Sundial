@@ -230,14 +230,8 @@ impl BannerDesigner {
         self.local_epoch += 1;
         let (id, saved_at) = self.next_recent_id();
         self.recent.retain(|entry| entry.design != design);
-        self.recent.insert(
-            0,
-            RecentBanner {
-                id: id.clone(),
-                saved_at,
-                design: design.clone(),
-            },
-        );
+        self.recent
+            .insert(0, RecentBanner::new(id.clone(), saved_at, design.clone()));
         self.recent
             .truncate(axlauncher_core::desktop::banner_designer::RECENT_LIMIT);
         self.enqueue_write(

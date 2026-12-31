@@ -126,3 +126,47 @@ fn lab_document_rejects_a_symlink_to_another_valid_document() {
     assert!(path.is_symlink());
     assert!(target.is_file());
 }
+
+#[test]
+fn a_banner_edit_preserves_extensions_on_the_document_and_retained_records() {
+    let root = TempRoot::new();
+    let data = DataDir::isolated(root.path()).unwrap();
+    update(&data, |state| {
+        state.set_export(ExportPreference {
+            format: BannerExportFormat::Data,
+            version: BannerGameVersion::ItemNbt,
+        });
+        state.record_recent("deleted".into(), 1, design(DyeColor::White));
+        state.record_recent("kept".into(), 2, design(DyeColor::Black));
+    })
+    .unwrap();
+    let path = data.document(Document::BannerDesigner);
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    document["layout"] = serde_json::json!({"zoom": 4});
+    document["export"]["quality"] = serde_json::json!("high");
+    document["recent"][0]["design"]["label"] = serde_json::json!("poster");
+    document["recent"][0]["design"]["layers"][0]["opacity"] = serde_json::json!(0.75);
+    document["recent"][0]["notes"] = serde_json::json!(["one", "two"]);
+    document["recent"][1]["notes"] = serde_json::json!("deleted");
+    std::fs::write(&path, document.to_string()).unwrap();
+    let (_, saved) = update(&data, |state| {
+        state.remove_recent("deleted");
+        state.record_recent("new".into(), 3, design(DyeColor::Red));
+        state.set_export(ExportPreference {
+            format: BannerExportFormat::Json,
+            version: BannerGameVersion::Modern,
+        });
+    })
+    .unwrap();
+    assert_eq!(load(&data).unwrap(), saved);
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(after["layout"], document["layout"]);
+    assert_eq!(after["export"]["quality"], document["export"]["quality"]);
+    assert_eq!(after["export"]["format"], "json");
+    assert_eq!(after["recent"][1], document["recent"][0]);
+    assert_eq!(after["recent"][0]["id"], "new");
+    assert!(after["recent"][0].get("notes").is_none());
+    assert!(after["recent"][0]["design"].get("label").is_none());
+    assert_eq!(after["recent"].as_array().unwrap().len(), 2);
+}

@@ -14,7 +14,7 @@ use axlauncher_core::desktop::{
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath, ManagedFile};
 use axlauncher_ui::{
-    AppContext, ElementId, Entity, Palette, WindowOptions, accessibility_snapshots, kit,
+    AppContext, ElementId, Entity, Palette, WindowExt, WindowOptions, accessibility_snapshots, kit,
 };
 use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, Window};
 
@@ -163,6 +163,61 @@ fn quick_controls_follow_the_available_worlds() {
         );
         assert_eq!(tabs.size.height, px(38.));
         assert!(all.is_none());
+    });
+}
+
+fn all_dialog_has_world(window: &Window, owner: &Path, world: &str) -> bool {
+    let dialog = ElementId::NamedInteger("dialog-instance".into(), 0);
+    let row = ElementId::Name(
+        format!(
+            "quick-{}-{:?}",
+            owner.display(),
+            Destination::world(world).unwrap().arguments()
+        )
+        .into(),
+    );
+    accessibility_snapshots(window).iter().any(|node| {
+        node.path().last() == Some(&ElementId::from("quick-play"))
+            && node.path().contains(&row)
+            && node.path().contains(&dialog)
+    })
+}
+
+fn assert_all_dialog_worlds(window: &Window, owner: &Path, worlds: &[&str]) {
+    for world in worlds {
+        assert!(
+            all_dialog_has_world(window, owner, world),
+            "all-worlds dialog is missing {world}"
+        );
+    }
+}
+
+#[test]
+fn quick_all_dialog_builds_after_the_listener_lease_is_released() {
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let dir = profile::create(profiles, "First", Game::new("1.21.1")).unwrap();
+    let worlds = [
+        "Village", "Desert", "Forest", "Taiga", "Swamp", "Mesa", "Tundra",
+    ];
+    village(&dir, 100);
+    for world in &worlds[1..] {
+        let save = dir.join("saves").join(world);
+        fs::create_dir_all(&save).unwrap();
+        fs::copy(dir.join("saves/Village/level.dat"), save.join("level.dat")).unwrap();
+    }
+    with_home(data, |test, _| {
+        test.run_until_parked();
+        test.update(|window, cx| window.draw(cx).clear(cx));
+        let all = test.debug_bounds("quick-all").expect("quick-all button");
+        test.simulate_click(all.center(), Modifiers::default());
+        test.run_until_parked();
+        test.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(window.has_active_dialog(cx));
+            assert_all_dialog_worlds(window, &dir, &worlds);
+        });
     });
 }
 
