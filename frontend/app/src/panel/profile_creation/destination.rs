@@ -219,17 +219,21 @@ impl RootView {
         let root = profile.root.clone();
         let name = profile.name.clone();
         let input = name.clone();
+        let (settled, outcome) = tokio::sync::oneshot::channel();
         let worker = std::thread::Builder::new()
             .name("new-instance".into())
             .stack_size(INSTANCE_INSTALL_STACK_SIZE)
-            .spawn(move || match root {
-                Some(root) => request.install_minecraft(&root, &input, drop),
-                None => request.install_new_workspace(&input),
+            .spawn(move || {
+                let result = match root {
+                    Some(root) => request.install_minecraft(&root, &input, drop),
+                    None => request.install_new_workspace(&input),
+                };
+                let _ = settled.send(result);
             });
         let task = cx.background_spawn(async move {
-            let worker = worker.map_err(|error| error.to_string())?;
-            worker
-                .join()
+            worker.map_err(|error| error.to_string())?;
+            outcome
+                .await
                 .map_err(|_| "The new instance install stopped.".to_owned())?
         });
         cx.spawn(async move |view, cx| {
