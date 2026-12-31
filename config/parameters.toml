@@ -3868,6 +3868,13 @@ value = "Duration::from_millis(500)"
 summary = "Hover delay for screenshot cards."
 
 [[parameter]]
+name = "INSTANCE_INSTALL_STACK_SIZE"
+owner = "frontend/app/src/panel/profile_creation/destination.rs"
+kind = "number"
+value = "32 * 1024 * 1024"
+summary = "Stack reserved for the thread that installs a new instance."
+
+[[parameter]]
 name = "CHROME_TINT_RATIO"
 owner = "frontend/app/src/panel/shell/backdrop.rs"
 kind = "number"

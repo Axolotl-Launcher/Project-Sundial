@@ -17,6 +17,8 @@ use axlauncher_ui::{
 use tokio::sync::mpsc;
 
 use super::{super::RootView, BrowseCreationDirectory, ProfileCreation, ProfileRequested};
+
+const INSTANCE_INSTALL_STACK_SIZE: usize = 32 * 1024 * 1024;
 use crate::event_subscriptions::{LatestSubscription, subscribe_event, subscribe_latest};
 use crate::i18n::tr;
 use crate::ui_scheduler::submit_window_reply;
@@ -227,11 +229,18 @@ impl RootView {
         let root = profile.root.clone();
         let name = profile.name.clone();
         let input = name.clone();
-        let task = cx.background_spawn(async move {
-            match root {
+        let worker = std::thread::Builder::new()
+            .name("new-instance".into())
+            .stack_size(INSTANCE_INSTALL_STACK_SIZE)
+            .spawn(move || match root {
                 Some(root) => request.install_minecraft(&root, &input, drop),
                 None => request.install_new_workspace(&input),
-            }
+            });
+        let task = cx.background_spawn(async move {
+            let worker = worker.map_err(|error| error.to_string())?;
+            worker
+                .join()
+                .map_err(|_| "The new instance install stopped.".to_owned())?
         });
         cx.spawn(async move |view, cx| {
             let _registration = registration;
