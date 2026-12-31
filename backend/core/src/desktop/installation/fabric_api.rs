@@ -13,7 +13,7 @@ pub(in crate::desktop) const KIND: &str = "fabric-api";
 
 const PROJECT: &str = "P7dR8mSH";
 const LOADER: &str = "fabric";
-const PAGE_SIZE: u8 = 20;
+const RELEASES: u8 = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::desktop) struct FabricApiFile {
@@ -42,7 +42,7 @@ pub(in crate::desktop) async fn resolve(
                 game_versions: vec![game_version.to_owned()],
                 featured: None,
                 version_type: Some(VersionType::Release),
-                limit: Some(PAGE_SIZE),
+                limit: Some(RELEASES),
                 offset: None,
                 include_changelog: false,
             },
