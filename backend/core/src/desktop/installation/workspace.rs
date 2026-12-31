@@ -138,9 +138,7 @@ impl NewWorkspace {
     fn write_artwork(&self) -> Result<(), String> {
         let directory = self.stage.directory();
         for (kind, source) in self.artwork.entries() {
-            crate::desktop::instance_queries::write_creation(kind, source, directory).map_err(
-                |error| format!("Cannot use the chosen {} image: {error}", artwork_name(kind)),
-            )?;
+            write_art(kind, source, directory)?;
         }
         Ok(())
     }
@@ -175,6 +173,19 @@ impl NewWorkspace {
         );
         Ok(directory)
     }
+}
+
+fn write_art(
+    kind: axlauncher_storage::InstanceArt,
+    source: &std::path::Path,
+    directory: &std::path::Path,
+) -> Result<(), String> {
+    crate::desktop::instance_queries::write_creation(kind, source, directory).map_err(|error| {
+        format!(
+            "Cannot use the chosen {} image: {error}",
+            artwork_name(kind)
+        )
+    })
 }
 
 fn artwork_name(kind: axlauncher_storage::InstanceArt) -> &'static str {

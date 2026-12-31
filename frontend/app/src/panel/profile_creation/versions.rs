@@ -206,10 +206,13 @@ impl ProfileCreation {
             .id("creation-version-search")
             .aria_label(tr(cx, "instances.create.minecraft.search"))
             .cleanable(true);
-        let category = compact_select(&self.versions.category, disabled, cx)
-            .id("creation-version-category")
-            .accessibility_label(tr(cx, "instances.create.minecraft.type.label"))
-            .w_full();
+        let category = div()
+            .debug_selector(|| "creation-version-category".into())
+            .child(
+                compact_select(&self.versions.category, disabled, cx)
+                    .accessibility_label(tr(cx, "instances.create.minecraft.type.label"))
+                    .w_full(),
+            );
         v_flex()
             .gap_2()
             .flex_1()
@@ -239,7 +242,7 @@ impl ProfileCreation {
         cx.notify();
     }
 
-    fn set_version_category(
+    pub(super) fn set_version_category(
         &mut self,
         category: VersionCategory,
         window: &mut Window,

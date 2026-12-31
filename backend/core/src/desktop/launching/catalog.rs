@@ -35,7 +35,7 @@ pub struct MinecraftCatalog {
     entries: Vec<(String, MinecraftVersionKind)>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MinecraftVersionKind {
     Release,
     Snapshot,
@@ -80,9 +80,7 @@ fn display_kind(id: &str, manifest_kind: &str) -> MinecraftVersionKind {
         Some(JavaVersionKind::Snapshot) => MinecraftVersionKind::Snapshot,
         Some(JavaVersionKind::PreRelease) => MinecraftVersionKind::PreRelease,
         Some(JavaVersionKind::ReleaseCandidate) => MinecraftVersionKind::ReleaseCandidate,
-        Some(JavaVersionKind::OldBeta | JavaVersionKind::OldAlpha) => {
-            MinecraftVersionKind::Ancient
-        }
+        Some(JavaVersionKind::OldBeta | JavaVersionKind::OldAlpha) => MinecraftVersionKind::Ancient,
         None => MinecraftVersionKind::Other,
     }
 }

@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_queries::{InstanceArt, preview_artwork};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId, Icon,
-    Image, ImageFormat, IntoElement, Label, ObjectFit, Pixels, SharedString, Sizable, choose_file,
-    div, h_flex, img, px, v_flex,
+    ActiveTheme, AnyElement, App, AsyncApp, Button, Context, DesignIcon, Disableable, Div,
+    ElementId, Icon, Image, ImageFormat, IntoElement, Label, ObjectFit, Pixels, SharedString,
+    Sizable, WeakEntity, choose_file, div, h_flex, img, px, v_flex,
 };
 
 use crate::i18n::tr;
@@ -75,59 +76,33 @@ impl ProfileCreation {
             slot.revision
         };
         cx.spawn(async move |view, cx| {
-            let path = match selection.await {
-                Ok(Some(path)) => path,
-                Ok(None) => return,
-                Err(error) => {
-                    let _ = view.update(cx, |form, cx| form.fail_artwork(kind, revision, error, cx));
-                    return;
-                }
-            };
-            let preview = preview_artwork(kind, path.clone(), &events)
-                .await
-                .map_err(|error| error.to_string());
-            let _ = view.update(cx, |form, cx| {
-                form.finish_artwork(kind, revision, path, preview, cx)
-            });
+            let picked = pick_artwork(kind, selection, &events).await;
+            settle_artwork(view, cx, kind, revision, picked);
         })
         .detach();
     }
 
-    fn finish_artwork(
+    fn apply_picked_artwork(
         &mut self,
         kind: InstanceArt,
         revision: u64,
-        path: PathBuf,
-        preview: Result<Vec<u8>, String>,
+        picked: PickedArtwork,
         cx: &mut Context<'_, Self>,
     ) {
         let slot = self.artwork.slot_mut(kind);
         if slot.revision != revision {
             return;
         }
-        match preview {
-            Ok(bytes) => {
+        match picked {
+            PickedArtwork::Cancelled => {}
+            PickedArtwork::Failed(error) => slot.error = Some(error.into()),
+            PickedArtwork::Ready(path, Ok(bytes)) => {
                 slot.source = Some(path);
                 slot.preview = Some(Arc::new(Image::from_bytes(ImageFormat::Png, bytes)));
                 slot.error = None;
             }
-            Err(error) => slot.error = Some(error.into()),
+            PickedArtwork::Ready(_, Err(error)) => slot.error = Some(error.into()),
         }
-        cx.notify();
-    }
-
-    fn fail_artwork(
-        &mut self,
-        kind: InstanceArt,
-        revision: u64,
-        error: String,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let slot = self.artwork.slot_mut(kind);
-        if slot.revision != revision {
-            return;
-        }
-        slot.error = Some(error.into());
         cx.notify();
     }
 
@@ -208,12 +183,7 @@ impl ProfileCreation {
             .into_any_element()
     }
 
-    fn artwork_actions(
-        &self,
-        kind: InstanceArt,
-        busy: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> Div {
+    fn artwork_actions(&self, kind: InstanceArt, busy: bool, cx: &mut Context<'_, Self>) -> Div {
         let name = artwork_name(kind);
         let choose = Button::new(ElementId::Name(
             format!("creation-artwork-choose-{name}").into(),
@@ -238,7 +208,10 @@ impl ProfileCreation {
 
     fn artwork_note(&self, cx: &App) -> Option<AnyElement> {
         let (key, color) = if self.artwork_locked(cx) {
-            ("instances.create.artwork.instance-only", cx.theme().muted_foreground)
+            (
+                "instances.create.artwork.instance-only",
+                cx.theme().muted_foreground,
+            )
         } else {
             let error = self.artwork.error()?;
             return Some(
@@ -257,6 +230,40 @@ impl ProfileCreation {
                 .into_any_element(),
         )
     }
+}
+
+enum PickedArtwork {
+    Cancelled,
+    Failed(String),
+    Ready(PathBuf, Result<Vec<u8>, String>),
+}
+
+async fn pick_artwork(
+    kind: InstanceArt,
+    selection: impl Future<Output = Result<Option<PathBuf>, String>>,
+    events: &DesktopEvents,
+) -> PickedArtwork {
+    let path = match selection.await {
+        Ok(Some(path)) => path,
+        Ok(None) => return PickedArtwork::Cancelled,
+        Err(error) => return PickedArtwork::Failed(error),
+    };
+    let preview = preview_artwork(kind, path.clone(), events)
+        .await
+        .map_err(|error| error.to_string());
+    PickedArtwork::Ready(path, preview)
+}
+
+fn settle_artwork(
+    view: WeakEntity<ProfileCreation>,
+    cx: &mut AsyncApp,
+    kind: InstanceArt,
+    revision: u64,
+    picked: PickedArtwork,
+) {
+    let _ = view.update(cx, |form, cx| {
+        form.apply_picked_artwork(kind, revision, picked, cx)
+    });
 }
 
 fn artwork_name(kind: InstanceArt) -> &'static str {
