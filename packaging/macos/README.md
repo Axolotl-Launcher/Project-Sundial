@@ -29,8 +29,8 @@ Axolotl-2.0.app/
   <key>CFBundleName</key><string>Axolotl</string>
   <key>CFBundleDisplayName</key><string>Axolotl</string>
   <key>CFBundleIdentifier</key><string>com.axolotl.axlauncher</string>
-  <key>CFBundleVersion</key><string>2.0.0-dev</string>
-  <key>CFBundleShortVersionString</key><string>2.0.0-dev</string>
+  <key>CFBundleVersion</key><string>2.0.0-beta.0</string>
+  <key>CFBundleShortVersionString</key><string>2.0.0-beta.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>axlauncher</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
