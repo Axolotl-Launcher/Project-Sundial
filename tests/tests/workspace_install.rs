@@ -208,16 +208,52 @@ fn successful_install_publishes_the_resolved_workspace_profile() {
 }
 
 #[test]
-fn locked_game_files_prevent_workspace_publication() {
+fn a_locked_game_file_makes_the_next_install_wait() {
+    let fixture = Fixture::new();
+    let server = fixture.serve();
+    let lock = fixture.data.game().lock(GameAccess::Launch).unwrap();
+    let request = fixture.request();
+    let observed = fixture.observe(&request);
+    let install = std::thread::spawn(move || request.install_new_workspace("Queued instance"));
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(
+        !install.is_finished(),
+        "the queued install waits for the shared game files"
+    );
+    drop(lock);
+    client_request(&server).write_all(b"abc").unwrap();
+    let directory = install.join().unwrap().expect("queued install");
+    observed.assert_outcome(InstallOutcome::Ready);
+    assert!(directory.exists(), "{directory:?}");
+}
+
+#[test]
+fn cancelling_a_queued_install_stops_it_while_it_waits_for_the_game_files() {
     let fixture = Fixture::new();
     let _lock = fixture.data.game().lock(GameAccess::Launch).unwrap();
     let request = fixture.request();
     let observed = fixture.observe(&request);
-    let error = request
-        .install_new_workspace("Blocked instance")
-        .unwrap_err();
-    assert!(error.contains("Cannot lock shared game files"), "{error}");
-    observed.assert_outcome(InstallOutcome::Failed);
+    let events = fixture.lifecycle.events();
+    let center = events.download_center();
+    let (done, finished) = mpsc::channel();
+    let install = std::thread::spawn(move || {
+        done.send(request.install_new_workspace("Queued instance"))
+            .unwrap();
+    });
+    let deadline = Instant::now() + DEADLINE;
+    let task_id = loop {
+        let (_, tasks) = center.snapshot();
+        if let Some(task) = tasks.iter().find(|task| task.cancellable()) {
+            break task.id();
+        }
+        assert!(Instant::now() < deadline, "the queued install has no task");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(center.cancel(task_id));
+    let error = finished.recv_timeout(DEADLINE).unwrap().unwrap_err();
+    install.join().unwrap();
+    assert_eq!(error, "Installation cancelled.");
+    observed.assert_outcome(InstallOutcome::Canceled);
     fixture.assert_unpublished();
 }
 

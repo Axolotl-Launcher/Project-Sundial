@@ -249,3 +249,44 @@ fn choosing_fabric_offers_fabric_api_until_another_loader_is_chosen() -> gpui::R
         });
     })
 }
+
+#[test]
+fn the_name_follows_the_selected_version_and_loader() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        click(window, "creation-version-1.20.1");
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1"));
+        click(window, "creation-loader-fabric");
+        app.read(|cx| {
+            assert_eq!(
+                form.read(cx).name.read(cx).value().as_ref(),
+                "1.20.1 Fabric"
+            )
+        });
+    })
+}
+
+#[test]
+fn creating_an_instance_keeps_the_form_ready_for_the_next_name() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let record = move |_: Entity<ProfileCreation>,
+                           request: &ProfileRequested,
+                           _: &mut axlauncher_ui::App| {
+            send.send(request.name.clone()).unwrap();
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, record));
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        app.read(|cx| {
+            let form = form.read(cx);
+            assert_eq!(form.name.read(cx).value().as_ref(), "1.20.1 2");
+            assert!(
+                !form.disabled(),
+                "the form stays ready for another instance"
+            );
+        });
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1 2");
+    })
+}
