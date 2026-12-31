@@ -34,7 +34,7 @@ fn a_chosen_icon_is_normalized_into_the_instance_directory() {
 
 #[test]
 fn an_oversized_cover_is_scaled_into_its_slot() {
-    let (_, instance, source) = setup();
+    let (temp, instance, source) = setup();
     std::fs::write(&source, png(2048, 1024)).expect("source");
 
     write_creation(InstanceArt::Cover, &source, &instance).expect("write");
@@ -42,13 +42,15 @@ fn an_oversized_cover_is_scaled_into_its_slot() {
     let written = std::fs::read(InstanceArt::Cover.path(&instance)).expect("written cover");
     let decoded = image::load_from_memory(&written).expect("decode");
     assert!(decoded.width() <= 1920 && decoded.height() <= 1080);
+    assert!(temp.path().exists());
 }
 
 #[test]
 fn a_file_that_is_not_an_image_is_refused() {
-    let (_, instance, source) = setup();
+    let (temp, instance, source) = setup();
     std::fs::write(&source, b"not an image").expect("source");
 
     assert!(write_creation(InstanceArt::Icon, &source, &instance).is_err());
     assert!(!InstanceArt::Icon.path(&instance).exists());
+    assert!(temp.path().exists());
 }
