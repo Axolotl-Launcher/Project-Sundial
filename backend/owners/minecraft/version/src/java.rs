@@ -1,5 +1,21 @@
 use axlauncher_spi::mc_version::{JavaVersion, JavaVersionKind, JavaVersionParser};
 
+const APRIL_FOOLS: [&str; 9] = [
+    "15w14a",
+    "1.RV-Pre1",
+    "3D Shareware v1.34",
+    "20w14∞",
+    "22w13oneblockatatime",
+    "23w13a_or_b",
+    "24w14potato",
+    "25w14craftmine",
+    "26w14a",
+];
+
+pub fn april_fools(id: &str) -> bool {
+    APRIL_FOOLS.contains(&id)
+}
+
 pub fn classify_java<'input>(
     id: &'input str,
     manifest_type: Option<&str>,
