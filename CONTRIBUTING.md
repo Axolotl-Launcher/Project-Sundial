@@ -400,8 +400,8 @@ one immediate directory entry. Both are still scanned individually.
 - **Advisories**: a yanked crate fails the build.
 - Duplicate versions warn; they do not block.
 
-`pnpm` applies a 7-day `minimumReleaseAge`, so a package published in the last
-week will not install. If `pnpm install` refuses a version, wait or choose a
+`pnpm` applies a 2-day `minimumReleaseAge`, so a package published in the last
+two days will not install. If `pnpm install` refuses a version, wait or choose a
 version older than the cutoff. Dependabot covers Cargo, npm, and GitHub Actions.
 Pin GitHub Actions to full commit SHAs.
 
