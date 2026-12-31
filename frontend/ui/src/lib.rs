@@ -91,7 +91,7 @@ pub use controls::{
     search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
     toolbar_surface,
 };
-pub use controls::{choose_directory, choose_file};
+pub use controls::{choose_directory, choose_file, choose_save_path};
 pub use discover::{
     bare_search_input, captioned_rule, choice_trigger, file_action, kind_tab, kind_tabs,
     search_field, shortcut_hint, target_selector,
