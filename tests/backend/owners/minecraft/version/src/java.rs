@@ -58,7 +58,7 @@ fn april_fools_releases_are_named_by_the_catalog() {
         "15w14a",
         "1.RV-Pre1",
         "3D Shareware v1.34",
-        "20w14∞",
+        "20w14infinite",
         "22w13oneblockatatime",
         "23w13a_or_b",
         "24w14potato",
@@ -72,7 +72,7 @@ fn april_fools_releases_are_named_by_the_catalog() {
 
 #[test]
 fn ordinary_versions_are_not_april_fools() {
-    for id in ["1.20.1", "26.4-snapshot-10", "20w14infinite", "26.1-pre-1"] {
+    for id in ["1.20.1", "26.4-snapshot-10", "20w14∞", "26.1-pre-1"] {
         assert!(!april_fools(id), "{id}");
     }
 }
