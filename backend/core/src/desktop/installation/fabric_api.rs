@@ -29,9 +29,7 @@ pub(in crate::desktop) fn needed(target: &Target) -> bool {
         .is_some_and(|(primary, _)| primary == LoaderKind::Fabric)
 }
 
-pub(in crate::desktop) async fn resolve(
-    game_version: &str,
-) -> Result<Option<FabricApiFile>, String> {
+pub(in crate::desktop) async fn resolve(game_version: &str) -> Result<FabricApiFile, String> {
     let catalog = crate::desktop::modrinth::DesktopModrinth;
     let project = ProjectKey::new(PROJECT).map_err(|error| error.to_string())?;
     let versions = catalog
@@ -41,7 +39,7 @@ pub(in crate::desktop) async fn resolve(
                 loaders: vec![LOADER.to_owned()],
                 game_versions: vec![game_version.to_owned()],
                 featured: None,
-                version_type: Some(VersionType::Release),
+                version_type: None,
                 limit: Some(RELEASES),
                 offset: None,
                 include_changelog: false,
@@ -49,21 +47,40 @@ pub(in crate::desktop) async fn resolve(
         })
         .await
         .map_err(|error| error.to_string())?;
-    Ok(select(&versions, game_version))
+    select(&versions, game_version).ok_or_else(|| {
+        format!(
+            "Fabric API has no release for Minecraft {game_version}. Turn Fabric API off to create this instance."
+        )
+    })
 }
 
 fn select(versions: &[Version], game_version: &str) -> Option<FabricApiFile> {
-    let version = versions.iter().find(|version| {
-        version
-            .game_versions
-            .iter()
-            .any(|game| game == game_version)
-    })?;
+    let compatible: Vec<&Version> = versions
+        .iter()
+        .filter(|version| {
+            version
+                .game_versions
+                .iter()
+                .any(|game| game == game_version)
+                && version.loaders.iter().any(|loader| loader == LOADER)
+        })
+        .collect();
+    let releases = compatible
+        .iter()
+        .copied()
+        .filter(|version| matches!(version.version_type, VersionType::Release));
+    releases.chain(compatible.iter().copied()).find_map(file_of)
+}
+
+fn file_of(version: &Version) -> Option<FabricApiFile> {
     let file = version
         .files
         .iter()
         .find(|file| file.primary)
         .or_else(|| version.files.first())?;
+    if !axlauncher_domain::is_portable_directory_name(&file.filename) {
+        return None;
+    }
     Some(FabricApiFile {
         version: version.version_number.clone(),
         file_name: file.filename.clone(),
@@ -77,6 +94,12 @@ pub(super) async fn install(
     file: &FabricApiFile,
     mods: &Path,
 ) -> Result<(), String> {
+    if !axlauncher_domain::is_portable_directory_name(&file.file_name) {
+        return Err(format!(
+            "The Fabric API file name {} is not usable.",
+            file.file_name
+        ));
+    }
     let destination = mods.join(&file.file_name);
     downloader
         .download(

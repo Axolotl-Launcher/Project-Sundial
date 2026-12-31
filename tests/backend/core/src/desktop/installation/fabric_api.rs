@@ -72,3 +72,71 @@ fn a_version_without_files_is_skipped() {
 
     assert_eq!(select(&versions, "1.21.1"), None);
 }
+
+fn version_of_type(
+    game: &str,
+    number: &str,
+    kind: VersionType,
+    files: Vec<VersionFile>,
+) -> Version {
+    let mut item = version(game, number, files);
+    item.version_type = kind;
+    item
+}
+
+#[test]
+fn a_release_is_preferred_over_a_newer_beta() {
+    let versions = vec![
+        version_of_type(
+            "1.21.1",
+            "0.117.0-beta",
+            VersionType::Beta,
+            vec![file("beta.jar", true)],
+        ),
+        version_of_type(
+            "1.21.1",
+            "0.116.0",
+            VersionType::Release,
+            vec![file("release.jar", true)],
+        ),
+    ];
+
+    let selected = select(&versions, "1.21.1").expect("a matching file");
+
+    assert_eq!(selected.version, "0.116.0");
+    assert_eq!(selected.file_name, "release.jar");
+}
+
+#[test]
+fn a_beta_is_used_when_no_release_exists() {
+    let versions = vec![version_of_type(
+        "24w45a",
+        "0.117.0-beta",
+        VersionType::Beta,
+        vec![file("beta.jar", true)],
+    )];
+
+    let selected = select(&versions, "24w45a").expect("a matching beta");
+
+    assert_eq!(selected.file_name, "beta.jar");
+}
+
+#[test]
+fn an_unsafe_file_name_is_skipped() {
+    let versions = vec![
+        version("1.21.1", "0.117.0", vec![file("../evil.jar", true)]),
+        version("1.21.1", "0.116.0", vec![file("fabric-api.jar", true)]),
+    ];
+
+    let selected = select(&versions, "1.21.1").expect("a safe file");
+
+    assert_eq!(selected.file_name, "fabric-api.jar");
+}
+
+#[test]
+fn another_loader_is_not_selected() {
+    let mut other = version("1.21.1", "0.116.0", vec![file("a.jar", true)]);
+    other.loaders = vec!["quilt".into()];
+
+    assert_eq!(select(&[other], "1.21.1"), None);
+}

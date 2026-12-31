@@ -58,6 +58,7 @@ pub(in crate::desktop) async fn resolve(
         .map_err(|error| error.to_string())?;
     let Some(file) = page.items.into_iter().find(|file| {
         file.is_available
+            && axlauncher_domain::is_portable_directory_name(&file.file_name)
             && file
                 .game_versions
                 .iter()
@@ -92,6 +93,12 @@ pub(super) async fn install(
     file: &OptiFabricFile,
     mods: &Path,
 ) -> Result<(), String> {
+    if !axlauncher_domain::is_portable_directory_name(&file.file_name) {
+        return Err(format!(
+            "The OptiFabric file name {} is not usable.",
+            file.file_name
+        ));
+    }
     let destination = mods.join(&file.file_name);
     downloader
         .download(
