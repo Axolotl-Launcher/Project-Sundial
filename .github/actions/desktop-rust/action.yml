@@ -17,14 +17,17 @@ runs:
         node-version-file: package.json
 
     - name: Lint the Rust workspace
+      id: clippy
       shell: bash
       run: node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
     - name: Run desktop workspace tests
+      id: workspace
       shell: bash
       run: node scripts/desktop.ts exec cargo nextest run --workspace --profile ci --locked --no-tests=fail
 
     - name: Exercise offscreen rendering on Mesa Vulkan
+      id: gpu
       if: runner.os == 'Linux'
       shell: bash
       run: >-
@@ -34,9 +37,27 @@ runs:
         offscreen_depth retained_player_matches solid_hat_keeps gpu_chunks_preserve
 
     - name: Run opt-in developer tools tests
+      id: tools
       shell: bash
       run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
 
     - name: Exercise embedded worker libraries
+      id: smoke
       shell: bash
       run: node scripts/desktop.ts smoke
+
+    - name: Summarize checks
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+        ## Desktop Rust · ${{ runner.os }} · ${{ job.status }}
+
+        | Step | Result |
+        | --- | --- |
+        | Lint the Rust workspace | ${{ steps.clippy.outcome }} |
+        | Run desktop workspace tests | ${{ steps.workspace.outcome }} |
+        | Exercise offscreen rendering on Mesa Vulkan | ${{ steps.gpu.outcome }} |
+        | Run opt-in developer tools tests | ${{ steps.tools.outcome }} |
+        | Exercise embedded worker libraries | ${{ steps.smoke.outcome }} |
+        SUMMARY

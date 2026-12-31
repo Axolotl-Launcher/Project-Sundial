@@ -80,11 +80,13 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build the code graph
+        id: graph
         if: steps.source.outputs.ready == 'true'
         run: |
           "$CODEGRAPH_COMMAND" init --yes "$IMPACT_WORKTREE"
 
       - name: Analyze the pull request
+        id: analyze
         if: steps.source.outputs.ready == 'true'
         env:
           PR_NUMBER: ${{ inputs.number }}
@@ -102,6 +104,21 @@ jobs:
           path: ${{ runner.temp }}/impact
           if-no-files-found: error
           retention-days: 7
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## PR impact · #${{ inputs.number }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Materialize the pull request as source data | ${{ steps.source.outcome }} |
+          | Build the code graph | ${{ steps.graph.outcome }} |
+          | Analyze the pull request | ${{ steps.analyze.outcome }} |
+          | Upload the impact report | ${{ steps.upload.outcome }} |
+          SUMMARY
 
   publish:
     name: Publish impact artifact
@@ -136,3 +153,9 @@ jobs:
           EXPECTED_BASE_SHA: ${{ inputs.base }}
           IMPACT_REPORT: ${{ runner.temp }}/impact/impact.md
         run: node scripts/post-impact-artifact.ts
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Publish PR impact · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

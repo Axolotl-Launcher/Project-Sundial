@@ -23,12 +23,8 @@ const NOT_FOUND = -1;
 function inputs(overrides: Partial<CiResultInputs> = {}): CiResultInputs {
   return {
     repository: "success",
-    dco: "success",
-    expectedDco: "success",
-    trailers: "success",
-    expectedTrailers: "success",
-    subjects: "success",
-    expectedSubjects: "success",
+    commits: "success",
+    expectedCommits: "success",
     desktopRust: [
       { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
       { label: "Desktop Rust (windows-2025)", result: "success" },
@@ -46,12 +42,8 @@ function inputs(overrides: Partial<CiResultInputs> = {}): CiResultInputs {
 function envFrom(input: CiResultInputs): Record<string, string> {
   const env: Record<string, string> = {
     REPOSITORY_RESULT: input.repository,
-    DCO_RESULT: input.dco,
-    EXPECTED_DCO_RESULT: input.expectedDco,
-    TRAILERS_RESULT: input.trailers,
-    EXPECTED_TRAILERS_RESULT: input.expectedTrailers,
-    SUBJECTS_RESULT: input.subjects,
-    EXPECTED_SUBJECTS_RESULT: input.expectedSubjects,
+    COMMITS_RESULT: input.commits,
+    EXPECTED_COMMITS_RESULT: input.expectedCommits,
     RUST_UBUNTU_RESULT: input.desktopRust[0]?.result ?? "missing",
     RUST_WINDOWS_RESULT: input.desktopRust[1]?.result ?? "missing",
     RUST_MACOS_RESULT: input.desktopRust[2]?.result ?? "missing",
@@ -128,12 +120,8 @@ void test("other required checks remain strict even when two Desktop Rust operat
 void test("skipped PR-only checks match their expected skipped result", () => {
   const result = evaluateCiResult(
     inputs({
-      dco: "skipped",
-      expectedDco: "skipped",
-      trailers: "skipped",
-      expectedTrailers: "skipped",
-      subjects: "skipped",
-      expectedSubjects: "skipped",
+      commits: "skipped",
+      expectedCommits: "skipped",
     }),
   );
   assert.equal(result.ok, true);
@@ -217,4 +205,35 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
   for (const id of ["rust-ubuntu", "rust-windows", "rust-macos"]) {
     assert.ok(workflow.jobs[id]?.steps?.some(({ uses }) => uses === "./.github/actions/desktop-rust"));
   }
+});
+
+void test("commit policy failures appear above the table and missing expectations fail closed", () => {
+  const result = evaluateCiResult(inputs({ commits: "failure" }));
+  assert.equal(result.ok, false);
+  assert.match(result.summary, /^## CI result · Failed\n\n- Commit policy: expected success, got failure/u);
+  const env = envFrom(inputs());
+  delete env.COMMITS_RESULT;
+  delete env.EXPECTED_COMMITS_RESULT;
+  assert.equal(evaluateCiResult(readCiResultInputs(env)).ok, false);
+});
+
+void test("CI limits fan-out without gating independent checks on earlier results", () => {
+  interface Workflow {
+    readonly jobs: Record<string, { readonly needs?: string | string[]; readonly if?: string }>;
+  }
+  const { jobs } = parse(readFileSync(CI_WORKFLOW, "utf8")) as Workflow;
+  const repository = parse(readFileSync(new URL("./repo-check.yml", CI_WORKFLOW), "utf8")) as Workflow;
+  assert.deepEqual(Object.keys(repository.jobs).sort(), ["dependencies", "guardrails"]);
+  assert.deepEqual(Object.keys(jobs).filter((id) => !jobs[id]?.needs).sort(), ["architecture", "commits", "repository"]);
+  for (const [id, predecessor] of Object.entries({
+    verus: "architecture",
+    "rust-ubuntu": "verus",
+    "nix-newest": "commits",
+    "nix-legacy": "nix-newest",
+  })) {
+    assert.deepEqual(jobs[id]?.needs, ["repository", predecessor]);
+    assert.equal(jobs[id].if, "${{ !cancelled() && needs.repository.result == 'success' }}");
+  }
+  assert.deepEqual(jobs["nix-outputs"]?.needs, ["repository", "nix-newest", "nix-legacy"]);
+  for (const id of ["rust-windows", "rust-macos"]) assert.equal(jobs[id]?.needs, "repository");
 });

@@ -117,7 +117,7 @@ interface DcoStep {
 }
 
 interface CiWorkflow {
-  readonly jobs: { readonly dco: { readonly steps: readonly DcoStep[] } };
+  readonly jobs: { readonly commits: { readonly steps: readonly DcoStep[] } };
 }
 
 type DcoEvent = "pull_request" | "push";
@@ -132,8 +132,8 @@ function gitBash(cwd: string): string {
 
 function dcoStep(event: DcoEvent): DcoStep & { readonly run: string } {
   const workflow = parse(readFileSync(WORKFLOW, "utf8")) as CiWorkflow;
-  const step = workflow.jobs.dco.steps.find(({ if: condition }) =>
-    condition === `github.event_name == '${event}'`);
+  const step = workflow.jobs.commits.steps.find(({ if: condition, env }) =>
+    env?.BOT_EVENT !== undefined && condition?.includes(`github.event_name == '${event}'`));
   assert.ok(step?.run !== undefined, `missing DCO command for ${event}`);
   return { ...step, run: step.run };
 }
