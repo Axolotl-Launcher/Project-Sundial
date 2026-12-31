@@ -12,7 +12,7 @@ on:
     types: [opened, edited]
   # The signal supplies GitHub run metadata. Labeling reads live GitHub data.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [PR triage input]
+    workflows: [PR metadata]
     types: [completed]
 
 permissions: {}
@@ -52,7 +52,7 @@ jobs:
           echo "## Issue labels · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
 
   resolve:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')
+    if: github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')
     runs-on: ubuntu-latest
     outputs:
       targets: ${{ steps.pr.outputs.targets }}

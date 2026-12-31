@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ARTIFACT_NAME, publish } from "../../scripts/post-impact-artifact.ts";
+import { ARTIFACT_NAME, invalidate, publish } from "../../scripts/post-impact-artifact.ts";
 const SHA_LENGTH = 40;
 const target = {
   repository: "owner/repo",
@@ -56,4 +56,25 @@ void test("skips publication when the base or head was already changed", () => {
       return revision;
     }, target, "old report");
   }
+});
+void test("invalidates the stale artifact only while the pulled head still matches", () => {
+  const calls: string[][] = [];
+  assert.equal(invalidate((args) => {
+    calls.push([...args]);
+    return currentRevision;
+  }, target), true);
+  assert.equal(methodOf(calls[1] ?? []), "DELETE");
+  assert.ok(calls[1]?.includes(artifactEndpoint));
+  assert.equal(invalidate(() => "new-head base", target), false);
+});
+void test("invalidation tolerates an absent artifact and propagates other failures", () => {
+  const missing = new Error("HTTP 404: Not Found");
+  assert.equal(invalidate((args) => {
+    if (methodOf(args) === "DELETE") throw missing;
+    return currentRevision;
+  }, target), false);
+  assert.throws(() => invalidate((args) => {
+    if (methodOf(args) === "DELETE") throw new Error("HTTP 500");
+    return currentRevision;
+  }, target), /HTTP 500/u);
 });

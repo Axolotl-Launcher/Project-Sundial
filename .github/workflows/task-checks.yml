@@ -7,7 +7,7 @@ on:
   # Only the default branch publisher can write checks. Never check out the
   # triggering ref or consume its artifacts, caches, scripts or step outputs.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [CI, PR standard, Publish PR impact, Rust line coverage, Canary, Release]
+    workflows: [CI, PR metadata, Publish PR impact, Rust line coverage, Canary, Release]
     types: [completed]
 
 permissions: {}
