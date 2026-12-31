@@ -14,4 +14,4 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: echo 'Analyze the current pull request using the default branch workflow.'
+      - run: echo 'Analyze the current pull request using the default branch workflow.' >> "$GITHUB_STEP_SUMMARY"

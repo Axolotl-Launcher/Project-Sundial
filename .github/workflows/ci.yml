@@ -34,8 +34,8 @@ jobs:
     name: Repository checks
     uses: ./.github/workflows/repo-check.yml
 
-  dco:
-    name: DCO sign-off
+  commits:
+    name: Commit policy
     if: github.event_name == 'push' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -51,13 +51,18 @@ jobs:
       - name: Prepare the pinned commit checker
         run: git cat-file blob "$CHECKER_BLOB" > "$RUNNER_TEMP/check-commit-message.mts"
 
+      - name: Prepare the pinned subject checker
+        run: git cat-file blob "$SUBJECT_CHECKER_BLOB" > "$RUNNER_TEMP/check-commit-subject.mts"
+
       - name: Set up Node.js
+        id: node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
 
       - name: Check pull request commits
-        if: github.event_name == 'pull_request'
+        id: dco_pr
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'pull_request' }}
         shell: bash
         env:
           BOT_EVENT: ${{ github.event.pull_request.user.type == 'Bot' || github.event.sender.type == 'Bot' }}
@@ -70,7 +75,8 @@ jobs:
           node "$RUNNER_TEMP/check-commit-message.mts" --range "$base" HEAD
 
       - name: Check pushed commits
-        if: github.event_name == 'push'
+        id: dco_push
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'push' }}
         shell: bash
         env:
           BOT_EVENT: ${{ github.event.sender.type == 'Bot' }}
@@ -89,37 +95,17 @@ jobs:
           fi
           node "$RUNNER_TEMP/check-commit-message.mts" --range "$BEFORE" "$AFTER"
 
-  trailers:
-    name: Commit trailer identities
-    if: github.event_name == 'push' || github.base_ref == 'main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out the head and base history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Full history also fetches origin/main from the base repository for forks.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Prepare the pinned commit checker
-        run: git cat-file blob "$CHECKER_BLOB" > "$RUNNER_TEMP/check-commit-message.mts"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-
       - name: Check pull request co-authors
-        if: github.event_name == 'pull_request'
+        id: trailers_pr
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'pull_request' }}
         shell: bash
         run: |
           base="$(git merge-base origin/main HEAD)"
           node "$RUNNER_TEMP/check-commit-message.mts" --co-author-range "$base" HEAD
 
       - name: Check pushed co-authors
-        if: github.event_name == 'push'
+        id: trailers_push
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'push' }}
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
@@ -133,37 +119,17 @@ jobs:
           fi
           node "$RUNNER_TEMP/check-commit-message.mts" --co-author-range "$BEFORE" "$AFTER"
 
-  subjects:
-    name: Commit subjects
-    if: github.event_name == 'push' || github.base_ref == 'main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out the head and base history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Full history also fetches origin/main from the base repository for forks.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Prepare the pinned subject checker
-        run: git cat-file blob "$SUBJECT_CHECKER_BLOB" > "$RUNNER_TEMP/check-commit-subject.mts"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-
       - name: Check pull request commit subjects
-        if: github.event_name == 'pull_request'
+        id: subjects_pr
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'pull_request' }}
         shell: bash
         run: |
           base="$(git merge-base origin/main HEAD)"
           node "$RUNNER_TEMP/check-commit-subject.mts" --range "$base" HEAD
 
       - name: Check pushed commit subjects
-        if: github.event_name == 'push'
+        id: subjects_push
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && github.event_name == 'push' }}
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
@@ -177,15 +143,49 @@ jobs:
           fi
           node "$RUNNER_TEMP/check-commit-subject.mts" --main-range "$BEFORE" "$AFTER"
 
+      - name: Summarize and require all commit checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          DCO: ${{ github.event_name == 'push' && steps.dco_push.outcome || steps.dco_pr.outcome }}
+          TRAILERS: ${{ github.event_name == 'push' && steps.trailers_push.outcome || steps.trailers_pr.outcome }}
+          SUBJECTS: ${{ github.event_name == 'push' && steps.subjects_push.outcome || steps.subjects_pr.outcome }}
+          EXEMPT: ${{ github.event.sender.type == 'Bot' || github.event.pull_request.user.type == 'Bot' }}
+        run: |
+          {
+            echo '## Commit policy'
+            echo '| Check | Result |'
+            echo '| --- | --- |'
+            if [[ "$EXEMPT" == true && "$DCO" == success ]]; then
+              echo '| DCO sign-off | exempt (bot) |'
+            else
+              echo "| DCO sign-off | $DCO |"
+            fi
+            echo "| Commit trailer identities | $TRAILERS |"
+            echo "| Commit subjects | $SUBJECTS |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=false
+          for check in DCO TRAILERS SUBJECTS; do
+            if [[ "${!check}" != success ]]; then
+              echo "::error title=Commit policy::$check returned ${!check}. See the corresponding check step."
+              failed=true
+            fi
+          done
+          test "$failed" = false
+
+  # Windows and macOS take the two repository slots. Order the other
+  # lanes after Architecture and Commit policy, even if those gates fail.
   rust-ubuntu:
     name: Desktop Rust (ubuntu-24.04)
-    needs: repository
+    needs: [repository, verus]
+    if: ${{ !cancelled() && needs.repository.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
+    # Composite substeps are invisible to the Actions jobs API.
+    steps: &desktop-steps
       - name: Check out workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -197,8 +197,61 @@ jobs:
         with:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+      - name: Install Nextest
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.150
+
+      - name: Install Node.js for embedded desktop builds
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Lint the Rust workspace
+        id: clippy
+        shell: bash
+        run: node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Run desktop workspace tests
+        id: workspace
+        shell: bash
+        run: node scripts/desktop.ts exec cargo nextest run --workspace --profile ci --locked --no-tests=fail
+
+      - name: Exercise offscreen rendering on Mesa Vulkan
+        id: gpu
+        if: runner.os == 'Linux'
+        shell: bash
+        run: >-
+          node scripts/desktop.ts exec cargo nextest run
+          -p axlauncher_render -p axlauncher_frontend -p axlauncher_lab
+          --features gpu-tests --profile ci --locked --no-tests=fail
+          offscreen_depth retained_player_matches solid_hat_keeps gpu_chunks_preserve
+
+      - name: Run opt-in developer tools tests
+        id: tools
+        shell: bash
+        run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
+
+      - name: Exercise embedded worker libraries
+        id: smoke
+        shell: bash
+        run: node scripts/desktop.ts smoke
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Desktop Rust · ${{ runner.os }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Lint the Rust workspace | ${{ steps.clippy.outcome }} |
+          | Run desktop workspace tests | ${{ steps.workspace.outcome }} |
+          | Exercise offscreen rendering on Mesa Vulkan | ${{ steps.gpu.outcome }} |
+          | Run opt-in developer tools tests | ${{ steps.tools.outcome }} |
+          | Exercise embedded worker libraries | ${{ steps.smoke.outcome }} |
+          SUMMARY
 
   rust-windows:
     name: Desktop Rust (windows-2025)
@@ -208,20 +261,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
-      - name: Check out workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-
-      - name: Prepare desktop Rust
-        uses: ./.github/actions/setup-desktop-rust
-        with:
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+    steps: *desktop-steps
 
   rust-macos:
     name: Desktop Rust (macos-15)
@@ -231,24 +271,12 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
-      - name: Check out workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-
-      - name: Prepare desktop Rust
-        uses: ./.github/actions/setup-desktop-rust
-        with:
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+    steps: *desktop-steps
 
   verus:
     name: Verus proof
-    needs: repository
+    needs: [repository, architecture]
+    if: ${{ !cancelled() && needs.repository.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -317,7 +345,8 @@ jobs:
   # the public binary cache, so a user substitutes instead of compiling.
   nix-newest:
     name: Nix newest
-    needs: repository
+    needs: [repository, commits]
+    if: ${{ !cancelled() && needs.repository.result == 'success' }}
     uses: ./.github/workflows/nix-cache.yml
     with:
       isLegacy: false
@@ -325,7 +354,8 @@ jobs:
 
   nix-legacy:
     name: Nix legacy
-    needs: repository
+    needs: [repository, nix-newest]
+    if: ${{ !cancelled() && needs.repository.result == 'success' }}
     uses: ./.github/workflows/nix-cache.yml
     with:
       isLegacy: true
@@ -333,6 +363,7 @@ jobs:
   nix-outputs:
     name: Nix outputs
     needs: [repository, nix-newest, nix-legacy]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.nix-newest.result == 'success' && needs.nix-legacy.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -356,7 +387,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() }}
-    needs: [repository, dco, trailers, subjects, rust-ubuntu, rust-windows, rust-macos, verus, architecture, nix-newest, nix-legacy, nix-outputs]
+    needs: [repository, commits, rust-ubuntu, rust-windows, rust-macos, verus, architecture, nix-newest, nix-legacy, nix-outputs]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out workspace
@@ -373,12 +404,8 @@ jobs:
         shell: bash
         env:
           REPOSITORY_RESULT: ${{ needs.repository.result }}
-          DCO_RESULT: ${{ needs.dco.result }}
-          EXPECTED_DCO_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
-          TRAILERS_RESULT: ${{ needs.trailers.result }}
-          EXPECTED_TRAILERS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
-          SUBJECTS_RESULT: ${{ needs.subjects.result }}
-          EXPECTED_SUBJECTS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
+          COMMITS_RESULT: ${{ needs.commits.result }}
+          EXPECTED_COMMITS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           RUST_UBUNTU_RESULT: ${{ needs.rust-ubuntu.result }}
           RUST_WINDOWS_RESULT: ${{ needs.rust-windows.result }}
           RUST_MACOS_RESULT: ${{ needs.rust-macos.result }}
