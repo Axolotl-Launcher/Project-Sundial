@@ -7,7 +7,7 @@ mod marked_child;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 mod atomic_file;
@@ -22,7 +22,9 @@ pub use fonts::cached_fonts;
 mod lab_minecraft;
 pub use lab_minecraft::{LabMinecraft, cached_lab_minecraft};
 mod credentials;
-pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
+pub use credentials::{
+    CURSEFORGE_API_KEY, SystemCredentials, inherits_child_environment, sanitize_child_environment,
+};
 mod account_paths;
 pub use account_paths::protocol;
 #[path = "account_paths/rooms.rs"]
@@ -124,34 +126,30 @@ pub fn canonical_game_path(path: &Path) -> io::Result<PathBuf> {
 
 pub use axlauncher_storage_layout::{portable::rebase, startup::launcher_executable};
 
+// no-trace: storage write entry already carries its own info span and commit logs.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let started = std::time::Instant::now();
     let _span = tracing::info_span!("storage.write_atomic", bytes = bytes.len()).entered();
-    let parent = path.parent().ok_or_else(|| {
+    path.parent().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "path has no parent directory")
     })?;
-    fs::create_dir_all(parent)?;
-
-    let mut temporary: OsString = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let temporary = PathBuf::from(temporary);
-
-    fs::write(&temporary, bytes)?;
-    if let Err(error) = fs::rename(&temporary, path) {
-        let _ = fs::remove_file(&temporary);
-        tracing::warn!(
+    let result = AtomicFile::new(path).and_then(|mut staged| {
+        staged.file().write_all(bytes)?;
+        staged.commit_durable(path)
+    });
+    match &result {
+        Ok(()) => tracing::info!(
+            outcome = "success",
+            duration_us = started.elapsed().as_micros() as u64,
+            "atomic write committed"
+        ),
+        Err(_) => tracing::warn!(
             outcome = "failure",
             duration_us = started.elapsed().as_micros() as u64,
             "atomic write failed"
-        );
-        return Err(error);
+        ),
     }
-    tracing::info!(
-        outcome = "success",
-        duration_us = started.elapsed().as_micros() as u64,
-        "atomic write committed"
-    );
-    Ok(())
+    result
 }
 
 #[cfg(test)]
