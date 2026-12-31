@@ -36,32 +36,25 @@ impl AtomicFile {
             .persist(destination)
             .map(|_| ())
             .map_err(|error| error.error);
-        match &result {
-            Ok(()) => tracing::info!(
-                outcome = "success",
-                duration_us = started.elapsed().as_micros() as u64,
-                "atomic file committed"
-            ),
-            Err(_) => tracing::warn!(
-                outcome = "failure",
-                duration_us = started.elapsed().as_micros() as u64,
-                "atomic file commit failed"
-            ),
-        }
+        report_commit(started, &result);
         result
     }
-
     pub fn commit_durable(self, destination: &Path) -> io::Result<()> {
-        self.0.as_file().sync_all()?;
+        retry_interrupted(|| self.0.as_file().sync_all())?;
         #[cfg(windows)]
-        return atomicwrites::replace_atomic(&self.0.into_temp_path(), destination);
+        let result = retry_interrupted(|| atomicwrites::replace_atomic(self.0.path(), destination));
         #[cfg(not(windows))]
-        {
-            self.commit(destination)?;
-            sync_parent(destination)
-        }
+        let result = self.commit_replacing(destination);
+        result?;
+        sync_parent(destination)
     }
-
+    #[cfg(not(windows))]
+    fn commit_replacing(self, destination: &Path) -> io::Result<()> {
+        let started = std::time::Instant::now();
+        let result = persist_retrying(self.0, destination);
+        report_commit(started, &result);
+        result
+    }
     pub fn commit_new(self, destination: &Path) -> io::Result<()> {
         self.0
             .persist_noclobber(destination)
@@ -70,9 +63,53 @@ impl AtomicFile {
     }
 }
 
+fn report_commit(started: std::time::Instant, result: &io::Result<()>) {
+    let duration_us = started.elapsed().as_micros() as u64;
+    match result {
+        Ok(()) => tracing::info!(outcome = "success", duration_us, "atomic file committed"),
+        Err(_) => tracing::warn!(
+            outcome = "failure",
+            duration_us,
+            "atomic file commit failed"
+        ),
+    }
+}
+pub(crate) const IO_RETRY_LIMIT: u32 = 8;
+pub(crate) fn retry_interrupted<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut attempts: u32 = 0;
+    loop {
+        match operation() {
+            Err(error)
+                if error.kind() == io::ErrorKind::Interrupted && attempts < IO_RETRY_LIMIT =>
+            {
+                attempts += 1;
+            }
+            result => return result,
+        }
+    }
+}
+#[cfg(not(windows))]
+fn persist_retrying(mut staged: tempfile::NamedTempFile, destination: &Path) -> io::Result<()> {
+    let mut attempts: u32 = 0;
+    loop {
+        match staged.persist(destination) {
+            Ok(_) => return Ok(()),
+            Err(error)
+                if error.error.kind() == io::ErrorKind::Interrupted
+                    && attempts < IO_RETRY_LIMIT =>
+            {
+                attempts += 1;
+                staged = error.file;
+            }
+            Err(error) => return Err(error.error),
+        }
+    }
+}
 pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    File::open(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()?;
+    retry_interrupted(|| {
+        File::open(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()
+    })?;
     #[cfg(not(unix))]
     let _path = path;
     Ok(())

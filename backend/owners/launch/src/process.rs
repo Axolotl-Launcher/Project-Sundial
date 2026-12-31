@@ -202,6 +202,7 @@ pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
     child
         .args(&command.args)
         .current_dir(&command.working_directory);
+    sanitize_child_environment(&mut child);
     for (name, value) in &command.environment {
         match value {
             Some(value) => {
@@ -212,7 +213,7 @@ pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
             }
         }
     }
-    sanitize_child_environment(&mut child);
+    child.env_remove(axlauncher_storage::CURSEFORGE_API_KEY);
     platform::hide_console(&mut child);
     child
 }

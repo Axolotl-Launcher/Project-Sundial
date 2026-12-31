@@ -171,3 +171,149 @@ fn concurrent_writers_wait_for_the_same_database() {
         Some(5)
     );
 }
+#[test]
+fn every_connection_enforces_foreign_keys_busy_timeout_and_wal() {
+    let (_root, index, _) = fixture();
+    for session in [index.session().unwrap(), index.session().unwrap()] {
+        let connection = &session.connection;
+        let foreign_keys: i64 = connection
+            .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+            .unwrap();
+        assert_eq!(foreign_keys, 1);
+        let busy_timeout: i64 = connection
+            .pragma_query_value(None, "busy_timeout", |row| row.get(0))
+            .unwrap();
+        assert_eq!(busy_timeout, 5000);
+        let journal: String = connection
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))
+            .unwrap();
+        assert_eq!(journal, "wal");
+    }
+    let (_root, reopened, _) = fixture();
+    drop(reopened.session().unwrap());
+    let other = reopened.session().unwrap();
+    let foreign_keys: i64 = other
+        .connection
+        .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+        .unwrap();
+    assert_eq!(foreign_keys, 1);
+}
+#[test]
+fn failed_collection_rolls_back_the_whole_transaction() {
+    let (_root, index, _) = fixture();
+    let session = index.session().unwrap();
+    let (old, _, project, _) = add_content(&session);
+    let icons = session.icons().to_path_buf();
+    drop(session);
+    if icons.exists() {
+        std::fs::remove_dir_all(&icons).unwrap();
+    }
+    if let Some(parent) = icons.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    std::fs::write(&icons, b"not a directory").unwrap();
+    let session = index.session().unwrap();
+    let error = session.collect().unwrap_err();
+    assert!(matches!(error, IndexError::Io(_)), "{error}");
+    let connection = &session.connection;
+    let files: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM file WHERE sha1 = ?1",
+            [old.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(files, 1);
+    let collected: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM meta WHERE key = 'collected_at'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(collected, 0);
+    let projects: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM project WHERE project_ref = ?1",
+            [project.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(projects, 1);
+}
+fn stored_file_rows(
+    session: &IndexSession<'_>,
+    reference: &str,
+    sha: &str,
+) -> Vec<(Option<String>, Option<String>)> {
+    session
+        .connection
+        .prepare("SELECT sha512, url FROM version_file WHERE version_ref = ?1 AND sha1 = ?2")
+        .unwrap()
+        .query_map(rusqlite::params![reference, sha], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+fn collected_stamp(session: &IndexSession<'_>) -> i64 {
+    session
+        .connection
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'collected_at'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+#[test]
+fn stored_versions_upsert_files_and_refresh_the_collection_timestamp() {
+    let (_root, index, _) = fixture();
+    let session = index.session().unwrap();
+    let sha = hash('e');
+    let mut record = version("upsert", 10, sha.clone());
+    record.files = vec![
+        FileRecord {
+            sha1: sha.clone(),
+            sha512: Some("a".repeat(128)),
+            url: Some("https://cdn.example.invalid/first.jar".into()),
+        },
+        FileRecord {
+            sha1: sha.clone(),
+            sha512: Some("b".repeat(128)),
+            url: Some("https://cdn.example.invalid/second.jar".into()),
+        },
+    ];
+    session.store(&[record.clone()], &[], &[], &[]).unwrap();
+    let files = stored_file_rows(&session, record.reference.as_str(), sha.as_str());
+    assert_eq!(
+        files,
+        [(
+            Some("b".repeat(128)),
+            Some("https://cdn.example.invalid/second.jar".into())
+        )]
+    );
+    let sha2 = hash('f');
+    record.files = vec![FileRecord {
+        sha1: sha2,
+        sha512: Some("c".repeat(128)),
+        url: None,
+    }];
+    session.store(&[record.clone()], &[], &[], &[]).unwrap();
+    let rows: i64 = session
+        .connection
+        .query_row(
+            "SELECT count(*) FROM version_file WHERE version_ref = ?1",
+            [record.reference.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(rows, 1);
+    assert!(session.collect().unwrap());
+    assert_eq!(collected_stamp(&session), NOW);
+    drop(session);
+    let session = index.session().unwrap();
+    assert!(!session.collect().unwrap());
+    assert_eq!(collected_stamp(&session), NOW);
+}

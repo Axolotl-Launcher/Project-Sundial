@@ -9,11 +9,13 @@ use super::{IndexError, IndexSession, icons};
 
 impl IndexSession<'_> {
     pub fn collect(&self) -> Result<bool, IndexError> {
-        let collected = self.write(|transaction, now| collect(transaction, now))?;
-        if collected {
-            self.write(|transaction, _| icons::collect(transaction, self.icons()))?;
-        }
-        Ok(collected)
+        self.write(|transaction, now| {
+            let collected = collect(transaction, now)?;
+            collected
+                .then(|| icons::collect(transaction, self.icons()))
+                .transpose()?;
+            Ok(collected)
+        })
     }
 }
 
@@ -31,7 +33,9 @@ fn collect(connection: &Connection, now: i64) -> Result<bool, IndexError> {
     connection.execute_batch(REACHABLE_PROJECTS)?;
     connection.execute_batch(COLLECT)?;
     connection
-        .prepare_cached("INSERT OR REPLACE INTO meta VALUES ('collected_at', ?1)")?
+        .prepare_cached(
+            "INSERT INTO meta (key, value) VALUES ('collected_at', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )?
         .execute([now])?;
     Ok(true)
 }

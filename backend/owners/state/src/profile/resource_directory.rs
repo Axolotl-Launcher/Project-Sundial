@@ -210,3 +210,6 @@ impl ResourceDirectory {
         move_file(&self.file_path(name), &self.file_path(target)).map_err(file_error)
     }
 }
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/state/src/profile/resource_directory.rs"]
+mod tests;
