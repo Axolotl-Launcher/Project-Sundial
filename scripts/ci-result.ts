@@ -13,12 +13,8 @@ export interface DesktopRustResult {
 
 export interface CiResultInputs {
   readonly repository: string;
-  readonly dco: string;
-  readonly expectedDco: string;
-  readonly trailers: string;
-  readonly expectedTrailers: string;
-  readonly subjects: string;
-  readonly expectedSubjects: string;
+  readonly commits: string;
+  readonly expectedCommits: string;
   readonly desktopRust: readonly DesktopRustResult[];
   readonly verus: string;
   readonly architecture: string;
@@ -64,12 +60,8 @@ export function readCiResultInputs(
 ): CiResultInputs {
   return {
     repository: resultOrMissing(env.REPOSITORY_RESULT),
-    dco: resultOrMissing(env.DCO_RESULT),
-    expectedDco: resultOrMissing(env.EXPECTED_DCO_RESULT),
-    trailers: resultOrMissing(env.TRAILERS_RESULT),
-    expectedTrailers: resultOrMissing(env.EXPECTED_TRAILERS_RESULT),
-    subjects: resultOrMissing(env.SUBJECTS_RESULT),
-    expectedSubjects: resultOrMissing(env.EXPECTED_SUBJECTS_RESULT),
+    commits: resultOrMissing(env.COMMITS_RESULT),
+    expectedCommits: resultOrMissing(env.EXPECTED_COMMITS_RESULT),
     desktopRust: DESKTOP_RUST_CHECKS.map(({ env: name, label }) => ({
       label,
       result: resultOrMissing(env[name]),
@@ -90,16 +82,20 @@ function formatSummary(
   inputs: CiResultInputs,
   desktopRustPassed: number,
   tolerated: boolean,
+  failures: readonly string[],
 ): string {
   const total = inputs.desktopRust.length;
   const aggregate = `${String(desktopRustPassed)}/${String(total)} passed${tolerated ? " (neutral)" : ""}`;
+  const status = tolerated ? "Passed with a desktop exception" : "Passed";
   const lines = [
+    failures.length > 0 ? "## CI result · Failed" : `## CI result · ${status}`,
+    "",
+    ...failures.map((failure) => `- ${failure}`),
+    "",
     "| Checks | Result | Required |",
     "| --- | --- | --- |",
     tableRow("Repository", inputs.repository, "success"),
-    tableRow("DCO sign-off", inputs.dco, inputs.expectedDco),
-    tableRow("Commit trailer identities", inputs.trailers, inputs.expectedTrailers),
-    tableRow("Commit subjects", inputs.subjects, inputs.expectedSubjects),
+    tableRow("Commit policy", inputs.commits, inputs.expectedCommits),
     ...inputs.desktopRust.map(({ label, result }) => tableRow(label, result, "success")),
     tableRow(
       "Desktop Rust",
@@ -119,15 +115,16 @@ export function evaluateCiResult(inputs: CiResultInputs): CiResultEvaluation {
   const failures: string[] = [];
   const required: readonly (readonly [string, string, string])[] = [
     ["Repository", inputs.repository, "success"],
-    ["DCO sign-off", inputs.dco, inputs.expectedDco],
-    ["Commit trailer identities", inputs.trailers, inputs.expectedTrailers],
-    ["Commit subjects", inputs.subjects, inputs.expectedSubjects],
+    ["Commit policy", inputs.commits, inputs.expectedCommits],
     ["Verus proof", inputs.verus, "success"],
     ["Architecture", inputs.architecture, "success"],
     ["Nix newest", inputs.nixNewest, "success"],
     ["Nix legacy", inputs.nixLegacy, "success"],
     ["Nix outputs", inputs.nixOutputs, "success"],
   ];
+  if (inputs.expectedCommits !== "success" && inputs.expectedCommits !== "skipped") {
+    failures.push("Commit policy: invalid expected result");
+  }
   for (const [label, actual, expected] of required) {
     if (actual !== expected) failures.push(`${label}: expected ${expected}, got ${actual}`);
   }
@@ -157,7 +154,7 @@ export function evaluateCiResult(inputs: CiResultInputs): CiResultEvaluation {
     tolerated,
     failures,
     warning,
-    summary: formatSummary(inputs, desktopRustPassed, tolerated),
+    summary: formatSummary(inputs, desktopRustPassed, tolerated, failures),
   };
 }
 
@@ -174,7 +171,7 @@ export function runCiResult(
   if (evaluation.warning !== undefined) console.log(`::warning::${evaluation.warning}`);
   if (!evaluation.ok) {
     console.error("CI checks failed:");
-    for (const failure of evaluation.failures) console.error(`  ${failure}`);
+    for (const failure of evaluation.failures) console.error(`::error title=CI result::${failure}`);
     return 1;
   }
   return 0;

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+pub mod banner_designer;
 mod document;
 pub mod javas;
 pub mod locations;

@@ -38,8 +38,8 @@ function workflow(): Workflow {
 }
 
 function markerStep(event: "pull_request" | "push"): Step & { readonly run: string } {
-  const step = workflow().jobs.trailers?.steps?.find(
-    ({ if: condition }) => condition?.includes(`github.event_name == '${event}'`),
+  const step = workflow().jobs.commits?.steps?.find(
+    ({ if: condition, id }) => id?.startsWith("trailers_") && condition?.includes(`github.event_name == '${event}'`),
   );
   assert.ok(step?.run !== undefined, `missing trailer command for ${event}`);
   return { ...step, run: step.run };
@@ -108,16 +108,15 @@ void test("a bot main push still checks merge commits", () => {
   });
 });
 
-void test("keeps the DCO job's bot exemptions and the trailer job independent", () => {
+void test("keeps the DCO bot exemptions and the trailer checks independent", () => {
   const parsed = workflow();
-  assert.ok(parsed.jobs.dco);
-  assert.ok(parsed.jobs.trailers);
-  assert.ok(parsed.jobs["ci-result"]?.needs?.includes("trailers"));
+  assert.ok(parsed.jobs.commits);
+  assert.ok(parsed.jobs["ci-result"]?.needs?.includes("commits"));
 
-  const dcoSteps = parsed.jobs.dco.steps ?? [];
-  assert.ok(dcoSteps.some(({ env }) => env?.BOT_EVENT?.includes("github.event.sender.type == 'Bot'")));
+  const steps = parsed.jobs.commits.steps ?? [];
+  assert.ok(steps.some(({ env }) => env?.BOT_EVENT?.includes("github.event.sender.type == 'Bot'")));
 
-  const trailerSteps = parsed.jobs.trailers.steps ?? [];
+  const trailerSteps = steps.filter(({ id }) => id?.startsWith("trailers_"));
   assert.ok(trailerSteps.every(({ run }) => !run?.includes("--supports co-author-range")));
   assert.ok(trailerSteps.every(({ env }) => env?.BOT_EVENT === undefined));
   for (const event of ["pull_request", "push"] as const) {
@@ -126,9 +125,53 @@ void test("keeps the DCO job's bot exemptions and the trailer job independent", 
     assert.doesNotMatch(step.if ?? "", /steps\.checker/);
   }
 
-  const prepare = dcoSteps.find(({ name }) => name === "Prepare the pinned commit checker");
+  const prepare = steps.find(({ name }) => name === "Prepare the pinned commit checker");
   assert.ok(prepare?.run?.includes('git cat-file blob "$CHECKER_BLOB"'));
   assert.ok(prepare?.run?.includes('"$RUNNER_TEMP/check-commit-message.mts"'));
   assert.ok(parsed.env?.CHECKER_BLOB !== undefined);
-  assert.ok(trailerSteps.some(({ name }) => name === "Prepare the pinned commit checker"));
+  assert.deepEqual(trailerSteps.map(({ id }) => id), ["trailers_pr", "trailers_push"]);
+});
+
+void test("commit policy reports each outcome and rejects incomplete or failed checks", () => {
+  const steps = workflow().jobs.commits?.steps ?? [];
+  const summary = steps.find(({ name }) => name === "Summarize and require all commit checks");
+  assert.ok(summary?.run);
+  const command = summary.run;
+  for (const check of ["dco", "trailers", "subjects"]) {
+    for (const event of ["pr", "push"]) {
+      const id = `${check}_${event}`;
+      const step = steps.find((candidate) => candidate.id === id);
+      assert.ok(step?.if?.includes("!cancelled()"));
+      assert.ok(summary.env?.[check.toUpperCase()]?.includes(`steps.${id}.outcome`));
+    }
+  }
+  withRepository((cwd) => {
+    const path = join(cwd, "summary.md");
+    function report(overrides: Record<string, string>): SpawnSyncReturns<string> {
+      writeFileSync(path, "");
+      return spawnSync(gitBash(cwd), ["-e", "-c", command], {
+        cwd,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_STEP_SUMMARY: path,
+          EXEMPT: "true",
+          DCO: "success",
+          TRAILERS: "success",
+          SUBJECTS: "success",
+          ...overrides,
+        },
+      });
+    }
+    assert.equal(report({}).status, 0);
+    assert.match(readFileSync(path, "utf8"), /exempt \(bot\)/u);
+    for (const check of ["DCO", "TRAILERS", "SUBJECTS"]) {
+      for (const result of ["failure", "skipped", ""]) {
+        const failed = report({ [check]: result });
+        assert.equal(failed.status, 1);
+        assert.ok(failed.stdout.includes(`::error title=Commit policy::${check}`));
+        assert.match(readFileSync(path, "utf8"), /Commit subjects/u);
+      }
+    }
+  });
 });

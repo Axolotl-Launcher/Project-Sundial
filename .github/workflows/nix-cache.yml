@@ -108,6 +108,7 @@ jobs:
           cachix pin axlmc-cache vendor "$vendor" --keep-days 1
 
       - name: Build
+        id: build
         run: |
           if [ "${{ inputs.isLegacy }}" = "true" ]; then
             nix build --out-link binary .#axlauncher-legacy
@@ -116,12 +117,14 @@ jobs:
           fi
 
       - name: Check the ELF gate
+        id: elf
         # Runs here because this job already built the binary the check reads.
         # `checks` is keyed by system, so the attribute path names it.
         if: ${{ inputs.isLegacy }}
         run: nix build .#checks.${{ inputs.system }}.legacy-elf
 
       - name: Exercise worker dispatch
+        id: dispatch
         # The binary embeds the worker libraries and re-executes itself; an
         # invalid worker name must reach that path and fail cleanly.
         #
@@ -164,6 +167,7 @@ jobs:
           tar --zstd -cf portable.tar.zst -C portable .
 
       - name: Upload the portable tree
+        id: portable
         if: ${{ !inputs.isLegacy }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -171,8 +175,25 @@ jobs:
           path: portable.tar.zst
 
       - name: Upload the binary
+        id: binary
         if: ${{ inputs.isLegacy }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: axlauncher-${{ inputs.arch }}-legacy
           path: binary/bin/axlauncher
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Nix · ${{ inputs.system }} · ${{ inputs.isLegacy && 'legacy' || 'newest' }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Build | ${{ steps.build.outcome }} |
+          | Check the ELF gate | ${{ steps.elf.outcome }} |
+          | Exercise worker dispatch | ${{ steps.dispatch.outcome }} |
+          | Upload the portable tree | ${{ steps.portable.outcome }} |
+          | Upload the binary | ${{ steps.binary.outcome }} |
+          SUMMARY
