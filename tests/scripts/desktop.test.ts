@@ -4,12 +4,19 @@
 import assert from "node:assert/strict";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { configureBuildMode } from "../../scripts/desktop.ts";
+import {
+  configureBuildMode,
+  desktopBuildPlan,
+  isolatedDataDirectory,
+  startupProbeMarker,
+  startupProbePassed,
+} from "../../scripts/desktop.ts";
 
 const prefix = join(tmpdir(), "axolotl-desktop-");
+const windows = "axlauncher_platform_windows";
 
 void test("both desktop builds import only the literal CurseForge key from .env.prod", () => {
   using root = mkdtempDisposableSync(prefix);
@@ -52,9 +59,65 @@ void test("runtime files never supply a build key and other commands ignore .env
   }
   assert.deepEqual(configureBuildMode("build", root.path, {}).env, {});
   writeFileSync(join(root.path, ".env.prod"), "CURSEFORGE_API_KEY=production");
-  for (const mode of ["dev", "test", "lint", "exec", "smoke"]) {
+  for (const mode of ["dev", "dev:verify", "test", "lint", "exec", "smoke"]) {
     assert.deepEqual(configureBuildMode(mode, root.path, {}), { mode, env: {} });
   }
+});
+
+void test("test and verify build modes share release settings without the release LTO overrides", () => {
+  using root = mkdtempDisposableSync(prefix);
+  writeFileSync(join(root.path, ".env.prod"), "CURSEFORGE_API_KEY=production");
+  for (const mode of ["build:test", "build:verify"]) {
+    assert.deepEqual(configureBuildMode(mode, root.path, {}), {
+      mode: "build",
+      env: { CURSEFORGE_API_KEY: "production" },
+    });
+  }
+});
+
+void test("isolated modes use their repository data root unless the shell exports one", () => {
+  const repo = resolve("repo");
+  assert.equal(isolatedDataDirectory("build", {}, repo), resolve(repo, "target", "build-data"));
+  assert.equal(isolatedDataDirectory("build:verify", {}, repo), resolve(repo, "target", "build-data"));
+  assert.equal(isolatedDataDirectory("dev:verify", { AXLAUNCHER_DATA_DIR: "" }, repo),
+    resolve(repo, "target", "dev-data"));
+  assert.equal(isolatedDataDirectory("build", { AXLAUNCHER_DATA_DIR: "from-shell" }, repo), undefined);
+  for (const mode of ["build:test", "build:release", "dev:test", "test", undefined]) {
+    assert.equal(isolatedDataDirectory(mode, {}, repo), undefined);
+  }
+});
+
+void test("build plans add the startup probe only to verify modes and launch only requested runs", () => {
+  const build = ["build", "--locked", "--release", "-p", windows];
+  assert.deepEqual(desktopBuildPlan("build", "windows", []), { args: build, behavior: "interactive" });
+  assert.deepEqual(desktopBuildPlan("build:test", "windows", ["--bin", "axlauncher"]), {
+    args: [...build, "--bin", "axlauncher"],
+    behavior: "interactive",
+  });
+  assert.deepEqual(desktopBuildPlan("build:verify", "windows", []), {
+    args: [...build, "--features", "startup-probe"],
+    behavior: "verify",
+  });
+  assert.deepEqual(desktopBuildPlan("build:release", "windows", []), {
+    args: build,
+    behavior: "build-only",
+  });
+  assert.deepEqual(desktopBuildPlan("dev:verify", "windows", []), {
+    args: ["build", "--locked", "-p", windows, "--features", "startup-probe"],
+    behavior: "verify",
+  });
+  assert.equal(desktopBuildPlan("dev", "windows", []), undefined);
+  assert.equal(desktopBuildPlan("lint", "windows", []), undefined);
+});
+
+void test("the startup probe passes only after a clean exit with the ready marker", () => {
+  assert.equal(startupProbePassed({ code: 0, timedOut: false }, true), true);
+  assert.equal(startupProbePassed({ code: 0, timedOut: false }, false), false);
+  assert.equal(startupProbePassed({ code: 1, timedOut: false }, true), false);
+  assert.equal(startupProbePassed({ code: null, timedOut: false }, true), false);
+  assert.equal(startupProbePassed({ code: 0, timedOut: true }, true), false);
+  assert.equal(startupProbeMarker("repo", process.pid),
+    resolve("repo", "target", `startup-probe-${String(process.pid)}.ready`));
 });
 
 void test("an invalid build key is rejected without printing its value", () => {

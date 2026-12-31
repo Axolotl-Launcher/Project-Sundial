@@ -37,6 +37,14 @@ runs:
       shell: bash
       run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
 
+    - name: Run startup probe unit tests
+      shell: bash
+      run: >-
+        node scripts/desktop.ts exec cargo nextest run
+        -p axlauncher_frontend -p axlauncher_host
+        --features startup-probe --profile ci --locked --no-tests=fail
+        startup_probe
+
     - name: Exercise embedded worker libraries
       shell: bash
       run: node scripts/desktop.ts smoke

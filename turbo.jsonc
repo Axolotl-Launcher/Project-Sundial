@@ -28,6 +28,10 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
+    "dev:verify": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "//#lint": {
       "cache": false
     },

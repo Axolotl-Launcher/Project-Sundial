@@ -38,6 +38,20 @@ void test("feature arguments after the separator reach the development shell", (
   assert.equal(invocation.env.AXLAUNCHER_DATA_DIR, resolve(root, "target", "dev-data"));
 });
 
+void test("dev:verify uses the isolated development data root too", () => {
+  const invocation = prepareTask("dev:verify", [], { AXLAUNCHER_DATA_DIR: "" }, root);
+  assert.deepEqual(invocation.args, []);
+  assert.deepEqual(invocation.env, {
+    AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data"),
+  });
+  const override = prepareTask("dev:verify", [], { AXLAUNCHER_DATA_DIR: "from-shell" }, root);
+  assert.deepEqual(override.args, []);
+  assert.deepEqual(override.env, { AXLAUNCHER_DATA_DIR: "from-shell" });
+  const unisolated = prepareTask("dev:verify", ["--no-isolated-data"], {}, root);
+  assert.deepEqual(unisolated.args, []);
+  assert.deepEqual(unisolated.env, {});
+});
+
 void test("other tasks keep their arguments and environment", () => {
   const invocation = prepareTask("test", ["--", "--no-isolated-data"], { CARGO_NET_OFFLINE: "true" }, root);
   assert.deepEqual(invocation.args, ["--", "--no-isolated-data"]);
