@@ -4,6 +4,61 @@
 use super::*;
 
 #[test]
+fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
+    let root = TempRoot::new();
+    let paths = DataDir::isolated(root.path()).unwrap();
+    let path = seed(
+        &paths,
+        r#"{"schema_version":1,"data":{"theme":"light","future":123}}"#,
+    );
+    let saved = load_settings(&paths).unwrap().data;
+    let mut navigation = saved.navigation();
+    assert_eq!(navigation.position, NavigationPosition::Top);
+    assert!(navigation.show_labels);
+    assert!(!navigation.separate_row);
+    navigation.position = NavigationPosition::Left;
+    navigation.show_labels = false;
+    navigation.separate_row = true;
+    update_settings(&paths, |data| {
+        data.apply_change(SettingsChange::Navigation(navigation));
+    })
+    .unwrap();
+    let saved = load_settings(&paths).unwrap().data;
+    assert_eq!(saved.navigation(), navigation);
+    assert_eq!(saved.theme(), ThemeChoice::Light);
+    let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(document["data"]["future"], 123);
+    assert_eq!(document["data"]["navigation"]["position"], "left");
+}
+
+#[test]
+fn navigation_defaults_missing_fields_and_keeps_other_builds_preferences() {
+    let root = TempRoot::new();
+    let paths = DataDir::isolated(root.path()).unwrap();
+    let path = seed(
+        &paths,
+        r#"{"schema_version":1,"data":{"navigation":{"position":"top","future":"keep"}}}"#,
+    );
+    update_settings(&paths, |data| {
+        let mut navigation = data.navigation();
+        assert_eq!(navigation.position, NavigationPosition::Top);
+        assert!(navigation.show_labels);
+        navigation.separate_row = true;
+        data.apply_change(SettingsChange::Navigation(navigation));
+    })
+    .unwrap();
+    let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(document["data"]["navigation"]["future"], "keep");
+    assert!(
+        load_settings(&paths)
+            .unwrap()
+            .data
+            .navigation()
+            .separate_row
+    );
+}
+
+#[test]
 fn the_launcher_language_defaults_and_persists_independently_of_minecraft() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();

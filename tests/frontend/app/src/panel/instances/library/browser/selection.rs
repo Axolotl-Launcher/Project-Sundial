@@ -186,6 +186,7 @@ fn schematic_checkbox_selects_and_single_click_opens_with_return_to_folder() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     window.simulate_resize(size(px(1080.), px(900.)));
     click(&mut window, "tile-cover:Alpha");
     let page = app.read(|cx| view.read(cx).page);

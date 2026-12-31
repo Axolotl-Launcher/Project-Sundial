@@ -145,7 +145,7 @@ impl BannerDesigner {
 
 impl Render for BannerDesigner {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let mut page = v_flex()
             .id("banner-designer")
             .debug_selector(|| "banner-designer".into())

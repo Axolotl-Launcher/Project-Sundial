@@ -37,6 +37,7 @@ axlauncher_log_share = { workspace = true }
 axlauncher_mc_version = { workspace = true }
 axlauncher_minecraft_instances = { workspace = true }
 axlauncher_mod_metadata = { workspace = true }
+axlauncher_mode = { workspace = true }
 axlauncher_modpack = { workspace = true }
 axlauncher_multiplayer = { workspace = true }
 axlauncher_network = { workspace = true }

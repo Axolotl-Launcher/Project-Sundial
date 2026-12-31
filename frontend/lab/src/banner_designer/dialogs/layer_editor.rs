@@ -11,8 +11,8 @@ use axlauncher_core::desktop::banner_designer::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, DialogFooter, Div, FontWeight, QuietDialog,
-    ScrollableElement, SurfaceLevels, WeakEntity, Window, div, h_flex, open_quiet_dialog,
-    primary_button, px, search_input, v_flex,
+    SurfaceLevels, WeakEntity, Window, div, h_flex, open_quiet_dialog, primary_button, px,
+    search_input, v_flex,
 };
 
 impl BannerDesigner {
@@ -302,12 +302,12 @@ impl BannerDesigner {
             );
         }
         div()
-            .id("banner-pattern-list")
             .w_full()
             .h(px(392.))
-            .overflow_y_scrollbar()
-            .pr_1()
-            .child(list)
+            .child(axlauncher_ui::page_scroll(
+                "banner-pattern-list",
+                list.pr_1(),
+            ))
             .into_any_element()
     }
 }

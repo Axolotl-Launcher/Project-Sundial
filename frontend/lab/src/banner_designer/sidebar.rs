@@ -6,9 +6,8 @@ use crate::i18n::{tr, tr_args};
 use axlauncher_core::desktop::banner_designer::{BannerDesign, MAX_BANNER_LAYERS};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, ScrollableElement,
-    StatefulInteractiveElement, SurfaceLevels, TagKind, canvas, div, h_flex, primary_button, px,
-    secondary_button, tag, v_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, SurfaceLevels, TagKind, canvas, div,
+    h_flex, primary_button, px, secondary_button, tag, v_flex,
 };
 
 impl BannerDesigner {
@@ -30,17 +29,15 @@ impl BannerDesigner {
             .border_1()
             .border_color(surfaces.border)
             .bg(surfaces.card)
-            .overflow_hidden()
-            .child(BannerDesigner::sidebar_header(this, design, cx))
+            .child(BannerDesigner::sidebar_header(design, cx))
             .child(BannerDesigner::tools_section(cx))
             .child(BannerDesigner::layers_section(this, design, cx))
     }
 }
 
 impl BannerDesigner {
-    fn sidebar_header(this: &Self, design: &BannerDesign, cx: &Context<'_, Self>) -> Div {
+    fn sidebar_header(design: &BannerDesign, cx: &Context<'_, Self>) -> Div {
         let surfaces = SurfaceLevels::current(cx);
-        let _ = this;
         h_flex()
             .flex_shrink_0()
             .items_center()
@@ -183,14 +180,12 @@ impl BannerDesigner {
             .absolute()
             .size_full();
         let list = v_flex()
-            .id("banner-layers")
-            .size_full()
             .px_3()
             .pb_3()
             .gap_2()
-            .track_scroll(&this.layer_scroll)
-            .overflow_y_scrollbar()
             .children(Self::layer_slots(this, design, cx));
+        let list =
+            axlauncher_ui::page_scroll("banner-layers", list).track_scroll(&this.layer_scroll);
         let area = div().relative().flex_1().min_h_0().child(probe).child(list);
         v_flex().flex_1().min_h_0().child(header).child(area)
     }

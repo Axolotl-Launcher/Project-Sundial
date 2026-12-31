@@ -31,6 +31,7 @@ pub(in crate::panel) struct RootInit {
     pub(in crate::panel) workspace_input: Entity<InputState>,
     pub(in crate::panel) profile_creation: Entity<ProfileCreation>,
     pub(in crate::panel) theme: ThemeChoice,
+    pub(in crate::panel) motion_preference: axlauncher_mode::MotionPreference,
     pub(in crate::panel) game_language: GameLanguageField,
     pub(in crate::panel) modpacks: ModpackClient,
     pub(in crate::panel) modpack_attempts: Entity<ModpackAttempts>,

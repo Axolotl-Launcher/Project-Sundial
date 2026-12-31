@@ -147,7 +147,7 @@ impl BannerDesigner {
                     ),
             )
             .child(framed_preview(&this.images, &single, 2, cx))
-            .child(layer_text(design, layer, order, &this.items, cx))
+            .child(layer_text(layer, order, &this.items, cx))
             .child(BannerDesigner::layer_actions(application_index, cx))
             .into_any_element()
     }
@@ -186,7 +186,6 @@ impl BannerDesigner {
 }
 
 fn layer_text(
-    design: &BannerDesign,
     layer: BannerLayer,
     order: usize,
     items: &Entity<crate::banner_designer::icons::ItemIcons>,
@@ -195,7 +194,6 @@ fn layer_text(
     let surfaces = SurfaceLevels::current(cx);
     let pattern_name = tr(cx, super::names::pattern_key(layer.pattern));
     let color_name = tr(cx, super::names::color_key(layer.color));
-    let _ = design;
     v_flex()
         .flex_1()
         .min_w_0()
@@ -279,7 +277,7 @@ impl BannerDesigner {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(framed_preview(&this.images, &single, 2, cx))
-            .child(layer_text(design, layer, order, &this.items, cx))
+            .child(layer_text(layer, order, &this.items, cx))
             .child(
                 h_flex()
                     .flex_shrink_0()

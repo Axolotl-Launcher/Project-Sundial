@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+mod session;
 mod view;
 
 use super::seed_map::SeedMap;
@@ -89,7 +90,7 @@ pub struct LabHome {
     tool: Option<Tool>,
     seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
-    banner_designer: Entity<BannerDesigner>,
+    banner_designer: session::ToolSession<BannerDesigner>,
     last: Tool,
     root: Option<DataRoot>,
     search: Entity<InputState>,
@@ -146,7 +147,7 @@ impl LabHome {
             covers: None,
             last: Tool::SeedMap,
             workshop: cx.new(|cx| Workshop::new(window, cx)),
-            banner_designer: cx.new(|cx| BannerDesigner::new(window, cx)),
+            banner_designer: session::ToolSession::new(),
         }
     }
 
@@ -160,7 +161,7 @@ impl LabHome {
         self.seed_map
             .update(cx, |lab, cx| lab.refresh_language(window, cx));
         self.banner_designer
-            .update(cx, |lab, cx| lab.refresh_language(window, cx));
+            .update_active(cx, |lab, cx| lab.refresh_language(window, cx));
         cx.notify();
     }
 
@@ -180,9 +181,7 @@ impl LabHome {
         match self.tool {
             Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
             Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
-            Some(Tool::BannerDesigner) => self
-                .banner_designer
-                .update(cx, |view, cx| view.open(root, cx)),
+            Some(Tool::BannerDesigner) => self.banner_designer.request(),
             None => self.load_covers(cx),
         }
     }
@@ -204,12 +203,16 @@ impl LabHome {
     pub fn close(&mut self, cx: &mut App) {
         self.covers = None;
         self.close_tools(cx);
+        self.close_editors(cx);
     }
 
     fn close_tools(&mut self, cx: &mut App) {
         self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
-        self.banner_designer.update(cx, BannerDesigner::close);
+    }
+
+    fn close_editors(&mut self, cx: &mut App) {
+        self.banner_designer.close(cx, BannerDesigner::close);
     }
 
     fn enter(&mut self, tool: Tool, cx: &mut Context<'_, Self>) {
@@ -238,6 +241,9 @@ impl LabHome {
     pub fn back(&mut self, cx: &mut Context<'_, Self>) {
         self.tool = None;
         self.close_tools(cx);
+        if axlauncher_ui::mode::reduced_motion(cx) {
+            self.close_editors(cx);
+        }
         self.load_covers(cx);
         cx.notify();
     }

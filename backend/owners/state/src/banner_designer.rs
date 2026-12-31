@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use crate::document::{read_lab_document, write_lab_document};
 use axlauncher_banner::{BannerDesign, BannerExportFormat, BannerGameVersion};
-use axlauncher_storage::{DataDir, Document, write_atomic};
+use axlauncher_storage::{DataDir, Document};
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::PathBuf};
+use std::{io, path::PathBuf};
 use thiserror::Error;
 
 const SCHEMA_VERSION: u32 = 1;
@@ -98,7 +99,7 @@ pub enum BannerDesignerError {
 // no-trace: synchronous banner designer document read; bounded file IO without a business operation span.
 pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> {
     let path = data.document(Document::BannerDesigner);
-    let bytes = match fs::read(&path) {
+    let bytes = match read_lab_document(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Ok(BannerDesignerState::default());
@@ -147,7 +148,7 @@ pub fn update<T>(
     };
     let bytes =
         serde_json::to_vec_pretty(&document).map_err(|error| failure(io::Error::other(error)))?;
-    write_atomic(&path, &bytes).map_err(failure)?;
+    write_lab_document(&path, &bytes).map_err(failure)?;
     Ok((result, state))
 }
 

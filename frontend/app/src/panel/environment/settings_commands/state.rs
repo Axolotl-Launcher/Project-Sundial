@@ -55,6 +55,25 @@ impl RootView {
             );
             return;
         }
+        self.sync_appearance(saved, window, cx);
+        #[cfg(feature = "dev-tools")]
+        if self.settings.as_ref().is_none_or(|snapshot| {
+            snapshot.memory() != saved.memory()
+                || snapshot.service_sources().fallen_proxy()
+                    != saved.service_sources().fallen_proxy()
+        }) {
+            self.invalidate_inspection();
+        }
+        self.last_settings_commit = Some((scope, version));
+        self.apply_settings_snapshot(saved, saved.launcher_language(), window, cx);
+    }
+
+    fn sync_appearance(
+        &mut self,
+        saved: &SettingsSnapshot,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let previous = self.settings.as_ref();
         let language_before = previous.map_or("", |snapshot| snapshot.default_game_language());
         self.game_language
@@ -65,19 +84,19 @@ impl RootView {
             self.theme = saved.theme();
             palette_for(self.theme).apply(cx);
         }
-        if previous.is_none_or(|snapshot| {
-            snapshot.memory() != saved.memory()
-                || snapshot.service_sources().fallen_proxy()
-                    != saved.service_sources().fallen_proxy()
-        }) {
-            #[cfg(feature = "dev-tools")]
-            self.invalidate_inspection();
+        if previous.is_none_or(|snapshot| self.navigation_preferences == snapshot.navigation())
+            && self.navigation_preferences != saved.navigation()
+        {
+            self.navigation_preferences = saved.navigation();
+            self.apply_navigation_layout(cx);
         }
-        let selected = saved.launcher_language();
-        self.last_settings_commit = Some((scope, version));
-        self.apply_settings_snapshot(saved, selected, window, cx);
+        if previous.is_none_or(|snapshot| self.motion_preference == snapshot.motion_preference())
+            && self.motion_preference != saved.motion_preference()
+        {
+            self.motion_preference = saved.motion_preference();
+            axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
+        }
     }
-
     fn apply_settings_snapshot(
         &mut self,
         saved: &SettingsSnapshot,
@@ -127,6 +146,7 @@ impl RootView {
             .map(|settings| settings.launcher_language())
             .unwrap_or_default();
         self.set_settings(loaded.settings, cx);
+        self.sync_navigation_preferences(cx);
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
         self.apply_launcher_language(language, window, cx);
@@ -139,6 +159,7 @@ impl RootView {
             .as_ref()
             .map(|settings| settings.theme())
             .unwrap_or_default();
+        self.sync_stored_motion_preference(cx);
         self.environment_feedback.clear();
         self.java
             .update(cx, |panel, cx| panel.reload(self.paths.clone(), cx));
@@ -152,6 +173,24 @@ impl RootView {
         self.instances.rebind(roots, same_data, same_instances);
         self.finish_loaded(previous_selection, window, cx);
         self.check_instance_directories(cx);
+    }
+
+    fn sync_navigation_preferences(&mut self, cx: &mut Context<'_, Self>) {
+        self.navigation_preferences = self
+            .settings
+            .as_ref()
+            .map(|s| s.navigation())
+            .unwrap_or_default();
+        self.apply_navigation_layout(cx);
+    }
+
+    fn sync_stored_motion_preference(&mut self, cx: &mut Context<'_, Self>) {
+        self.motion_preference = self
+            .settings
+            .as_ref()
+            .map(|settings| settings.motion_preference())
+            .unwrap_or_default();
+        axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
     }
 
     fn finish_loaded(

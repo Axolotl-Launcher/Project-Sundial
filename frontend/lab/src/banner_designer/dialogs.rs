@@ -15,19 +15,24 @@ use axlauncher_ui::{
 };
 
 impl BannerDesigner {
+    pub(super) fn release_dialog(&mut self) {
+        self.dialog = None;
+        self.import_request += 1;
+        self.dialog_task = None;
+        self.export_feedback = None;
+    }
+
     pub(super) fn dialog_closed(&mut self, cx: &mut Context<'_, Self>) {
         if self.dialog.is_none() {
             return;
         }
-        self.dialog = None;
-        self.import_request += 1;
+        self.release_dialog();
         self.images.clear(cx);
         cx.notify();
     }
 
     fn reset_dialog(&mut self, cx: &mut Context<'_, Self>) -> FocusHandle {
-        self.dialog = None;
-        self.import_request += 1;
+        self.release_dialog();
         self.images.clear(cx);
         cx.notify();
         self.focus.clone()

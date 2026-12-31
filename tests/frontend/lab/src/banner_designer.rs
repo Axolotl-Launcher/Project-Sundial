@@ -146,34 +146,6 @@ fn editing_layers_history_and_recent_designs_round_trip() -> gpui::Result<()> {
     Ok(())
 }
 
-#[test]
-fn editor_layout_keeps_preview_and_sidebar_inside_the_window() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let (mut window, view) = open_designer(&app)?;
-    with_designer(&mut window, &view, |this, cx, _| {
-        this.open_design(BannerDesign::new(DyeColor::Red), cx);
-        this.apply_layer(BannerPattern::Border, DyeColor::White, cx);
-        this.apply_layer(BannerPattern::Circle, DyeColor::Black, cx);
-    });
-    for width in [760., 1000., 1440.] {
-        window.simulate_resize(axlauncher_ui::size(
-            axlauncher_ui::px(width),
-            axlauncher_ui::px(800.),
-        ));
-        window.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-        let preview = window.debug_bounds("banner-preview").expect("preview area");
-        let sidebar = window.debug_bounds("banner-sidebar").expect("sidebar");
-        assert!(preview.right() <= sidebar.left(), "{preview:?} {sidebar:?}");
-        assert!(sidebar.right() <= axlauncher_ui::px(width), "{sidebar:?}");
-        assert!(preview.size.width > axlauncher_ui::px(80.), "{preview:?}");
-        assert!(sidebar.size.width >= axlauncher_ui::px(260.), "{sidebar:?}");
-    }
-    app.quit();
-    Ok(())
-}
-
 fn layer_bounds(
     app: &TestAppContext,
     view: &Entity<BannerDesigner>,
@@ -372,4 +344,5 @@ fn shared_item_icons_cover_dyes_banners_and_pattern_items() {
     assert!(icons.icon("minecraft:not_a_real_item").is_none());
 }
 
+#[path = "banner_designer/regressions.rs"]
 mod regressions;

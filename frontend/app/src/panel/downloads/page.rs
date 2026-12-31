@@ -263,7 +263,7 @@ impl DownloadsPanel {
 
 impl Render for DownloadsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let muted = cx.theme().muted_foreground;
         let cards: Vec<_> = self
             .tasks

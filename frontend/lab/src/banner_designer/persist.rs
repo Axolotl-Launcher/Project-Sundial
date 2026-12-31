@@ -86,21 +86,6 @@ impl BannerDesigner {
 }
 
 impl BannerDesigner {
-    fn apply_written<C: AppContext>(
-        view: axlauncher_ui::WeakEntity<Self>,
-        root: DataRoot,
-        result: Result<
-            axlauncher_core::desktop::banner_designer::BannerDesignerState,
-            axlauncher_core::desktop::banner_designer::BannerDesignerError,
-        >,
-        cx: &mut C,
-    ) {
-        view.update(cx, |this, cx| this.finish_write(root, result, cx))
-            .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
-    }
-}
-
-impl BannerDesigner {
     pub(super) fn load_recent(&mut self, cx: &mut Context<'_, Self>) {
         self.load_epoch += 1;
         let epoch = self.load_epoch;
@@ -147,8 +132,11 @@ impl BannerDesigner {
                 self.loaded_root = self.root.clone();
                 self.apply_loaded_state(state);
             }
-            Err(error) => {
-                tracing::warn!(%error, "Could not read the banner designer document");
+            Err(_) => {
+                tracing::warn!(
+                    error_kind = "read",
+                    "Could not read the banner designer document"
+                );
                 self.recent.clear();
             }
         }
@@ -185,11 +173,12 @@ impl BannerDesigner {
         };
         self.writes.running = true;
         self.writes.active_root = Some(root.clone());
-        let root_for_result = root.clone();
+        let target = root.clone();
         let task = cx.background_spawn(async move { apply_write(root, write) });
-        cx.spawn(async move |view, cx| {
+        let owner = cx.entity();
+        cx.spawn(async move |_, cx| {
             let result = task.await;
-            BannerDesigner::apply_written(view, root_for_result, result, cx);
+            owner.update(cx, |this, cx| this.finish_write(target, result, cx));
         })
         .detach();
     }
@@ -205,8 +194,11 @@ impl BannerDesigner {
     ) {
         self.writes.active_root = None;
         self.writes.running = false;
-        if let Err(error) = result {
-            tracing::warn!(%error, "Could not save the banner designer document");
+        if result.is_err() {
+            tracing::warn!(
+                error_kind = "write",
+                "Could not save the banner designer document"
+            );
         }
         self.next_write(cx);
         if !self.writes.has_pending_for(&root)
@@ -226,7 +218,8 @@ impl BannerDesigner {
         let millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
-            .as_millis() as u64;
+            .as_millis();
+        let millis = u64::try_from(millis).unwrap_or(u64::MAX);
         (format!("banner-{millis:x}-{}", self.sequence), millis)
     }
 

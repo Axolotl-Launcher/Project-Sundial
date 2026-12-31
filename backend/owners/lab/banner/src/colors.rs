@@ -205,17 +205,14 @@ impl DyeColor {
     )]
     // no-trace: pure banner domain computation; no I/O or span context.
     pub fn from_dye_damage(damage: i64) -> Option<Self> {
-        Self::from_nbt_index(15 - damage)
+        15_i64.checked_sub(damage).and_then(Self::from_nbt_index)
     }
 }
 
 pub fn hex_to_rgb(hex: &str) -> [u8; 3] {
     let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or_default();
-    [
-        ((value >> 16) & 0xff) as u8,
-        ((value >> 8) & 0xff) as u8,
-        (value & 0xff) as u8,
-    ]
+    let [_, red, green, blue] = value.to_be_bytes();
+    [red, green, blue]
 }
 
 #[cfg(test)]

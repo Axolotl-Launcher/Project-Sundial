@@ -28,6 +28,8 @@ mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
 mod menu;
+#[path = "motion/mode.rs"]
+pub mod mode;
 pub mod motion;
 #[path = "motion/curves.rs"]
 mod motion_tokens;
@@ -82,7 +84,7 @@ pub use controls::{
     search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
     toolbar_surface,
 };
-pub use controls::{choose_directory, choose_file};
+pub use controls::{choose_directory, choose_file, choose_save_path};
 pub use discover::{
     bare_search_input, captioned_rule, choice_trigger, file_action, kind_tab, kind_tabs,
     search_field, shortcut_hint, target_selector,
@@ -128,18 +130,18 @@ pub use overlays::{
     ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
     open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
-pub use page::{PageLayout, settings_disclosure, settings_transition};
+pub use page::{PageLayout, settings_disclosure, settings_reveal, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
 pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
 pub use shell::{
-    PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
-    breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,
-    home_dock, home_dock_actions, home_stat, home_stats, home_version_block, home_version_loader,
-    navigation_rail, navigation_tile, navigation_tile_with_art, shell_title_bar,
-    shell_window_options, tag, title_account_capsule, title_count_badge, title_download_active,
-    title_download_idle, title_popup, title_popup_detail, title_popup_detail_line,
-    title_popup_empty, title_popup_footer, title_popup_header, title_popup_row,
-    title_popup_row_name,
+    NavigationFrame, NavigationLayout, PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind,
+    TitleAccount, TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip,
+    edge_tabs, folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat,
+    home_stats, home_version_block, home_version_loader, navigation_rail, navigation_tile,
+    navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
+    title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
+    title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
+    title_popup_row, title_popup_row_name,
 };
 pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 

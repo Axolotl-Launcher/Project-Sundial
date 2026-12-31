@@ -82,7 +82,8 @@ pub(crate) struct BannerDesigner {
     pub(super) export_copied: bool,
     pub(super) export_saved: bool,
     pub(super) export_failed: bool,
-    export_timer: u64,
+    dialog_task: Option<axlauncher_ui::Task<()>>,
+    export_feedback: Option<axlauncher_ui::Task<()>>,
     pub(super) base_color: DyeColor,
     pub(super) replace_selected: Vec<DyeColor>,
     pub(super) replace_target: DyeColor,
@@ -141,7 +142,8 @@ impl BannerDesigner {
             export_copied: false,
             export_saved: false,
             export_failed: false,
-            export_timer: 0,
+            dialog_task: None,
+            export_feedback: None,
             base_color: DyeColor::White,
             replace_selected: Vec::new(),
             replace_target: DyeColor::White,
@@ -182,7 +184,16 @@ impl BannerDesigner {
         }
     }
 
-    pub fn refresh_language(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+    pub fn refresh_language(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.create_search.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "banner-designer.create.preset-search"), window, cx);
+        });
+        self.layer_search.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "banner-designer.layer-editor.search"), window, cx);
+        });
+        self.import_text.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "banner-designer.import.placeholder"), window, cx);
+        });
         cx.notify();
     }
 
@@ -195,7 +206,7 @@ impl BannerDesigner {
             self.design = None;
             self.history = DesignHistory::default();
             self.editing_layer = None;
-            self.dialog = None;
+            self.release_dialog();
             self.drag = None;
             self.recent.clear();
             self.export_format = BannerExportFormat::default();
@@ -205,8 +216,8 @@ impl BannerDesigner {
         self.root = root;
         if self.loaded_root.is_none() {
             self.load_recent(cx);
-            self.load_items(cx);
         }
+        self.load_items(cx);
     }
 
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
@@ -214,10 +225,13 @@ impl BannerDesigner {
         if self.design.is_some() {
             self.remember_design(cx);
         }
+        self.load_epoch += 1;
+        self.root = None;
+        self.loaded_root = None;
         self.design = None;
         self.history = DesignHistory::default();
         self.editing_layer = None;
-        self.dialog = None;
+        self.release_dialog();
         self.drag = None;
         self.images.clear(cx);
     }

@@ -99,12 +99,15 @@ impl<'a> Parser<'a> {
             return Err(invalid("nesting too deep"));
         }
         self.skip_ws();
-        match self.peek() {
-            Some('{') => parse_compound(self, depth),
-            Some('[') => parse_list(self, depth),
-            Some(quote @ ('"' | '\'')) => self.parse_quoted_value(quote),
-            Some(_) => self.parse_unquoted_value(),
-            None => Err(invalid("unexpected end")),
+        let first = self.peek().ok_or_else(|| invalid("unexpected end"))?;
+        if first == '{' {
+            parse_compound(self, depth)
+        } else if first == '[' {
+            parse_list(self, depth)
+        } else if first == '"' || first == '\'' {
+            self.parse_quoted_value(first)
+        } else {
+            self.parse_unquoted_value()
         }
     }
 

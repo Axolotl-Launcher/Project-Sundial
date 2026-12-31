@@ -130,8 +130,11 @@ impl BannerDesigner {
                 }));
                 cx.notify();
             }
-            Err(ImportFileError::Unreadable(message)) => {
-                tracing::warn!(%message, "Could not read the selected banner design file");
+            Err(ImportFileError::Unreadable(_)) => {
+                tracing::warn!(
+                    error_kind = "import",
+                    "Could not read the selected banner design file"
+                );
                 self.import_error = Some(ImportMessage::File);
                 cx.notify();
             }
@@ -159,7 +162,6 @@ impl BannerDesigner {
                     .border_1()
                     .border_color(surfaces.border)
                     .bg(surfaces.raised)
-                    .overflow_hidden()
                     .child(
                         Textarea::new(&this.import_text)
                             .accessibility_id("banner-import-text")
@@ -182,17 +184,19 @@ impl BannerDesigner {
 
 impl BannerDesigner {
     fn choose_import_file(view: &WeakEntity<Self>, window: &mut Window, cx: &mut App) {
-        let request = view
-            .upgrade()
-            .map(|entity| entity.read(cx).import_request)
-            .unwrap_or_default();
+        let Some(entity) = view.upgrade() else {
+            return;
+        };
+        entity.update(cx, |this, cx| this.start_file_import(window, cx));
+    }
+
+    fn start_file_import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let selection = choose_file(tr(cx, "banner-designer.import.choose-file"), cx);
-        let weak = view.clone();
-        let task = window.spawn(cx, async move |cx| {
-            let selection = selection.await;
-            Self::apply_selected_import(&weak, request, selection, cx).await;
-        });
-        task.detach();
+        self.import_request += 1;
+        let request = self.import_request;
+        self.dialog_task = Some(cx.spawn_in(window, async move |view, cx| {
+            Self::apply_selected_import(&view, request, selection.await, cx).await;
+        }));
     }
 
     async fn apply_selected_import(
@@ -205,13 +209,17 @@ impl BannerDesigner {
             Ok(Some(path)) => Self::read_import_file(path, cx).await,
             Ok(None) => return,
             Err(error) => {
-                tracing::warn!(%error, "Could not choose a banner design file");
+                tracing::warn!(
+                    error_kind = "file_picker",
+                    "Could not choose a banner design file"
+                );
                 Err(ImportFileError::Unreadable(error))
             }
         };
-        let _ = view.update_in(cx, |this, window, cx| {
+        view.update_in(cx, |this, window, cx| {
             this.apply_file_result(request, result, window, cx)
-        });
+        })
+        .unwrap_or_else(|_| tracing::debug!("Banner designer closed"));
     }
 
     async fn read_import_file(

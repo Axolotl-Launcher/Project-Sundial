@@ -14,8 +14,10 @@ use crate::document::Schema;
 mod update;
 
 pub use super::settings_data::{
-    DownloadSource, LauncherLanguage, SettingsChange, SettingsData, SourcePreference, ThemeChoice,
+    DownloadSource, LauncherLanguage, NavigationPosition, NavigationPreferences, SettingsChange,
+    SettingsData, SourcePreference, ThemeChoice,
 };
+pub use axlauncher_mode::MotionPreference;
 
 pub use update::{SettingsWrite, save_settings, try_update_settings, update_settings};
 

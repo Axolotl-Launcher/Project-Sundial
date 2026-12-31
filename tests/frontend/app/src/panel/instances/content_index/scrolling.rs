@@ -23,6 +23,7 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
     );
     let startup = crate::Startup {
         palette: Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
         events: lifecycle.events(),
@@ -34,9 +35,10 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
     let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
-        cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| content_with_rows(startup, window, cx))
+            let view = cx.new(|cx| content_with_rows(startup, window, cx));
+            crate::enable_standard_balanced_motion(cx);
+            view
         })
     })
     .unwrap();

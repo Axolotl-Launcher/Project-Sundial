@@ -6,7 +6,7 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
-pub(super) fn home_window(
+pub(in crate::panel) fn home_window(
     app: &TestAppContext,
     startup: crate::Startup,
 ) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {
@@ -189,7 +189,7 @@ fn check_upward_scroll(
             ..Default::default()
         })
     };
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let start = offset(test);
     wheel(test, 3.);
     assert_eq!(

@@ -65,6 +65,8 @@ impl BannerDesigner {
     }
 
     fn reset_export_feedback(&mut self) {
+        self.dialog_task = None;
+        self.export_feedback = None;
         self.export_copied = false;
         self.export_saved = false;
         self.export_failed = false;
@@ -86,22 +88,18 @@ impl BannerDesigner {
         cx.notify();
     }
 
-    fn schedule_export_clear(&mut self, cx: &mut Context<'_, Self>) {
-        self.export_timer += 1;
-        let epoch = self.export_timer;
-        cx.spawn(async move |view, cx| {
-            cx.background_executor().timer(EXPORT_FEEDBACK_DELAY).await;
-            let _ = view.update(cx, |this, cx| this.clear_export_flag(epoch, cx));
-        })
-        .detach();
+    fn clear_export_flags(&mut self, cx: &mut Context<'_, Self>) {
+        self.export_saved = false;
+        self.export_copied = false;
+        cx.notify();
     }
 
-    fn clear_export_flag(&mut self, epoch: u64, cx: &mut Context<'_, Self>) {
-        if self.export_timer == epoch {
-            self.export_saved = false;
-            self.export_copied = false;
-            cx.notify();
-        }
+    fn schedule_export_clear(&mut self, cx: &mut Context<'_, Self>) {
+        self.export_feedback = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(EXPORT_FEEDBACK_DELAY).await;
+            view.update(cx, Self::clear_export_flags)
+                .unwrap_or_else(|_| tracing::debug!("Banner designer closed"));
+        }));
     }
 }
 
@@ -112,7 +110,6 @@ impl BannerDesigner {
         }
         this.dialog = Some(Dialog::Export);
         this.reset_export_feedback();
-        this.export_timer += 1;
         let view = cx.entity().downgrade();
         let closed = view.clone();
         open_quiet_dialog(window, cx, move |dialog, _, cx| {
@@ -173,9 +170,6 @@ impl BannerDesigner {
             return div().into_any_element();
         };
         let start = root.workspace().to_path_buf();
-        if !start.is_dir() {
-            return div().into_any_element();
-        }
         secondary_button("banner-export-save", false, cx)
             .debug_selector(|| "banner-export-save".into())
             .icon(icon)
@@ -208,28 +202,35 @@ impl BannerDesigner {
         } else {
             "banner-item-data.txt"
         };
-        let prompt = cx.prompt_for_new_path(&start, Some(name));
+        let Some(entity) = view.upgrade() else {
+            return;
+        };
+        let prompt = axlauncher_ui::choose_save_path(&start, name, cx);
         let view = view.clone();
         let task = window.spawn(cx, async move |cx| {
-            let chosen = prompt.await.ok().and_then(Result::ok).flatten();
-            Self::write_chosen_export(view, chosen, text, cx).await;
+            Self::write_chosen_export(view, prompt.await, text, cx).await;
         });
-        task.detach();
+        entity.update(cx, |this, _| this.dialog_task = Some(task));
+    }
+
+    async fn write_export_file(path: PathBuf, text: String, cx: &AsyncApp) -> Result<(), String> {
+        cx.background_spawn(async move { save_export(&path, &text) })
+            .await
     }
 
     async fn write_chosen_export(
         view: WeakEntity<Self>,
-        chosen: Option<PathBuf>,
+        chosen: Result<Option<PathBuf>, String>,
         text: String,
         cx: &mut AsyncApp,
     ) {
-        let Some(path) = chosen else {
-            return;
+        let result = match chosen {
+            Ok(Some(path)) => Self::write_export_file(path, text, cx).await,
+            Ok(None) => return,
+            Err(error) => Err(error),
         };
-        let result = cx
-            .background_spawn(async move { save_export(&path, &text) })
-            .await;
-        let _ = view.update_in(cx, |this, _, cx| this.finish_save(result, cx));
+        view.update_in(cx, |this, _, cx| this.finish_save(result, cx))
+            .unwrap_or_else(|_| tracing::debug!("Banner designer closed"));
     }
 }
 

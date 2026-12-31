@@ -184,16 +184,20 @@ impl LabHome {
             .into_any_element()
     }
 
-    fn tool_page(&self) -> AnyElement {
+    fn tool_page(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         match self.last {
             Tool::SeedMap => self.seed_map.clone().into_any_element(),
             Tool::Workshop => self.workshop.clone().into_any_element(),
-            Tool::BannerDesigner => self.banner_designer.clone().into_any_element(),
+            Tool::BannerDesigner => self.banner_designer.page(
+                cx,
+                |cx| cx.new(|cx| super::BannerDesigner::new(window, cx)),
+                |view, cx| view.open(self.root.clone(), cx),
+            ),
         }
     }
 
     fn tool_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         v_flex()
             .id("lab-home")
             .size_full()
@@ -208,13 +212,16 @@ impl Render for LabHome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let detail = self.tool.is_some();
         let visible = window.use_keyed_state("lab-visible-tool", cx, |_, _| detail);
-        let showing_tool = if cx.reduce_motion() {
+        let showing_tool = if axlauncher_ui::mode::reduced_motion(cx) {
             detail
         } else {
             *visible.read(cx)
         };
+        if !showing_tool && !detail {
+            self.close_editors(cx);
+        }
         let content = if showing_tool {
-            self.tool_page()
+            self.tool_page(window, cx)
         } else {
             self.tool_list(window, cx)
         };
@@ -227,7 +234,7 @@ impl Render for LabHome {
         let key = ("lab-leaving", usize::from(showing_tool));
         let (page, finished) =
             motion::exit_page(div().size_full().child(page), key, slide, window, cx);
-        if finished || cx.reduce_motion() && *visible.read(cx) != detail {
+        if finished || axlauncher_ui::mode::reduced_motion(cx) && *visible.read(cx) != detail {
             visible.update(cx, |shown, _| *shown = detail);
             window.request_animation_frame();
         }

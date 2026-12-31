@@ -71,7 +71,7 @@ impl Discover {
                 .w_full()
                 .flex_shrink_0()
                 .h(px(54.))
-                .px(PageLayout::new(window).inset())
+                .px(PageLayout::new(window, cx).inset())
                 .bg(cx.theme().background)
                 .border_t_1()
                 .border_color(cx.theme().border)

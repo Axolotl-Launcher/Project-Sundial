@@ -43,7 +43,7 @@ impl RootView {
             .transition(Transition::new(axlauncher_ui::motion::SWAP_DURATION))
             .sample(window, cx)
             .progress;
-        if progress < 1. && !cx.reduce_motion() {
+        if progress < 1. && !axlauncher_ui::mode::reduced_motion(cx) {
             return Some((path.clone(), 1. - progress));
         }
         self.home.titles.previous = None;

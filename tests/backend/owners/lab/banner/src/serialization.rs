@@ -262,3 +262,86 @@ fn importer_accepts_legacy_json_shapes_and_clamps_layers() {
     assert_eq!(design.layers[0].pattern, BannerPattern::StripeBottom);
     assert_eq!(design.layers[1].color, DyeColor::Blue);
 }
+
+#[test]
+fn import_rejects_future_and_foreign_designs_before_changing_layers() {
+    let mut file: serde_json::Value = serde_json::from_str(&to_design_json(&sample())).unwrap();
+    file["version"] = serde_json::json!(BANNER_DESIGN_VERSION + 1);
+    assert_eq!(
+        parse_banner_text(&file.to_string()).unwrap_err().code,
+        BannerParseErrorCode::Unsupported
+    );
+    file["version"] = serde_json::json!(BANNER_DESIGN_VERSION);
+    file["format"] = serde_json::json!("other-format");
+    assert_eq!(
+        parse_banner_text(&file.to_string()).unwrap_err().code,
+        BannerParseErrorCode::Unsupported
+    );
+    file["format"] = serde_json::json!(BANNER_DESIGN_FORMAT);
+    file["layers"] = serde_json::json!([null]);
+    assert_eq!(
+        parse_banner_text(&file.to_string()).unwrap_err().code,
+        BannerParseErrorCode::InvalidData
+    );
+    let padded = " ".repeat(MAX_IMPORT_BYTES) + &to_design_json(&sample());
+    assert_eq!(
+        parse_banner_text(&padded).unwrap_err().code,
+        BannerParseErrorCode::TooLarge
+    );
+}
+
+#[test]
+fn give_arguments_keep_signed_damage_and_reject_trailing_input() {
+    let classic = "/give @p minecraft:banner 1 ";
+    for value in [
+        "-1",
+        "-9223372036854775808",
+        "9223372036854775808",
+        "1.2",
+        "1 extra",
+        "x3",
+    ] {
+        assert!(
+            parse_banner_text(&format!("{classic}{value}")).is_err(),
+            "{value}"
+        );
+    }
+    assert_eq!(
+        parse_banner_text(&format!("{classic}1"))
+            .unwrap()
+            .base_color,
+        DyeColor::Red
+    );
+    let command = r#"/give @a[name="旗手"] minecraft:red_banner[minecraft:banner_patterns=[]]"#;
+    assert_eq!(
+        parse_banner_text(&format!("{command} 2"))
+            .unwrap()
+            .base_color,
+        DyeColor::Red
+    );
+    for tail in ["0", "2 extra", "-2", "1 2", "4294967296", "其他"] {
+        assert!(
+            parse_banner_text(&format!("{command} {tail}")).is_err(),
+            "{tail}"
+        );
+    }
+    let nested = "[".repeat(65) + &"]".repeat(65);
+    assert!(parse_banner_text(&format!("/give @a{nested} minecraft:red_banner")).is_err());
+}
+
+#[test]
+fn nbt_dyes_accept_only_complete_in_range_indices() {
+    let parse = |value: &str| {
+        parse_banner_text(&format!("{{BlockEntityTag:{{Base:{value},Patterns:[]}}}}"))
+    };
+    for value in ["14", "14b", "14.0d"] {
+        assert_eq!(parse(value).unwrap().base_color, DyeColor::Red);
+    }
+    for value in ["14.5d", "0.0000000001", "NaN", "1e200d", "16b", "-1"] {
+        assert_eq!(
+            parse(value).unwrap_err().code,
+            BannerParseErrorCode::InvalidColor,
+            "{value}"
+        );
+    }
+}

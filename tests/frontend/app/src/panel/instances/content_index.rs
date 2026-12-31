@@ -30,6 +30,7 @@ fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> 
     loaded.paths = None;
     crate::Startup {
         palette: axlauncher_ui::Palette::Dark,
+        mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), None),
         loaded,
         settings: None,
@@ -44,6 +45,7 @@ fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> 
 fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
     use crate::panel::shell::Page;
     use axlauncher_core::desktop::events::DesktopLifecycle;
+    use axlauncher_mode::MotionPreference::{Reduced, Standard};
     use axlauncher_ui::{Palette, WindowOptions, kit, point, px};
     use gpui::TestAppContext;
 
@@ -61,6 +63,7 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
     })
     .unwrap();
     let mut window = gpui::VisualTestContext::from_window(handle, &app);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     let (panel, origin) = app.read(|cx| (view.read(cx).content_index.clone(), view.read(cx).page));
     let offset = point(px(0.), px(-480.));
     app.update(|cx| {
@@ -70,7 +73,11 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
         })
     });
     for escape in [false, true] {
-        app.update(|cx| cx.set_reduce_motion(!escape));
+        let preference = if escape { Standard } else { Reduced };
+        app.update(|cx| {
+            axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
+            axlauncher_ui::mode::set_motion_preference(cx, preference);
+        });
         panel.update(&mut window, |_, cx| {
             let project = ProjectRef::new(Platform::Modrinth, "example");
             cx.emit(OpenContentProject(project));

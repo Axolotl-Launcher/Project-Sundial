@@ -42,6 +42,14 @@ pub enum Tone {
     Primary,
 }
 
+const LABEL_GAP: crate::Pixels = px(7.);
+const LEADING_ICON: crate::Pixels = px(15.);
+const BUTTON_INSET: crate::Pixels = px(12.);
+
+pub fn icon_label_inset() -> crate::Pixels {
+    BUTTON_INSET * 2. + LABEL_GAP + LEADING_ICON + px(2.)
+}
+
 pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
     let theme = cx.theme();
     let raised = |button: Button, fill: Hsla| {
@@ -66,9 +74,9 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
     button
         .h(px(36.))
         .rounded(px(10.))
-        .px_3()
-        .content_gap(px(7.))
-        .icon_size(px(15.))
+        .px(BUTTON_INSET)
+        .content_gap(LABEL_GAP)
+        .icon_size(LEADING_ICON)
 }
 
 pub fn icon_button(

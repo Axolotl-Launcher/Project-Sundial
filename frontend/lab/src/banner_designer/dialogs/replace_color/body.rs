@@ -22,7 +22,6 @@ impl BannerDesigner {
         view: WeakEntity<Self>,
         cx: &App,
     ) -> Div {
-        let surfaces = SurfaceLevels::current(cx);
         let mut body = v_flex()
             .gap_4()
             .child(
@@ -51,7 +50,6 @@ impl BannerDesigner {
                     )
                     .child(BannerDesigner::usage_rows_view(
                         this,
-                        design,
                         &usage,
                         view.clone(),
                         cx,
@@ -65,7 +63,6 @@ impl BannerDesigner {
                 this, design, view, cx,
             ));
         }
-        let _ = surfaces;
         body
     }
 }
@@ -140,7 +137,6 @@ impl BannerDesigner {
 impl BannerDesigner {
     fn usage_rows_view(
         this: &Self,
-        design: &BannerDesign,
         usage: &[BannerColorUsage],
         view: WeakEntity<Self>,
         cx: &App,
@@ -160,13 +156,7 @@ impl BannerDesigner {
         }
         let mut list = v_flex().gap(px(6.));
         for row in usage {
-            list = list.child(BannerDesigner::usage_row(
-                this,
-                design,
-                *row,
-                view.clone(),
-                cx,
-            ));
+            list = list.child(BannerDesigner::usage_row(this, *row, view.clone(), cx));
         }
         list
     }
@@ -217,14 +207,12 @@ impl BannerDesigner {
 impl BannerDesigner {
     fn usage_row(
         this: &Self,
-        design: &BannerDesign,
         row: BannerColorUsage,
         view: WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
         let selected = this.replace_selected.contains(&row.color);
-        let _ = design;
         h_flex()
             .id(("banner-replace-color", row.color as usize))
             .items_center()

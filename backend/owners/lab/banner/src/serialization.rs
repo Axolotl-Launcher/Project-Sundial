@@ -237,10 +237,10 @@ pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
     if trimmed.is_empty() {
         return Err(BannerParseError::bare(BannerParseErrorCode::Empty));
     }
-    if trimmed.len() > MAX_IMPORT_BYTES {
+    if text.len() > MAX_IMPORT_BYTES {
         return Err(BannerParseError::new(
             BannerParseErrorCode::TooLarge,
-            trimmed.len().to_string(),
+            text.len().to_string(),
         ));
     }
     if is_give_command(trimmed) {
@@ -253,7 +253,7 @@ pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
         if let Ok(serde_json::Value::Object(value)) = serde_json::from_str(trimmed)
             && is_design_file(&value)
         {
-            return from_design_file(&value);
+            return from_design_file(value);
         }
         return snbt::from_snbt(trimmed, Color::White, false);
     }
@@ -280,8 +280,23 @@ fn is_design_file(value: &serde_json::Map<String, serde_json::Value>) -> bool {
 }
 
 fn from_design_file(
-    value: &serde_json::Map<String, serde_json::Value>,
+    value: serde_json::Map<String, serde_json::Value>,
 ) -> Result<BannerDesign, BannerParseError> {
+    if value
+        .get("format")
+        .is_some_and(|format| format.as_str() != Some(BANNER_DESIGN_FORMAT))
+        || value
+            .get("version")
+            .is_some_and(|version| version.as_u64() != Some(u64::from(BANNER_DESIGN_VERSION)))
+    {
+        return Err(BannerParseError::bare(BannerParseErrorCode::Unsupported));
+    }
+    if value.contains_key("format") {
+        let mut design = BannerDesign::deserialize(serde_json::Value::Object(value))
+            .map_err(|_| BannerParseError::bare(BannerParseErrorCode::InvalidData))?;
+        design.clamp_layers();
+        return Ok(design);
+    }
     let raw_layers = value
         .get("layers")
         .or_else(|| value.get("patterns"))

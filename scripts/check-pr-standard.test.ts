@@ -14,7 +14,7 @@ import {
 } from "./check-pr-standard.ts";
 
 const HEADINGS = ["Lifecycle", "Observability"];
-const CHECKLIST_COUNT = 19;
+const CHECKLIST_COUNT = 24;
 const TWO = 2;
 const FOUR = 4;
 const SHA_LENGTH = 40;

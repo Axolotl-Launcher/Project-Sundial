@@ -55,6 +55,17 @@ fn a_commit_leaves_the_destination_and_nothing_else() {
 }
 
 #[test]
+fn destination_directory_handles_bare_names_and_explicit_parents() {
+    let file = Path::new("design.json");
+    let folder = Path::new("exports");
+    assert_eq!(AtomicFile::destination_directory(file), Path::new("."));
+    assert_eq!(
+        AtomicFile::destination_directory(&folder.join(file)),
+        folder
+    );
+}
+
+#[test]
 fn the_staging_file_lives_beside_the_destination() {
     let directory = tempdir();
     let destination = directory.path().join("settings.json");

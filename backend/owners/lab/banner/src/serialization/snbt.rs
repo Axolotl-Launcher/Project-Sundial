@@ -9,7 +9,7 @@ use crate::colors::{DyeColor, DyeColor as Color};
 use axlauncher_attributes::compat;
 use std::collections::BTreeMap;
 
-const MAX_DEPTH: usize = 64;
+pub(super) const MAX_DEPTH: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Tag {
@@ -44,18 +44,20 @@ impl Tag {
     }
 
     fn as_nbt_index(&self) -> Option<i64> {
-        match self {
-            Self::Number(value) if value.is_finite() && value.fract() == 0. && *value >= 0. => {
-                Some(*value as i64)
-            }
-            _ => None,
-        }
+        let Self::Number(value) = self else {
+            return None;
+        };
+        DyeColor::ALL
+            .into_iter()
+            .map(DyeColor::nbt_index)
+            .find(|index| value.total_cmp(&f64::from(*index)).is_eq())
+            .map(i64::from)
     }
 
     fn text(&self) -> Option<String> {
         match self {
             Self::String(value) => Some(value.clone()),
-            Self::Number(value) => Some(format_number(*value)),
+            Self::Number(value) => Some(value.to_string()),
             _ => None,
         }
     }
@@ -63,19 +65,11 @@ impl Tag {
     fn describe(&self) -> String {
         match self {
             Self::String(value) => value.clone(),
-            Self::Number(value) => format_number(*value),
+            Self::Number(value) => value.to_string(),
             Self::Bool(value) => value.to_string(),
             Self::Compound(_) => "[compound]".into(),
             Self::List(_) => "[list]".into(),
         }
-    }
-}
-
-fn format_number(value: f64) -> String {
-    if value.fract() == 0. && value.abs() < 1e15 {
-        format!("{}", value as i64)
-    } else {
-        format!("{value}")
     }
 }
 
@@ -104,10 +98,8 @@ pub(super) fn unescape(ch: char) -> char {
 }
 
 fn token_tag(token: &str) -> Tag {
-    match token {
-        "true" => return Tag::Bool(true),
-        "false" => return Tag::Bool(false),
-        _ => {}
+    if let Ok(flag) = token.parse::<bool>() {
+        return Tag::Bool(flag);
     }
     parse_number(token).map_or_else(|| Tag::String(token.to_owned()), Tag::Number)
 }

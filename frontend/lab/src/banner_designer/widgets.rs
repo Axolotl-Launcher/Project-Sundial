@@ -53,7 +53,6 @@ pub(super) fn framed_preview(
         .rounded(px(2.))
         .border_1()
         .border_color(surfaces.border)
-        .overflow_hidden()
         .child(banner_preview(images, design, scale, cx))
 }
 

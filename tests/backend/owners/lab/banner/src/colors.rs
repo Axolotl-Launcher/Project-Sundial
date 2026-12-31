@@ -27,4 +27,6 @@ fn dye_damage_reverses_the_modern_index_for_classic_banners() {
     assert_eq!(DyeColor::from_dye_damage(15), Some(DyeColor::White));
     assert_eq!(DyeColor::from_dye_damage(16), None);
     assert_eq!(DyeColor::from_dye_damage(-1), None);
+    assert_eq!(DyeColor::from_dye_damage(i64::MIN), None);
+    assert_eq!(DyeColor::from_dye_damage(i64::MAX), None);
 }

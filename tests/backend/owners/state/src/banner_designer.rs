@@ -89,3 +89,40 @@ fn export_preference_and_layers_are_normalized_and_schema_is_checked() {
         Err(BannerDesignerError::RefusedSchema { found: 9, .. })
     ));
 }
+
+#[test]
+fn lab_document_limit_is_checked_on_read_and_before_replacement() {
+    let root = TempRoot::new();
+    let data = DataDir::isolated(root.path()).unwrap();
+    update(&data, |state| state.clear_recent()).unwrap();
+    let path = data.document(Document::BannerDesigner);
+    let original = std::fs::read(&path).unwrap();
+    let limit = 16 * 1024 * 1024;
+    let result = update(&data, |state| {
+        state.record_recent("A".repeat(limit), 1, design(DyeColor::Red));
+    });
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    let mut padded = original;
+    padded.resize(limit + 1, b' ');
+    std::fs::write(&path, &padded).unwrap();
+    assert!(matches!(load(&data), Err(BannerDesignerError::Read { .. })));
+    assert!(update(&data, BannerDesignerState::clear_recent).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), padded);
+}
+
+#[cfg(unix)]
+#[test]
+fn lab_document_rejects_a_symlink_to_another_valid_document() {
+    let root = TempRoot::new();
+    let data = DataDir::isolated(root.path()).unwrap();
+    update(&data, |state| state.clear_recent()).unwrap();
+    let path = data.document(Document::BannerDesigner);
+    let target = path.with_extension("original");
+    std::fs::rename(&path, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    assert!(matches!(load(&data), Err(BannerDesignerError::Read { .. })));
+    assert!(update(&data, BannerDesignerState::clear_recent).is_err());
+    assert!(path.is_symlink());
+    assert!(target.is_file());
+}

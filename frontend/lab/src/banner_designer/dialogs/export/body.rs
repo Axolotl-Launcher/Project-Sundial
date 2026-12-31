@@ -13,7 +13,7 @@ use axlauncher_core::desktop::banner_designer::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, DesignIcon, Disableable, Div, Entity, Icon, QuietTabs,
-    ScrollableElement, SurfaceLevels, WeakEntity, div, h_flex, px, square_icon_button, v_flex,
+    SurfaceLevels, WeakEntity, div, h_flex, px, square_icon_button, v_flex,
 };
 
 impl BannerDesigner {
@@ -184,13 +184,15 @@ impl BannerDesigner {
                 .into_any_element()
         } else {
             div()
-                .id("banner-export-code")
-                .max_h(px(224.))
-                .overflow_y_scrollbar()
-                .font_family(cx.theme().mono_font_family.clone())
-                .text_xs()
-                .line_height(px(18.))
-                .child(code.to_owned())
+                .h(px(126.))
+                .child(axlauncher_ui::page_scroll(
+                    "banner-export-code",
+                    div()
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .text_xs()
+                        .line_height(px(18.))
+                        .child(code.to_owned()),
+                ))
                 .into_any_element()
         };
         div()

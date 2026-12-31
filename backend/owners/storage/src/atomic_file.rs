@@ -10,11 +10,17 @@ pub(crate) mod partial;
 pub struct AtomicFile(tempfile::NamedTempFile);
 
 impl AtomicFile {
-    pub fn new(destination: &Path) -> io::Result<Self> {
-        let parent = destination
+    // no-trace: Resolves the staging directory without accessing the filesystem.
+    pub fn destination_directory(destination: &Path) -> &Path {
+        destination
             .parent()
-            .filter(|path| !path.as_os_str().is_empty());
-        let parent = parent.unwrap_or_else(|| Path::new("."));
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    }
+
+    // no-trace: The enclosing write operation reports staging failures and owns the span.
+    pub fn new(destination: &Path) -> io::Result<Self> {
+        let parent = Self::destination_directory(destination);
         fs::create_dir_all(parent)?;
         tempfile::NamedTempFile::new_in(parent).map(Self)
     }

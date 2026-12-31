@@ -32,7 +32,7 @@ fn account_sections_clip_returning_content_at_the_model_column() -> gpui::Result
     let armor = window.debug_bounds("studio.trims").unwrap();
     click_point(&mut window, armor.center());
     window.update(|w, cx| w.draw(cx).clear(cx));
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let library = window.debug_bounds("studio.library").unwrap();
     click_point(&mut window, library.center());
     window.update(|w, cx| w.draw(cx).clear(cx));
@@ -69,6 +69,7 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
     for width in [720., 899., 900., 1440.] {
         assert_page_layout(&mut window, &view, width);
     }
@@ -306,7 +307,7 @@ pub(super) fn assert_settings_motion(app: &TestAppContext, window: &mut VisualTe
     };
     let rest = frame(window, 0);
     let heading = window.debug_bounds("settings-heading").unwrap();
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     for (name, direction) in [("settings.network", 1.), ("settings.general", -1.)] {
         let link = element_bounds(window, name);
         click_point(window, link.center());
@@ -329,7 +330,9 @@ pub(super) fn assert_settings_motion(app: &TestAppContext, window: &mut VisualTe
     assert_eq!(element_bounds(window, "settings.game").top(), midway);
     frame(window, 650);
     assert_eq!(element_bounds(window, "settings.game").top(), expanded);
-    app.update(|cx| cx.set_reduce_motion(true));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+    });
 }
 
 pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Entity<RootView>) {

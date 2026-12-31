@@ -50,7 +50,7 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
     assert_guest_form(&mut window);
     let bounds = window.debug_bounds("rooms-page").unwrap();
-    assert!(bounds.left() > px(0.) && bounds.right() <= px(720.));
+    assert_eq!((bounds.left(), bounds.right()), (px(0.), px(720.)));
     let code = Invite::sakura_code("a.natfrp.io:25566#sample");
     let panel = app.read(|cx| view.read(cx).rooms.clone());
     panel.update_in(&mut window, |v, w, cx| {
@@ -193,7 +193,10 @@ fn node_disclosure_reverses_in_place_without_moving_host_actions() -> gpui::Resu
     let expanded = frame(&mut window, 0);
     click(&mut window, "room-advanced");
     let collapsed = frame(&mut window, 0);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Standard);
+    });
     click(&mut window, "room-advanced");
     let middle = frame(&mut window, 65);
     assert!(collapsed < middle && middle < expanded);

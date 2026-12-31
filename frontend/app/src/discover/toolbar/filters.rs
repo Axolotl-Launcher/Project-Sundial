@@ -4,8 +4,8 @@ use axlauncher_core::desktop::settings::{DownloadOptions, SettingsSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    Entity, FontWeight, IntoElement, PageLayout, SurfaceLevels, Window, control_shadow, div,
-    h_flex, px, quiet_view_popover,
+    Entity, FontWeight, IntoElement, PageLayout, Pixels, SharedString, SurfaceLevels, Window,
+    control_shadow, div, h_flex, px, quiet_view_popover,
 };
 
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT};
@@ -156,39 +156,33 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let kind = self.toolbar_kind(cx);
-        let mut remaining = PageLayout::new(window).content_width()
-            - if supports_loaders(kind) {
-                px(420.)
-            } else {
-                px(280.)
-            };
-        let style = window.text_style();
-        let chips = available_tags(kind).map_while(|(index, (slug, key))| {
-            let label = tr(cx, key);
-            let text = window.text_system().shape_line(
-                label.into(),
-                CONTROL_TEXT,
-                &[style.to_run(label.len())],
-                None,
-            );
-            remaining -= text.width + px(32.);
-            (remaining >= px(0.)).then(|| self.tag_chip(index, slug, label, cx))
-        });
-        h_flex()
+        let mut space = FilterSpace {
+            window,
+            remaining: PageLayout::new(window, cx).content_width(),
+        };
+        let mut row = h_flex()
             .id("discover-filters")
             .w_full()
             .flex_shrink_0()
             .flex_wrap()
             .gap_2()
-            .child(self.version_filter(cx))
-            .when(supports_loaders(kind), |row| {
-                row.child(self.loader_filter(cx))
-            })
-            .when(available_tags(kind).next().is_some(), |row| {
-                row.child(div().mx_1().w_px().h_5().bg(cx.theme().border))
-                    .children(chips)
-                    .child(self.tag_menu(kind, cx))
-            })
+            .child(self.version_filter(&mut space, cx));
+        if supports_loaders(kind) {
+            row = row.child(self.loader_filter(&mut space, cx));
+        }
+        if available_tags(kind).next().is_none() {
+            return row.into_any_element();
+        }
+        let menu = self.tag_menu(kind, &mut space, cx);
+        space.remaining -= DIVIDER_WIDTH;
+        let chips = available_tags(kind).map_while(|(index, (slug, key))| {
+            let label = tr(cx, key);
+            space.reserve(label.into(), TAG_EXTRA);
+            (space.remaining >= px(0.)).then(|| self.tag_chip(index, slug, label, cx))
+        });
+        row.child(div().mx_1().w_px().h_5().bg(cx.theme().border))
+            .children(chips)
+            .child(menu)
             .into_any_element()
     }
 
@@ -208,16 +202,16 @@ impl Discover {
             }))
     }
 
-    fn version_filter(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn version_filter(&self, space: &mut FilterSpace<'_>, cx: &Context<'_, Self>) -> AnyElement {
         let id = "discover-version-filter";
         let version = self.filters.versions.read(cx).selected.as_deref();
         if let Some((_, target)) = self.search_target() {
-            return trigger(id, DesignIcon::Box, target.minecraft(), true, cx)
+            return trigger(id, DesignIcon::Box, target.minecraft(), true, space, cx)
                 .disabled(true)
                 .into_any_element();
         }
         let label = version.unwrap_or_else(|| tr(cx, "library.versions"));
-        let button = trigger(id, DesignIcon::Box, label, version.is_some(), cx);
+        let button = trigger(id, DesignIcon::Box, label, version.is_some(), space, cx);
         let menu = self.filters.versions.clone();
         quiet_view_popover(
             id,
@@ -230,7 +224,7 @@ impl Discover {
         )
     }
 
-    fn loader_filter(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn loader_filter(&self, space: &mut FilterSpace<'_>, cx: &Context<'_, Self>) -> AnyElement {
         let id = "discover-loader-filter";
         let all = tr(cx, "library.loaders");
         if let Some((_, target)) = self.search_target() {
@@ -246,6 +240,7 @@ impl Discover {
                 DesignIcon::Puzzle,
                 current.unwrap_or(all),
                 current.is_some(),
+                space,
                 cx,
             )
             .disabled(true)
@@ -253,7 +248,7 @@ impl Discover {
         }
         let selected = self.filters.loader;
         let label = selected.map_or(all, loader_label);
-        let button = trigger(id, DesignIcon::Puzzle, label, selected.is_some(), cx);
+        let button = trigger(id, DesignIcon::Puzzle, label, selected.is_some(), space, cx);
         ChoiceMenu::popup(
             id,
             button,
@@ -262,21 +257,28 @@ impl Discover {
         )
     }
 
-    fn tag_menu(&self, kind: ProjectKind, cx: &Context<'_, Self>) -> AnyElement {
+    fn tag_menu(
+        &self,
+        kind: ProjectKind,
+        space: &mut FilterSpace<'_>,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let id = "discover-all-tags";
         let count = self.filters.selected_tags(kind).count();
         let label = tr(cx, "discover.filter.tags");
+        let label: SharedString = if count > 0 {
+            format!("{label} · {count}").into()
+        } else {
+            label.into()
+        };
+        space.reserve(label.clone(), MENU_EXTRA);
         let button = pill(id, count > 0, cx)
             .when(count == 0, |button| {
                 button
                     .bg(cx.theme().transparent)
                     .text_color(cx.theme().muted_foreground)
             })
-            .label(if count > 0 {
-                format!("{label} · {count}")
-            } else {
-                label.to_owned()
-            })
+            .label(label)
             .dropdown_caret(true);
         ChoiceMenu::popup(
             id,
@@ -287,7 +289,40 @@ impl Discover {
     }
 }
 
-fn trigger(id: &'static str, icon: DesignIcon, label: &str, selected: bool, cx: &App) -> Button {
+const TAG_EXTRA: Pixels = px(32.);
+const MENU_EXTRA: Pixels = px(56.);
+const TRIGGER_EXTRA: Pixels = px(78.);
+const DIVIDER_WIDTH: Pixels = px(9.);
+const FILTER_LABEL_TEXT: Pixels = px(14.);
+
+struct FilterSpace<'a> {
+    window: &'a Window,
+    remaining: Pixels,
+}
+
+impl FilterSpace<'_> {
+    fn reserve(&mut self, label: SharedString, extra: Pixels) {
+        let mut style = self.window.text_style();
+        style.font_weight = FontWeight::SEMIBOLD;
+        let run = style.to_run(label.len());
+        let line = self
+            .window
+            .text_system()
+            .shape_line(label, FILTER_LABEL_TEXT, &[run], None);
+        self.remaining -= line.width.ceil() + extra;
+    }
+}
+
+fn trigger(
+    id: &'static str,
+    icon: DesignIcon,
+    label: &str,
+    selected: bool,
+    space: &mut FilterSpace<'_>,
+    cx: &App,
+) -> Button {
+    let label: SharedString = label.to_owned().into();
+    space.reserve(label.clone(), TRIGGER_EXTRA);
     pill(id, selected, cx)
         .when(!selected, |button| {
             button.bg(SurfaceLevels::current(cx).card)
@@ -295,7 +330,7 @@ fn trigger(id: &'static str, icon: DesignIcon, label: &str, selected: bool, cx: 
         .shadow(control_shadow(cx))
         .font_weight(FontWeight::SEMIBOLD)
         .icon(icon)
-        .label(label.to_owned())
+        .label(label)
         .dropdown_caret(true)
 }
 
@@ -308,7 +343,7 @@ fn pill(id: &'static str, selected: bool, cx: &App) -> Button {
         .px_3()
         .icon_size(px(14.))
         .content_gap(px(8.))
-        .text_size(CONTROL_TEXT)
+        .text_size(FILTER_LABEL_TEXT)
         .text_color(if selected {
             colors.selected_text
         } else {

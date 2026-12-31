@@ -96,7 +96,7 @@ pub(super) struct Frame {
 
 impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
-        let geometry = Geometry::new(window);
+        let geometry = Geometry::new(window, cx);
         self.advance(window, cx);
         let stops = self.stops(geometry);
         let offset = self.offset();
@@ -203,7 +203,7 @@ impl Scroll {
         }
         let start = self.offset();
         let duration = if snap { SNAP } else { SCROLL };
-        if cx.reduce_motion() || (target - start).abs() < px(1.) {
+        if axlauncher_ui::mode::reduced_motion(cx) || (target - start).abs() < px(1.) {
             self.glide = None;
             self.handle.set_offset(point(px(0.), -target));
         } else {
@@ -223,7 +223,7 @@ impl Scroll {
             return;
         };
         let offset = motion.at(cx.background_executor().now());
-        if offset == motion.target || cx.reduce_motion() {
+        if offset == motion.target || axlauncher_ui::mode::reduced_motion(cx) {
             self.glide = None;
             self.handle.set_offset(point(px(0.), -motion.target));
         } else {

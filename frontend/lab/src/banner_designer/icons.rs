@@ -84,7 +84,10 @@ impl BannerDesigner {
         self.items_loading = None;
         match loaded {
             Ok(icons) => self.items.write(cx, icons),
-            Err(error) => tracing::warn!(%error, "Could not load shared Minecraft item icons"),
+            Err(_) => tracing::warn!(
+                error_kind = "resources",
+                "Could not load shared Minecraft item icons"
+            ),
         }
         cx.notify();
     }

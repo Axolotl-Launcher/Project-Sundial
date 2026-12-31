@@ -80,7 +80,6 @@ impl BannerDesigner {
         let mut rows = v_flex()
             .w_full()
             .rounded_lg()
-            .overflow_hidden()
             .border_1()
             .border_color(surfaces.border)
             .bg(surfaces.card);

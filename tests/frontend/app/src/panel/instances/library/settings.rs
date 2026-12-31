@@ -382,7 +382,7 @@ fn instance_memory_slider_updates_only_the_open_instance() {
         MaximumHeap::new(MaximumHeap::MINIMUM_MIB)
     );
     click(&mut window, "instance-settings-close");
-    click(&mut window, "instance-content-back");
+    click(&mut window, "navigate-back");
     click(&mut window, "tile-cover:Beta");
     click(&mut window, "instance-detail-settings");
     wait_for(&mut window, "save-memory");

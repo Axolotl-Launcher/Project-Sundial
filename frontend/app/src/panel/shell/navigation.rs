@@ -8,7 +8,7 @@ use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
-    Focusable, IntoElement, PAGE_RADIUS, Render, Window, WindowExt, div, motion, v_flex,
+    Focusable, IntoElement, NavigationLayout, Render, Window, WindowExt, div, motion, v_flex,
 };
 
 pub(super) struct SettingsNavigation {
@@ -171,7 +171,7 @@ impl RootView {
         if self.page == Page::Article && page == Page::Home {
             return self.navigate(page, window, cx);
         }
-        if self.page == page || cx.reduce_motion() {
+        if self.page == page || axlauncher_ui::mode::reduced_motion(cx) {
             self.activate_page(page, motion::PageSlide::Still, window, cx);
             return;
         }
@@ -264,7 +264,7 @@ impl RootView {
             }
             _ => (Up, false),
         };
-        if wait_for_exit && !cx.reduce_motion() {
+        if wait_for_exit && !axlauncher_ui::mode::reduced_motion(cx) {
             self.navigation.pending = Some((page, slide));
             cx.notify();
             return;
@@ -342,6 +342,8 @@ impl RootView {
         let exit = self.navigation.pending.map(|(_, slide)| slide);
         let content = self.render_page_content(window, cx);
         let home = self.page == Page::Home;
+        let layout = NavigationLayout::current(cx);
+        let (left, right) = layout.page_top_corners();
         let slide = self.navigation.entrance;
         let page = slide
             .enter(content, key.clone(), window, cx)
@@ -357,16 +359,18 @@ impl RootView {
             .flex_1()
             .min_w_0()
             .bg(cx.theme().background)
-            .rounded_tl(PAGE_RADIUS)
+            .rounded_tl(left)
+            .rounded_tr(right)
             .overflow_hidden()
             .child(page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx)))
             .child(
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded_tl(PAGE_RADIUS)
                     .border_t_1()
-                    .border_l_1()
+                    .rounded_tl(left)
+                    .rounded_tr(right)
+                    .when(!layout.is_top(), |edge| edge.border_l_1())
                     .border_color(cx.theme().sidebar_border),
             )
             .children(exit.map(|_| div().absolute().inset_0().occlude()))

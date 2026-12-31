@@ -59,7 +59,7 @@ impl EnvironmentFeedback {
         self.notice = None;
     }
 
-    pub(super) fn render(&self, cx: &App) -> impl Iterator<Item = Label> + use<> {
+    pub(in crate::panel) fn render(&self, cx: &App) -> impl Iterator<Item = Label> + use<> {
         [
             self.notice
                 .clone()
