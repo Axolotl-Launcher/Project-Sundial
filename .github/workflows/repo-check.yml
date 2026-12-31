@@ -128,6 +128,8 @@ jobs:
         id: versions
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm version:check
+      - name: Check submodule licences
+        run: pnpm submodules:check
 
       - name: Lint scripts
         id: lint

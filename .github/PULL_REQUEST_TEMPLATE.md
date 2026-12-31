@@ -85,6 +85,7 @@ with a reason for any item that does not apply.
 - [ ] Confirmed every item in the Yoda conditions checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Language and runtime pitfalls checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Database and operating-system pitfalls checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Submodule and vendored licences checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] The change stays inside existing crate ownership, or the boundary change was agreed and `.agents/docs/crates.md` is updated
 - [ ] User-visible behaviour changes update `.github/docs/feature-inventory.md`
 - [ ] New `#[compat]` branches state `reason` and `remove_when`
