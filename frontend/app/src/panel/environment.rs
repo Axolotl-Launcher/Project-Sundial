@@ -31,7 +31,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let read_only = self.appearance_readonly();
-        let themes = appearance_choices(
+        let themes = Self::appearance_choices(
             self.theme,
             [
                 (ThemeChoice::Dark, "settings.theme.dark"),
@@ -105,53 +105,50 @@ impl RootView {
         library::settings_group_with_actions(
             tr(cx, "settings.motion.label"),
             DesignIcon::Activity,
-            Some(motion_tabs(self.motion_preference, read_only, cx)),
+            Some(self.motion_tabs(read_only, cx)),
             cx,
         )
         .when_some(notice, |group, notice| group.child(notice))
     }
-}
 
-fn appearance_choices<T: Copy + Eq + 'static>(
-    selected: T,
-    choices: [(T, &'static str, library::AppearancePreview); 2],
-    read_only: bool,
-    on_select: impl Fn(&mut RootView, T, &mut Window, &mut Context<'_, RootView>) + Copy + 'static,
-    cx: &Context<'_, RootView>,
-) -> Div {
-    h_flex()
-        .w_full()
-        .gap_3()
-        .children(choices.map(|(choice, key, preview)| {
-            library::appearance_choice(key, tr(cx, key), preview, selected == choice, cx)
-                .disabled(read_only)
-                .debug_selector(move || key.into())
-                .on_click(
-                    cx.listener(move |view, _, window, cx| on_select(view, choice, window, cx)),
-                )
-        }))
-}
-
-fn motion_tabs(
-    selected: MotionPreference,
-    read_only: bool,
-    cx: &Context<'_, RootView>,
-) -> QuietTabs {
-    let options = [
-        (MotionPreference::System, "settings.motion.system"),
-        (MotionPreference::Reduced, "settings.motion.reduced"),
-        (MotionPreference::Standard, "settings.motion.standard"),
-    ];
-    let mut tabs = QuietTabs::segmented("settings-motion");
-    for (index, (preference, key)) in options.into_iter().enumerate() {
-        tabs = tabs.tab(None, tr(cx, key));
-        if selected == preference {
-            tabs = tabs.selected_index(index);
-        }
+    fn appearance_choices<T: Copy + Eq + 'static>(
+        selected: T,
+        choices: [(T, &'static str, library::AppearancePreview); 2],
+        read_only: bool,
+        on_select: impl Fn(&mut Self, T, &mut Window, &mut Context<'_, Self>) + Copy + 'static,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        h_flex()
+            .w_full()
+            .gap_3()
+            .children(choices.map(|(choice, key, preview)| {
+                library::appearance_choice(key, tr(cx, key), preview, selected == choice, cx)
+                    .disabled(read_only)
+                    .debug_selector(move || key.into())
+                    .on_click(
+                        cx.listener(move |view, _, window, cx| on_select(view, choice, window, cx)),
+                    )
+            }))
     }
-    tabs.when(!read_only, |tabs| {
+
+    fn motion_tabs(&self, read_only: bool, cx: &Context<'_, Self>) -> QuietTabs {
+        let options = [
+            (MotionPreference::System, "settings.motion.system"),
+            (MotionPreference::Reduced, "settings.motion.reduced"),
+            (MotionPreference::Standard, "settings.motion.standard"),
+        ];
+        let mut tabs = QuietTabs::segmented("settings-motion");
+        for (index, (preference, key)) in options.into_iter().enumerate() {
+            let active = self.motion_preference == preference;
+            tabs = tabs
+                .tab(None, tr(cx, key))
+                .when(active, |tabs| tabs.selected_index(index));
+        }
+        if read_only {
+            return tabs;
+        }
         tabs.on_change(cx.listener(move |view, index: &usize, window, cx| {
             view.autosave(options[*index].0, |s| &mut s.motion, window, cx);
         }))
-    })
+    }
 }

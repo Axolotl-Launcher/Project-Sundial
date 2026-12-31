@@ -54,7 +54,7 @@ impl RootView {
     }
 
     fn navigation_choices(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
-        super::appearance_choices(
+        Self::appearance_choices(
             self.navigation_preferences.position,
             [
                 (
