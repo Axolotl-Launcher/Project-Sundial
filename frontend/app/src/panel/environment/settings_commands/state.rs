@@ -73,6 +73,7 @@ impl RootView {
             self.reload_sources(window, cx);
         } else {
             self.settings = Some(saved.clone());
+            cx.notify();
         }
         self.sync_appearance(window, cx);
     }
