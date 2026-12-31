@@ -708,6 +708,7 @@
   "instances.create.status.failed": "Versions unavailable",
   "instances.create.status.loading": "Loading versions…",
   "instances.create.submit": "Create",
+  "instances.create.started": "{name} is being created — follow the progress in the top downloads area",
   "instances.empty": "No profiles found.",
   "instances.launch": "Launch",
   "instances.memory.inherit": "Use global",

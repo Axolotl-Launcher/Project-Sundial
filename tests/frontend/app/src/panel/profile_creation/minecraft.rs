@@ -8,7 +8,7 @@ use axlauncher_core::desktop::{
     events::DesktopLifecycle, installation::CompanionMod, settings::SettingsSnapshot,
 };
 use axlauncher_ui::{
-    AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString,
+    AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString, WindowExt,
     WindowOptions, accessibility_snapshots, kit, px, size,
 };
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -278,6 +278,11 @@ fn creating_an_instance_keeps_the_form_ready_for_the_next_name() -> gpui::Result
         click(window, "creation-version-1.20.1");
         click(window, "new-profile-create");
         assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        assert_eq!(
+            window.update(|window, cx| window.notifications(cx).len()),
+            1,
+            "the started creation is announced"
+        );
         app.read(|cx| {
             let form = form.read(cx);
             assert_eq!(form.name.read(cx).value().as_ref(), "1.20.1 2");
@@ -288,5 +293,9 @@ fn creating_an_instance_keeps_the_form_ready_for_the_next_name() -> gpui::Result
         });
         click(window, "new-profile-create");
         assert_eq!(receive.try_recv().unwrap(), "1.20.1 2");
+        assert_eq!(
+            window.update(|window, cx| window.notifications(cx).len()),
+            2
+        );
     })
 }

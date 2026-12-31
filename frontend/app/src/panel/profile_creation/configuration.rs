@@ -5,7 +5,7 @@ use super::{
     BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested, choices::loader_options,
     nonempty, versions::meadow, view::field,
 };
-use crate::i18n::{language, tr};
+use crate::i18n::{interpolate, language, tr};
 use axlauncher_core::desktop::{
     data::GameSelection,
     installation::CreationArtwork,
@@ -15,10 +15,10 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
-    FontWeight, Icon, Image, ImageFormat, IntoElement, Label, LoaderMark, ObjectFit, Pixels,
-    SelectItem, SharedString, Sizable, Window, div, h_flex, img,
+    FontWeight, Icon, Image, ImageFormat, IntoElement, Label, LoaderMark, NotificationType,
+    ObjectFit, Pixels, SelectItem, SharedString, Sizable, Window, WindowExt, div, h_flex, img,
     library::{self, Tone},
-    loader_mark, px, text_input, v_flex,
+    loader_mark, px, quiet_toast, text_input, v_flex,
 };
 use std::sync::{Arc, LazyLock};
 
@@ -191,6 +191,14 @@ impl ProfileCreation {
             artwork: self.creation_artwork(cx),
             companions: self.companions(cx),
         });
+        window.push_notification(
+            quiet_toast(
+                NotificationType::Info,
+                interpolate(tr(cx, "instances.create.started"), &[("name", &name)]),
+                cx,
+            ),
+            cx,
+        );
         self.created_names.push(name);
         self.name_edited = false;
         self.refresh_auto_name(window, cx);

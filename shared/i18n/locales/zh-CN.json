@@ -708,6 +708,7 @@
   "instances.create.status.failed": "无法获取版本",
   "instances.create.status.loading": "正在加载版本…",
   "instances.create.submit": "创建",
+  "instances.create.started": "已开始创建 {name}，可在顶部下载区查看进度",
   "instances.empty": "未找到实例配置。",
   "instances.launch": "启动",
   "instances.memory.inherit": "跟随全局",
