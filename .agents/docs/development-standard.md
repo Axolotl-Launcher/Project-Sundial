@@ -437,16 +437,16 @@ and boundary assignments.
 
 ## Performance and motion modes checklist
 
-Axolotl-2.0 runs in a performance mode and a balanced mode. Development
-currently defaults to the performance mode, and the balanced mode is still
-being built, so every mode-dependent feature keeps its mode-aware API branch
-and integration seam instead of hard-coding the performance-only path. The
+Axolotl-2.0 runs in a performance mode and a balanced mode. The launcher
+currently defaults to the balanced mode, while the performance mode remains
+available through the shared mode source, so every mode-dependent feature keeps
+its mode-aware API branch and integration seam instead of hard-coding the performance-only path. The
 motion preference is an explicit reduced or standard choice that follows the
 system setting by default; the reduced mode uses the existing reduced-motion
 paths, the standard mode keeps the full transitions and stronger feedback, and
 selecting the performance mode forces the reduced motion behavior.
 - [ ] Read the current mode from one shared mode source through a typed mode-aware API that tells a feature what the mode allows; no feature compares the mode enum directly or keeps its own copy of the mode state.
-- [ ] Keep the balanced mode integration seam: a mode-dependent behavior registers its mode-aware branch, capability query, or setting for effects, polling, caching, prefetching, decoding, sampling, background work, and UI simplification, even while the performance mode is the development default; no feature hard-codes performance-only behavior with no branch for the balanced mode.
+- [ ] Keep the balanced mode integration seam: a mode-dependent behavior registers its mode-aware branch, capability query, or setting for effects, polling, caching, prefetching, decoding, sampling, background work, and UI simplification, even while the balanced mode is the startup default; no feature hard-codes performance-only behavior with no branch for the balanced mode.
 - [ ] State the user-visible experience difference of every mode-dependent change in the PR description: what the performance mode simplifies, delays, or omits and what the balanced mode restores, together with the affected settings or capability descriptions.
 - [ ] Apply a mode switch at runtime without a restart where the owning feature can support it; switching to the performance mode takes effect immediately and switching back restores the balanced experience without stale state, leaked tasks, or duplicated subscriptions.
 - [ ] Expose the motion preference as an explicit user setting with reduced and standard choices that follows the system setting by default, read through one shared accessor instead of per-widget system checks; the reduced mode uses the existing reduced-motion paths and the standard mode keeps the full standard motion transitions and feedback.

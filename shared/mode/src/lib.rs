@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
-    #[default]
     Performance,
+    #[default]
     Balanced,
 }
 
@@ -157,7 +157,7 @@ pub struct ModeSource {
 
 impl Default for ModeSource {
     fn default() -> Self {
-        Self::new(Mode::Performance)
+        Self::new(Mode::default())
     }
 }
 

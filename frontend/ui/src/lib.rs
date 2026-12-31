@@ -53,6 +53,10 @@ pub mod workflow;
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
+#[cfg(all(test, feature = "test-support"))]
+#[path = "../../../tests/frontend/ui/src/listener_boundary.rs"]
+mod listener_boundary_tests;
+
 pub use asset_source::{
     CatalogMark, DesignIcon, LauncherAssets, LoaderMark, RoomMark, loader_mark,
 };
