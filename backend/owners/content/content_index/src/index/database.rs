@@ -80,34 +80,42 @@ impl Database {
             std::fs::create_dir_all(parent)?;
         }
         let connection = match self.open_initialized() {
-            Err(error) if corrupt(&error) => {
-                remove_database_files(&self.path)?;
-                self.open_initialized()
-            }
-            result => result,
-        }
-        .map_err(IndexError::Unavailable)?;
+            Ok(Some(connection)) => Ok(connection),
+            Ok(None) => self.rebuild(),
+            Err(error) if corrupt(&error) => self.rebuild(),
+            Err(error) => Err(IndexError::Unavailable(error)),
+        }?;
         self.initialization.verified.store(true, Ordering::Release);
         Ok(connection)
     }
 
-    fn open_initialized(&self) -> rusqlite::Result<Connection> {
+    fn rebuild(&self) -> Result<Connection, IndexError> {
+        remove_database_files(&self.path)?;
+        match self.open_initialized() {
+            Ok(Some(connection)) => Ok(connection),
+            Ok(None) => Err(IndexError::Unavailable(rusqlite::Error::InvalidQuery)),
+            Err(error) => Err(IndexError::Unavailable(error)),
+        }
+    }
+
+    fn open_initialized(&self) -> rusqlite::Result<Option<Connection>> {
         let connection = Connection::open(&self.path)?;
         connection.busy_timeout(BUSY_TIMEOUT)?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
-        let connection = schema::ensure(connection)?;
+        let connection = match schema::prepare(connection)? {
+            schema::Prepared::Ready(connection) => connection,
+            schema::Prepared::Rebuild => return Ok(None),
+        };
         connection.pragma_update(None, "synchronous", "NORMAL")?;
-        Ok(connection)
+        Ok(Some(connection))
     }
 }
-
 fn configure(connection: Connection) -> rusqlite::Result<Connection> {
     connection.busy_timeout(BUSY_TIMEOUT)?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(connection)
 }
-
 fn corrupt(error: &rusqlite::Error) -> bool {
     matches!(
         error.sqlite_error_code(),
