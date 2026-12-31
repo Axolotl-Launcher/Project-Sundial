@@ -128,6 +128,12 @@ const REQUIRED_TERMS = [
   "ON CONFLICT",
   "reserved device name",
   "argument vector",
+  "submodule",
+  "REUSE.toml",
+  "SPDX-License-Identifier",
+  "forbid-new-submodules",
+  "pnpm submodules:check",
+  "upstream licence",
 ] as const;
 
 export interface StandardReport {

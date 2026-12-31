@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-44`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-45`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1351,6 +1351,38 @@ and migration checklist, and Security boundary checklist.
 Source: lessons from Windows, macOS, and Linux file-system and process APIs.
 Owning documents: Database and operating-system pitfalls checklist, Security
 boundary checklist, and [filesystem-paths.md](filesystem-paths.md).
+## M. Third-party code and licences
+Third-party source enters this repository as a submodule, a vendored patch, or
+a copied asset. Its copyright and licence belong to the upstream project, and
+CI checks submodules out empty, so a missing licence annotation can stay hidden
+until a local checkout initialises the submodule.
+### P-45 Annotate a new submodule or vendored directory before adding it
+- **Proposal.** When a submodule is added or changed in `.gitmodules`, or a
+  vendored third-party directory is added under `vendor/`, cover its path with
+  a `REUSE.toml` `[[annotations]]` entry that records the upstream
+  `SPDX-FileCopyrightText` and `SPDX-License-Identifier` matching the upstream
+  licence, unless every file already carries its own SPDX header. Add the
+  matching licence text to `LICENSES/` and allow the identifier in `deny.toml`.
+  Allow exactly the submodule path in the `prek.toml` `forbid-new-submodules`
+  exclude pattern. Run `reuse lint` on a checkout with the submodule populated
+  and on one with it empty, and let `pnpm submodules:check` reject any
+  `.gitmodules` path without an annotation, a licence text, or an allowlist
+  entry. Record the upstream licence and the vendoring reason in the PR
+  `## Dependency change` section.
+- **Why.** CI checks submodules out empty, so `reuse lint` passes there while
+  every local checkout that runs `git submodule update --init` fails on
+  hundreds of upstream files with no SPDX header. The failure appears only
+  after the submodule is added and blocks unrelated work.
+- **Benefit.** A new submodule or vendored directory is licence-compliant in
+  every checkout from the change that adds it, and the gap fails a fast check
+  before review.
+- **Recommended decision.** MUST for every new or changed submodule path and
+  vendored third-party directory, enforced by `pnpm submodules:check`, `pnpm
+  reuse`, and review.
+Source: maintainer direction for Axolotl-2.0 after a vendored submodule
+without SPDX headers failed local `reuse lint`.
+Owning documents: Submodule and vendored licences checklist, Dependency change
+checklist, and [development-standard.md](development-standard.md).
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its
