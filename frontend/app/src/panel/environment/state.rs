@@ -2,50 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{ActiveTheme, App, Entity, Input, InputState, Label, SharedString, Window};
-
-use axlauncher_core::desktop::settings::normalize_game_language;
+use axlauncher_ui::{ActiveTheme, App, Label};
 
 use crate::i18n::tr;
-
-pub(in crate::panel) struct GameLanguageField(Entity<InputState>);
-
-impl GameLanguageField {
-    pub(super) fn new(game_language: Entity<InputState>) -> Self {
-        Self(game_language)
-    }
-
-    pub(in crate::panel) fn set_value(&self, value: String, window: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |input, cx| input.set_value(value, window, cx));
-    }
-
-    pub(super) fn sync_saved(
-        &self,
-        previous: &str,
-        saved: &str,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let draft = self.value(cx);
-        if draft.as_ref() != saved
-            && (draft.as_ref() == previous
-                || normalize_game_language(&draft).as_deref() == Some(saved))
-        {
-            self.set_value(saved.to_owned(), window, cx);
-        }
-    }
-
-    pub(super) fn value(&self, cx: &App) -> SharedString {
-        self.0.read(cx).value()
-    }
-
-    pub(super) fn render(&self, read_only: bool, cx: &App) -> Input {
-        axlauncher_ui::text_input(&self.0, read_only, cx)
-            .id("default-game-language")
-            .aria_label(tr(cx, "settings.game-language.accessibility"))
-    }
-}
 
 #[derive(Default)]
 pub(in crate::panel) struct EnvironmentFeedback {

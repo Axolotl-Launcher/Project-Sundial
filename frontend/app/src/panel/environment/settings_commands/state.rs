@@ -55,7 +55,7 @@ impl RootView {
             );
             return;
         }
-        self.sync_appearance(saved, window, cx);
+        self.sync_appearance(saved, cx);
         #[cfg(feature = "dev-tools")]
         if self.settings.as_ref().is_none_or(|snapshot| {
             snapshot.memory() != saved.memory()
@@ -68,16 +68,8 @@ impl RootView {
         self.apply_settings_snapshot(saved, saved.launcher_language(), window, cx);
     }
 
-    fn sync_appearance(
-        &mut self,
-        saved: &SettingsSnapshot,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn sync_appearance(&mut self, saved: &SettingsSnapshot, cx: &mut Context<'_, Self>) {
         let previous = self.settings.as_ref();
-        let language_before = previous.map_or("", |snapshot| snapshot.default_game_language());
-        self.game_language
-            .sync_saved(language_before, saved.default_game_language(), window, cx);
         if previous.is_none_or(|snapshot| self.theme == snapshot.theme())
             && self.theme != saved.theme()
         {
@@ -163,12 +155,6 @@ impl RootView {
         self.environment_feedback.clear();
         self.java
             .update(cx, |panel, cx| panel.reload(self.paths.clone(), cx));
-        let game_language = self
-            .settings
-            .as_ref()
-            .map(|settings| settings.default_game_language().to_owned())
-            .unwrap_or_default();
-        self.game_language.set_value(game_language, window, cx);
         let roots = SettingsSnapshot::instance_roots(self.settings.as_ref());
         self.instances.rebind(roots, same_data, same_instances);
         self.finish_loaded(previous_selection, window, cx);

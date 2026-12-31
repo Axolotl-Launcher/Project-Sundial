@@ -18,7 +18,6 @@ fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
         theme: None,
         navigation: None,
         motion_preference: None,
-        default_game_language: None,
     }))
     .unwrap();
     assert!(unchanged.is_none());
@@ -32,7 +31,6 @@ fn motion_preference_environment_and_direct_commands_commit_once() {
         theme: None,
         navigation: None,
         motion_preference: Some(axlauncher_mode::MotionPreference::Standard),
-        default_game_language: None,
     }))
     .unwrap()
     .unwrap();

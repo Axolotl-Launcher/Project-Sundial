@@ -97,23 +97,24 @@ fn a_saved_offline_player_does_not_bypass_account_resolution() {
 }
 
 #[test]
-fn launcher_language_does_not_change_minecraft_language() {
+fn minecraft_defaults_to_the_launcher_language_even_with_a_previous_override() {
+    use axlauncher_state::{LauncherLanguage, SettingsChange};
+
+    assert_eq!(preferred_game_language(None), "en_us");
     let mut settings = SettingsSnapshot::default();
-    assert_eq!(preferred_game_language(Some(&settings)), "en_us");
-
     settings
         .data_mut()
-        .apply_change(axlauncher_state::SettingsChange::LauncherLanguage(
-            axlauncher_state::LauncherLanguage::SimplifiedChinese,
-        ));
-    assert_eq!(preferred_game_language(Some(&settings)), "en_us");
-
-    settings
-        .data_mut()
-        .apply_change(axlauncher_state::SettingsChange::DefaultGameLanguage(
-            "ja_jp".into(),
-        ));
-    assert_eq!(preferred_game_language(Some(&settings)), "ja_jp");
+        .extra
+        .insert("default_game_language".into(), "ja_jp".into());
+    for (language, expected) in [
+        (LauncherLanguage::SimplifiedChinese, "zh_cn"),
+        (LauncherLanguage::English, "en_us"),
+    ] {
+        settings
+            .data_mut()
+            .apply_change(SettingsChange::LauncherLanguage(language));
+        assert_eq!(preferred_game_language(Some(&settings)), expected);
+    }
 }
 
 #[test]

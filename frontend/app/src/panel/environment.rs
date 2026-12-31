@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::launching::DEFAULT_GAME_LANGUAGE;
 use axlauncher_core::desktop::settings::{
-    MotionPreference, SettingsCommandError, SettingsRequest, SettingsSnapshot, ThemeChoice,
+    MotionPreference, SettingsCommandError, SettingsRequest, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Disableable, Div, Entity, InputEvent, InputState, IntoElement,
-    Palette, Window, h_flex, library, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, Palette,
+    Window, h_flex, library, v_flex,
 };
 
 use crate::i18n::tr;
@@ -25,50 +24,16 @@ mod state;
 mod workspace;
 pub(super) use language::LanguagePicker;
 pub(super) use root_init::RootInit;
-pub(super) use state::{EnvironmentFeedback, GameLanguageField};
-
-pub(super) fn settings_appearance(settings: Option<&SettingsSnapshot>) -> (ThemeChoice, &str) {
-    settings.map_or((ThemeChoice::default(), ""), |settings| {
-        (settings.theme(), settings.default_game_language())
-    })
-}
+pub(super) use state::EnvironmentFeedback;
 
 impl RootView {
-    pub(super) fn new_game_language_field(
-        game_language: &str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> GameLanguageField {
-        let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(DEFAULT_GAME_LANGUAGE)
-                .default_value(game_language.to_owned())
-        });
-        cx.subscribe(&input, Self::game_language_changed).detach();
-        GameLanguageField::new(input)
-    }
-
-    fn game_language_changed(
-        &mut self,
-        _: Entity<InputState>,
-        event: &InputEvent,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if matches!(event, InputEvent::Change) {
-            self.environment_feedback.clear();
-            cx.notify();
-        }
-    }
-
     pub(super) fn environment_save(&self, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
         let read_only = self.settings_readonly();
-        let language = self.game_language.value(cx);
         let save_disabled = read_only
             || self.settings.as_ref().is_some_and(|settings| {
                 settings.theme() == self.theme
                     && settings.navigation() == self.navigation_preferences
                     && settings.motion_preference() == self.motion_preference
-                    && language.trim() == settings.default_game_language()
             });
         library::button("settings-save", library::Tone::Primary, cx)
             .label(tr(cx, "settings.save"))
@@ -96,7 +61,10 @@ impl RootView {
                 .on_click(cx.listener(move |view, _, _, cx| view.toggle_theme(light, cx)));
             themes = themes.child(option);
         }
-        let game = self.game_language.render(read_only, cx).w_48();
+        let game = Label::new(tr(cx, "settings.game-language.follow"))
+            .id("game-language-follow")
+            .text_sm()
+            .text_color(cx.theme().muted_foreground);
         let motion = self.motion_settings(read_only, cx);
         v_flex()
             .id("environment")
@@ -155,21 +123,17 @@ impl RootView {
             return;
         };
 
-        let raw_language = self.game_language.value(cx);
-        let language_changed = raw_language.trim() != settings.default_game_language();
         let theme = (settings.theme() != self.theme).then_some(self.theme);
         let navigation = (settings.navigation() != self.navigation_preferences)
             .then_some(self.navigation_preferences);
         let motion_preference = (settings.motion_preference() != self.motion_preference)
             .then_some(self.motion_preference);
-        let language = language_changed.then(|| raw_language.to_string());
         self.submit_settings(
             settings_commands::ENVIRONMENT,
             service.submit(SettingsRequest::Environment {
                 theme,
                 navigation,
                 motion_preference,
-                default_game_language: language,
             }),
             Self::apply_environment_save,
             window,
@@ -181,24 +145,13 @@ impl RootView {
     fn apply_environment_save(
         &mut self,
         result: Result<(), SettingsCommandError>,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         match result {
             Ok(()) => {
-                let language = self
-                    .settings
-                    .as_ref()
-                    .map_or("", |saved| saved.default_game_language());
-                self.game_language
-                    .sync_saved(language, language, window, cx);
                 self.environment_feedback.show_saved(cx);
                 self.activity.success("Saved settings");
-            }
-            Err(SettingsCommandError::InvalidGameLanguage) => {
-                self.environment_feedback.clear();
-                self.environment_feedback
-                    .show_error(tr(cx, "settings.game-language.invalid"));
             }
             Err(_) => {
                 let message = tr(cx, "settings.save-error");

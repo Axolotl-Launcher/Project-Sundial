@@ -60,6 +60,7 @@ static GENERAL: SettingsSectionSpec = SettingsSectionSpec {
         "settings.theme.light",
         "settings.launcher-language.label",
         "settings.game-language.label",
+        "settings.game-language.follow",
     ],
     aliases: &[],
 };

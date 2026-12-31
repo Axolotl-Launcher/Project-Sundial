@@ -42,8 +42,6 @@ pub use player::Player;
 #[cfg(feature = "dev-tools")]
 pub use preflight::{LaunchPreflight, LaunchQueryError, preflight};
 
-pub const DEFAULT_GAME_LANGUAGE: &str = "en_us";
-
 mod catalog;
 pub use catalog::{
     CatalogQueryError, LoaderBuild, LoaderKind, MinecraftCatalog, MinecraftVersionKind,
@@ -127,7 +125,7 @@ impl LaunchJob {
                 version_id: version.to_owned(),
                 java_preference: None,
                 player_name,
-                game_language: Some(GameLanguage::new(game.base().unwrap_or(version), &language)),
+                game_language: Some(GameLanguage::new(game.base().unwrap_or(version), language)),
                 heap: Some(heap_policy(game.memory(), game.loader(), settings)),
             },
             preference,

@@ -7,7 +7,6 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use axlauncher_domain::memory::MemoryAllocation;
-use axlauncher_domain::normalize_game_language;
 use axlauncher_event::{
     CallbackOptions, EventCategory, EventEnvelope, EventPayload, LifecyclePhase,
 };
@@ -84,7 +83,6 @@ impl EventPayload for SettingsRequestSettled {
 pub enum SettingsCommandError {
     Scheduler(SchedulerError),
     Settings(axlauncher_state::SettingsError),
-    InvalidGameLanguage,
     HeapEdit(EditError),
 }
 
@@ -93,9 +91,6 @@ impl std::fmt::Display for SettingsCommandError {
         match self {
             Self::Scheduler(error) => write!(formatter, "The settings change failed: {error}"),
             Self::Settings(error) => error.fmt(formatter),
-            Self::InvalidGameLanguage => {
-                formatter.write_str("The game language is not a valid locale code.")
-            }
             Self::HeapEdit(error) => error.fmt(formatter),
         }
     }
@@ -124,7 +119,6 @@ pub enum SettingsChangeView {
     Theme(ThemeChoice),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadLimits {
         connections: NonZeroU32,
         bytes_per_second: Option<NonZeroU64>,
@@ -137,7 +131,6 @@ pub enum SettingsChangeView {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
         motion_preference: Option<MotionPreference>,
-        default_game_language: Option<String>,
     },
 }
 
@@ -152,7 +145,6 @@ pub enum SettingsRequest {
     Theme(ThemeChoice),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadLimits {
         connections: NonZeroU32,
         bytes_per_second: Option<NonZeroU64>,
@@ -164,7 +156,6 @@ pub enum SettingsRequest {
         theme: Option<ThemeChoice>,
         navigation: Option<NavigationPreferences>,
         motion_preference: Option<MotionPreference>,
-        default_game_language: Option<String>,
     },
 }
 
@@ -300,7 +291,6 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::Theme(theme) => pref!(Theme, theme),
         SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
         SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
-        SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
             bytes_per_second,
@@ -321,13 +311,7 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             theme,
             navigation,
             motion_preference,
-            default_game_language,
-        } => environment(
-            *theme,
-            *navigation,
-            *motion_preference,
-            default_game_language.as_deref(),
-        ),
+        } => Ok(environment(*theme, *navigation, *motion_preference)),
     }
 }
 
@@ -365,33 +349,18 @@ fn environment(
     theme: Option<ThemeChoice>,
     navigation: Option<NavigationPreferences>,
     motion_preference: Option<MotionPreference>,
-    default_game_language: Option<&str>,
-) -> Result<PreparedSettings, SettingsCommandError> {
-    let language = default_game_language
-        .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
-        .transpose()?;
+) -> PreparedSettings {
     let changes = [
         theme.map(SettingsChange::Theme),
         navigation.map(SettingsChange::Navigation),
         motion_preference.map(SettingsChange::MotionPreference),
-        language.clone().map(SettingsChange::DefaultGameLanguage),
     ];
-    let changes = changes.into_iter().flatten().collect();
-    Ok(PreparedSettings {
+    PreparedSettings {
         view: SettingsChangeView::Environment {
             theme,
             navigation,
             motion_preference,
-            default_game_language: language,
         },
-        mutation: SettingsMutation::Changes(changes),
-    })
-}
-
-fn game_language(raw: &str) -> Result<PreparedSettings, SettingsCommandError> {
-    let language = normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage)?;
-    Ok(single(
-        SettingsChangeView::DefaultGameLanguage(language.clone()),
-        SettingsChange::DefaultGameLanguage(language),
-    ))
+        mutation: SettingsMutation::Changes(changes.into_iter().flatten().collect()),
+    }
 }

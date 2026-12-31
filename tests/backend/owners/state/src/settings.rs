@@ -13,7 +13,9 @@ fn concurrent_updates_keep_both_language_and_theme() {
     load_settings(root).unwrap();
     let start = std::sync::Barrier::new(2);
     let language = |settings: &mut SettingsData| {
-        settings.apply_change(SettingsChange::DefaultGameLanguage("zh_cn".into()));
+        settings.apply_change(SettingsChange::LauncherLanguage(
+            LauncherLanguage::SimplifiedChinese,
+        ));
     };
     let theme = |settings: &mut SettingsData| {
         settings.apply_change(SettingsChange::Theme(ThemeChoice::Light));
@@ -30,7 +32,10 @@ fn concurrent_updates_keep_both_language_and_theme() {
     });
     let saved = load_settings(root).unwrap().data;
     assert_eq!(saved.theme(), ThemeChoice::Light);
-    assert_eq!(saved.default_game_language(), "zh_cn");
+    assert_eq!(
+        saved.launcher_language(),
+        LauncherLanguage::SimplifiedChinese
+    );
 }
 
 fn seed(root: &DataDir, contents: &str) -> PathBuf {
@@ -56,6 +61,7 @@ fn a_missing_file_is_created_with_defaults() {
     let document: Value = serde_json::from_str(&written).unwrap();
     assert!(document["data"].get("default_page").is_none());
     assert!(document["data"].get("telemetry").is_none());
+    assert!(document["data"].get("default_game_language").is_none());
 }
 
 #[test]
@@ -63,7 +69,9 @@ fn a_saved_theme_roundtrips() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
     let mut data = SettingsData::default();
-    data.apply_change(SettingsChange::DefaultGameLanguage("zh_cn".into()));
+    data.apply_change(SettingsChange::LauncherLanguage(
+        LauncherLanguage::SimplifiedChinese,
+    ));
     data.apply_change(SettingsChange::Theme(ThemeChoice::Light));
 
     save_settings(&paths, &data).expect("save");
@@ -148,7 +156,7 @@ fn malformed_memory_settings_do_not_quarantine_other_preferences() {
         assert_eq!(loaded.origin, SettingsOrigin::Stored);
         assert_eq!(loaded.data.memory(), MemoryAllocation::Automatic);
         assert_eq!(loaded.data.theme(), ThemeChoice::Light);
-        assert_eq!(loaded.data.default_game_language(), "zh_cn");
+        assert_eq!(loaded.data.extra["default_game_language"], "zh_cn");
         assert_eq!(fs::read_to_string(path).unwrap(), json);
     }
 }
