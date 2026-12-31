@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub struct Game {
     pub minecraft: String,
     pub loader: Option<Loader>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adjuncts: Vec<Loader>,
     pub version_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     isolated_runtime: bool,
@@ -39,6 +41,7 @@ impl Game {
         Self {
             minecraft: minecraft.into(),
             loader: None,
+            adjuncts: Vec::new(),
             version_id: None,
             isolated_runtime: false,
         }
@@ -50,6 +53,18 @@ impl Game {
             version,
         });
         self
+    }
+
+    pub fn with_adjunct(mut self, kind: impl Into<String>, version: Option<String>) -> Self {
+        self.adjuncts.push(Loader {
+            kind: kind.into(),
+            version,
+        });
+        self
+    }
+
+    pub fn adjuncts(&self) -> &[Loader] {
+        &self.adjuncts
     }
 
     pub fn with_isolated_runtime(mut self) -> Self {
