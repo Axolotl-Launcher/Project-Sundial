@@ -3343,6 +3343,13 @@ value = "256"
 summary = "The download connection count used when the setting is missing or invalid."
 
 [[parameter]]
+name = "INSTALL_LOCK_POLL_INTERVAL"
+owner = "backend/owners/storage/layout/src/game_dir.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "How often a queued install retries the shared game file lock."
+
+[[parameter]]
 name = "MAX"
 owner = "backend/owners/storage/src/account_paths.rs"
 kind = "number"

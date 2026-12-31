@@ -30,7 +30,7 @@ pub async fn install<D: FileDownloader>(
     register: impl FnMut(PathBuf, u32) -> Result<JavaPaths, String>,
     report: impl FnMut(Update),
 ) -> Result<String, String> {
-    let _locks = command.lock(data)?;
+    let _locks = command.lock(data, &cancel)?;
     let host = Host {
         downloader: RefCell::new(Box::new(downloader)),
         register: RefCell::new(Box::new(register)),

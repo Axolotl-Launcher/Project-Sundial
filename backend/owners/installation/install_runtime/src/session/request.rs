@@ -8,7 +8,8 @@ use std::sync::Arc;
 use axlauncher_install::prepare::Progress;
 use axlauncher_network::ReqwestNetwork;
 use axlauncher_spi::{AdjunctLoader, LoaderKind};
-use axlauncher_storage::{DataDir, DataPath, GameAccess, GameDir, GameLayout, RunMode};
+use axlauncher_storage::{DataDir, DataPath, GameDir, GameLayout, RunMode};
+use axlauncher_worker::Cancellation;
 
 #[derive(Clone)]
 pub struct Target {
@@ -177,13 +178,17 @@ impl Command {
         Ok(self)
     }
 
-    pub(super) fn lock(&mut self, data: &DataDir) -> Result<Vec<fs::File>, String> {
+    pub(super) fn lock(
+        &mut self,
+        data: &DataDir,
+        cancel: &Cancellation,
+    ) -> Result<Vec<fs::File>, String> {
         let workspace = self.workspace_lock.take();
         if workspace.is_none() && data.mode() == RunMode::Installed {
             return Err("The caller did not lock the current workspace.".into());
         }
         let mut locks = self
-            .lock_game(data)?
+            .lock_game(data, cancel)?
             .iter()
             .map(fs::File::try_clone)
             .collect::<std::io::Result<Vec<_>>>()
@@ -192,7 +197,7 @@ impl Command {
         Ok(locks)
     }
 
-    fn lock_game(&self, data: &DataDir) -> Result<Arc<[fs::File]>, String> {
+    fn lock_game(&self, data: &DataDir, cancel: &Cancellation) -> Result<Arc<[fs::File]>, String> {
         if self.required_java.is_some() {
             return Ok(Arc::from([]));
         }
@@ -203,9 +208,12 @@ impl Command {
             return Err("The caller did not lock the Minecraft tree.".into());
         }
         data.game()
-            .lock(GameAccess::Install)
+            .lock_install(|| cancel.is_cancelled())
             .map(|lock| Arc::from([lock]))
-            .map_err(|error| format!("Cannot lock shared game files: {error}"))
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::Interrupted => "Installation cancelled.".to_owned(),
+                _ => format!("Cannot lock shared game files: {error}"),
+            })
     }
 }
 

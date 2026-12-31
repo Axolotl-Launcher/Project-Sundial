@@ -189,6 +189,31 @@ impl NativeStage {
     }
 
     fn lock(&self, data: &DataDir) -> Result<Arc<[File]>, String> {
+        self.acquire(data, |tree| {
+            tree.lock(GameAccess::Install)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn lock_waiting(
+        &self,
+        data: &DataDir,
+        cancel: &InstallCancellation,
+    ) -> Result<Arc<[File]>, String> {
+        self.acquire(data, |tree| {
+            tree.lock_install(|| cancel.is_cancelled())
+                .map_err(|error| match error.kind() {
+                    std::io::ErrorKind::Interrupted => "Installation cancelled.".to_owned(),
+                    _ => error.to_string(),
+                })
+        })
+    }
+
+    fn acquire(
+        &self,
+        data: &DataDir,
+        lock: impl FnOnce(&GameDir) -> Result<File, String>,
+    ) -> Result<Arc<[File]>, String> {
         if self.data_root != data.identity() {
             return Err("The launcher data directory changed while staging the instance.".into());
         }
@@ -196,10 +221,7 @@ impl NativeStage {
         self.stage
             .check_destination()
             .map_err(|error| error.to_string())?;
-        let lock = self
-            .tree
-            .lock(GameAccess::Install)
-            .map_err(|error| error.to_string())?;
+        let lock = lock(&self.tree)?;
         self.stage
             .check_destination()
             .map_err(|error| error.to_string())?;
@@ -309,7 +331,7 @@ impl InstallRequest {
             Ok(commit) => commit,
             Err(error) => return self.reject_new_instance(error.to_string()),
         };
-        let lock = match staged.lock(&self.data) {
+        let lock = match staged.lock_waiting(&self.data, &self.cancellation) {
             Ok(lock) => lock,
             Err(error) => return self.reject_new_instance(error),
         };

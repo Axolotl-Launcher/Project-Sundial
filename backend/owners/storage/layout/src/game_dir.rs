@@ -1,12 +1,15 @@
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::ManagedFile;
 use crate::file_lock::{self, LockError, Mode};
 use crate::minecraft::{self, NATIVE_ARCHIVE_CACHE};
 
 const SHA1_HEX_LENGTH: usize = 40;
+
+const INSTALL_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy)]
 pub enum GameAccess<'id> {
@@ -160,6 +163,17 @@ impl GameDir {
                 remove_when = "Minecraft versions prior to 1.6 are dropped"
             )]
             AssetPath::Resources(_) => self.root.join("resources"),
+        }
+    }
+
+    pub fn lock_install(&self, cancelled: impl Fn() -> bool) -> Result<File, LockError> {
+        loop {
+            match self.lock(GameAccess::Install) {
+                Ok(file) => return Ok(file),
+                Err(error) if !error.contended() => return Err(error),
+                Err(error) if cancelled() => return Err(error.cancelled()),
+                Err(_) => std::thread::sleep(INSTALL_LOCK_POLL_INTERVAL),
+            }
         }
     }
 
