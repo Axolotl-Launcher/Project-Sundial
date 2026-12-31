@@ -98,7 +98,7 @@ fn assert_underline(window: &mut VisualTestContext, page: Page) {
         "{line:?} / {button:?}"
     );
     assert_eq!(line.bottom(), button.bottom());
-    assert_eq!(line.size.height, px(2.));
+    assert_eq!(line.size.height, px(3.));
     assert!(line.size.width < button.size.width);
     window.update(|w, _| assert_eq!(tile_checked(w, page), Some(true)));
 }

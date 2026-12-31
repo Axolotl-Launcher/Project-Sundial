@@ -86,9 +86,47 @@ fn rapid_hover_and_leave_keep_the_current_page_underlined() -> gpui::Result<()> 
 }
 
 #[test]
+fn top_underline_stretches_from_the_old_item_then_retracts_to_the_new_one() -> gpui::Result<()> {
+    with_shell(|app, window, _| {
+        position(window, true);
+        window.simulate_resize(size(px(1600.), px(760.)));
+        draw(window);
+        app.update(|cx| cx.set_reduce_motion(false));
+        let line = "top-navigation-underline";
+        let start = bounds(window, line);
+        click(window, "navigate-instances");
+        advance(app, window, 120);
+        let extending = bounds(window, line);
+        assert!(extending.left() < start.left());
+        assert!((extending.right() - start.right()).abs() <= px(1.));
+        advance(app, window, 80);
+        let full = bounds(window, line);
+        assert!(full.left() < extending.left());
+        assert!((full.right() - start.right()).abs() <= px(1.));
+        advance(app, window, 100);
+        let shrinking = bounds(window, line);
+        assert!((shrinking.left() - full.left()).abs() <= px(1.));
+        assert!(shrinking.right() < full.right());
+        advance(app, window, 300);
+        assert_underline(window, Page::Instances);
+        let end = bounds(window, line);
+        assert!((end.left() - full.left()).abs() <= px(1.));
+        click(window, "navigate-settings");
+        advance(app, window, 120);
+        let returning = bounds(window, line);
+        assert!((returning.left() - end.left()).abs() <= px(1.));
+        assert!(returning.right() > end.right());
+        app.update(|cx| cx.set_reduce_motion(true));
+        draw(window);
+        assert_underline(window, Page::Settings);
+    })
+}
+
+#[test]
 fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
+        click(window, "navigation-separate");
         window.simulate_resize(size(px(1600.), px(760.)));
         draw(window);
         app.update(|cx| cx.set_reduce_motion(false));
@@ -101,9 +139,15 @@ fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::
             moving > home && moving < start,
             "{home:?} / {moving:?} / {start:?}"
         );
+        advance(app, window, 162);
+        let stretched = bounds(window, "top-navigation-underline");
         click(window, "navigate-instances");
-        advance(app, window, 250);
-        advance(app, window, 250);
+        assert_eq!(bounds(window, "top-navigation-underline"), stretched);
+        advance(app, window, 100);
+        let redirected = bounds(window, "top-navigation-underline");
+        assert!(redirected.left() > stretched.left());
+        assert!(redirected.right() < stretched.right());
+        advance(app, window, 500);
         assert_underline(window, Page::Instances);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Instances));
     })
@@ -200,6 +244,32 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
     })
 }
 
+fn assert_title_avatar(window: &mut VisualTestContext) {
+    let capsule = bounds(window, "account-capsule");
+    window.update(|w, _| {
+        let scale = w.scale_factor();
+        let avatar = w
+            .painted_quads()
+            .into_iter()
+            .find(|quad| {
+                capsule.scale(scale).contains(&quad.bounds.center())
+                    && quad.bounds.size == size(px(24.), px(24.)).scale(scale)
+                    && quad.content_mask.bounds.contains(&quad.bounds.origin)
+            })
+            .expect("title account portrait");
+        let radii = avatar.corner_radii;
+        assert_eq!(
+            [
+                radii.top_left,
+                radii.top_right,
+                radii.bottom_left,
+                radii.bottom_right
+            ],
+            [px(11.).scale(scale); 4]
+        );
+    });
+}
+
 #[test]
 fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Result<()> {
     with_shell(|app, window, view| {
@@ -210,6 +280,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         });
         resize(window, 1800.);
         let full = bounds(window, "account-capsule").size.width;
+        assert_title_avatar(window);
         assert!(full > px(100.));
         assert!(window.debug_bounds("title-account-name").is_some());
         app.update(|cx| cx.set_reduce_motion(false));
@@ -226,6 +297,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         );
         advance(app, window, 300);
         let compact = bounds(window, "account-capsule");
+        assert_title_avatar(window);
         assert_eq!(compact.size.width, px(34.));
         assert_eq!(partial.right(), compact.right());
         assert!(window.debug_bounds("title-account-name").is_none());

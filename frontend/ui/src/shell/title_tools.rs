@@ -31,13 +31,14 @@ const CAPSULE_RADIUS: Pixels = px(16.);
 const CAPSULE_START: Pixels = px(5.);
 const CAPSULE_END: Pixels = px(10.);
 const CAPSULE_AVATAR: Pixels = px(24.);
-const CAPSULE_AVATAR_RADIUS: Pixels = px(6.);
 const CAPSULE_NAME_MAX: Pixels = px(140.);
 const CAPSULE_CHEVRON: Pixels = px(14.);
 
 const CAPSULE_BORDER: Pixels = px(1.);
 
 impl TitleAccount {
+    pub const AVATAR_RADIUS: Pixels = px(11.);
+
     pub fn player(name: &str, window: &Window) -> Self {
         let text = name_width(name.to_owned().into(), window).min(CAPSULE_NAME_MAX);
         Self {
@@ -306,7 +307,7 @@ impl RenderOnce for AccountCapsule {
                     .flex_shrink_0()
                     .justify_center()
                     .overflow_hidden()
-                    .rounded(CAPSULE_AVATAR_RADIUS)
+                    .rounded(TitleAccount::AVATAR_RADIUS)
                     .bg(rgb(colors.menu_picker_well))
                     .text_color(theme.muted_foreground)
                     .child(self.avatar),

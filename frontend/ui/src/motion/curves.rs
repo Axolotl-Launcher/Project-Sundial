@@ -8,6 +8,13 @@ use gpui_kit::base::Easing;
 pub const HOVER_DURATION: Duration = Duration::from_millis(160);
 pub const PAGE_SLIDE: Duration = Duration::from_millis(200);
 pub const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
+pub(crate) const UNDERLINE_DURATION: Duration = Duration::from_millis(600);
+pub(crate) const UNDERLINE_STRETCH: Easing = Easing::CubicBezier {
+    x1: 0.9,
+    y1: 0.1,
+    x2: 1.,
+    y2: 0.2,
+};
 
 pub const DECELERATE_MIN: Easing = Easing::CubicBezier {
     x1: 0.33,
