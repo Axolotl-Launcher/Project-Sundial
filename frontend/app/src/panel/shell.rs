@@ -285,7 +285,7 @@ impl Render for RootView {
         let account = self.accounts.read(cx).title_account(cx, window);
         frame.prepare_account(
             account,
-            !self.home_page_is_open(),
+            self.home_page_is_open(),
             layout.is_top(),
             window,
             cx,

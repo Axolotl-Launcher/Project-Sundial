@@ -49,13 +49,13 @@ impl TitleAccount {
                 + CAPSULE_CHEVRON
                 + PILL_GAP * 2.
                 + CAPSULE_BORDER * 2.,
-            priority: false,
+            requires_label: false,
         }
     }
 
     pub fn choose(label: &'static str, window: &Window) -> Self {
         Self {
-            priority: true,
+            requires_label: true,
             ..Self::player(label, window)
         }
     }
@@ -63,7 +63,7 @@ impl TitleAccount {
     pub fn add(label: &'static str, inset: Pixels, window: &Window) -> Self {
         Self {
             width: name_width(label.into(), window) + inset,
-            priority: true,
+            requires_label: true,
         }
     }
 }
@@ -85,7 +85,8 @@ impl AccountSlot {
     }
 
     pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
-        let expand = self.action.priority || self.action.width <= available;
+        let expand =
+            self.action.requires_label || (!self.avatar_only && self.action.width <= available);
         self.reveal = title_reveal("title-account-expansion", expand, window, cx);
         (self.width() + tokens::NAV_TITLE_TOOL_GAP) * self.presence
     }
@@ -95,15 +96,16 @@ impl NavigationFrame {
     pub fn prepare_account(
         &mut self,
         account: Option<TitleAccount>,
-        on_page: bool,
+        avatar_only: bool,
         top: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let visible = on_page && account.is_some();
+        let visible = account.is_some_and(|action| !avatar_only || !action.requires_label);
         self.account = AccountSlot {
             action: account.unwrap_or_default(),
             visible,
+            avatar_only,
             presence: title_reveal("title-account-presence", visible, window, cx),
             reveal: 1.,
         };
