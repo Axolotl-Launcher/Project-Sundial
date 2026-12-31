@@ -11,17 +11,26 @@ use super::{
 impl InstallTarget {
     // no-trace: projects a game into an install target; installation owns the operation span.
     pub fn for_game(game: &super::Game) -> Option<Self> {
+        Self::build(game, false)
+    }
+
+    pub(super) fn build(game: &super::Game, with_adjuncts: bool) -> Option<Self> {
         if game.is_runtime_isolated() {
             return None;
         }
         let game_version = game.minecraft.clone();
         let loader = primary_loader(game)?;
-        let adjuncts = adjunct_loaders(game, loader.as_ref().map(|(kind, _)| *kind))?;
-        Some(Self(
-            session::Target::new(game_version, loader).with_adjuncts(adjuncts),
-            None,
-        ))
+        let target = session::Target::new(game_version, loader);
+        if !with_adjuncts {
+            return Some(Self(target, None));
+        }
+        let adjuncts = adjunct_loaders(game, loader_kind(&target))?;
+        Some(Self(target.with_adjuncts(adjuncts), None))
     }
+}
+
+fn loader_kind(target: &session::Target) -> Option<super::LoaderKind> {
+    target.loader().map(|(kind, _)| kind)
 }
 
 fn primary_loader(game: &super::Game) -> Option<Option<(super::LoaderKind, Option<String>)>> {
@@ -177,3 +186,7 @@ fn preparation_outcome(
         (result, metric::INSTALL_FAILED)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/installation/preparation.rs"]
+mod tests;

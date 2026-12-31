@@ -52,7 +52,7 @@ impl InstallTarget {
     }
 
     pub fn for_creation(game: &super::data::GameSelection) -> Option<Self> {
-        Self::for_game(&game.0)
+        Self::build(&game.0, true)
     }
 
     pub fn for_profile(instance: &Instance) -> Option<Self> {
