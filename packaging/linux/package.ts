@@ -20,7 +20,7 @@ export function workspaceVersion(): string {
 }
 
 export function distributionVersion(version = workspaceVersion()): string {
-  return version.replace("-", "~");
+  return version.replace(/^(\d+\.\d+\.\d+)-/u, "$1~").replaceAll("-", ".");
 }
 
 export function copyInto(source: string, target: string, mode: number): void {

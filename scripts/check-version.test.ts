@@ -4,9 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { distributionVersion } from "../packaging/linux/package.ts";
 import { mismatches, packageManifestVersion, plistVersions, workspaceVersion } from "./check-version.ts";
-void test("Linux packages sort development builds before the release", () => {
-  assert.equal(distributionVersion("2.0.0-dev"), "2.0.0~dev");
+void test("Linux packages sort prereleases before the release", () => {
+  assert.equal(distributionVersion("2.0.0-beta.0"), "2.0.0~beta.0");
   assert.equal(distributionVersion("2.0.0"), "2.0.0");
+});
+void test("Linux package versions never leave a hyphen for a distribution revision", () => {
+  assert.equal(distributionVersion("2.0.0-rc-1"), "2.0.0~rc.1");
+  assert.equal(distributionVersion("2.0.0-beta-test-2"), "2.0.0~beta.test.2");
+  assert.equal(distributionVersion("2.0.0+build-3"), "2.0.0+build.3");
 });
 const CARGO = `[workspace]
 members = ["host/linux"]
