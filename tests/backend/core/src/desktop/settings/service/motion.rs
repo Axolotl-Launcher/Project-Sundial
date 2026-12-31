@@ -4,7 +4,7 @@
 use super::*;
 
 #[test]
-fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
+fn unchanged_navigation_publishes_only_an_unchanged_terminal() {
     let fixture = fixture();
     reply(
         fixture
@@ -14,24 +14,22 @@ fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
     .unwrap();
     fixture.committed();
     fixture.settled();
-    let unchanged = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: None,
-        navigation: None,
-        motion_preference: None,
-    }))
+    let unchanged = reply(
+        fixture
+            .service
+            .submit(SettingsRequest::Navigation(NavigationPreferences::default())),
+    )
     .unwrap();
     assert!(unchanged.is_none());
     assert_unversioned_terminal(&fixture, SettingsOutcome::Unchanged);
 }
 
 #[test]
-fn motion_preference_environment_and_direct_commands_commit_once() {
+fn motion_preferences_commit_once_per_change() {
     let fixture = fixture();
-    let commit = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: None,
-        navigation: None,
-        motion_preference: Some(axlauncher_mode::MotionPreference::Standard),
-    }))
+    let commit = reply(fixture.service.submit(SettingsRequest::MotionPreference(
+        axlauncher_mode::MotionPreference::Standard,
+    )))
     .unwrap()
     .unwrap();
     assert_eq!(

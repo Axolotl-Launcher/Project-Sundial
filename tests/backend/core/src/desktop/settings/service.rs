@@ -184,7 +184,7 @@ fn setting_the_current_theme_again_publishes_only_a_settled_terminal() {
 }
 
 #[test]
-fn a_rejected_environment_change_preserves_the_entire_document() {
+fn a_rejected_navigation_change_preserves_the_entire_document() {
     let fixture = fixture();
     let path = fixture.data.document(Document::Settings);
     let original = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
@@ -192,11 +192,11 @@ fn a_rejected_environment_change_preserves_the_entire_document() {
     std::fs::write(&path, original).unwrap();
     let mut navigation = NavigationPreferences::default();
     navigation.position = NavigationPosition::Left;
-    let error = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: Some(ThemeChoice::Light),
-        navigation: Some(navigation),
-        motion_preference: None,
-    }))
+    let error = reply(
+        fixture
+            .service
+            .submit(SettingsRequest::Navigation(navigation)),
+    )
     .unwrap_err();
     assert!(matches!(
         error,
@@ -280,19 +280,23 @@ fn assert_unversioned_terminal(fixture: &Fixture, outcome: SettingsOutcome) {
 }
 
 #[test]
-fn environment_and_source_commands_commit_once() {
+fn navigation_and_source_commands_commit_once_without_changing_the_theme() {
     let fixture = fixture();
     let mut navigation = NavigationPreferences::default();
     navigation.position = NavigationPosition::Left;
     navigation.show_labels = false;
-    let commit = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: Some(ThemeChoice::Light),
-        navigation: Some(navigation),
-        motion_preference: None,
-    }))
+    let commit = reply(
+        fixture
+            .service
+            .submit(SettingsRequest::Navigation(navigation)),
+    )
     .unwrap()
     .unwrap();
-    assert_eq!(commit.payload().snapshot().theme(), ThemeChoice::Light);
+    assert!(matches!(
+        commit.payload().change(),
+        SettingsChangeView::Navigation(value) if *value == navigation
+    ));
+    assert_eq!(commit.payload().snapshot().theme(), ThemeChoice::Dark);
     assert_eq!(commit.payload().snapshot().navigation(), navigation);
     fixture.committed();
     fixture.settled();

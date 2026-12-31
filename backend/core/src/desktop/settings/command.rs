@@ -117,6 +117,7 @@ pub enum SettingsChangeView {
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
+    Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DownloadLimits {
@@ -127,11 +128,6 @@ pub enum SettingsChangeView {
     FallenProxy(bool),
     Doh(bool),
     GlobalHeap(MemoryAllocation),
-    Environment {
-        theme: Option<ThemeChoice>,
-        navigation: Option<NavigationPreferences>,
-        motion_preference: Option<MotionPreference>,
-    },
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +139,7 @@ pub enum SettingsRequest {
     AddMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
+    Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DownloadLimits {
@@ -152,11 +149,6 @@ pub enum SettingsRequest {
     DownloadSource(DownloadSource, SourcePreference),
     FallenProxy(bool),
     Doh(bool),
-    Environment {
-        theme: Option<ThemeChoice>,
-        navigation: Option<NavigationPreferences>,
-        motion_preference: Option<MotionPreference>,
-    },
 }
 
 pub type SettingsReply =
@@ -289,6 +281,7 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
         SettingsRequest::Theme(theme) => pref!(Theme, theme),
+        SettingsRequest::Navigation(navigation) => pref!(Navigation, navigation),
         SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
         SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
         SettingsRequest::DownloadLimits {
@@ -307,11 +300,6 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::Doh(*enabled),
             SettingsChange::Doh(*enabled),
         )),
-        SettingsRequest::Environment {
-            theme,
-            navigation,
-            motion_preference,
-        } => Ok(environment(*theme, *navigation, *motion_preference)),
     }
 }
 
@@ -342,25 +330,5 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
     PreparedSettings {
         view,
         mutation: SettingsMutation::Changes(vec![change]),
-    }
-}
-
-fn environment(
-    theme: Option<ThemeChoice>,
-    navigation: Option<NavigationPreferences>,
-    motion_preference: Option<MotionPreference>,
-) -> PreparedSettings {
-    let changes = [
-        theme.map(SettingsChange::Theme),
-        navigation.map(SettingsChange::Navigation),
-        motion_preference.map(SettingsChange::MotionPreference),
-    ];
-    PreparedSettings {
-        view: SettingsChangeView::Environment {
-            theme,
-            navigation,
-            motion_preference,
-        },
-        mutation: SettingsMutation::Changes(changes.into_iter().flatten().collect()),
     }
 }

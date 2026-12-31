@@ -31,13 +31,7 @@ impl Default for AppearanceSaves {
     fn default() -> Self {
         Self {
             theme: Pending::new(SettingsSnapshot::theme, SettingsRequest::Theme),
-            navigation: Pending::new(SettingsSnapshot::navigation, |navigation| {
-                SettingsRequest::Environment {
-                    theme: None,
-                    navigation: Some(navigation),
-                    motion_preference: None,
-                }
-            }),
+            navigation: Pending::new(SettingsSnapshot::navigation, SettingsRequest::Navigation),
             motion: Pending::new(
                 SettingsSnapshot::motion_preference,
                 SettingsRequest::MotionPreference,
