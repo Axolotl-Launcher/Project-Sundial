@@ -1,4 +1,4 @@
--- SPDX-FileCopyrightText: 2026 Axolotl Team
+-- SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 -- SPDX-License-Identifier: GPL-3.0-only
 
 INSERT INTO name (id, zh, en, abbreviations) VALUES (1, '机械动力', 'Create', '');
