@@ -30,15 +30,16 @@ When a change adds, removes or alters business behavior, update the affected mod
 | 9 | [Lab Home](#9-lab-home) | Lab page tool index | `frontend/lab/src/lab_home.rs` |
 | 10 | [Lab Seed Map](#10-lab-seed-map) | Lab → Seed Map | `frontend/lab/src/seed_map.rs`, `backend/owners/lab/seed_map/src/lib.rs` |
 | 11 | [Lab Schematic Workshop](#11-lab-schematic-workshop) | Lab → Workshop | `frontend/lab/src/workshop.rs`, `backend/core/src/schematic/service.rs` |
-| 12 | [Lab Recipe Generator](#12-lab-recipe-generator) | Lab → Recipe generator | `frontend/lab/src/recipe_generator.rs`, `backend/owners/lab/recipe/src/lib.rs` |
-| 13 | [Settings and Environment](#13-settings-and-environment) | Settings page sections | `frontend/app/src/panel/shell/settings.rs`, `backend/core/src/desktop/settings/facade.rs` |
-| 14 | [Activity, Diagnostics and Log Sharing](#14-activity-diagnostics-and-log-sharing) | Crash dialog, log-share dialogs, dev-tools Activity | `frontend/app/src/panel/instances/crash_dialog.rs`, `backend/core/src/desktop/launching/diagnostics.rs` |
-| 15 | [Desktop Shell and Host Platforms](#15-desktop-shell-and-host-platforms) | Root window, startup window, platform binaries | `frontend/app/src/lib.rs`, `host/entry/src/lib.rs` |
-| 16 | [Rendering, Content and UI Components](#16-rendering-content-and-ui-components) | Shared renderers, UI primitives, dev-tools previews | `frontend/render/src/lib.rs`, `frontend/content-render/src/lib.rs`, `frontend/ui/src/lib.rs` |
-| 17 | [Storage and Data Operations](#17-storage-and-data-operations) | Settings directories, instance and content file actions | `backend/owners/storage/src/lib.rs`, `backend/owners/storage/layout/src/paths.rs` |
-| 18 | [MultiMC Converter](#18-multimc-converter) | `axlauncher-mmc-convert` CLI | `tools/mmc-convert/src/main.rs` |
-| 19 | [Repository Tooling and CI](#19-repository-tooling-and-ci) | pnpm scripts, Git hooks, GitHub workflows | `scripts/desktop.ts`, `.github/workflows/ci.yml` |
-| 20 | [AI Server](#20-ai-server) | Debug page → AI server debug panel; library entry `axlauncher_core::desktop::ai_server::DesktopAiServer` | `frontend/app/src/dev_tools/ai_server_debug.rs`, `backend/core/src/ai_server.rs`, `backend/owners/content/ai_server/src/service.rs`, `backend/owners/content/ai_server/src/policy.rs`, `backend/owners/content/ai_server/src/store.rs` |
+| 12 | [Lab Banner Designer](#12-lab-banner-designer) | Lab → Banner Designer | `frontend/lab/src/banner_designer.rs`, `backend/owners/lab/banner/src/lib.rs` |
+| 13 | [Lab Recipe Generator](#13-lab-recipe-generator) | Lab → Recipe generator | `frontend/lab/src/recipe_generator.rs`, `backend/owners/lab/recipe/src/lib.rs` |
+| 14 | [Settings and Environment](#14-settings-and-environment) | Settings page sections | `frontend/app/src/panel/shell/settings.rs`, `backend/core/src/desktop/settings/facade.rs` |
+| 15 | [Activity, Diagnostics and Log Sharing](#15-activity-diagnostics-and-log-sharing) | Crash dialog, log-share dialogs, dev-tools Activity | `frontend/app/src/panel/instances/crash_dialog.rs`, `backend/core/src/desktop/launching/diagnostics.rs` |
+| 16 | [Desktop Shell and Host Platforms](#16-desktop-shell-and-host-platforms) | Root window, startup window, platform binaries | `frontend/app/src/lib.rs`, `host/entry/src/lib.rs` |
+| 17 | [Rendering, Content and UI Components](#17-rendering-content-and-ui-components) | Shared renderers, UI primitives, dev-tools previews | `frontend/render/src/lib.rs`, `frontend/content-render/src/lib.rs`, `frontend/ui/src/lib.rs` |
+| 18 | [Storage and Data Operations](#18-storage-and-data-operations) | Settings directories, instance and content file actions | `backend/owners/storage/src/lib.rs`, `backend/owners/storage/layout/src/paths.rs` |
+| 19 | [MultiMC Converter](#19-multimc-converter) | `axlauncher-mmc-convert` CLI | `tools/mmc-convert/src/main.rs` |
+| 20 | [Repository Tooling and CI](#20-repository-tooling-and-ci) | pnpm scripts, Git hooks, GitHub workflows | `scripts/desktop.ts`, `.github/workflows/ci.yml` |
+| 21 | [AI Server](#21-ai-server) | Debug page → AI server debug panel; library entry `axlauncher_core::desktop::ai_server::DesktopAiServer` | `frontend/app/src/dev_tools/ai_server_debug.rs`, `backend/core/src/ai_server.rs`, `backend/owners/content/ai_server/src/service.rs`, `backend/owners/content/ai_server/src/policy.rs`, `backend/owners/content/ai_server/src/store.rs` |
 
 ## 1. Home and Quick Play
 
@@ -254,7 +255,18 @@ UI entry: Lab → Workshop start screen, editor toolbar and center stage. Core e
 | Export and save-as formats | C, Export | Prompts for a target path and writes Litematica, Sponge v3 `.schem`, PNG render or materials CSV or JSON while preserving block entities, entities and metadata. | `frontend/lab/src/workshop/io.rs` (`export`, `save_as`, `encode`); `backend/core/src/schematic/service.rs` (`export`); `backend/owners/lab/schematic/src/lib.rs` (`export`, `ExportFormat::{Litematic, SpongeV3}`); `backend/owners/lab/schematic/src/litematic.rs` (`export_litematic`) | Toolbar → Export and Export panel; `desktop::schematic::export` |
 | Close document and unsaved-discard guard | D | Resets editor state to the start screen, switches documents only after destructive discard confirmation when modified, and drops stale replies. | `frontend/lab/src/workshop/io.rs` (`request_document`, `confirm_discard`, `unload`, `switch_document`) | Toolbar close-file action and opening another file |
 
-## 12. Lab Recipe Generator
+## 12. Lab Banner Designer
+
+UI entry: Lab → Banner Designer start screen and editor. Core entry: `axlauncher_core::desktop::banner_designer` and `axlauncher_banner`; recent designs and the export preference persist through `state::banner_designer`.
+
+| Feature | CRUD / actions | Description | Implementation | Entry point |
+| --- | --- | --- | --- | --- |
+| Design creation, presets and base color | C, R (search, filter) | Creates a banner from a base dye or one of 74 Minecraft Wiki presets grouped in five sections, with localized labels, search and collapsible groups. | `frontend/lab/src/banner_designer/dialogs/create.rs` (`show_create`, `build_create_dialog`, `preset_gallery`), `frontend/lab/src/banner_designer/start.rs` (`empty_state`); `backend/owners/lab/banner/src/presets.rs` (`BANNER_PRESETS`, `presets_in_section`) | Lab → Banner Designer → New design; base color and preset gallery |
+| Layer editing, recoloring and drag reorder | C, R, U, D, Undo, Redo | Edits up to six pattern layers with a nearest-neighbour 20×40 front-face preview and dye item icons on layer cards, replaces selected dyes with usage counts, and reorders cards with a floating drag ghost and drop-slot preview. | `frontend/lab/src/banner_designer/edit.rs` (`apply_layer`, `reorder`, `replace_colors`, `undo`, `redo`), `frontend/lab/src/banner_designer/drag.rs` (`layer_slots`, `slot_element`), `frontend/lab/src/banner_designer/images.rs` (`BannerImages::image`), `frontend/lab/src/banner_designer/icons.rs` (`item_icon`); `backend/owners/lab/banner/src/render.rs` (`render_banner_pixels`), `backend/owners/lab/banner/src/recolor.rs` (`replace_banner_colors`) | Banner Designer editor sidebar, preview and dialogs |
+| Import and export across game dialects | Import, Export, Copy, Save | Parses and emits design JSON, modern `banner_patterns` components, 1.13–1.20.4 item NBT and 1.12 Classic give commands, listing required dye and pattern items with their Minecraft item icons and unsupported patterns. | `frontend/lab/src/banner_designer/dialogs/import.rs` (`submit_import`, `choose_import_file`), `frontend/lab/src/banner_designer/dialogs/export.rs` (`export_code`, `choose_export_path`), `frontend/lab/src/banner_designer/icons.rs` (`ItemIcons`, `item_icon`); `backend/owners/lab/banner/src/serialization.rs` (`parse_banner_text`, `to_design_json`, `to_give_command`, `to_item_data`, `to_patterns_component`), `backend/owners/lab/banner/src/materials.rs` (`describe_banner_materials`) | Editor → Import and Export dialogs; `desktop::banner_designer::{read_import, save_export}` |
+| Recent designs and export preference | R, D, U | Persists up to six recent designs with timestamps and the export format and version in a versioned settings document with atomic writes and a per-root write queue. Edits preserve additional fields on the document and retained records. | `frontend/lab/src/banner_designer/persist.rs` (`load_recent`, `remember_design`, `enqueue_write`); `backend/owners/state/src/banner_designer.rs` (`BannerDesignerState`, `RECENT_LIMIT`), `backend/core/src/lab/banner_designer.rs` (`load`, `update`) | Banner Designer start screen → Recent list; `desktop::banner_designer::{load, update}` |
+
+## 13. Lab Recipe Generator
 
 UI entry: Lab → Recipe generator. Core entry: `axlauncher_recipe` domain calls and `axlauncher_core::desktop::recipe_generator` for the saved project; version items, tags, names and icons come from `desktop::lab_minecraft::bundle`.
 
@@ -271,7 +283,7 @@ UI entry: Lab → Recipe generator. Core entry: `axlauncher_recipe` domain calls
 | Preview image export | Export | Composes the layout background, slot icons, counts and 2x2 overlays into a PNG at four times the layout size and saves it through the path dialog. | `backend/owners/lab/recipe/src/preview.rs` (`render_preview`, `encode_preview_png`); `frontend/lab/src/recipe_generator/export.rs` (`save_preview`) | Header Save preview |
 | Copyright dialog | R | Shows the tag, texture and unofficial-tool attribution notices. | `frontend/lab/src/recipe_generator/dialogs.rs` (`open_copyright`) | Header Copyright and attribution |
 
-## 13. Settings and Environment
+## 14. Settings and Environment
 
 UI entry: Settings page (`Page::Settings`) with General, Directories, Connections, Runtime and Network renderers registered in `frontend/app/src/panel/shell/settings/contributions.rs`. Core entry: `axlauncher_core::desktop::settings::SettingsClient`, `desktop::java` and `desktop::accounts::DesktopAccounts::external`.
 
@@ -293,7 +305,7 @@ UI entry: Settings page (`Page::Settings`) with General, Directories, Connection
 | Shimu service connection | C, R, U, D, Authorize, Check | Connects a Shimu account through public-client OAuth with PKCE, reads connection status, confirms the credential, and supports temporary use, health check and disconnect. | `frontend/app/src/panel/connections.rs` (`Connections`); `backend/core/src/desktop/accounts/service.rs` (`DesktopAccounts::external`); `backend/owners/minecraft/accounts/src/accounts/sessions/shimu.rs` (`Login::begin`); `backend/owners/minecraft/accounts/src/accounts/sessions/external.rs` (`AccountService::external`) | Settings → Connections → Shimu row and OAuth dialog; `DesktopAccounts::external` |
 | Pending room tunnel cleanup | Execute, Cleanup | Detects a pending temporary SakuraFrp room tunnel and retries automatic recovery or cleanup through the accounts-owned room reconciliation path. | `backend/core/src/desktop/accounts/service.rs` (`DesktopAccounts::room_cleanup_pending`, `room_access`); `backend/core/src/desktop/launching/rooms.rs` (`retry_cleanup`); `backend/owners/minecraft/accounts/src/rooms.rs` (`reconcile_tunnel`, `Recovery::Automatic`); `frontend/app/src/panel/connections.rs` (`refresh_after_change`) | Settings → Connections → cleanup-pending status and retry; `desktop::rooms::retry_cleanup` |
 
-## 14. Activity, Diagnostics and Log Sharing
+## 15. Activity, Diagnostics and Log Sharing
 
 UI entry: crash dialog, Log Share dialogs, dev-tools Activity and Debug pages. Core entry: `desktop::diagnostics`, `desktop::log_share`, `desktop::events`, `axlauncher_observability` and `axlauncher_event`.
 
@@ -315,7 +327,7 @@ UI entry: crash dialog, Log Share dialogs, dev-tools Activity and Debug pages. C
 | Secret and URL redaction | Wrap, Redact, Summarize | Supplies credential-free wrappers and redaction helpers so event, log, telemetry and worker payloads carry opaque secret values and sanitized URL summaries instead of credentials. | `backend/owners/observability/src/redact.rs` (`Secret`, `Redacted`, `UrlSummary`, `redact`, `redact_url`) | Used at observability boundaries by event, network, install and UI telemetry code |
 | Process metrics, traces and operation observations | Increment, Observe, Snapshot, Trace | Maintains process-local counters, gauges and microsecond-bucketed histograms with snapshot export, plus shared trace and span correlation, RAII operation guards that default to failure unless marked successful, bounded outcome records and boundary hook registries. | `backend/owners/observability/src/metrics.rs` (`Metrics`, `Metrics::global`, `Counter`, `Gauge`, `Histogram`, `MetricsSnapshot`); `backend/owners/observability/src/trace.rs` (`TraceContext`); `backend/owners/observability/src/spans.rs` (`operation_span`, `event_span`, `OperationGuard`, `record_outcome`); `backend/owners/observability/src/diagnostic.rs` (`Outcome`, `OperationObservation`, `EventObservation`); `backend/owners/observability/src/hooks.rs` (`HookRegistry`, `Hook`) | `Metrics::global()`, event bus instrumentation and fallible operation boundaries |
 
-## 15. Desktop Shell and Host Platforms
+## 16. Desktop Shell and Host Platforms
 
 UI entry: root window shell (`RootView`), startup loading and workspace relocation window, and app exit flow. Core entry: `axlauncher_core::bootstrap`, `host_bootstrap` and `axlauncher_host::run`.
 
@@ -335,7 +347,7 @@ UI entry: root window shell (`RootView`), startup loading and workspace relocati
 | Linux host shell | Build, Run | Thin Linux executable calling `axlauncher_host::run` while packaging consumes external release artifacts. | `host/linux/src/main.rs` (`main`); `host/linux/package.json` | `pnpm dev:linux`, `pnpm build`; `host/linux/package.json` via `scripts/desktop.ts` |
 | macOS host shell | Build, Run | Thin macOS executable calling `axlauncher_host::run`; `Info.plist`, icon, code signing and bundle layout are produced around this binary by the macOS packaging tree. | `host/macos/src/main.rs` (`main`); `host/macos/package.json` | `host/macos/package.json` build and dev scripts via `scripts/desktop.ts` |
 
-## 16. Rendering, Content and UI Components
+## 17. Rendering, Content and UI Components
 
 UI entry: shared renderers power Accounts skin previews, Lab Seed Map and Workshop; UI primitives style every page and dev-tools ComponentPreview and Debug pages exercise them interactively. Core entry: `axlauncher_render`, `axlauncher_content_render` and `axlauncher_ui`.
 
@@ -358,7 +370,7 @@ UI entry: shared renderers power Accounts skin previews, Lab Seed Map and Worksh
 | Markdown and HTML content debug panel (dev-tools) | U, Preview | Provides a split editor and live preview where the developer selects Markdown or HTML, edits or pastes source, supplies an optional HTTP or HTTPS base URL and drags the pane height within limits. | `frontend/app/src/dev_tools/content_debug.rs` (`ContentDebug`, `ContentDebug::new`, `Render for ContentDebug`) | dev-tools Debug page (`Page::Debug`) → content debug section |
 | Download debug probes and batch transfers (dev-tools) | Start, Cancel, Sample, Page | Runs standalone download probes through the Core download facade with live statistics sampled every 300 ms and multiline batch mode accepting one HTTP or HTTPS URL per line with saved and failed counts and paged per-row results. | `frontend/app/src/dev_tools/download_debug.rs` (`DownloadDebug`, `ProbeStatus`, `render_stats`); `frontend/app/src/dev_tools/batch.rs` (`BatchDebug`); `frontend/app/src/dev_tools/download_state.rs` | dev-tools Debug page (`Page::Debug`) → download-debug group |
 
-## 17. Storage and Data Operations
+## 18. Storage and Data Operations
 
 UI entry: Settings directory controls, instance and content file actions, and file-manager reveal or recycle actions. Core entry: `axlauncher_storage` and `axlauncher_storage_layout`.
 
@@ -371,7 +383,7 @@ UI entry: Settings directory controls, instance and content file actions, and fi
 | Instance folder staging and moves | Stage, Copy, Move, Publish | Provides private staging directories beside the final instance, copies or moves instance trees into the profiles namespace with reserved launcher names and move locks, and preserves profile namespaces across publication. | `backend/owners/storage/src/instance_folders.rs` (`stage_instance`, `MinecraftStaging`, `copy_instance_folder`, `move_instance_folder`, `reserve_instance_move`, `is_reserved_instance_directory`); `backend/owners/storage/src/instance_files.rs` (`InstanceFiles`, `InstanceFileBlocker`) | Instance creation, import, copy, move and deletion flows; workspace relocation checks active instance moves |
 | File-manager reveal and recycle-bin removal | Open, Recycle, D, Report | Opens directories in the desktop file manager and removes regular files or instance folders through the recycle bin, falling back to permanent deletion when recycling is unavailable and refusing symlinks or reparse points. | `backend/owners/storage/src/folders.rs` (`open_folder`, `remove_folder`, `recycle_file`, `remove_file_permanently`, `FolderRemoval`); `backend/owners/storage/src/folders/macos.rs` | Instance-content Show in folder and delete or recycle flows; `axlauncher_storage::{open_folder, remove_folder, recycle_file}` |
 
-## 18. MultiMC Converter
+## 19. MultiMC Converter
 
 UI entry: none; standalone CLI tool. Core entry: `axlauncher-mmc-convert` built from `tools/mmc-convert`.
 
@@ -381,7 +393,7 @@ UI entry: none; standalone CLI tool. Core entry: `axlauncher-mmc-convert` built 
 | Base game and loader runtime preparation | Resolve, Install, Download, Complete | Resolves the export's Minecraft and optional loader requirements, installs the vanilla version or invokes the loader provider for the requested loader build, and fails conversion when runtime preparation reports failures. | `tools/mmc-convert/src/base.rs` (`prepare`, `complete`, `LoaderInstall::run`) | Called from `convert` in `tools/mmc-convert/src/main.rs` |
 | Custom patch and jar-overlay compatibility | R, Apply, Install, Overlay | Reads legacy MultiMC custom patches with default format version 1, validates dependencies and version format, applies main class, game arguments, Java compatibility and local or mod libraries, and overlays client and main jar layers. | `tools/mmc-convert/src/patches.rs` (`Patch`, `patches::read`, `patches::apply`, `install_libraries`); `tools/mmc-convert/src/jars.rs` (`assemble`, `append`); `tools/mmc-convert/src/artifact.rs` (`LocalArtifact`) | Invoked during conversion before final runtime verification |
 
-## 19. Repository Tooling and CI
+## 20. Repository Tooling and CI
 
 UI entry: pnpm scripts, Git hooks and GitHub workflows. Core entry: Node scripts under `scripts/` and workflows under `.github/workflows/`.
 
@@ -397,7 +409,7 @@ UI entry: pnpm scripts, Git hooks and GitHub workflows. Core entry: Node scripts
 | CI, release and scheduled workflows | Check, Build, Package, Publish, Schedule | CI runs repository guardrails, commit trailer and DCO checks, Clippy, locked nextest including dev-tools tests and logging smoke; tag releases build Linux x86_64 and aarch64 packages from Nix-cache binaries and a Windows portable zip, checksum packages into `SHA256SUMS` and create the GitHub release, while canary runs release recipes on schedule. | `.github/workflows/ci.yml`; `.github/workflows/repo-check.yml`; `.github/workflows/release.yml`; `.github/workflows/windows-release.yml`; `.github/workflows/linux-release.yml`; `.github/workflows/nix-cache.yml`; `.github/workflows/canary.yml`; `scripts/desktop.ts` | Push, pull request, `v*` tag, manual dispatch and schedule triggers |
 | GitHub release notes | Generate, Format, Publish | Removes Conventional Commit prefixes and filters non-breaking CI, chore and test entries from GitHub-generated notes while retaining PR links, credits and the full changelog link. | `scripts/format-release-notes.ts` (`formatReleaseNotes`); `.github/workflows/release.yml` (`publish`) | Release workflow for `v*` tags |
 
-## 20. AI Server
+## 21. AI Server
 
 UI entry: Debug page AI server panel (`Page::Debug`). Core entry: `axlauncher_core::desktop::ai_server::DesktopAiServer`; library entry: `axlauncher_ai_server::AiServer`.
 

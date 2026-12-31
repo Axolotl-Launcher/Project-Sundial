@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
-
 { lib }:
 let
   src = lib.fileset.toSource {
@@ -9,6 +8,8 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../vendor/cubiomes
+      ../backend/owners/lab/banner/assets
+      ../frontend/lab/src/banner_designer/assets
       ../backend/owners/lab/seed_map/src/assets
       ../frontend/lab/src/seed_map/icons
       ../backend/owners/lab/recipe/assets

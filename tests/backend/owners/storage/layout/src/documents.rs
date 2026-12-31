@@ -13,6 +13,11 @@ fn scoped_documents_lock_beside_their_files() {
         (Document::Schematics, "schematics.json", "schematics.lock"),
         (Document::SeedMap, "seed-map.json", "seed-map.lock"),
         (
+            Document::BannerDesigner,
+            "banner-designer.json",
+            "banner-designer.lock",
+        ),
+        (
             Document::RecipeGenerator,
             "recipe-generator.json",
             "recipe-generator.lock",

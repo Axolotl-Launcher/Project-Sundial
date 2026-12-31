@@ -188,6 +188,11 @@ impl LabHome {
         match self.last {
             Tool::SeedMap => self.seed_map.clone().into_any_element(),
             Tool::Workshop => self.workshop.clone().into_any_element(),
+            Tool::BannerDesigner => self.banner_designer.page(
+                cx,
+                |cx| cx.new(|cx| super::BannerDesigner::new(window, cx)),
+                |view, cx| view.open(self.root.clone(), cx),
+            ),
             Tool::RecipeGenerator => self.recipe_generator.page(
                 cx,
                 |cx| cx.new(|cx| super::RecipeGenerator::new(window, cx)),

@@ -11,6 +11,7 @@ pub enum Document {
     JavaCatalog,
     SeedMap,
     Schematics,
+    BannerDesigner,
     RecipeGenerator,
     PartialDownloads,
 }
@@ -32,6 +33,7 @@ impl Document {
             Self::JavaCatalog => "javas",
             Self::SeedMap => "seed-map",
             Self::Schematics => "schematics",
+            Self::BannerDesigner => "banner-designer",
             Self::RecipeGenerator => "recipe-generator",
             Self::PartialDownloads => "partial-downloads",
         }

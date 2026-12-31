@@ -75,6 +75,8 @@ pub mod rooms;
 #[path = "desktop/workspace_relocation.rs"]
 pub mod workspace_relocation;
 pub use content_catalog::images as project_images;
+#[path = "lab/banner_designer.rs"]
+pub mod banner_designer;
 #[path = "desktop/bootstrap/name_resolution.rs"]
 pub(crate) mod name_resolution;
 #[path = "schematic/service.rs"]
