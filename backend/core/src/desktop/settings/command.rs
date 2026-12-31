@@ -262,6 +262,15 @@ fn prepare_heap(
     })
 }
 
+macro_rules! pref {
+    ($variant:ident, $value:ident) => {
+        Ok(single(
+            SettingsChangeView::$variant(*$value),
+            SettingsChange::$variant(*$value),
+        ))
+    };
+}
+
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
     match request {
         SettingsRequest::Workspace(path) => Ok(root(
@@ -288,18 +297,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
-        SettingsRequest::Theme(theme) => Ok(single(
-            SettingsChangeView::Theme(*theme),
-            SettingsChange::Theme(*theme),
-        )),
-        SettingsRequest::MotionPreference(preference) => Ok(single(
-            SettingsChangeView::MotionPreference(*preference),
-            SettingsChange::MotionPreference(*preference),
-        )),
-        SettingsRequest::LauncherLanguage(language) => Ok(single(
-            SettingsChangeView::LauncherLanguage(*language),
-            SettingsChange::LauncherLanguage(*language),
-        )),
+        SettingsRequest::Theme(theme) => pref!(Theme, theme),
+        SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
+        SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
         SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
@@ -328,6 +328,7 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             *motion_preference,
             default_game_language.as_deref(),
         ),
+    }
 }
 
 fn root(view: SettingsChangeView, change: super::roots::RootChange) -> PreparedSettings {
@@ -369,19 +370,13 @@ fn environment(
     let language = default_game_language
         .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
         .transpose()?;
-    let mut changes = Vec::with_capacity(4);
-    if let Some(theme) = theme {
-        changes.push(SettingsChange::Theme(theme));
-    }
-    if let Some(navigation) = navigation {
-        changes.push(SettingsChange::Navigation(navigation));
-    }
-    if let Some(preference) = motion_preference {
-        changes.push(SettingsChange::MotionPreference(preference));
-    }
-    if let Some(language) = &language {
-        changes.push(SettingsChange::DefaultGameLanguage(language.clone()));
-    }
+    let changes = [
+        theme.map(SettingsChange::Theme),
+        navigation.map(SettingsChange::Navigation),
+        motion_preference.map(SettingsChange::MotionPreference),
+        language.clone().map(SettingsChange::DefaultGameLanguage),
+    ];
+    let changes = changes.into_iter().flatten().collect();
     Ok(PreparedSettings {
         view: SettingsChangeView::Environment {
             theme,

@@ -54,7 +54,7 @@ fn check_motion_widths(window: &mut VisualTestContext) {
         assert!(save.right() <= px(width));
         assert!(notice.right() <= px(width));
     }
-    window.simulate_resize(size(px(720.), px(560.)));
+    window.simulate_resize(size(px(720.), px(800.)));
 }
 
 fn select_standard_motion(app: &TestAppContext, window: &mut VisualTestContext) {

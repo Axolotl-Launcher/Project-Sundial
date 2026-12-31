@@ -4,6 +4,28 @@
 use super::*;
 
 #[test]
+fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
+    let fixture = fixture();
+    reply(
+        fixture
+            .service
+            .submit(SettingsRequest::Theme(ThemeChoice::Light)),
+    )
+    .unwrap();
+    fixture.committed();
+    fixture.settled();
+    let unchanged = reply(fixture.service.submit(SettingsRequest::Environment {
+        theme: None,
+        navigation: None,
+        motion_preference: None,
+        default_game_language: None,
+    }))
+    .unwrap();
+    assert!(unchanged.is_none());
+    assert_unversioned_terminal(&fixture, SettingsOutcome::Unchanged);
+}
+
+#[test]
 fn motion_preference_environment_and_direct_commands_commit_once() {
     let fixture = fixture();
     let commit = reply(fixture.service.submit(SettingsRequest::Environment {

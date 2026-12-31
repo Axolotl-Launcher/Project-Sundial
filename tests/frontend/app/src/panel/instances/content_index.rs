@@ -45,6 +45,7 @@ fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> 
 fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
     use crate::panel::shell::Page;
     use axlauncher_core::desktop::events::DesktopLifecycle;
+    use axlauncher_mode::MotionPreference::{Reduced, Standard};
     use axlauncher_ui::{Palette, WindowOptions, kit, point, px};
     use gpui::TestAppContext;
 
@@ -72,11 +73,7 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
         })
     });
     for escape in [false, true] {
-        let preference = if escape {
-            axlauncher_mode::MotionPreference::Standard
-        } else {
-            axlauncher_mode::MotionPreference::Reduced
-        };
+        let preference = if escape { Standard } else { Reduced };
         app.update(|cx| {
             axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
             axlauncher_ui::mode::set_motion_preference(cx, preference);

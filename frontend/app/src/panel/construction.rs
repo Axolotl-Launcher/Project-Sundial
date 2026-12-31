@@ -34,6 +34,14 @@ impl DebugTools {
 }
 
 impl RootView {
+    fn navigation_preferences(loaded: &crate::Loaded) -> NavigationPreferences {
+        loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.navigation())
+            .unwrap_or_default()
+    }
+
     fn install_mode(
         loaded: &crate::Loaded,
         mode: axlauncher_mode::ModeSource,
@@ -146,6 +154,7 @@ impl RootView {
     }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
+        let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
@@ -173,11 +182,7 @@ impl RootView {
             notice: loaded.notice,
             pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
-            navigation_preferences: loaded
-                .settings
-                .as_ref()
-                .map(|s| s.navigation())
-                .unwrap_or_default(),
+            navigation_preferences,
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,

@@ -56,7 +56,7 @@ fn home_avatar_stays_anchored_while_the_name_retracts_and_returns() -> gpui::Res
         select_player(app, window, view);
         let full = bounds(window, "account-capsule");
         assert!(full.size.width > px(100.));
-        app.update(|cx| cx.set_reduce_motion(false));
+        app.update(crate::enable_standard_balanced_motion);
         click(window, "navigate-home");
         motion::advance(app, window, 300);
         motion::advance(app, window, 40);
@@ -68,7 +68,7 @@ fn home_avatar_stays_anchored_while_the_name_retracts_and_returns() -> gpui::Res
         assert_eq!(avatar.right(), full.right());
         assert_eq!(avatar.size.width, px(34.));
         assert!(window.debug_bounds("title-account-name").is_none());
-        app.update(|cx| cx.set_reduce_motion(true));
+        app.update(crate::enable_reduced_motion);
         open_account_center(window, avatar);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Accounts));
         assert_eq!(bounds(window, "account-capsule"), full);

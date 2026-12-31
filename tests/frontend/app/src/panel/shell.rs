@@ -163,7 +163,6 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     let app = TestAppContext::single();
     let (mut window, view) =
         crate::panel::home::home_window(&app, crate::Startup::from_snapshot(snapshot))?;
-    app.update(crate::enable_standard_balanced_motion);
     view.update(&mut window, |root, cx| {
         root.page = Page::Settings;
         root.navigation_preferences.position =
@@ -172,7 +171,7 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
         cx.notify();
     });
     window.update(|w, cx| w.draw(cx).clear(cx));
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     element_bounds(&mut window, "main-sidebar");
     let sidebar = window.debug_bounds("settings-sidebar").unwrap();
     let initial = layout::background_alpha(&mut window, sidebar);

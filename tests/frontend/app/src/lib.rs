@@ -97,6 +97,11 @@ pub(crate) fn enable_standard_balanced_motion(cx: &mut axlauncher_ui::App) {
     axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Standard);
 }
 
+pub(crate) fn enable_reduced_motion(cx: &mut axlauncher_ui::App) {
+    axlauncher_ui::mode::set_mode(cx, axlauncher_mode::Mode::Balanced);
+    axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+}
+
 #[test]
 fn app_exit_dispatches_shutdown_before_the_final_log_flush() {
     let mut lifecycle = DesktopLifecycle::start().unwrap();
