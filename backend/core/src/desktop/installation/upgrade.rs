@@ -7,7 +7,7 @@ use axlauncher_domain::{is_version_id, is_visible_instance_name};
 use axlauncher_instance_content::operations::override_upgrade_blocker;
 use axlauncher_minecraft_instances::NativeUpgradeSource;
 use axlauncher_state::profile::{Game, InstanceUpgradeSnapshot, Profile, StagedProfile};
-use axlauncher_storage::{DataDir, DataPath};
+use axlauncher_storage::{DataDir, DataPath, ManagedFile};
 
 use crate::desktop::{
     content::{
@@ -204,7 +204,9 @@ impl DesktopInstanceUpgrade {
             .drive_owner_work(apply_upgrade_mods(&self.data, &staged, &plan.mods, stages))
             .map_err(message)?;
         progress(InstanceUpgradeProgress::InstallingGame);
-        let target = validate_target(&plan.expected, &plan.target)?;
+        validate_target(&plan.expected, &plan.target)?;
+        let target = InstallTarget::build(&plan.target, true)
+            .ok_or_else(|| "The target loader is not supported.".to_owned())?;
         let instance = matches!(&mode, InstanceUpgradeMode::InPlace { .. })
             .then(|| plan.source.key().map(|key| key.id()))
             .flatten();
@@ -212,7 +214,7 @@ impl DesktopInstanceUpgrade {
             .map_err(message)?
             .with_instance(instance)
             .with_task(stages.clone())
-            .with_mods_directory(staged.directory().join("mods"))
+            .with_mods_directory(ManagedFile::InstanceMods.path(staged.directory()))
             .prepare(|_| {})?;
         if !stages.begin_commit() {
             return Err("Upgrade cancelled.".into());
@@ -314,26 +316,34 @@ fn carry_adjuncts(source: Option<&Game>, mut target: Game) -> Game {
     let Some(source) = source else {
         return target;
     };
+    let same_version = source.minecraft == target.minecraft;
     let primary = target
         .loader
         .as_ref()
         .and_then(|loader| axlauncher_spi::LoaderKind::parse(&loader.kind));
     for adjunct in source.adjuncts() {
-        if carries_adjunct(adjunct, primary) {
-            target = target.with_adjunct(adjunct.kind.clone(), adjunct.version.clone());
+        if let Some(version) = carried_adjunct(adjunct, primary, same_version) {
+            target = target.with_adjunct(adjunct.kind.clone(), version);
         }
     }
     target
 }
 
-fn carries_adjunct(
+fn carried_adjunct(
     adjunct: &axlauncher_state::profile::Loader,
     primary: Option<axlauncher_spi::LoaderKind>,
-) -> bool {
+    same_version: bool,
+) -> Option<Option<String>> {
     let Some(kind) = axlauncher_spi::LoaderKind::parse(&adjunct.kind) else {
-        return carries_companion(&adjunct.kind, primary);
+        return (same_version && carries_companion(&adjunct.kind, primary))
+            .then(|| adjunct.version.clone());
     };
-    kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))
+    (kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))).then(
+        || match same_version {
+            true => adjunct.version.clone(),
+            false => None,
+        },
+    )
 }
 
 fn carries_companion(kind: &str, primary: Option<axlauncher_spi::LoaderKind>) -> bool {

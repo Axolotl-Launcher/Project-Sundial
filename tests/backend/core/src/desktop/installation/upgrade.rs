@@ -177,3 +177,45 @@ fn minecraft_upgrade_rejects_a_stale_preview_before_publication() {
             .is_empty()
     );
 }
+
+#[test]
+fn carried_adjuncts_keep_pins_and_companions_on_the_same_version() {
+    let source = profile::Game::new("1.21.1")
+        .with_loader("fabric", Some("0.16.14".into()))
+        .with_adjunct("optifine", Some("HD_U_I6".into()))
+        .with_adjunct("fabric-api", Some("0.116.0".into()));
+    let target = profile::Game::new("1.21.1").with_loader("fabric", Some("0.16.14".into()));
+
+    let carried = carry_adjuncts(Some(&source), target);
+
+    let adjuncts: Vec<_> = carried
+        .adjuncts()
+        .iter()
+        .map(|loader| (loader.kind.clone(), loader.version.clone()))
+        .collect();
+    assert_eq!(
+        adjuncts,
+        [
+            ("optifine".to_owned(), Some("HD_U_I6".to_owned())),
+            ("fabric-api".to_owned(), Some("0.116.0".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn carried_adjuncts_drop_pins_and_companions_on_a_new_version() {
+    let source = profile::Game::new("1.21.1")
+        .with_loader("fabric", Some("0.16.14".into()))
+        .with_adjunct("optifine", Some("HD_U_I6".into()))
+        .with_adjunct("fabric-api", Some("0.116.0".into()));
+    let target = profile::Game::new("1.21.4").with_loader("fabric", Some("0.16.14".into()));
+
+    let carried = carry_adjuncts(Some(&source), target);
+
+    let adjuncts: Vec<_> = carried
+        .adjuncts()
+        .iter()
+        .map(|loader| (loader.kind.clone(), loader.version.clone()))
+        .collect();
+    assert_eq!(adjuncts, [("optifine".to_owned(), None)]);
+}
