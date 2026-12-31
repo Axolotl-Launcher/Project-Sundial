@@ -1,6 +1,6 @@
 use axlauncher_spi::mc_version::{JavaVersionParser, WithVersionFallback};
 
-use super::{BuiltinJavaVersionParser, JavaVersion, JavaVersionKind, classify_java};
+use super::{BuiltinJavaVersionParser, JavaVersion, JavaVersionKind, april_fools, classify_java};
 
 #[test]
 fn catalog_identity_and_category_stay_separate() {
@@ -49,4 +49,30 @@ fn only_an_unrecognized_input_reaches_the_optional_parser() {
         parser.parse("unnamed snapshot", None).unwrap().id(),
         "26.4-snapshot-10"
     );
+}
+
+#[test]
+fn april_fools_releases_are_named_by_the_catalog() {
+    let parser = BuiltinJavaVersionParser;
+    for id in [
+        "15w14a",
+        "1.RV-Pre1",
+        "3D Shareware v1.34",
+        "20w14∞",
+        "22w13oneblockatatime",
+        "23w13a_or_b",
+        "24w14potato",
+        "25w14craftmine",
+        "26w14a",
+    ] {
+        assert!(april_fools(id), "{id}");
+        assert!(parser.parse(id, Some("snapshot")).is_some(), "{id}");
+    }
+}
+
+#[test]
+fn ordinary_versions_are_not_april_fools() {
+    for id in ["1.20.1", "26.4-snapshot-10", "20w14infinite", "26.1-pre-1"] {
+        assert!(!april_fools(id), "{id}");
+    }
 }
