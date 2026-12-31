@@ -16,7 +16,7 @@ import { commit, git, withRepository } from "./check-commit-message.fixtures.ts"
 
 const CHECKER = fileURLToPath(new URL("./check-commit-subject.ts", import.meta.url));
 const CI_WORKFLOW = new URL("../.github/workflows/ci.yml", import.meta.url);
-const TITLE_WORKFLOW = new URL("../.github/workflows/pr-title.yml", import.meta.url);
+const TITLE_WORKFLOW = new URL("../.github/workflows/pr-meta.yml", import.meta.url);
 
 interface Step {
   readonly name?: string;

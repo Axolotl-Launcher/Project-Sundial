@@ -73,7 +73,7 @@ void test("the publisher recognizes the individual checks in multi-task workflow
     ["release", "windows-release", "portable", "Windows x86_64 / Portable package"],
     ["release", "release", "publish", "Publish"],
     ["coverage", "coverage", "coverage", "coverage"],
-    ["pr-standard", "pr-standard", "standard", "Pull request standard"],
+    ["pr-meta", "pr-meta", "standard", "Pull request standard"],
   ] as const) {
     const job = workflow(file).jobs[id];
     assert.ok(job);

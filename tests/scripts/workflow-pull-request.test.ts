@@ -3,12 +3,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchingPullRequests } from "../../scripts/workflow-pull-request.ts";
+import { impactSignalSucceeded, matchingPullRequests } from "../../scripts/workflow-pull-request.ts";
 
 const SHA_LENGTH = 40;
 const head = { ref: "topic", sha: "a".repeat(SHA_LENGTH), repo: { id: 123 } };
 const pullRequest = { number: 42, head, base: { sha: "c".repeat(SHA_LENGTH) } };
-const run = { head_branch: head.ref, head_sha: head.sha, head_repository: { id: 123, owner: { login: "fork" } }, pull_requests: [] };
+const run = { id: 7, head_branch: head.ref, head_sha: head.sha, head_repository: { id: 123, owner: { login: "fork" } }, pull_requests: [] };
 
 void test("finds an open fork PR when the run omits its PR association", () => {
   assert.deepEqual(matchingPullRequests(run, [
@@ -37,6 +37,12 @@ void test("refreshes each matching PR when a fork omits the association", () => 
 void test("corroborates a known PR across a branch rename", () => {
   const renamed = { ...pullRequest, head: { ...head, ref: "renamed" } };
   assert.deepEqual(matchingPullRequests({ ...run, pull_requests: [pullRequest] }, [renamed], "impact"), [renamed]);
+});
+
+void test("impact analysis only resolves when the signal job succeeded", () => {
+  assert.equal(impactSignalSucceeded([{ name: "signal", conclusion: "success" }]), true);
+  assert.equal(impactSignalSucceeded([{ name: "signal", conclusion: "skipped" }]), false);
+  assert.equal(impactSignalSucceeded([{ name: "other", conclusion: "success" }]), false);
 });
 
 void test("triage refreshes the live PR when a review signal points to an older commit", () => {

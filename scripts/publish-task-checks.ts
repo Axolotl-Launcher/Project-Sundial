@@ -42,7 +42,7 @@ const WRITE_INTERVAL_MS = 1000;
 const REQUEST_TIMEOUT_MS = 30000;
 const sources = new Map([
   [".github/workflows/ci.yml", "CI"],
-  [".github/workflows/pr-standard.yml", "PR standard"],
+  [".github/workflows/pr-meta.yml", "PR metadata"],
   [".github/workflows/pr-impact-publish.yml", "PR impact"],
   [".github/workflows/coverage.yml", "Coverage"],
   [".github/workflows/canary.yml", "Canary"],
@@ -80,7 +80,7 @@ const tasks = new Map<string, readonly string[]>([
   ["CI / Repository checks / Rust dependency policy", ["Check unused dependencies", "Check dependency policy"]],
   ["CI / Nix newest / Newest binary", newest],
   ["CI / Nix legacy / Legacy binary", legacy],
-  ["PR standard / Pull request standard", ["Check pull request body", "Check dependency change notes"]],
+  ["PR metadata / Pull request standard", ["Check pull request body", "Check dependency change notes"]],
   ["PR impact / Analyze impact", [
     "Materialize the pull request as source data", "Build the code graph",
     "Analyze the pull request", "Upload the impact report",

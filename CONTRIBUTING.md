@@ -145,7 +145,7 @@ The workflows split by role: [`nix-cache.yml`](.github/workflows/nix-cache.yml)
 builds one binary and owns every cache token, [`linux-release.yml`](.github/workflows/linux-release.yml)
 calls it for both binaries, [`release.yml`](.github/workflows/release.yml) creates
 the GitHub release, and [`canary.yml`](.github/workflows/canary.yml) builds both
-binaries from `main` every eight hours to keep both dependency stages warm. CI
+binaries from `main` daily to keep both dependency stages warm. CI
 calls `nix-cache` without secrets, so it builds and never publishes.
 
 The canary keeps the build cache warm for the next release.
@@ -312,20 +312,30 @@ covers:
 - hooks and the ratchet: `prek run --all-files` and `pnpm ratchet:check`.
 
 `pnpm architecture` is separate and is not part of `pnpm check`; run it when
-the change touches Rust module structure. CI runs the repository checks on
-Ubuntu, then runs Clippy and Nextest on Ubuntu, Windows, and macOS, and the
-[architecture check](.github/workflows/ci.yml) on Ubuntu. The
-[`CI result` job](.github/workflows/ci.yml) reports every stage. It tolerates
-one failed or cancelled Desktop Rust OS once the other two pass: the job
-succeeds with a warning and marks Desktop Rust neutral in its summary, while
-every other required check stays strict. The standalone
+the change touches Rust module structure. CI first classifies the changed
+paths: documentation and script-only pull requests skip the Rust, Verus, Nix
+and architecture jobs, and draft pull requests skip those heavy jobs as well.
+Clippy and Nextest run on Ubuntu and Windows for a Rust change, while macOS
+also runs on `main`, manual dispatch, workflow changes and paths that affect
+the macOS host or build inputs. Clippy, developer-tools tests and the embedded
+smoke run on Linux; the other operating systems run the workspace tests. The
+[architecture check](.github/workflows/ci.yml) runs on Ubuntu for Rust changes.
+The [`CI result` job](.github/workflows/ci.yml) reports every stage, accepting
+a skipped result only when the changed-path gate expected that stage to be
+skipped. It tolerates one failed or cancelled required Desktop Rust OS once
+the other required platforms pass: the job succeeds with a warning and marks
+Desktop Rust neutral in its summary, while every other required check stays
+strict. The standalone
 [`Actionlint` workflow](.github/workflows/actionlint.yml) runs
-automatically when workflow or action files change.
+automatically when workflow or action files change. To use larger runners
+without changing the workflow, set the repository variables
+`CI_LINUX_RUNNER`, `CI_WINDOWS_RUNNER` and `CI_MACOS_RUNNER` to their runner
+labels; unset variables keep the default hosted labels.
 
 ### Rust line coverage
 
-The [coverage workflow](.github/workflows/coverage.yml) runs on pushes to
-`main` and on manual dispatch. To reproduce it on Linux after the first
+The [coverage workflow](.github/workflows/coverage.yml) runs weekly on Sunday
+at 03:00 UTC and on manual dispatch. To reproduce it on Linux after the first
 build setup, run:
 
 ```bash
@@ -523,7 +533,7 @@ share one checkout. A failed check leaves the other checks running and fails
 The separate `CI result` summary lists required jobs and reports any tolerated
 Desktop Rust failure. At least two of the three desktop platforms must pass.
 
-After CI, PR standard, PR impact, coverage, Canary or Release completes,
+After CI, PR metadata, PR impact, coverage, Canary or Release completes,
 [Task checks](.github/workflows/task-checks.yml) publishes individual results
 under `Task /` on the source commit. Open **Details** to jump to the step log.
 Rerun the original job to repeat a check. Rerun the publisher to resume an
@@ -579,7 +589,7 @@ lacks the format: it is only caught by the main push check after the merge.
 The CI jobs run `scripts/check-commit-message.ts` from `CHECKER_BLOB` and
 `scripts/check-commit-subject.ts` from `SUBJECT_CHECKER_BLOB`, not from the pull
 request checkout. `SUBJECT_CHECKER_BLOB` appears in both `ci.yml` and
-`pr-title.yml`; update both together. Never update a pin in the same pull
+`pr-meta.yml`; update both together. Never update a pin in the same pull
 request that changes its checker: doing so would execute pull-request-controlled
 code. Merge the checker change first, then update the pin from `main` in a
 separate trusted commit:
@@ -615,7 +625,8 @@ node scripts/check-pr-standard.ts --body-file /tmp/pr.md
 node scripts/check-dependency-change.ts --base origin/main --body-file /tmp/pr.md
 ```
 
-The [PR standard workflow](.github/workflows/pr-standard.yml) runs trusted
+The [PR metadata workflow](.github/workflows/pr-meta.yml) combines the pull
+request standard, title and triage signal checks. Its standard job runs trusted
 copies of the two PR checkers. When their shared Markdown handling changes,
 update `PR_STANDARD_BLOB` and `DEPENDENCY_CHECKER_BLOB` together in a separate
 trusted commit after both scripts have reached `main`. Compute each value
@@ -739,7 +750,9 @@ Re-run `codegraph index` after upgrading CodeGraph, and `codegraph sync` if a
 query looks stale. Do not commit `.codegraph/` or `.codegraph-wsl/`.
 
 The [PR impact](.github/workflows/pr-impact-analysis.yml) signal starts the
-[report workflow](.github/workflows/pr-impact-publish.yml) on the default branch.
+[report workflow](.github/workflows/pr-impact-publish.yml) on the default branch
+when a ready pull request is opened or becomes ready for review. It does not run
+again on every push, and a draft pull request skips the signal.
 The workflow indexes the PR's snapshot with read access and publishes an advisory
 impact report as a pull request artifact listing changed code files, affected
 tests and touched import cycles. The artifact is associated with the analyzed
