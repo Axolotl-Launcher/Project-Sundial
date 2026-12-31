@@ -48,3 +48,9 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: node "$RUNNER_TEMP/check-commit-subject.mts" --title "$PR_TITLE"
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Pull request title · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

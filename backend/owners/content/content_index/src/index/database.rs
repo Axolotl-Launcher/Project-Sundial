@@ -101,6 +101,7 @@ impl Database {
     fn open_initialized(&self) -> rusqlite::Result<Option<Connection>> {
         let connection = Connection::open(&self.path)?;
         connection.busy_timeout(BUSY_TIMEOUT)?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
         let connection = match schema::prepare(connection)? {
             schema::Prepared::Ready(connection) => connection,
             schema::Prepared::Rebuild => return Ok(None),
@@ -111,6 +112,7 @@ impl Database {
 }
 fn configure(connection: Connection) -> rusqlite::Result<Connection> {
     connection.busy_timeout(BUSY_TIMEOUT)?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(connection)
 }

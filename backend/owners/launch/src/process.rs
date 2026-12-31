@@ -197,11 +197,13 @@ fn console_error(error: io::Error) -> LaunchError {
     LaunchError::ConsoleOutput(error.to_string())
 }
 
+// no-trace: pure command builder for the child process environment allowlist
 pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
     let mut child = std::process::Command::new(&command.program);
     child
         .args(&command.args)
         .current_dir(&command.working_directory);
+    sanitize_child_environment(&mut child);
     for (name, value) in &command.environment {
         match value {
             Some(value) => {
@@ -212,7 +214,7 @@ pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
             }
         }
     }
-    sanitize_child_environment(&mut child);
+    child.env_remove(axlauncher_storage::CURSEFORGE_API_KEY);
     platform::hide_console(&mut child);
     child
 }
