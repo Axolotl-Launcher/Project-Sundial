@@ -112,6 +112,7 @@ pub struct InstallRequest {
     mods: Option<PathBuf>,
     artwork: CreationArtwork,
     companions: Vec<CompanionMod>,
+    label: Option<String>,
     cancellation: InstallCancellation,
     _shutdown: ShutdownHook,
 }
@@ -151,6 +152,7 @@ impl InstallRequest {
             mods: None,
             artwork: CreationArtwork::default(),
             companions: Vec::new(),
+            label: None,
             cancellation,
             _shutdown: shutdown,
         })
@@ -205,6 +207,11 @@ impl InstallRequest {
 
     pub fn with_companions(mut self, companions: Vec<CompanionMod>) -> Self {
         self.companions = companions;
+        self
+    }
+
+    pub fn with_label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -326,11 +333,13 @@ impl InstallRequest {
         ) {
             planned.push(StageKind::Publish);
         }
+        let key = self.target.key();
+        let label = self.label.as_deref().unwrap_or(&key);
         self.events
             .download_center()
             .begin_cancellable(
                 DownloadTaskKind::Install { purpose },
-                &self.target.key(),
+                label,
                 &planned,
                 self.cancellation.clone(),
             )
