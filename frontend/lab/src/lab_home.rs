@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+mod session;
 mod view;
 
 use super::seed_map::SeedMap;
+use crate::banner_designer::BannerDesigner;
 use crate::cover::Cover;
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
@@ -25,6 +27,7 @@ use crate::workshop::Workshop;
 pub(super) enum Tool {
     SeedMap,
     Workshop,
+    BannerDesigner,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +37,7 @@ enum Category {
     World,
 }
 
-const TOOLS: [Tool; 2] = [Tool::SeedMap, Tool::Workshop];
+const TOOLS: [Tool; 3] = [Tool::SeedMap, Tool::Workshop, Tool::BannerDesigner];
 const CATEGORIES: [Option<Category>; 4] = [
     None,
     Some(Category::Creation),
@@ -54,6 +57,7 @@ impl Tool {
         match self {
             Self::SeedMap => "seed-map.title",
             Self::Workshop => "workshop.title",
+            Self::BannerDesigner => "banner-designer.title",
         }
     }
 
@@ -61,13 +65,14 @@ impl Tool {
         match self {
             Self::SeedMap => "lab.seed-map.description",
             Self::Workshop => "workshop.description",
+            Self::BannerDesigner => "banner-designer.description",
         }
     }
 
     fn category(self) -> Category {
         match self {
             Self::SeedMap => Category::World,
-            Self::Workshop => Category::Creation,
+            Self::Workshop | Self::BannerDesigner => Category::Creation,
         }
     }
 }
@@ -85,13 +90,14 @@ pub struct LabHome {
     tool: Option<Tool>,
     seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
+    banner_designer: session::ToolSession<BannerDesigner>,
     last: Tool,
     root: Option<DataRoot>,
     search: Entity<InputState>,
     category: Picker<Option<Category>>,
     favorite_filter: Picker<FavoriteFilter>,
     favorites: BTreeSet<Tool>,
-    covers: Option<[Entity<Cover>; 2]>,
+    covers: Option<[Entity<Cover>; 3]>,
 }
 
 fn category_options(cx: &App) -> Vec<OptionLabel<Option<Category>>> {
@@ -141,6 +147,7 @@ impl LabHome {
             covers: None,
             last: Tool::SeedMap,
             workshop: cx.new(|cx| Workshop::new(window, cx)),
+            banner_designer: session::ToolSession::new(),
         }
     }
 
@@ -153,6 +160,8 @@ impl LabHome {
         });
         self.seed_map
             .update(cx, |lab, cx| lab.refresh_language(window, cx));
+        self.banner_designer
+            .update_active(cx, |lab, cx| lab.refresh_language(window, cx));
         cx.notify();
     }
 
@@ -172,6 +181,7 @@ impl LabHome {
         match self.tool {
             Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
             Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
+            Some(Tool::BannerDesigner) => self.banner_designer.request(),
             None => self.load_covers(cx),
         }
     }
@@ -179,8 +189,12 @@ impl LabHome {
     fn load_covers(&mut self, cx: &mut Context<'_, Self>) {
         if self.covers.is_none() {
             self.covers = Some(
-                [COVER, include_bytes!("workshop/assets/cover.webp")]
-                    .map(|bytes| Cover::load(bytes, cx)),
+                [
+                    COVER,
+                    include_bytes!("workshop/assets/cover.webp"),
+                    include_bytes!("banner_designer/assets/cover.webp"),
+                ]
+                .map(|bytes| Cover::load(bytes, cx)),
             );
             cx.notify();
         }
@@ -189,11 +203,16 @@ impl LabHome {
     pub fn close(&mut self, cx: &mut App) {
         self.covers = None;
         self.close_tools(cx);
+        self.close_editors(cx);
     }
 
     fn close_tools(&mut self, cx: &mut App) {
         self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
+    }
+
+    fn close_editors(&mut self, cx: &mut App) {
+        self.banner_designer.close(cx, BannerDesigner::close);
     }
 
     fn enter(&mut self, tool: Tool, cx: &mut Context<'_, Self>) {
@@ -222,6 +241,9 @@ impl LabHome {
     pub fn back(&mut self, cx: &mut Context<'_, Self>) {
         self.tool = None;
         self.close_tools(cx);
+        if axlauncher_ui::mode::reduced_motion(cx) {
+            self.close_editors(cx);
+        }
         self.load_covers(cx);
         cx.notify();
     }

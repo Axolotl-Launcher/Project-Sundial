@@ -16,7 +16,7 @@ mod tests;
 
 pub use button::Button;
 pub use code::{code_block, code_tag, field_row};
-pub use file_picker::{choose_directory, choose_file};
+pub use file_picker::{choose_directory, choose_file, choose_save_path};
 pub(crate) use input::menu_search_box;
 pub use input::{search_input, text_input};
 use select::SelectSurface;

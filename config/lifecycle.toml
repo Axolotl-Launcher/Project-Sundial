@@ -396,6 +396,12 @@ owner = "backend/core/src/ai_server.rs"
 reason = "Desktop AI catalog facade re-exported by desktop.rs; it caches provider data and has no desktop events, cancellation or shutdown hook."
 
 [[excluded]]
+name = "banner-designer"
+modules = ["lab/banner_designer.rs"]
+owner = "backend/core/src/lab/banner_designer.rs"
+reason = "The stateless banner facade delegates storage to State and owns no desktop events, background service or shutdown hooks."
+
+[[excluded]]
 name = "instance-model"
 modules = ["instance_model"]
 owner = "backend/core/src/desktop/instance_model/model.rs"

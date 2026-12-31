@@ -1,6 +1,7 @@
 use std::{fs::File, path::Path};
 
 use axlauncher_minecraft_instances as minecraft;
+use axlauncher_observability::{Metrics, OperationGuard, metric};
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile;
 use axlauncher_storage::{DataDir, DataPath, RunMode, WorkspaceAccess};
@@ -115,4 +116,67 @@ impl From<DataDir> for DataRoot {
     fn from(value: DataDir) -> Self {
         Self(value)
     }
+}
+
+pub(super) fn observe_storage<T, E>(
+    operation: OperationGuard,
+    work: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let result = {
+        let _scope = operation.enter();
+        work()
+    };
+    let metrics = Metrics::global();
+    metrics
+        .histogram(metric::STORAGE_DURATION)
+        .observe(operation.elapsed());
+    if result.is_ok() {
+        operation.success();
+    } else {
+        operation.record_error("storage");
+        metrics.counter(metric::STORAGE_FAILURES).inc();
+    }
+    result
+}
+
+const MAX_EXPORT_NAME_BYTES: usize = 255;
+
+fn validate_export_name(path: &Path) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(ErrorKind::InvalidInput)?;
+    if name.len() > MAX_EXPORT_NAME_BYTES || !axlauncher_domain::is_portable_directory_name(name) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let parent = axlauncher_storage::AtomicFile::destination_directory(path);
+    let entries = match axlauncher_storage::folder_entry_names(parent) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        result => result?,
+    };
+    let key = name.to_lowercase();
+    for entry in entries {
+        if entry?
+            .to_str()
+            .is_some_and(|other| other != name && other.to_lowercase() == key)
+        {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn write_export(
+    operation: OperationGuard,
+    path: &Path,
+    bytes: &[u8],
+) -> std::io::Result<()> {
+    use std::io::Write;
+    observe_storage(operation, || {
+        validate_export_name(path)?;
+        let mut output = axlauncher_storage::AtomicFile::new(path)?;
+        output.file().write_all(bytes)?;
+        output.commit(path)
+    })
 }

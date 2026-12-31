@@ -641,6 +641,13 @@ value = "Duration::from_millis(250)"
 summary = "Progress update interval while relocating a workspace."
 
 [[parameter]]
+name = "MAX_EXPORT_NAME_BYTES"
+owner = "backend/core/src/desktop_data.rs"
+kind = "number"
+value = "255"
+summary = "Maximum byte length of a Lab export file name, including its extension."
+
+[[parameter]]
 name = "CONTENT_CATALOG_TIMEOUT"
 owner = "backend/core/src/desktop_discovery.rs"
 kind = "duration"
@@ -1829,6 +1836,34 @@ owner = "backend/owners/java_discovery/src/windows.rs"
 kind = "number"
 value = "20"
 summary = "Maximum Java version directory name length."
+
+[[parameter]]
+name = "MAX_HISTORY"
+owner = "backend/owners/lab/banner/src/history.rs"
+kind = "number"
+value = "50"
+summary = "Maximum undo and redo steps kept for a banner design."
+
+[[parameter]]
+name = "MAX_BANNER_LAYERS"
+owner = "backend/owners/lab/banner/src/patterns.rs"
+kind = "number"
+value = "6"
+summary = "Maximum pattern layers a Java Edition banner can carry."
+
+[[parameter]]
+name = "MAX_IMPORT_BYTES"
+owner = "backend/owners/lab/banner/src/serialization.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Largest banner design text accepted by the importer."
+
+[[parameter]]
+name = "MAX_DEPTH"
+owner = "backend/owners/lab/banner/src/serialization/snbt.rs"
+kind = "number"
+value = "64"
+summary = "Maximum nesting depth accepted while parsing untrusted SNBT item data."
 
 [[parameter]]
 name = "CHUNK_SIZE"
@@ -3259,6 +3294,20 @@ value = "[ 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_00
 summary = "Duration buckets in microseconds. The last bucket catches every longer operation in its own overflow counter."
 
 [[parameter]]
+name = "RECENT_LIMIT"
+owner = "backend/owners/state/src/banner_designer.rs"
+kind = "number"
+value = "6"
+summary = "Maximum recent banner designs retained in the settings document."
+
+[[parameter]]
+name = "MAX_LAB_DOCUMENT_BYTES"
+owner = "backend/owners/state/src/document.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum bytes accepted when reading or replacing a saved Lab document."
+
+[[parameter]]
 name = "MAX_NAME_BYTES"
 owner = "backend/owners/state/src/profile/folders.rs"
 kind = "number"
@@ -3985,6 +4034,13 @@ owner = "frontend/content-render/src/youtube.rs"
 kind = "url"
 value = "\"https://www.youtube.com/watch?v=\""
 summary = "Base URL of a YouTube watch link."
+
+[[parameter]]
+name = "EXPORT_FEEDBACK_DELAY"
+owner = "frontend/lab/src/banner_designer/dialogs/export.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Time the export saved or copied feedback stays visible."
 
 [[parameter]]
 name = "SEARCH_MIN_WIDTH"
