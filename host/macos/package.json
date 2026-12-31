@@ -3,8 +3,9 @@
   "version": "2.0.0-dev",
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/desktop.ts build",
-    "dev": "node ../../scripts/desktop.ts dev"
+    "build": "node ../../scripts/desktop.ts build:release",
+    "dev": "node ../../scripts/desktop.ts dev",
+    "dev:verify": "node ../../scripts/desktop.ts dev:verify"
   },
   "os": [
     "darwin"

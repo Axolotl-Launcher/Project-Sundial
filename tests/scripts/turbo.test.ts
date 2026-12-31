@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
+import { desktopEnvironment } from "../../scripts/desktop.ts";
 import { prepareTask } from "../../scripts/turbo.ts";
 
 const root = resolve("repo");
@@ -36,6 +37,24 @@ void test("feature arguments after the separator reach the development shell", (
   const invocation = prepareTask("dev", ["--", "--features", "dev-tools"], {}, root);
   assert.deepEqual(invocation.args, ["--", "--features", "dev-tools"]);
   assert.equal(invocation.env.AXLAUNCHER_DATA_DIR, resolve(root, "target", "dev-data"));
+});
+
+void test("dev:verify uses the isolated development data root too", () => {
+  const invocation = prepareTask("dev:verify", [], { AXLAUNCHER_DATA_DIR: "" }, root);
+  assert.deepEqual(invocation.args, []);
+  assert.deepEqual(invocation.env, {
+    AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data"),
+  });
+  const override = prepareTask("dev:verify", [], { AXLAUNCHER_DATA_DIR: "from-shell" }, root);
+  assert.deepEqual(override.args, []);
+  assert.deepEqual(override.env, { AXLAUNCHER_DATA_DIR: "from-shell" });
+  const unisolated = prepareTask("dev:verify", ["--no-isolated-data"], {}, root);
+  assert.deepEqual(unisolated.args, []);
+  assert.deepEqual(unisolated.env, {});
+  assert.deepEqual(desktopEnvironment("dev:verify", unisolated.env, root), {});
+  assert.deepEqual(desktopEnvironment("dev:verify", invocation.env, root), {
+    AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data"),
+  });
 });
 
 void test("other tasks keep their arguments and environment", () => {

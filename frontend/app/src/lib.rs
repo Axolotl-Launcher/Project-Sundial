@@ -32,10 +32,12 @@ mod launches;
 mod modpacks;
 mod panel;
 mod project_content;
+mod startup_probe;
 mod ui_scheduler;
 mod workspace_relocation;
 
 use panel::RootView;
+pub use startup_probe::StartupProbe;
 
 #[cfg(test)]
 use tempfile as test_tempfile;
@@ -152,6 +154,7 @@ pub fn run(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     shutdown: Rc<Cell<Option<DesktopShutdown>>>,
     flush_logs: impl Fn() + 'static,
+    startup_probe: Option<StartupProbe>,
 ) {
     let PreparedDesktop {
         app,
@@ -188,9 +191,10 @@ pub fn run(
                 &startup.events,
                 Rc::clone(&running),
                 Rc::clone(&window_flush),
+                startup_probe,
             );
         } else {
-            open_main_window(cx, startup, running, window_flush, None);
+            open_main_window(cx, startup, running, window_flush, None, startup_probe);
         }
     });
 }
@@ -253,11 +257,19 @@ fn open_main_window(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
     previous_window: Option<kit::AnyWindowHandle>,
+    startup_probe: Option<StartupProbe>,
 ) {
     let options = main_window_options(cx);
     cx.spawn(async move |cx| {
         let opened = cx.update(|cx| start_main_window(options, cx, startup));
-        finish_main_window_opening(cx, opened.await, lifecycle, flush_logs, previous_window);
+        finish_main_window_opening(
+            cx,
+            opened.await,
+            lifecycle,
+            flush_logs,
+            previous_window,
+            startup_probe,
+        );
     })
     .detach();
 }
@@ -278,6 +290,7 @@ fn finish_main_window_opening(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
     previous_window: Option<kit::AnyWindowHandle>,
+    _startup_probe: Option<StartupProbe>,
 ) {
     let error = match opened {
         Ok(_) => {
@@ -286,6 +299,10 @@ fn finish_main_window_opening(
                 .observe(Stage::Ready, StageStatus::Ready);
             if let Some(previous) = previous_window {
                 close_previous_window(cx, previous);
+            }
+            #[cfg(feature = "startup-probe")]
+            if let Some(probe) = _startup_probe {
+                probe.complete(cx);
             }
             return;
         }

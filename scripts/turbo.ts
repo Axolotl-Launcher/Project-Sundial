@@ -5,6 +5,8 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isolatedDataDirectory } from "./desktop.ts";
+
 const PLATFORM_PACKAGES: Partial<Record<NodeJS.Platform, string>> = {
   win32: "@axlauncher/platform-windows",
   linux: "@axlauncher/platform-linux",
@@ -31,14 +33,14 @@ export function prepareTask(
   const own = separator === NOT_FOUND ? args : args.slice(0, separator);
   const forwarded = separator === NOT_FOUND ? [] : args.slice(separator);
   const isDev = task === "dev";
-  const isolated = isDev && !own.includes(NO_ISOLATED_DATA);
-  const override = inherited.AXLAUNCHER_DATA_DIR;
-  const hasOverride = override !== undefined && override.length > 0;
-  const env = isolated && !hasOverride
-    ? { ...inherited, AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data") }
-    : { ...inherited };
+  const isIsolated = isDev || task === "dev:verify";
+  const isolated = isIsolated && !own.includes(NO_ISOLATED_DATA);
+  const dataDirectory = isolated ? isolatedDataDirectory(task, inherited, root) : undefined;
+  const env = dataDirectory === undefined
+    ? { ...inherited }
+    : { ...inherited, AXLAUNCHER_DATA_DIR: dataDirectory };
   return {
-    args: [...(isDev ? own.filter((argument) => argument !== NO_ISOLATED_DATA) : own), ...forwarded],
+    args: [...(isIsolated ? own.filter((argument) => argument !== NO_ISOLATED_DATA) : own), ...forwarded],
     env,
   };
 }
@@ -56,7 +58,7 @@ function main(argv: readonly string[]): number {
     return 1;
   }
 
-  const filter = task === "build" || task === "dev" ? platformPackage : "//";
+  const filter = task === "build" || task === "dev" || task === "dev:verify" ? platformPackage : "//";
   const { args, env } = prepareTask(task, rest, process.env, resolve(import.meta.dirname, ".."));
   const turbo = fileURLToPath(import.meta.resolve("turbo/bin/turbo"));
   const result = spawnSync(process.execPath, [turbo, "run", task, `--filter=${filter}`, ...args], {

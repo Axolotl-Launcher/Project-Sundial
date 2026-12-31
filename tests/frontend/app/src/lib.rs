@@ -172,6 +172,7 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
             &snapshot.events,
             lifecycle.clone(),
             Rc::new(|| {}),
+            None,
         );
     });
     let initial = wait_for_first_window(&app);

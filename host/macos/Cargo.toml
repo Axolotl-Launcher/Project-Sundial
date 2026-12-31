@@ -13,6 +13,7 @@ license.workspace = true
 [features]
 dev-tools = ["axlauncher_host/dev-tools"]
 logging-smoke = ["axlauncher_host/logging-smoke"]
+startup-probe = ["axlauncher_host/startup-probe"]
 
 [[bin]]
 name = "axlauncher"
