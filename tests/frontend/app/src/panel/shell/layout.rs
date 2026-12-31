@@ -101,7 +101,7 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         frame::assert_root_trail(window, page);
         assert!(find_element_bounds(window, "reload-all").is_none());
         if page == Page::Settings {
-            assert_settings_layout(window, sidebar.right(), px(width));
+            frame::assert_settings_layout(window, sidebar.right(), px(width));
             continue;
         }
         if page == Page::Home {
@@ -130,47 +130,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
         }
     }
-}
-
-fn assert_settings_layout(window: &mut VisualTestContext, left: gpui::Pixels, right: gpui::Pixels) {
-    assert_settings_platform(window);
-    let nav = window.debug_bounds("settings-sidebar").unwrap();
-    let heading = window.debug_bounds("settings-heading").unwrap();
-    assert_eq!(nav.left() - left, right - heading.right());
-    assert_eq!(nav.top(), heading.top());
-    assert!(nav.right() < heading.left());
-    let total = nav.size.width + heading.size.width;
-    assert!((nav.size.width - total * 0.3).abs() <= px(1.));
-    let dark = element_bounds(window, "settings.theme.dark");
-    let light = element_bounds(window, "settings.theme.light");
-    assert_eq!(dark.top(), light.top());
-    assert!(dark.right() < light.left() && light.right() < heading.right());
-    assert!(light.size.height > px(100.));
-}
-
-fn assert_settings_platform(window: &mut VisualTestContext) {
-    let version = axlauncher_core::desktop::settings::SettingsClient::os_version();
-    window.update(|w, _| {
-        let snapshots = axlauncher_ui::accessibility_snapshots(w);
-        let version_id = axlauncher_ui::ElementId::from("settings-version");
-        let launcher = snapshots
-            .iter()
-            .find(|node| node.path().last() == Some(&version_id))
-            .and_then(|node| node.value())
-            .unwrap();
-        assert_eq!(launcher, concat!("Axolotl ", env!("CARGO_PKG_VERSION")));
-        let id = axlauncher_ui::ElementId::from("settings-platform");
-        let platform = snapshots
-            .iter()
-            .find(|node| node.path().last() == Some(&id))
-            .and_then(|node| node.value())
-            .unwrap();
-        assert!(!platform.contains('·'));
-        assert!(platform.to_lowercase().starts_with(std::env::consts::OS));
-        if let Some(version) = version {
-            assert!(platform.contains(&version));
-        }
-    });
 }
 
 #[test]

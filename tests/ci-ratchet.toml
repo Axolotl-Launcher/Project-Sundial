@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "d40d77039721b65d0007274ae58abd35a86f71ae"
+measured_at = "8dfb5bf89d8f87b1dcc5a96a8130ec75dbb96605"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -33,7 +33,7 @@ panic_family_total = 164
 prod_unreachable = 4
 ignored_tests = 5
 todo_markers = 0
-files_at_or_above_400 = 38
+files_at_or_above_400 = 37
 files_at_or_above_450 = 13
 files_at_or_above_480 = 2
 files_over_500 = 0

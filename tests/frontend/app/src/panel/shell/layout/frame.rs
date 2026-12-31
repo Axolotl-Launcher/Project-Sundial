@@ -72,3 +72,44 @@ pub(super) fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
         assert_eq!(crumb.label(), Some(page.label(cx)));
     });
 }
+
+pub(super) fn assert_settings_layout(window: &mut VisualTestContext, left: Pixels, right: Pixels) {
+    assert_settings_platform(window);
+    let nav = window.debug_bounds("settings-sidebar").unwrap();
+    let heading = window.debug_bounds("settings-heading").unwrap();
+    assert_eq!(nav.left() - left, right - heading.right());
+    assert_eq!(nav.top(), heading.top());
+    assert!(nav.right() < heading.left());
+    let total = nav.size.width + heading.size.width;
+    assert!((nav.size.width - total * 0.3).abs() <= px(1.));
+    let dark = element_bounds(window, "settings.theme.dark");
+    let light = element_bounds(window, "settings.theme.light");
+    assert_eq!(dark.top(), light.top());
+    assert!(dark.right() < light.left() && light.right() < heading.right());
+    assert!(light.size.height > px(100.));
+}
+
+fn assert_settings_platform(window: &mut VisualTestContext) {
+    let version = axlauncher_core::desktop::settings::SettingsClient::os_version();
+    window.update(|w, _| {
+        let snapshots = axlauncher_ui::accessibility_snapshots(w);
+        let footer = |key: &'static str| {
+            let id = axlauncher_ui::ElementId::from(key);
+            snapshots
+                .iter()
+                .find(|node| node.path().last() == Some(&id))
+                .and_then(|node| node.value())
+                .unwrap()
+        };
+        assert_eq!(
+            footer("settings-version"),
+            concat!("Axolotl ", env!("CARGO_PKG_VERSION"))
+        );
+        let platform = footer("settings-platform");
+        assert!(!platform.contains('·'));
+        assert!(platform.to_lowercase().starts_with(std::env::consts::OS));
+        if let Some(version) = version {
+            assert!(platform.contains(&version));
+        }
+    });
+}
