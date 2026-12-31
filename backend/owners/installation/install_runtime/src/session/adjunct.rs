@@ -76,7 +76,7 @@ impl<D: FileDownloader> Install<'_, D> {
         self.host.progress(Progress::Loader);
         let game = self.data.game();
         let library = game.libraries().join(&plan.library);
-        self.optifine_library(&game, &plan, &library, game_version, java)
+        self.optifine_library(game, &plan, &library, game_version, java)
             .await?;
         let bytes = std::fs::read(&library)
             .map_err(|error| format!("Cannot read {}: {error}", library.display()))?;

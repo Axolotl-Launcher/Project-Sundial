@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::launching::{self, LoaderKind};
+use axlauncher_core::desktop::settings::DownloadOptions;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AsyncWindowContext, CheckboxState, ClickEvent, Context, Div, Label,
@@ -56,10 +58,8 @@ impl Adjuncts {
     }
 
     fn compatibility(&self, kind: LoaderKind) -> Compatibility {
-        self.checks
-            .iter()
-            .find(|(checked, _)| *checked == kind)
-            .map_or(Compatibility::Pending, |(_, compatibility)| *compatibility)
+        let found = self.checks.iter().find(|(checked, _)| *checked == kind);
+        found.map_or(Compatibility::Pending, |(_, compatibility)| *compatibility)
     }
 
     pub(super) fn selected(&self) -> &[LoaderKind] {
@@ -109,34 +109,10 @@ impl ProfileCreation {
             return;
         }
         let revision = self.adjuncts.restart(target.clone());
-        let (game, primary) = target;
-        let optifabric = options
-            .iter()
-            .any(|kind| primary.optifabric_required(*kind));
-        let options = self.options.clone();
         let events = self.events.clone();
+        let downloads = self.options.clone();
         let request = cx.spawn_in(window, async move |view, cx| {
-            let mut checks = Vec::new();
-            for kind in LoaderKind::ADJUNCTS {
-                if !primary.supports_adjunct(kind) {
-                    continue;
-                }
-                let reply =
-                    launching::adjunct_versions(&events, options.clone(), kind, game.to_string());
-                checks.push((
-                    kind,
-                    compatibility(reply.await.map(|versions| !versions.is_empty())),
-                ));
-            }
-            let optifabric = if optifabric {
-                compatibility(
-                    launching::optifabric_file(&events, game.to_string())
-                        .await
-                        .map(|file| file.is_some()),
-                )
-            } else {
-                Compatibility::Pending
-            };
+            let (checks, optifabric) = check_adjuncts(&events, &downloads, target).await;
             Self::complete_adjuncts(view, cx, revision, checks, optifabric);
         });
         self.adjuncts.request = Some(request);
@@ -151,13 +127,23 @@ impl ProfileCreation {
         optifabric: Compatibility,
     ) {
         let _ = view.update_in(cx, |view, _, cx| {
-            if !view.adjuncts.accepts(revision) {
-                return;
-            }
-            view.adjuncts.checks = checks;
-            view.adjuncts.optifabric = optifabric;
-            view.prune_adjuncts(cx);
+            view.apply_adjuncts(revision, checks, optifabric, cx)
         });
+    }
+
+    fn apply_adjuncts(
+        &mut self,
+        revision: u64,
+        checks: Vec<(LoaderKind, Compatibility)>,
+        optifabric: Compatibility,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.adjuncts.accepts(revision) {
+            return;
+        }
+        self.adjuncts.checks = checks;
+        self.adjuncts.optifabric = optifabric;
+        self.prune_adjuncts(cx);
     }
 
     fn prune_adjuncts(&mut self, cx: &mut Context<'_, Self>) {
@@ -175,74 +161,76 @@ impl ProfileCreation {
     }
 
     fn adjunct_reason(&self, kind: LoaderKind, cx: &App) -> Option<SharedString> {
-        let Some(game_version) = self.minecraft_value(cx) else {
-            return Some(tr(cx, "instances.create.adjunct.select-game-version").into());
-        };
-        if game_version.trim().is_empty() {
+        let game = self.minecraft_value(cx);
+        if game.is_none_or(|version| version.trim().is_empty()) {
             return Some(tr(cx, "instances.create.adjunct.select-game-version").into());
         }
         let primary = self.loader_kind(cx)?;
         if self.destination.selected(cx).is_some() {
             return Some(tr(cx, "instances.create.adjunct.instance-only").into());
         }
-        let label = kind_label(kind);
+        self.primary_reason(primary, cx)
+            .or_else(|| self.loader_reason(kind, cx))
+            .or_else(|| self.companion_reason(primary, kind, cx))
+    }
+
+    fn primary_reason(&self, primary: LoaderKind, cx: &App) -> Option<SharedString> {
         match self.primary_compatibility() {
-            Compatibility::Pending => {
-                return Some(tr(cx, "instances.create.adjunct.checking-compatibility").into());
-            }
+            Compatibility::Pending => Some(checking(cx)),
             Compatibility::Incompatible => {
-                return Some(tr(cx, "instances.create.adjunct.primary-unsupported").into());
+                Some(tr(cx, "instances.create.adjunct.primary-unsupported").into())
             }
-            Compatibility::Failed => {
-                return Some(
-                    interpolate(
-                        tr(cx, "instances.create.adjunct.compatibility-load-failed"),
-                        &[("loader", kind_label(primary))],
-                    )
-                    .into(),
-                );
-            }
-            Compatibility::Compatible => {}
+            Compatibility::Failed => Some(
+                interpolate(
+                    tr(cx, "instances.create.adjunct.compatibility-load-failed"),
+                    &[("loader", kind_label(primary))],
+                )
+                .into(),
+            ),
+            Compatibility::Compatible => None,
         }
+    }
+
+    fn loader_reason(&self, kind: LoaderKind, cx: &App) -> Option<SharedString> {
         match self.adjuncts.compatibility(kind) {
-            Compatibility::Pending => {
-                return Some(tr(cx, "instances.create.adjunct.checking-compatibility").into());
-            }
+            Compatibility::Pending => Some(checking(cx)),
+            Compatibility::Incompatible => Some(
+                interpolate(
+                    tr(cx, "instances.create.adjunct.unsupported"),
+                    &[("loader", kind_label(kind))],
+                )
+                .into(),
+            ),
+            Compatibility::Failed => Some(
+                interpolate(
+                    tr(cx, "instances.create.adjunct.compatibility-load-failed"),
+                    &[("loader", kind_label(kind))],
+                )
+                .into(),
+            ),
+            Compatibility::Compatible => None,
+        }
+    }
+
+    fn companion_reason(
+        &self,
+        primary: LoaderKind,
+        kind: LoaderKind,
+        cx: &App,
+    ) -> Option<SharedString> {
+        if !primary.optifabric_required(kind) {
+            return None;
+        }
+        match self.adjuncts.optifabric {
+            Compatibility::Pending => Some(checking(cx)),
             Compatibility::Incompatible => {
-                return Some(
-                    interpolate(
-                        tr(cx, "instances.create.adjunct.unsupported"),
-                        &[("loader", label)],
-                    )
-                    .into(),
-                );
+                Some(tr(cx, "instances.create.adjunct.optifabric-unsupported").into())
             }
             Compatibility::Failed => {
-                return Some(
-                    interpolate(
-                        tr(cx, "instances.create.adjunct.compatibility-load-failed"),
-                        &[("loader", label)],
-                    )
-                    .into(),
-                );
+                Some(tr(cx, "instances.create.adjunct.optifabric-load-failed").into())
             }
-            Compatibility::Compatible => {}
+            Compatibility::Compatible => None,
         }
-        if primary.optifabric_required(kind) {
-            match self.adjuncts.optifabric {
-                Compatibility::Pending => {
-                    return Some(tr(cx, "instances.create.adjunct.checking-compatibility").into());
-                }
-                Compatibility::Incompatible => {
-                    return Some(tr(cx, "instances.create.adjunct.optifabric-unsupported").into());
-                }
-                Compatibility::Failed => {
-                    return Some(tr(cx, "instances.create.adjunct.optifabric-load-failed").into());
-                }
-                Compatibility::Compatible => {}
-            }
-        }
-        None
     }
 
     pub(super) fn adjunct_section(
@@ -294,7 +282,6 @@ impl ProfileCreation {
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let reason = self.adjunct_reason(kind, cx);
-        let label = kind_label(kind);
         let state = if self.adjuncts.selected.contains(&kind) {
             CheckboxState::Checked
         } else {
@@ -302,7 +289,7 @@ impl ProfileCreation {
         };
         let checkbox = quiet_checkbox(
             format!("creation-adjunct-{}", kind.as_str()),
-            label,
+            kind_label(kind),
             state,
             disabled || reason.is_some(),
             window,
@@ -311,18 +298,15 @@ impl ProfileCreation {
         .on_change(Self::adjunct_listener(cx, move |form, checked| {
             form.set_adjunct(kind, checked)
         }));
-        v_flex()
-            .min_w(px(160.))
-            .gap_1()
-            .child(checkbox)
-            .when_some(reason, |row, reason| {
-                row.child(
-                    Label::new(reason)
-                        .id(format!("creation-adjunct-reason-{}", kind.as_str()))
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground),
-                )
-            })
+        let row = v_flex().min_w(px(160.)).gap_1().child(checkbox);
+        row.when_some(reason, |row, reason| {
+            row.child(
+                Label::new(reason)
+                    .id(format!("creation-adjunct-reason-{}", kind.as_str()))
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground),
+            )
+        })
     }
 
     fn adjunct_listener(
@@ -342,6 +326,46 @@ impl ProfileCreation {
             self.adjuncts.selected.push(kind);
         }
     }
+}
+
+async fn check_adjuncts(
+    events: &DesktopEvents,
+    downloads: &DownloadOptions,
+    target: (SharedString, LoaderKind),
+) -> (Vec<(LoaderKind, Compatibility)>, Compatibility) {
+    let (game, primary) = target;
+    let mut checks = Vec::new();
+    for kind in applicable(primary) {
+        let reply = launching::adjunct_versions(events, downloads.clone(), kind, game.to_string());
+        let reachable = reply.await.map(|versions| !versions.is_empty());
+        checks.push((kind, compatibility(reachable)));
+    }
+    (checks, check_companion(events, game, primary).await)
+}
+
+fn applicable(primary: LoaderKind) -> impl Iterator<Item = LoaderKind> {
+    LoaderKind::ADJUNCTS
+        .into_iter()
+        .filter(move |kind| primary.supports_adjunct(*kind))
+}
+
+async fn check_companion(
+    events: &DesktopEvents,
+    game: SharedString,
+    primary: LoaderKind,
+) -> Compatibility {
+    let required = LoaderKind::ADJUNCTS
+        .into_iter()
+        .any(|kind| primary.optifabric_required(kind));
+    if !required {
+        return Compatibility::Pending;
+    }
+    let file = launching::optifabric_file(events, game.to_string()).await;
+    compatibility(file.map(|file| file.is_some()))
+}
+
+fn checking(cx: &App) -> SharedString {
+    tr(cx, "instances.create.adjunct.checking-compatibility").into()
 }
 
 fn compatibility(compatible: Result<bool, impl std::fmt::Display>) -> Compatibility {

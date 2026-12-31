@@ -49,11 +49,14 @@ fn additional_loaders_follow_the_primary_loader_matrix() {
     for primary in [LoaderKind::Quilt, LoaderKind::OptiFine] {
         assert!(!primary.supports_adjunct(LoaderKind::OptiFine), "{primary}");
     }
-    for primary in LoaderKind::ALL {
-        for adjunct in LoaderKind::ALL {
-            if adjunct != LoaderKind::OptiFine {
-                assert!(!primary.supports_adjunct(adjunct), "{primary} {adjunct}");
-            }
+    let pairs = LoaderKind::ALL.into_iter().flat_map(|primary| {
+        LoaderKind::ALL
+            .into_iter()
+            .map(move |adjunct| (primary, adjunct))
+    });
+    for (primary, adjunct) in pairs {
+        if adjunct != LoaderKind::OptiFine {
+            assert!(!primary.supports_adjunct(adjunct), "{primary} {adjunct}");
         }
     }
 }

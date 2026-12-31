@@ -9,6 +9,7 @@ use crate::i18n::{language, tr};
 use axlauncher_core::desktop::{
     data::GameSelection,
     instances::{is_version_id, is_visible_instance_name},
+    launching::LoaderKind,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -148,16 +149,24 @@ impl ProfileCreation {
         };
         let build = self.loader_build(cx)?;
         let game = game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned));
+        Some(self.with_adjuncts(game, cx))
+    }
+
+    fn with_adjuncts(&self, mut game: GameSelection, cx: &App) -> GameSelection {
         if self.upgrading {
-            return Some(game);
+            return game;
         }
-        Some(self.adjuncts.selected().iter().fold(game, |game, kind| {
-            if self.adjunct_enabled(*kind, cx) {
-                game.with_adjunct(kind.as_str(), None)
-            } else {
-                game
-            }
-        }))
+        for kind in self.adjuncts.selected() {
+            game = self.with_adjunct(game, *kind, cx);
+        }
+        game
+    }
+
+    fn with_adjunct(&self, game: GameSelection, kind: LoaderKind, cx: &App) -> GameSelection {
+        if self.adjunct_enabled(kind, cx) {
+            return game.with_adjunct(kind.as_str(), None);
+        }
+        game
     }
 
     fn submit(&self, cx: &mut Context<'_, Self>) {

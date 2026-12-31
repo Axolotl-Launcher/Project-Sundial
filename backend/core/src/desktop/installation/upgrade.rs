@@ -319,22 +319,25 @@ fn carry_adjuncts(source: Option<&Game>, mut target: Game) -> Game {
         .as_ref()
         .and_then(|loader| axlauncher_spi::LoaderKind::parse(&loader.kind));
     for adjunct in source.adjuncts() {
-        let carried = match axlauncher_spi::LoaderKind::parse(&adjunct.kind) {
-            Some(kind) => {
-                kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))
-            }
-            None => {
-                adjunct.kind == super::optifabric::kind_name()
-                    && primary.is_some_and(|primary| {
-                        primary.optifabric_required(axlauncher_spi::LoaderKind::OptiFine)
-                    })
-            }
-        };
-        if carried {
+        if carries_adjunct(adjunct, primary) {
             target = target.with_adjunct(adjunct.kind.clone(), adjunct.version.clone());
         }
     }
     target
+}
+
+fn carries_adjunct(
+    adjunct: &axlauncher_state::profile::Loader,
+    primary: Option<axlauncher_spi::LoaderKind>,
+) -> bool {
+    let Some(kind) = axlauncher_spi::LoaderKind::parse(&adjunct.kind) else {
+        return adjunct.kind == super::optifabric::kind_name()
+            && matches!(
+                primary,
+                Some(axlauncher_spi::LoaderKind::Fabric | axlauncher_spi::LoaderKind::LegacyFabric)
+            );
+    };
+    kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))
 }
 
 fn validate_target(expected: &UpgradeSource, game: &Game) -> Result<InstallTarget, String> {

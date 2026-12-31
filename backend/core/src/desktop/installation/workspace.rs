@@ -4,20 +4,34 @@
 use std::path::PathBuf;
 
 use axlauncher_state::profile::{Game, Profile, StagedProfile};
+use axlauncher_storage::DataDir;
 
 use crate::desktop::downloads::StageKind;
+use crate::desktop::events::DesktopEvents;
 use crate::desktop::instances::{
     CommitSelection, DesktopInstances, InstanceChange, InstanceCreation,
 };
+use crate::desktop::settings::DownloadOptions;
 
 use super::{
-    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begin_publish, optifabric,
-    record_profile_failure,
+    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, TaskStages, begin_publish,
+    optifabric, record_profile_failure,
 };
 
 struct PendingOptiFabric {
     file: optifabric::OptiFabricFile,
     mods: PathBuf,
+}
+
+struct NewWorkspace {
+    profile: Profile,
+    instance: Option<InstanceId>,
+    data: DataDir,
+    stage: StagedProfile,
+    instances: DesktopInstances,
+    pending: Option<PendingOptiFabric>,
+    options: DownloadOptions,
+    events: DesktopEvents,
 }
 
 impl InstallRequest {
@@ -52,82 +66,124 @@ impl InstallRequest {
         if !axlauncher_domain::is_visible_instance_name(name.trim()) {
             return self.reject_new_instance("Instance name must be visible text.".into());
         }
-        let game_version = self.target.0.game_version().to_owned();
-        let pending = match optifabric::needed(&self.target.0) {
-            false => None,
-            true => match self
-                .events
-                .runtime()
-                .drive_owner_work(optifabric::resolve(&game_version))
-            {
-                Ok(Some(file)) => Some(file),
-                Ok(None) => {
-                    return self.reject_new_instance(format!(
-                        "OptiFine requires OptiFabric, and no OptiFabric version supports Minecraft {game_version}."
-                    ));
-                }
-                Err(error) => return self.reject_new_instance(error),
-            },
+        let optifabric = match self.resolve_optifabric() {
+            Ok(file) => file,
+            Err(error) => return self.reject_new_instance(error),
         };
-        let mut game = Game::new(&game_version);
+        let profile = Profile::new(name.trim(), Some(self.profile_game(&optifabric)));
+        let instance = InstanceId::from_profile(profile.id());
+        let data = self.data.clone();
+        let instances = DesktopInstances::new(data.clone(), &self.events);
+        let stage =
+            StagedProfile::new(data.path(DataPath::Profiles)).map_err(|error| error.to_string())?;
+        let mods = stage.directory().join("mods");
+        let workspace = NewWorkspace {
+            profile,
+            instance,
+            data,
+            stage,
+            instances,
+            pending: optifabric.map(|file| PendingOptiFabric {
+                file,
+                mods: mods.clone(),
+            }),
+            options: self.options.clone(),
+            events: self.events.clone(),
+        };
+        self.with_instance(instance).with_mods_directory(mods).run(
+            InstallPurpose::NewInstance,
+            drop,
+            Ok,
+            |installed, stages| workspace.publish(installed, stages),
+        )
+    }
+
+    fn profile_game(&self, optifabric: &Option<optifabric::OptiFabricFile>) -> Game {
+        let mut game = Game::new(self.target.0.game_version());
         if let Some((loader, build)) = self.target.0.loader() {
             game = game.with_loader(loader.as_str(), build.map(str::to_owned));
         }
         for adjunct in self.target.0.adjuncts() {
             game = game.with_adjunct(adjunct.kind.as_str(), adjunct.version.clone());
         }
-        if let Some(file) = &pending {
-            game = game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string()));
+        match optifabric {
+            Some(file) => game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string())),
+            None => game,
         }
-        let profile = Profile::new(name.trim(), Some(game));
-        let instance = InstanceId::from_profile(profile.id());
-        let data = self.data.clone();
-        let options = self.options.clone();
-        let events = self.events.clone();
-        let instances = DesktopInstances::new(data.clone(), &self.events);
-        let stage =
-            StagedProfile::new(data.path(DataPath::Profiles)).map_err(|error| error.to_string())?;
-        let mods = stage.directory().join("mods");
-        let pending = pending.map(|file| PendingOptiFabric {
-            file,
-            mods: mods.clone(),
-        });
-        self.with_instance(instance).with_mods_directory(mods).run(
-            InstallPurpose::NewInstance,
-            drop,
-            Ok,
-            |installed, stages| {
-                let version = installed?;
-                axlauncher_install::prepare::prepare_instance_assets(
-                    data.game(),
-                    stage.directory(),
-                    &version,
-                )?;
-                if let Some(pending) = &pending {
-                    let stage_handle = stages.stage(StageKind::LoaderInstaller);
-                    stage_handle.start();
-                    let downloaded = events.runtime().drive_owner_work(async {
-                        let downloader = stage_handle.downloader(&options);
-                        optifabric::install(&downloader, &pending.file, &pending.mods).await
-                    });
-                    match downloaded {
-                        Ok(()) => stage_handle.done(),
-                        Err(error) => {
-                            stage_handle.fail();
-                            return Err(error);
-                        }
-                    }
-                }
-                let commit = instances
-                    .begin_change(CommitSelection::MayChange)
-                    .map_err(|error| error.to_string())?;
-                begin_publish(stages)?;
-                let directory = stage
-                    .publish_installed(profile, &version, None)
-                    .map_err(|error| error.to_string())?;
-                commit.publish(instance, InstanceChange::Created(InstanceCreation::New));
-                Ok(directory)
+    }
+
+    fn resolve_optifabric(&self) -> Result<Option<optifabric::OptiFabricFile>, String> {
+        if !optifabric::needed(&self.target.0) {
+            return Ok(None);
+        }
+        let game_version = self.target.0.game_version().to_owned();
+        let resolved = self
+            .events
+            .runtime()
+            .drive_owner_work(optifabric::resolve(&game_version));
+        resolved?.map_or_else(
+            || {
+                Err(format!(
+                    "OptiFine requires OptiFabric, and no OptiFabric version supports Minecraft {game_version}."
+                ))
             },
+            |file| Ok(Some(file)),
         )
+    }
+}
+
+impl NewWorkspace {
+    fn publish(
+        self,
+        installed: Result<String, String>,
+        stages: &TaskStages,
+    ) -> Result<PathBuf, String> {
+        let version = installed?;
+        axlauncher_install::prepare::prepare_instance_assets(
+            self.data.game(),
+            self.stage.directory(),
+            &version,
+        )?;
+        if let Some(pending) = &self.pending {
+            download_optifabric(pending, stages, &self.options, &self.events)?;
+        }
+        let commit = self
+            .instances
+            .begin_change(CommitSelection::MayChange)
+            .map_err(|error| error.to_string())?;
+        begin_publish(stages)?;
+        let directory = self
+            .stage
+            .publish_installed(self.profile, &version, None)
+            .map_err(|error| error.to_string())?;
+        commit.publish(
+            self.instance,
+            InstanceChange::Created(InstanceCreation::New),
+        );
+        Ok(directory)
+    }
+}
+
+fn download_optifabric(
+    pending: &PendingOptiFabric,
+    stages: &TaskStages,
+    options: &DownloadOptions,
+    events: &DesktopEvents,
+) -> Result<(), String> {
+    let stage = stages.stage(StageKind::LoaderInstaller);
+    stage.start();
+    let downloaded = events.runtime().drive_owner_work(async {
+        let downloader = stage.downloader(options);
+        optifabric::install(&downloader, &pending.file, &pending.mods).await
+    });
+    match downloaded {
+        Ok(()) => {
+            stage.done();
+            Ok(())
+        }
+        Err(error) => {
+            stage.fail();
+            Err(error)
+        }
     }
 }
