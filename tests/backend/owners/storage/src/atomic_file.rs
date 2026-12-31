@@ -156,6 +156,43 @@ fn other_errors_are_not_retried() {
     assert_eq!(attempts, 1);
 }
 #[test]
+fn a_contended_replace_is_retried_until_it_succeeds() {
+    let mut attempts = 0_u32;
+    let value = retry_replace(|| {
+        attempts += 1;
+        if attempts <= IO_RETRY_LIMIT {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        } else {
+            Ok("replaced")
+        }
+    })
+    .expect("a contended replace succeeds once the destination frees up");
+    assert_eq!(value, "replaced");
+    assert_eq!(attempts, IO_RETRY_LIMIT + 1);
+}
+#[test]
+fn a_persistent_replace_denial_is_reported_after_the_retry_bound() {
+    let mut attempts = 0_u32;
+    let error = retry_replace::<()>(|| {
+        attempts += 1;
+        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    })
+    .expect_err("the retry bound must end with the last error");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(attempts, IO_RETRY_LIMIT + 1);
+}
+#[test]
+fn a_replace_failure_other_than_contention_is_not_retried() {
+    let mut attempts = 0_u32;
+    let error = retry_replace::<()>(|| {
+        attempts += 1;
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    })
+    .expect_err("non-contention errors are final");
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert_eq!(attempts, 1);
+}
+#[test]
 fn a_durable_commit_replaces_the_destination_without_stray_files() {
     let directory = tempdir();
     let destination = directory.path().join("settings.json");

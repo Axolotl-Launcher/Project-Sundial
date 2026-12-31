@@ -4,6 +4,8 @@
 use std::fs::{self, File};
 use std::io::{self, Seek};
 use std::path::Path;
+#[cfg(any(windows, test))]
+use std::time::Duration;
 
 pub(crate) mod partial;
 
@@ -44,7 +46,10 @@ impl AtomicFile {
     pub fn commit_durable(self, destination: &Path) -> io::Result<()> {
         retry_interrupted(|| self.0.as_file().sync_all())?;
         #[cfg(windows)]
-        let result = retry_interrupted(|| atomicwrites::replace_atomic(self.0.path(), destination));
+        let result = {
+            let staged = self.0.into_temp_path();
+            retry_replace(|| atomicwrites::replace_atomic(&staged, destination))
+        };
         #[cfg(not(windows))]
         let result = self.commit_replacing(destination);
         result?;
@@ -77,6 +82,8 @@ fn report_commit(started: std::time::Instant, result: &io::Result<()>) {
     }
 }
 pub(crate) const IO_RETRY_LIMIT: u32 = 8;
+#[cfg(any(windows, test))]
+pub(crate) const REPLACE_RETRY_DELAY: Duration = Duration::from_millis(1);
 // no-trace: bounded interrupted-call retry helper; callers own the operation span.
 pub(crate) fn retry_interrupted<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut attempts: u32 = 0;
@@ -86,6 +93,26 @@ pub(crate) fn retry_interrupted<T>(mut operation: impl FnMut() -> io::Result<T>)
                 if error.kind() == io::ErrorKind::Interrupted && attempts < IO_RETRY_LIMIT =>
             {
                 attempts += 1;
+            }
+            result => return result,
+        }
+    }
+}
+// no-trace: bounded replace retry helper; callers own the operation span.
+#[cfg(any(windows, test))]
+pub(crate) fn retry_replace<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut attempts: u32 = 0;
+    let mut delay = REPLACE_RETRY_DELAY;
+    loop {
+        match operation() {
+            Err(error)
+                if (error.kind() == io::ErrorKind::Interrupted
+                    || error.kind() == io::ErrorKind::PermissionDenied)
+                    && attempts < IO_RETRY_LIMIT =>
+            {
+                attempts += 1;
+                std::thread::sleep(delay);
+                delay *= 2;
             }
             result => return result,
         }
