@@ -660,6 +660,8 @@
   "instances.more": "More actions",
   "instances.content": "Content",
   "instances.content-back": "Back to instances",
+  "instances.creating.title": "Creating",
+  "instances.creating.waiting": "Waiting for another install",
   "instances.create.browse": "Browse versions",
   "instances.create.loader": "Mod loader",
   "instances.create.loader.automatic": "Automatic",

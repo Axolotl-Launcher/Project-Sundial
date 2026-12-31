@@ -199,6 +199,7 @@ impl ProfileCreation {
         self.minecraft
             .update(cx, |picker, cx| picker.set_selected_value(&id, window, cx));
         self.load_loader_versions(window, cx);
+        self.refresh_auto_name(window, cx);
     }
 
     pub(super) fn version_browser(&self, disabled: bool, cx: &mut Context<'_, Self>) -> Div {

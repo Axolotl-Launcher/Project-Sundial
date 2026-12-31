@@ -33,7 +33,13 @@ impl Render for ProfileCreation {
             .debug_selector(|| "creation-configuration".into())
             .flex_1()
             .min_w_0()
-            .child(page_scroll("creation-fields", fields))
+            .child(
+                v_flex()
+                    .debug_selector(|| "creation-fields-scroll".into())
+                    .flex_1()
+                    .min_h_0()
+                    .child(page_scroll("creation-fields", fields)),
+            )
             .child(self.creation_footer(disabled, cx).mx(inset));
         h_flex()
             .id("create-profile-form")

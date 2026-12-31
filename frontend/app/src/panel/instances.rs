@@ -27,6 +27,8 @@ mod discovery;
 mod launch_session;
 pub(super) use discovery::InstancesState;
 mod changes;
+mod creating;
+pub(super) use creating::Creating;
 mod content;
 mod content_index;
 mod export;

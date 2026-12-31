@@ -5,9 +5,7 @@ use std::path::PathBuf;
 
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::events::EventView;
-use axlauncher_core::desktop::installation::{
-    InstallEvent, InstallRequest, InstallState, InstallTarget, InstallTerminal,
-};
+use axlauncher_core::desktop::installation::{InstallRequest, InstallTarget, InstallTerminal};
 use axlauncher_core::desktop::settings::{
     MinecraftRoot, SettingsCommandError, SettingsCommitted, SettingsRequest, SettingsSnapshot,
 };
@@ -19,7 +17,7 @@ use tokio::sync::mpsc;
 use super::{super::RootView, BrowseCreationDirectory, ProfileCreation, ProfileRequested};
 
 const INSTANCE_INSTALL_STACK_SIZE: usize = 32 * 1024 * 1024;
-use crate::event_subscriptions::{LatestSubscription, subscribe_event, subscribe_latest};
+use crate::event_subscriptions::subscribe_event;
 use crate::i18n::tr;
 use crate::ui_scheduler::submit_window_reply;
 use axlauncher_ui::choose_directory;
@@ -41,11 +39,6 @@ impl ProfileCreation {
         cx: &mut Context<'_, Self>,
     ) {
         self.destination.configure(settings, window, cx);
-        cx.notify();
-    }
-
-    fn set_progress(&mut self, progress: Option<InstallState>, cx: &mut Context<'_, Self>) {
-        self.install_progress = progress;
         cx.notify();
     }
 }
@@ -207,6 +200,7 @@ impl RootView {
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let request = match InstallRequest::for_root(data, target, options, &self.events) {
             Ok(request) => request
+                .with_label(profile.name.clone())
                 .with_creation_artwork(profile.artwork.clone())
                 .with_companions(profile.companions.clone()),
             Err(error) => {
@@ -215,19 +209,11 @@ impl RootView {
                 return;
             }
         };
-        let progress = subscribe_latest::<InstallEvent>(
-            &self.events,
-            request.scope(),
-            "new-instance-progress",
-        );
         let (registration, terminal) = subscribe_event::<InstallTerminal>(
             &self.events,
             request.terminal_id(),
             "new-instance-settled",
         );
-        self.profile_creation.update(cx, |form, cx| {
-            form.set_progress(Some(InstallState::Preparing), cx)
-        });
         let root = profile.root.clone();
         let name = profile.name.clone();
         let input = name.clone();
@@ -246,41 +232,26 @@ impl RootView {
         });
         cx.spawn(async move |view, cx| {
             let _registration = registration;
-            Self::watch_creation(view, cx, &name, progress, terminal, task).await;
+            Self::watch_creation(view, cx, &name, terminal, task).await;
         })
         .detach();
+        self.sync_creation_names(cx);
     }
+
     async fn watch_creation(
         view: WeakEntity<Self>,
         cx: &mut AsyncApp,
         name: &str,
-        mut progress: LatestSubscription<EventView<InstallEvent>>,
         mut terminal: mpsc::Receiver<EventView<InstallTerminal>>,
         mut task: Task<Result<std::path::PathBuf, String>>,
     ) {
-        let result = loop {
-            tokio::select! {
-                _ = terminal.recv() => break task.await,
-                result = &mut task => break result,
-                true = progress.changed() => {
-                    let state = progress.latest().map(|event| event.payload().state);
-                    if view.update(cx, |view, cx| view.set_creation_progress(state, cx)).is_err() {
-                        return;
-                    }
-                }
-            }
+        let result = tokio::select! {
+            _ = terminal.recv() => task.await,
+            result = &mut task => result,
         };
-        if let Err(error) = view.update(cx, |view, cx| {
-            view.set_creation_progress(None, cx);
-            view.show_creation(name, result, cx);
-        }) {
+        if let Err(error) = view.update(cx, |view, cx| view.show_creation(name, result, cx)) {
             tracing::debug!(%error, "Installation reply outlived the view");
         }
-    }
-
-    fn set_creation_progress(&self, state: Option<InstallState>, cx: &mut Context<'_, Self>) {
-        self.profile_creation
-            .update(cx, |form, cx| form.set_progress(state, cx));
     }
 }
 

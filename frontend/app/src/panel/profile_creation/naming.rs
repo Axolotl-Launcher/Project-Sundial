@@ -1,0 +1,65 @@
+use axlauncher_ui::{App, Context, Entity, InputEvent, InputState, Window};
+
+use super::choices::kind_label;
+use super::{ProfileCreation, nonempty};
+
+impl ProfileCreation {
+    pub(super) fn name_changed(
+        &mut self,
+        _: Entity<InputState>,
+        event: &InputEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::Change) && !self.writing_name {
+            self.name_edited = true;
+        }
+        cx.notify();
+    }
+
+    pub(in crate::panel) fn configure_names(
+        &mut self,
+        names: Vec<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.taken_names = names;
+        cx.notify();
+    }
+
+    pub(super) fn refresh_auto_name(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.name_edited {
+            return;
+        }
+        let Some(name) = self.auto_name(cx) else {
+            return;
+        };
+        if self.name.read(cx).value().as_ref() == name {
+            return;
+        }
+        self.writing_name = true;
+        self.name
+            .update(cx, |input, cx| input.set_value(name, window, cx));
+        self.writing_name = false;
+    }
+
+    fn auto_name(&self, cx: &App) -> Option<String> {
+        let game = self.minecraft_value(cx)?;
+        let game = nonempty(&game)?.to_owned();
+        let base = match self.loader_kind(cx) {
+            Some(kind) => format!("{game} {}", kind_label(kind)),
+            None => game,
+        };
+        Some(self.unique_name(base))
+    }
+
+    fn unique_name(&self, base: String) -> String {
+        let taken =
+            |name: &String| self.taken_names.contains(name) || self.created_names.contains(name);
+        if !taken(&base) {
+            return base;
+        }
+        (2..)
+            .map(|index| format!("{base} {index}"))
+            .find(|name| !taken(name))
+            .expect("a free instance name")
+    }
+}

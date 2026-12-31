@@ -156,6 +156,7 @@ impl RootView {
         let loaded = init.loaded;
         let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
+        let creating = instances::Creating::new(&init.events, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
         Self {
@@ -193,6 +194,7 @@ impl RootView {
             accounts: init.accounts,
             profile_creation: init.profile_creation,
             instances: instances::InstancesState::new(init.instances),
+            creating,
             instance_operations: instances::InstanceOperations::default(),
             instance_subscriptions: instances::InstanceBindings::default(),
             java: init.java,

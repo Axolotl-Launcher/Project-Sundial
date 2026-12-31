@@ -162,6 +162,9 @@ impl RootView {
         let layout = PageLayout::new(window, cx);
         let width = f32::from(layout.content_width());
         let mut body = v_flex().w_full().gap_3().flex_shrink_0();
+        if let Some(creating) = self.creating_rows(cx) {
+            body = body.child(creating);
+        }
         for (group, entries) in groups {
             let id = format!("library-group:{group}");
             let title = (!group.is_empty()).then(|| Label::new(group).id(id).text_sm());

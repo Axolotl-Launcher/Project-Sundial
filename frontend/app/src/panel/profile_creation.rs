@@ -3,13 +3,12 @@
 
 use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::DesktopEvents;
-use axlauncher_core::desktop::installation::{CompanionMod, CreationArtwork, InstallState};
+use axlauncher_core::desktop::installation::{CompanionMod, CreationArtwork};
 use axlauncher_core::desktop::launching::{self, LoaderBuild, LoaderKind, MinecraftCatalog};
 use axlauncher_core::desktop::settings::{DownloadOptions, LauncherLanguage, MinecraftRoot};
-use axlauncher_ui::component::IndexPath;
 use axlauncher_ui::{
-    App, AppContext, AsyncWindowContext, Context, Entity, EventEmitter, Focusable, InputEvent,
-    InputState, SearchableVec, SelectEvent, SelectState, SharedString, Task, WeakEntity, Window,
+    App, AsyncWindowContext, Context, Entity, EventEmitter, Focusable, InputEvent, InputState,
+    SearchableVec, SelectEvent, SelectState, SharedString, Task, WeakEntity, Window,
 };
 
 use crate::i18n::{language, text};
@@ -21,9 +20,11 @@ mod choices;
 mod configuration;
 mod destination;
 mod fabric_api;
+mod inputs;
 mod layout;
 mod minecraft;
 mod modpack_import;
+mod naming;
 mod versions;
 mod view;
 
@@ -31,6 +32,7 @@ use adjuncts::Adjuncts;
 use artwork::ArtworkSelection;
 use choices::{Choice, category_choices, loader_build_choices, loader_choices};
 use fabric_api::FabricApi;
+use inputs::CreationInputs;
 
 const AUTOMATIC: &str = "";
 
@@ -127,7 +129,10 @@ pub(super) struct ProfileCreation {
     artwork: ArtworkSelection,
     fabric_api: FabricApi,
     directory_editing: bool,
-    install_progress: Option<InstallState>,
+    name_edited: bool,
+    writing_name: bool,
+    taken_names: Vec<String>,
+    created_names: Vec<String>,
     enabled: bool,
     upgrading: bool,
     options: DownloadOptions,
@@ -157,51 +162,22 @@ impl ProfileCreation {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let name = cx.new(|cx| InputState::new(window, cx));
-        let manual_game = cx.new(|cx| InputState::new(window, cx).placeholder("e.g. 1.21.11"));
-        let manual_build = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(text(language(cx), "instances.create.loader.automatic"))
-        });
-        let minecraft = cx.new(|cx| {
-            SelectState::new(SearchableVec::new(vec![]), None, window, cx).searchable(true)
-        });
-        let loader = cx.new(|cx| {
-            SelectState::new(
-                loader_choices(language(cx)),
-                Some(IndexPath::default()),
-                window,
-                cx,
-            )
-        });
-        let loader_version = cx.new(|cx| {
-            SelectState::new(SearchableVec::new(vec![]), None, window, cx).searchable(true)
-        });
+        let inputs = CreationInputs::new(window, cx);
+        inputs.bind(window, cx);
         let destination = Destination::new(window, cx);
         destination.observe(cx);
         cx.observe(destination.picker(), |form, _, cx| {
             form.destination_changed(cx)
         })
         .detach();
-        for input in [&name, &manual_build] {
-            cx.subscribe(input, Self::profile_text_changed).detach();
-        }
-        cx.subscribe_in(&manual_game, window, Self::manual_game_changed)
-            .detach();
-        cx.subscribe_in(&minecraft, window, Self::picker_changed)
-            .detach();
-        cx.subscribe_in(&loader, window, Self::picker_changed)
-            .detach();
-        cx.subscribe(&loader_version, |_, _, _: &ChoiceEvent, cx| cx.notify())
-            .detach();
         Self {
-            name,
-            minecraft,
+            name: inputs.name,
+            minecraft: inputs.minecraft,
             versions: Self::version_browser_state(window, cx),
-            loader,
-            loader_version,
-            manual_game,
-            manual_build,
+            loader: inputs.loader,
+            loader_version: inputs.loader_version,
+            manual_game: inputs.manual_game,
+            manual_build: inputs.manual_build,
             manual: false,
             minecraft_status: CatalogStatus::Idle,
             minecraft_catalog: None,
@@ -211,7 +187,10 @@ impl ProfileCreation {
             artwork: ArtworkSelection::default(),
             fabric_api: FabricApi::default(),
             directory_editing: false,
-            install_progress: None,
+            name_edited: false,
+            writing_name: false,
+            taken_names: Vec::new(),
+            created_names: Vec::new(),
             enabled,
             upgrading: false,
             options,
@@ -259,7 +238,7 @@ impl ProfileCreation {
     }
 
     fn disabled(&self) -> bool {
-        !self.enabled || self.install_progress.is_some()
+        !self.enabled
     }
 
     fn loader_kind(&self, cx: &App) -> Option<LoaderKind> {
@@ -338,6 +317,7 @@ impl ProfileCreation {
             return;
         }
         self.load_loader_versions(window, cx);
+        self.refresh_auto_name(window, cx);
     }
 
     fn manual_game_changed(

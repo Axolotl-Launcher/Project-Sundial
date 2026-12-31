@@ -660,6 +660,8 @@
   "instances.more": "更多操作",
   "instances.content": "内容",
   "instances.content-back": "返回实例",
+  "instances.creating.title": "正在创建",
+  "instances.creating.waiting": "等待其他安装完成",
   "instances.create.browse": "浏览版本",
   "instances.create.loader": "模组加载器",
   "instances.create.loader.automatic": "自动",

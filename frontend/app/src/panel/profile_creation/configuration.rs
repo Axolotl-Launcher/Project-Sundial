@@ -177,19 +177,24 @@ impl ProfileCreation {
         game
     }
 
-    fn submit(&self, cx: &mut Context<'_, Self>) {
-        if !self.disabled()
-            && !self.directory_editing
-            && let Some((name, game)) = self.profile(cx)
-        {
-            cx.emit(ProfileRequested {
-                name,
-                game,
-                root: self.destination.selected(cx),
-                artwork: self.creation_artwork(cx),
-                companions: self.companions(cx),
-            });
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.disabled() || self.directory_editing {
+            return;
         }
+        let Some((name, game)) = self.profile(cx) else {
+            return;
+        };
+        cx.emit(ProfileRequested {
+            name: name.clone(),
+            game,
+            root: self.destination.selected(cx),
+            artwork: self.creation_artwork(cx),
+            companions: self.companions(cx),
+        });
+        self.created_names.push(name);
+        self.name_edited = false;
+        self.refresh_auto_name(window, cx);
+        cx.notify();
     }
 
     pub(super) fn creation_fields(
@@ -322,11 +327,6 @@ impl ProfileCreation {
             .py_4()
             .border_t_1()
             .border_color(cx.theme().border)
-            .children(self.install_progress.map(|progress| {
-                Label::new(crate::installation_progress::state_message(progress, cx))
-                    .id("new-instance-progress")
-                    .text_sm()
-            }))
             .child(
                 h_flex()
                     .gap_3()
@@ -365,6 +365,6 @@ impl ProfileCreation {
             .label(tr(cx, label))
             .flex_shrink_0()
             .disabled(disabled || self.directory_editing || self.profile(cx).is_none())
-            .on_click(cx.listener(|form, _, _, cx| form.submit(cx)))
+            .on_click(cx.listener(|form, _, window, cx| form.submit(window, cx)))
     }
 }
