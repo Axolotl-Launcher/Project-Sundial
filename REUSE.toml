@@ -325,6 +325,7 @@ SPDX-License-Identifier = "GPL-3.0-only"
 path = ["frontend/ui/assets/loaders/quilt.svg"]
 SPDX-FileCopyrightText = "2021 Quilt Project"
 SPDX-License-Identifier = "Apache-2.0"
+
 [[annotations]]
 path = "vendor/cubiomes/**"
 SPDX-FileCopyrightText = "2020 Cubitect"
