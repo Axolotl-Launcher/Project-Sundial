@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Domain types shared by every system.
-
 use vstd::prelude::*;
 
 pub mod content;
@@ -14,7 +12,6 @@ pub mod pack;
 pub mod playtime;
 mod string_ops;
 
-/// The kind of local Minecraft resource represented by an inventory entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceKind {
     Mod,
@@ -26,20 +23,17 @@ pub enum ResourceKind {
     Screenshot,
 }
 
-/// Instance names are visible text, independent of the instance directory.
 pub fn is_visible_instance_name(name: &str) -> bool {
     !name.trim().is_empty() && !name.chars().any(char::is_control)
 }
 
-/// A portable directory name for a Minecraft version. The official catalog
-/// includes IDs with internal spaces, including historical pre-releases.
 pub fn is_version_id(id: &str) -> bool {
     is_portable_directory_name(id)
 }
 
 verus! {
 
-/// A single directory or file name usable on Windows, macOS, and Linux.
+// no-trace: pure in-memory name validation
 pub fn is_portable_directory_name(name: &str) -> (result: bool)
     ensures
         result == crate::pack::spec_portable_directory_name(name@),
@@ -56,7 +50,6 @@ pub fn is_portable_directory_name(name: &str) -> (result: bool)
     if crate::string_ops::str_has_control(name) {
         return false;
     }
-    // A device name remains reserved on Windows even with an extension.
     let stem = crate::string_ops::str_before_first_dot(name);
     let stem = crate::string_ops::str_trim_end_ascii_spaces(stem);
     !is_windows_device(stem)
@@ -102,9 +95,8 @@ fn is_numbered_device(stem: &str) -> (result: bool)
     ('1'..='9').contains(&suffix) || suffix == '¹' || suffix == '²' || suffix == '³'
 }
 
-} // verus!
+}
 
-/// A Minecraft language code in its modern spelling, or an empty preference.
 pub fn normalize_game_language(value: &str) -> Option<String> {
     let value = value.trim();
     if !value.is_empty()

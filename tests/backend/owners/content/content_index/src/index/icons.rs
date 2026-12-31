@@ -210,3 +210,6 @@ fn project_replacement_without_icon_bytes_preserves_the_cached_icon() {
     assert!(session.project_icons(&projects).unwrap().is_empty());
     assert!(!cached[&project.reference].exists());
 }
+
+#[path = "icons/cache.rs"]
+mod cache;

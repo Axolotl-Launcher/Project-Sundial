@@ -53,8 +53,6 @@ pub fn record_error(span: &Span, error_kind: &'static str) {
     });
 }
 
-/// Records an operation when it leaves scope. The default outcome is failure
-/// so an early `?` cannot look like a success.
 pub struct OperationGuard {
     span: Span,
     started: Instant,
@@ -70,8 +68,6 @@ impl OperationGuard {
         }
     }
 
-    /// Use for futures that resolve every returned result explicitly. If
-    /// their owner drops the pending future, the operation was cancelled.
     #[must_use]
     pub fn cancellable(mut self) -> Self {
         self.outcome = Outcome::Cancelled;
@@ -110,8 +106,6 @@ impl Drop for OperationGuard {
     }
 }
 
-/// Instruments one fallible asynchronous operation and records only its
-/// bounded outcome, never the error payload.
 pub async fn instrument_result<T, E>(
     operation: &'static str,
     trace: TraceContext,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Checks rewritten portable Java paths before recording them.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_state::javas::{self, JavasError};

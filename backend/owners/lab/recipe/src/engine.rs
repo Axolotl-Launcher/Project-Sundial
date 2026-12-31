@@ -19,6 +19,7 @@ use crate::versions::is_recipe_type_available;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecipeError {
     UnsupportedType,
+    UnsupportedPotion,
     InvalidJson(String),
     TagResult,
     MissingResource,
@@ -30,6 +31,9 @@ impl fmt::Display for RecipeError {
         match self {
             Self::UnsupportedType => {
                 formatter.write_str("This recipe type is not supported by the selected version.")
+            }
+            Self::UnsupportedPotion => {
+                formatter.write_str("This potion is unavailable in the selected Java version.")
             }
             Self::InvalidJson(detail) => write!(formatter, "Expected a JSON object: {detail}"),
             Self::TagResult => formatter.write_str("A result slot must contain an item"),
@@ -74,6 +78,14 @@ pub fn generate_java_recipe(
 ) -> Result<Value, RecipeError> {
     if !is_recipe_type_available(version, state.recipe_type) {
         return Err(RecipeError::UnsupportedType);
+    }
+    if state.recipe_type == crate::model::RecipeType::Brewing
+        && state
+            .brewing
+            .as_ref()
+            .is_some_and(|options| !crate::versions::supports_brewing_options(version, options))
+    {
+        return Err(RecipeError::UnsupportedPotion);
     }
     let formatter = JavaRecipeFormatter::for_version(version);
     let map = match state.recipe_type {

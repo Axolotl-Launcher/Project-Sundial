@@ -21,7 +21,6 @@ use super::{ModuleRouting, ProcessKind};
 use crate::cleanup::LogMetrics;
 use crate::log_modules::route_module;
 
-/// A non-blocking tracing layer that routes records to the file writer.
 pub struct FileSinkLayer {
     pub(super) sender: WriterSender,
     pub(super) level: Arc<AtomicU8>,
@@ -111,12 +110,10 @@ impl FileSinkLayer {
         }
     }
 
-    /// The process label written to each record and file name.
     pub fn process(&self) -> &ProcessKind {
         &self.process
     }
 
-    /// The level currently applied to this layer.
     pub fn level(&self) -> LevelFilter {
         decode_level(self.level.load(Ordering::Relaxed))
     }

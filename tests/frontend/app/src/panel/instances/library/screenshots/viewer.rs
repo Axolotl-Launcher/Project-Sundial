@@ -77,7 +77,7 @@ fn screenshot_arrows_slide_the_image_in_both_directions_and_reset_zoom() {
     let fitted = image_bounds(&mut window);
     click(&mut window, "screenshots.zoom-in");
     assert!(image_bounds(&mut window).size.height > fitted.size.height);
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     window.simulate_keystrokes("right");
     wait_for(&mut window, "shot-preview-1");
     let start = image_bounds(&mut window);
@@ -92,7 +92,9 @@ fn screenshot_arrows_slide_the_image_in_both_directions_and_reset_zoom() {
     assert!(image_bounds(&mut window).left() < fitted.left());
     app.executor().advance_clock(Duration::from_millis(300));
     assert_eq!(image_bounds(&mut window), fitted);
-    app.update(|cx| cx.set_reduce_motion(true));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+    });
     click(&mut window, "screenshots.next");
     wait_for(&mut window, "shot-preview-1");
     assert_eq!(image_bounds(&mut window), fitted);

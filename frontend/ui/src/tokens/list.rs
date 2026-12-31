@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! List row, group header and column header tokens.
-
 use crate::{FontWeight, Pixels, px};
 
 pub(crate) const INSTANCE_HEIGHT: Pixels = px(72.);

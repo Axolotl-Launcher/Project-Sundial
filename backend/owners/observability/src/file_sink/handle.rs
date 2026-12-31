@@ -14,16 +14,12 @@ use super::layer::encode_level;
 use super::writer::{WriterCommand, WriterSender};
 use crate::cleanup::{CleanerHandle, LogMetrics};
 
-/// Retry interval for file sink log delivery.
 const SEND_RETRY_INTERVAL: std::time::Duration = Duration::from_millis(1);
 
-/// The default wait for a file flush.
 pub const DEFAULT_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The default wait for the writer and cleaner threads at shutdown.
 pub const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Counters for records accepted, dropped and throttled by one file sink.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SinkStats {
     pub written_records: u64,
@@ -33,7 +29,6 @@ pub struct SinkStats {
     pub rejected_after_shutdown: u64,
 }
 
-/// The terminal state of one file sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShutdownReport {
     pub stats: SinkStats,
@@ -74,7 +69,6 @@ enum PanicFlush {
     Failed,
 }
 
-/// The process-side control for one file sink.
 #[derive(Clone)]
 pub struct FileSinkHandle {
     shared: Arc<SinkShared>,
@@ -106,9 +100,6 @@ impl FileSinkHandle {
         stats(&self.shared.counters)
     }
 
-    /// Flushes the queue through this call's position.
-    ///
-    /// A timeout or an I/O failure since the preceding completed flush yields `false`.
     pub fn flush(&self, timeout: Duration) -> bool {
         let success = self.shared.flush(timeout);
         if !success {
@@ -117,12 +108,10 @@ impl FileSinkHandle {
         success
     }
 
-    /// Best-effort flush for a panic hook. It never waits for a held lock.
     pub(crate) fn flush_after_panic(&self, timeout: Duration) -> bool {
         self.shared.flush_after_panic(timeout)
     }
 
-    /// Stops both threads. Repeated calls return the first report unchanged.
     pub fn shutdown(&self, timeout: Duration) -> ShutdownReport {
         self.shared.shutdown(timeout)
     }

@@ -43,15 +43,13 @@ pub use naming::{
 pub use preview::{
     PREVIEW_EXPORT_SCALE, PreviewError, PreviewSlot, encode_preview_png, render_preview,
 };
-pub use project::{
-    migrate_recipe_project, parse_recipe_project, serialize_recipe_project, switch_project_version,
-};
+pub use project::switch_project_version;
 pub use validation::{RecipeIssue, RecipeIssueCode, validate_recipe};
 pub use versions::{
     ALL_RECIPE_TYPES, CookingAppliance, DEFAULT_COOKING_TIME, TRIM_PATTERNS,
     coerce_recipe_type_for_version, convert_cooking_time, default_cooking_time,
-    get_recipe_category_options, get_supported_recipe_types, is_recipe_type_available,
-    result_slots_for_type, slot_keys_for_type, supports_custom_tags, supports_item_tags,
-    supports_recipe_category, supports_show_notification, supports_smithing_trim_pattern,
-    supports_vanilla_tag_list,
+    get_recipe_category_options, get_supported_recipe_types, is_potion_available,
+    is_recipe_type_available, result_slots_for_type, slot_keys_for_type, supports_custom_tags,
+    supports_item_tags, supports_recipe_category, supports_show_notification,
+    supports_smithing_trim_pattern, supports_vanilla_tag_list,
 };

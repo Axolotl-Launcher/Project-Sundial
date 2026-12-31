@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Gameplay-dependent blocks are inspectable without promising a seeded inventory.
-
 use super::{
     Inspector, labels,
     projection::{Pins, landmarks},

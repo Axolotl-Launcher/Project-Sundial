@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Menu entry and item builders for [`super::QuietMenu`].
-
 use std::rc::Rc;
 
 use crate::{AnyElement, App, ElementId, Icon, SharedString, Window};
@@ -14,7 +12,6 @@ pub(super) enum Leading {
     Artwork(Box<dyn Fn(&App) -> AnyElement>),
 }
 
-/// An item in a [`super::QuietMenu`].
 pub struct QuietMenuItem {
     pub(super) id: Option<ElementId>,
     pub(super) label: SharedString,
@@ -28,7 +25,6 @@ pub struct QuietMenuItem {
 }
 
 impl QuietMenuItem {
-    /// Labeled interactive row for a Quiet menu.
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             id: None,
@@ -43,55 +39,46 @@ impl QuietMenuItem {
         }
     }
 
-    /// Assigns an explicit element ID for testing or state correlation.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self
     }
 
-    /// Secondary line below the title for rich picker rows (`48px` height).
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
         self.subtitle = Some(subtitle.into());
         self
     }
 
-    /// Keeps this item visible at the bottom of a searchable menu regardless of filter text.
     pub fn pinned(mut self, pinned: bool) -> Self {
         self.pinned = pinned;
         self
     }
 
-    /// Optional 16px leading icon beside the item label.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.leading = Some(Leading::Icon(Box::new(icon.into())));
         self
     }
 
-    /// Leading artwork keeps its own size and colors when the row is selected.
     pub fn artwork(mut self, render: impl Fn(&App) -> AnyElement + 'static) -> Self {
         self.leading = Some(Leading::Artwork(Box::new(render)));
         self
     }
 
-    /// Marks this item as a checkable option and sets its current checked state.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = Some(checked);
         self
     }
 
-    /// Styles this item with the destructive danger tint.
     pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
         self
     }
 
-    /// Disables pointer and keyboard interaction for this item.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// Registers a click handler invoked after the menu dismisses.
     pub fn on_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
         self

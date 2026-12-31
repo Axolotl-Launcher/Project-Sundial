@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Local draft for the room controlled by the desktop session.
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
 use crate::panel::accounts::AccountsPanel;
@@ -217,7 +216,7 @@ impl RoomsPanel {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let mut drafting = false;
         let content = match view.phase {
             Phase::Preparing | Phase::Stopping if !self.node_request => {

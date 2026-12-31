@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stable source ordering with bounded exploration per route and object class.
 use crate::health::Book;
 use axlauncher_network_spi::{DownloadCandidate as Candidate, Gate, Role, Tier};
 use std::collections::HashMap;
@@ -10,7 +9,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 use url::{Origin, Url};
 
-/// Interval for exploring download mirrors.
 const EXPLORE_INTERVAL: std::time::Duration = Duration::from_secs(30);
 
 #[derive(Debug, Default)]

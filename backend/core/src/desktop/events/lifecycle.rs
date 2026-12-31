@@ -22,7 +22,6 @@ const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
 const RUNTIME_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 const ACCOUNT_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Completion of the ordered desktop drain and worker reaping.
 pub struct DesktopShutdown {
     finished: completion::Receiver<()>,
     thread: JoinHandle<()>,
@@ -53,7 +52,6 @@ impl DesktopShutdown {
             .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
     }
 
-    /// Waits within the exit budget and records the result before log shutdown.
     pub fn finish(self) {
         match self.join() {
             Ok(()) => tracing::info!("desktop workers stopped"),
@@ -104,7 +102,6 @@ pub enum StageStatus {
     Closing,
 }
 
-/// Observes a desktop stage. Pre-hook decisions apply to its dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LifecycleEvent {
     pub stage: Stage,
@@ -147,7 +144,6 @@ impl fmt::Display for DesktopEventStartupError {
 
 impl std::error::Error for DesktopEventStartupError {}
 
-/// Owns one desktop application's bus and its callback executor.
 pub struct DesktopLifecycle {
     dispatch: Option<Dispatch>,
     events: DesktopEvents,
@@ -156,7 +152,6 @@ pub struct DesktopLifecycle {
 }
 
 impl DesktopLifecycle {
-    /// Starts dispatch and observes the desktop bootstrap.
     // no-trace: starts dispatch; the event pipeline owns operation spans.
     pub fn start() -> Result<Self, DesktopEventStartupError> {
         Self::start_with_drivers(crate::desktop::composition::DesktopDrivers::desktop())
@@ -194,7 +189,6 @@ impl DesktopLifecycle {
         self.events.clone()
     }
 
-    /// Observes each startup stage once in bootstrap order.
     pub fn observe(&mut self, stage: Stage, status: StageStatus) {
         if stage == Stage::Shutdown || self.next != Some(stage) {
             return;
@@ -210,7 +204,6 @@ impl DesktopLifecycle {
         self.events().publish(notification(stage, status));
     }
 
-    /// Closes admission and stops workers while final reserved events can still drain.
     pub fn begin_shutdown(&mut self) -> Option<DesktopShutdown> {
         self.shutdown_with(|_| {}, Images::begin_shutdown, |workers| workers.reap())
     }
@@ -345,7 +338,6 @@ impl Dispatch {
         } = self;
         super::observability::shutdown(&events);
         tracing::debug!("draining desktop rooms and accounts");
-        // An interrupted room can need account credentials to reconcile its tunnel.
         events.drain_rooms();
         join_accounts(events.stop_accounts());
         tracing::debug!("draining desktop commands and events");
@@ -371,7 +363,6 @@ impl Dispatch {
             return;
         }
         tracing::warn!("deferring desktop runtime shutdown until local readers leave");
-        // A caller may still be inside a blocking poll and need the runtime when it resumes.
         drop(thread::spawn(move || {
             runtime.block_on(desktop.drain_local_reads());
             runtime.shutdown_background();

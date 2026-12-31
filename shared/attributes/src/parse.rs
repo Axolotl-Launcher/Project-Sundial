@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Pure validation of `#[compat(...)]` metadata tokens without runtime `proc_macro` dependencies.
-
 const HEX_DIGITS: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +31,6 @@ struct SeenFields {
     issue: bool,
 }
 
-/// Validates comma-separated `key = "..."` pairs inside `#[compat(...)]`.
 pub(crate) fn validate_args<S: Copy>(
     tokens: &[ArgToken<S>],
     fallback: S,
@@ -188,7 +185,6 @@ fn consume_separator<S: Copy>(
     Ok(next + 1)
 }
 
-/// Extracts the text of a standard `"..."` or raw `r#"..."#` Rust string literal.
 pub(crate) fn unquote_string(raw: &str) -> Option<String> {
     if let Some(rest) = raw.strip_prefix('r') {
         let hashes = rest.bytes().take_while(|byte| *byte == b'#').count();
@@ -257,7 +253,6 @@ fn unescape_unicode(chars: &mut std::str::Chars<'_>) -> Option<char> {
     Some(decoded)
 }
 
-/// Whether `value` matches `PREFIX-123` (uppercase alphanumeric key and positive integer).
 pub(crate) fn is_valid_issue_id(value: &str) -> bool {
     let Some((prefix, number)) = value.split_once('-') else {
         return false;

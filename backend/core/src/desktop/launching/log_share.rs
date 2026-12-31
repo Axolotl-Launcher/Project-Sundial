@@ -40,7 +40,6 @@ impl UploadRecord {
     }
 }
 
-/// Only a freshly prepared preview can be consumed by an upload request.
 pub struct UploadPreview {
     upload: Upload,
     counts: RedactionCounts,

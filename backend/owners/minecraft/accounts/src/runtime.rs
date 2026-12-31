@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One bounded dispatcher per desktop lifecycle.
-
 use axlauncher_network::DnsResolution;
 use axlauncher_spi::Cancellation;
 use axlauncher_storage::DataDir;

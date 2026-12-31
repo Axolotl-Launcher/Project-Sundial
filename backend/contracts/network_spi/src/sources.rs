@@ -1,18 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-/// Selects the source policy for a buffered request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FetchKind {
     Metadata,
     File,
-    /// Installer metadata with no independently trusted digest.
     UnverifiedMetadata,
-    /// An artifact with no independently trusted digest.
     UnverifiedFile,
 }
 
-/// A DNS hostname supplied for an HTTPS mirror or proxy.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String")]
 pub struct ServiceHost(String);

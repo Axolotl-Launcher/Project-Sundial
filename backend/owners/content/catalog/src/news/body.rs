@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the ordered text and media blocks of a Minecraft article, away from site navigation.
-
 use std::cell::RefCell;
 
 use html5ever::{
@@ -17,7 +15,6 @@ use super::Error;
 
 pub(super) fn extract(source: &str, base: &Url) -> Result<String, Error> {
     let dom = parse_document(RcDom::default(), ParseOpts::default()).one(source);
-    // Keep the document alive while walking the handles. Dropping it detaches its subtree.
     let mut pending = Vec::new();
     push_children(&mut pending, &dom.document, false);
     let mut output = Vec::new();
@@ -102,8 +99,6 @@ fn is_thumbnail(node: &Handle) -> bool {
         if matches!(name.local.as_ref(), "img" | "picture"))
 }
 
-// Keep the sanitized destination when filtering the poster removed the whole label.
-// The renderer alone decides whether this URL identifies a supported video.
 fn restore_link(attrs: &mut Vec<Attribute>, children: &mut Vec<Handle>) -> bool {
     let Some(href) = attrs.iter().find(|a| *a.name.local == *"href") else {
         return false;

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page frame: header, configuration card, error banner and the map experience.
-
 use super::{SeedMap, pickers::dimension_label};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::InvalidSlice;
@@ -13,7 +11,6 @@ use axlauncher_ui::{
     square_icon_button, tag, v_flex,
 };
 
-/// Formats blocks per pixel the way the original scale badge does.
 pub(super) fn scale_text(scale: f64) -> String {
     if scale >= 10. {
         return format!("{}", scale.round());
@@ -117,7 +114,6 @@ impl SeedMap {
     }
 
     fn side_panel(&self) -> Option<AnyElement> {
-        // Opening a result temporarily covers the live analysis, preserving its scroll anchor.
         let inspector = self.details.clone().map(IntoElement::into_any_element);
         inspector.or_else(|| self.area.panel.clone().map(IntoElement::into_any_element))
     }

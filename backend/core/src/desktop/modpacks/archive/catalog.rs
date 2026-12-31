@@ -19,7 +19,6 @@ use crate::desktop::{
     curseforge::DesktopCurseForge,
 };
 
-/// The chosen catalog release and an optional selection supplied by the caller.
 #[derive(Clone)]
 pub struct CatalogPack {
     pub provider: Provider,
@@ -209,7 +208,6 @@ fn archive_source(
 #[path = "../../../../../../tests/backend/core/src/desktop/modpacks/archive/catalog.rs"]
 mod tests;
 
-/// A newer catalog release alongside the exact installed link checked for it.
 #[derive(Clone)]
 pub struct PackUpdate {
     pub(in crate::desktop::modpacks) installed: PackLink,

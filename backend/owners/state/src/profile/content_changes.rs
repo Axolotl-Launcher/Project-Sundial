@@ -13,7 +13,6 @@ use super::{
 
 use super::content_journal::{Change, Journal, Source, file_stamp, world_stamp};
 
-/// The observed names and file stamps of one resource directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentBasis {
     destination: ContentDestination,
@@ -22,13 +21,11 @@ pub struct ContentBasis {
     directory_exists: bool,
 }
 
-/// One verified file in the instance's staging directory and its final filename.
 pub struct ContentAddition<'a> {
     pub staged: &'a Path,
     pub file_name: &'a str,
 }
 
-/// The additions and enables to publish together under the content writer lock.
 #[derive(Clone, Copy)]
 pub struct ContentChangeSet<'a> {
     pub destination: &'a ContentDestination,
@@ -71,7 +68,6 @@ impl From<io::Error> for ContentChangeError {
     }
 }
 
-/// A sorted snapshot of the directory before preparing a content change.
 pub fn content_basis(
     game_dir: &Path,
     destination: &ContentDestination,
@@ -81,7 +77,6 @@ pub fn content_basis(
     snapshot(game_dir, &folder)
 }
 
-/// The archives under one install destination, scoped to the selected world for data packs.
 pub fn scan_destination(
     root: &Path,
     destination: &ContentDestination,
@@ -130,7 +125,6 @@ fn snapshot(
 }
 
 impl ContentFiles {
-    /// Publishes all staged files and enables, rolling back if any move fails.
     pub fn apply(&self, set: ContentChangeSet<'_>) -> Result<(), ContentChangeError> {
         self.apply_with(set, move_file)
     }

@@ -10,7 +10,6 @@ use super::{
     ProjectKind, Provider, Query, SearchRequest, VersionSummary, model::SourceWindow, modrinth,
 };
 
-/// BBSMC project page origin.
 const PROJECT_ORIGIN: &str = "https://bbsmc.net/";
 
 pub(super) async fn query(query: Query) -> Result<Lookup, String> {

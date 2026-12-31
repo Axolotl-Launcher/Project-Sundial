@@ -32,7 +32,6 @@ pub(super) fn update_button(
     .on_click(move |_, window, cx| action(RowAction::Upgrade(path.clone()), window, cx))
 }
 
-/// The update tooltip, or nothing when the row has no update to offer.
 pub(super) fn update(state: &UpdateState, cx: &App) -> Option<String> {
     match state {
         UpdateState::Available {

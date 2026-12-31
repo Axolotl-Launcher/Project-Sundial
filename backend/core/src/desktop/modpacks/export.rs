@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Writing a launcher-managed workspace instance back out as a modpack archive.
-//!
-//! The caller first reads a [`ModpackExportSnapshot`] after a content refresh,
-//! lets the user choose files, then exports exactly that selection. Catalog
-//! identity, including each listed file's download and digests, comes from the
-//! content index, so neither step hashes files or makes a network request.
-
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -38,9 +31,7 @@ pub use categories::ExportCategory;
 pub use publish::{ModpackExportProgressEvent, ModpackExportStage};
 pub use snapshot::{ExportCandidate, ExportGroup, ExportSources, ModpackExportSnapshot};
 
-/// Lifetime of a modpack export query.
 const EXPORT_QUERY_TIMEOUT: std::time::Duration = Duration::from_hours(24);
-/// Lifetime of a modpack snapshot query.
 const SNAPSHOT_QUERY_TIMEOUT: std::time::Duration = Duration::from_mins(10);
 
 const EXPORT_QUERY: CallbackOptions =
@@ -51,12 +42,10 @@ const SNAPSHOT_QUERY: CallbackOptions =
 pub type ModpackExportReply = Reply<ModpackExportResult, ModpackExportError>;
 pub type ModpackExportSnapshotReply = Reply<ModpackExportSnapshot, ModpackExportError>;
 
-/// The platform directory an export save dialog starts from.
 pub fn default_export_directory() -> Option<PathBuf> {
     axlauncher_storage::user_directory().ok()
 }
 
-/// The archive format one export writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModpackExportFormat {
     Modrinth,
@@ -72,7 +61,6 @@ impl From<ModpackExportFormat> for ExportFormat {
     }
 }
 
-/// The display metadata a caller supplies for the written pack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModpackExportMetadata {
     pub name: String,
@@ -92,14 +80,12 @@ impl From<ModpackExportMetadata> for ExportMetadata {
     }
 }
 
-/// One export command from the caller.
 #[derive(Clone)]
 pub struct ModpackExportRequest {
     data: DataRoot,
     instance: Instance,
     format: ModpackExportFormat,
     metadata: ModpackExportMetadata,
-    /// Instance-relative names chosen from a snapshot.
     files: BTreeSet<String>,
     destination: PathBuf,
 }
@@ -124,7 +110,6 @@ impl ModpackExportRequest {
     }
 }
 
-/// What one completed export produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModpackExportResult {
     pub path: PathBuf,
@@ -135,7 +120,6 @@ pub struct ModpackExportResult {
     pub warnings: Vec<String>,
 }
 
-/// Cancels one export and identifies its progress subscription.
 pub struct ModpackExportCancellation {
     signal: Cancellation,
     scope: EventScope,
@@ -181,14 +165,12 @@ pub enum ModpackExportError {
 }
 
 impl ModpackExportError {
-    /// The export stopped because the caller cancelled it.
     pub fn is_cancelled(&self) -> bool {
         matches!(self, Self::Pack(pack_export::ExportError::Cancelled))
     }
 }
 
 impl ModpackClient {
-    /// Lists the files one instance can export, using the last content refresh.
     pub fn export_snapshot(
         &self,
         data: DataRoot,
@@ -205,7 +187,6 @@ impl ModpackClient {
         )
     }
 
-    /// Copies the selected files of one workspace instance into an archive.
     pub fn export(
         &self,
         request: ModpackExportRequest,
@@ -247,7 +228,6 @@ impl EventPayload for ExportCommand {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-/// The content view of a workspace instance whose profile is still current.
 fn workspace(instance: &Instance) -> Result<ContentInstance, ModpackExportError> {
     let profile_id = instance
         .profile_id()

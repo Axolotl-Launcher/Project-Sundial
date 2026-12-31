@@ -40,7 +40,6 @@ impl Render for TabsFixture {
     }
 }
 
-/// A full key press: GPUI activates a focused element on release.
 impl TabsFixture {
     fn select(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         self.selected = index;
@@ -136,7 +135,6 @@ fn verify_keyboard(folder: bool) -> gpui::Result<()> {
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    // The second frame applies the roving tab stop chosen by the first.
     window.update(|window, cx| window.draw(cx).clear(cx));
     window.update(|window, cx| window.draw(cx).clear(cx));
     window.update(|window, _| {

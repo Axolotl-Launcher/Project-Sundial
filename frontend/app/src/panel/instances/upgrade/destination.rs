@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Review the output location and recheck the chosen name before starting.
 use super::UpgradeEditor;
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::{

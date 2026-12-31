@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The archive destination and the progress one export reports.
-
 use std::io::{self, Read};
 use std::num::NonZeroU16;
 use std::path::Path;
@@ -16,17 +14,14 @@ use axlauncher_storage::{AtomicFile, DataDir, DataPath, DiagnosticDirectory};
 
 use super::{ModpackExportError, ModpackExportRequest};
 
-/// One stage an export reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModpackExportStage {
     Scanning,
-    /// Reading cached identities and, for Modrinth, the listed downloads.
     Identifying,
     Writing,
     Finishing,
 }
 
-/// How far one export stage has progressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModpackExportProgressEvent {
     pub stage: ModpackExportStage,

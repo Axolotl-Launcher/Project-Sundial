@@ -1,5 +1,3 @@
-//! File locks used to coordinate access to launcher-managed data.
-
 use std::fmt;
 use std::fs::{self, File};
 use std::io;
@@ -10,7 +8,6 @@ use sha2::{Digest, Sha256};
 use crate::instance_paths::PROFILE_LOCK_PREFIX;
 use crate::minecraft::{locks, path_digest};
 
-/// A retained lock for a launcher-managed path shared between processes.
 pub struct FileLock {
     _file: File,
 }
@@ -25,7 +22,6 @@ impl FileLock {
     }
 }
 
-/// A retained writer lock for the directory that contains a game's content.
 pub struct ContentWriterLock {
     _file: File,
     _game: Option<File>,
@@ -143,8 +139,6 @@ pub(super) fn profile(directory: &Path, mode: Mode) -> Result<File, LockError> {
     let name = canonical
         .file_name()
         .ok_or_else(|| directory_error(io::ErrorKind::InvalidInput.into()))?;
-    // A fixed-size sibling filename fits even when the instance name does not
-    // have room for a suffix. No directory in the instance list owns the locks.
     let digest = hex::encode(Sha256::digest(name.as_encoded_bytes()));
     let lock_path = canonical.with_file_name(format!("{PROFILE_LOCK_PREFIX}{digest}"));
     in_existing_directory(&lock_path, mode)

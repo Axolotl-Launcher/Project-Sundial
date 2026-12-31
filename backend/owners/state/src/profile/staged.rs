@@ -11,14 +11,12 @@ use super::{
     ContentStage, Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save,
 };
 
-/// A new instance that becomes discoverable only when it is published.
 pub struct StagedProfile {
     staging: tempfile::TempDir,
     directory: PathBuf,
 }
 
 impl StagedProfile {
-    /// Places the staging tree on the same filesystem as the managed profiles.
     pub fn new(instances: &Path) -> io::Result<Self> {
         let (staging, directory) = stage_instance(instances)?;
         Ok(Self { staging, directory })
@@ -28,12 +26,10 @@ impl StagedProfile {
         &self.directory
     }
 
-    /// Reserves a same-filesystem download directory outside the publishable tree.
     pub fn stage_upgrade_download(&self) -> io::Result<ContentStage> {
         ContentStage::new_in(self.staging.path())
     }
 
-    /// A staged profile becomes visible with the version that was prepared for it.
     pub fn publish_installed(
         self,
         profile: Profile,
@@ -44,7 +40,6 @@ impl StagedProfile {
         self.publish(profile, version_id, destination, pack_lock)
     }
 
-    /// Publishes to the chosen folder and keeps staging intact if publishing fails.
     pub fn publish_named(
         &self,
         profile: Profile,

@@ -63,7 +63,6 @@ impl PackReader for Reader {
     }
 }
 
-/// Bounded access to an explicit export for the standalone conversion tool.
 pub struct MultiMcExport {
     archive: Archive,
     root: String,
@@ -111,7 +110,6 @@ impl MultiMcExport {
         &self.name
     }
 
-    /// The stock launcher requirements below the enabled custom components.
     pub fn base_game(&self) -> Result<GameRequirements, PackError> {
         let mut base = Vec::new();
         let mut custom = false;
@@ -171,7 +169,6 @@ impl MultiMcExport {
             .as_deref()
     }
 
-    /// Active patch JSON in the order used by the export.
     pub fn read_patches(
         &mut self,
         mut read: impl FnMut(&str, &[u8]) -> io::Result<()>,
@@ -207,7 +204,6 @@ impl MultiMcExport {
             .locate(&format!("{}patches/{uid}.json", self.root))
     }
 
-    /// Reads a named regular file in an instance-local artifact directory.
     pub fn stream_artifact(
         &mut self,
         path: &str,

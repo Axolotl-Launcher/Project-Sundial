@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A release-scoped graph. Edges keep their own kind even when projects are shared.
-
 use super::{Children, RelatedProject, RelationKind, Release};
 use axlauncher_core::desktop::content_catalog::Relation;
 use std::collections::BTreeSet;
 
-// Bound both artwork and line rendering for unusually large packs.
 const MAX_NODES: usize = 128;
 const MAX_EDGES: usize = 512;
 
@@ -91,7 +88,6 @@ impl Graph {
             return;
         }
         let Some(to) = self.index(row) else {
-            // Later rows can still link projects already in the graph.
             self.limited = true;
             return;
         };
@@ -193,7 +189,6 @@ impl Graph {
         if query.is_empty() {
             return edges;
         }
-        // Keep the path from the root to each matching dependency.
         let matches = |index: usize| {
             let project = &self.nodes[index].project;
             index != 0

@@ -26,6 +26,7 @@ fn context() -> SlotContext {
 
 fn slot_item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -33,6 +34,7 @@ fn slot_item(id: &str) -> SlotValue {
 
 fn slot_item_count(id: &str, count: u32) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: Some(count),
     }
@@ -150,6 +152,7 @@ fn brewing_supports_counts_predicates_components_and_rejects_bad_json() {
 #[test]
 fn custom_items_and_tags_resolve_through_the_context() {
     let custom_items = vec![CustomItem {
+        extra: BTreeMap::new(),
         uid: "uid-1".to_string(),
         id: "custom:gem".to_string(),
         name: "Gem".to_string(),
@@ -157,6 +160,7 @@ fn custom_items_and_tags_resolve_through_the_context() {
         created_at: String::new(),
     }];
     let custom_tags = vec![CustomTag {
+        extra: BTreeMap::new(),
         uid: "uid-2".to_string(),
         id: "custom:gems".to_string(),
         values: vec![],
@@ -168,6 +172,7 @@ fn custom_items_and_tags_resolve_through_the_context() {
         &mut state,
         RecipeSlot::Crafting1,
         SlotValue::CustomItem {
+            extra: BTreeMap::new(),
             uid: "uid-1".to_string(),
             count: None,
         },
@@ -176,6 +181,7 @@ fn custom_items_and_tags_resolve_through_the_context() {
         &mut state,
         RecipeSlot::Crafting2,
         SlotValue::CustomTag {
+            extra: BTreeMap::new(),
             uid: "uid-2".to_string(),
         },
     );
@@ -183,6 +189,7 @@ fn custom_items_and_tags_resolve_through_the_context() {
         &mut state,
         RecipeSlot::CraftingResult,
         SlotValue::CustomItem {
+            extra: BTreeMap::new(),
             uid: "uid-1".to_string(),
             count: None,
         },
@@ -190,4 +197,44 @@ fn custom_items_and_tags_resolve_through_the_context() {
     let output = generate_java_recipe(&state, version("1.21.2"), &ctx).unwrap();
     assert_eq!(output["ingredients"], json!(["custom:gem", "#custom:gems"]));
     assert_eq!(output["result"], json!({"id": "custom:gem"}));
+}
+
+#[test]
+fn freezing_potions_match_java_26_4_and_cannot_be_exported_to_26_3() {
+    let mut state = brewing_state();
+    put(
+        &mut state,
+        RecipeSlot::BrewingReagent,
+        slot_item("minecraft:ice_ball"),
+    );
+    let options = state.brewing.as_mut().unwrap();
+    options.input_potion = "minecraft:awkward".into();
+    options.output_potion = "minecraft:freezing".into();
+    let current = version("26.4");
+    let previous = version("26.3");
+    let ctx = context();
+    assert!(validate_recipe(&state, current, &ctx).is_empty());
+    assert_eq!(
+        generate_java_recipe(&state, current, &ctx).unwrap(),
+        json!({
+            "type": "minecraft:brewing",
+            "input": {"item": "minecraft:potion", "potion_contents": {"potions": "minecraft:awkward"}},
+            "reagent": {"item":"minecraft:ice_ball"},
+            "output": {"id": "minecraft:potion","components": {"minecraft:potion_contents":{"potion":"minecraft:freezing"}}}
+        })
+    );
+    for id in ["minecraft:freezing", "minecraft:long_freezing"] {
+        state.brewing.as_mut().unwrap().output_potion = id.to_string();
+        assert_eq!(
+            generate_java_recipe(&state, previous, &ctx),
+            Err(RecipeError::UnsupportedPotion)
+        );
+        assert!(
+            validate_recipe(&state, previous, &ctx)
+                .iter()
+                .any(|issue| issue.code == RecipeIssueCode::UnavailableResource)
+        );
+        assert!(generate_java_recipe(&state, current, &ctx).is_ok());
+    }
+    assert!(crate::is_potion_available(previous, "example:freezing"));
 }

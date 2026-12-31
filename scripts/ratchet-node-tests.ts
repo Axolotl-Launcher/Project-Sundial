@@ -83,7 +83,6 @@ function testLocations(source: ts.SourceFile, checker: ts.TypeChecker): Offender
   return locations;
 }
 
-/// Resolve test names within the tracked scripts without loading dependencies.
 export function nodeTestLocations(sources: ReadonlyMap<string, ts.SourceFile>): Offender[] {
   const options: ts.CompilerOptions = { noLib: true, noResolve: true, types: [] };
   const host: ts.CompilerHost = {

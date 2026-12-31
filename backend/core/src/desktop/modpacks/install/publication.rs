@@ -174,7 +174,6 @@ impl PendingInstall {
     }
 
     fn suspend(mut self, error: Option<String>) -> Publication<Box<PendingInstall>> {
-        // Keep pending manual files on the staged pack while an automatic step needs a retry.
         let manual_files = if error.is_some() {
             Vec::new()
         } else {

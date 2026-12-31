@@ -18,7 +18,7 @@ import {
 import { delimiter, dirname, join, resolve } from "node:path";
 
 const repository = "https://github.com/deterministic-machines/deslop-please.git";
-const revision = "f678d10d6e6860e70900ceae919e2d769b0a11ae"; // v0.1.4
+const revision = "f678d10d6e6860e70900ceae919e2d769b0a11ae";
 const root = resolve(import.meta.dirname, "..");
 const patch = join(import.meta.dirname, "deslop-please-0.1.4.patch");
 const cache = join(root, "target", "architecture-tool");
@@ -38,14 +38,10 @@ const WINDOWS_STACK_RESERVE = 0x800000;
 const WINDOWS_STACK_COMMIT = 0x10000;
 const ANALYZER_FINGERPRINT_LENGTH = 24;
 
-/// The pinned upstream repository uses SHA-1 objects; a user's
-/// `init.defaultObjectFormat=sha256` must not break the isolated fetch clone.
 export function gitInitArgs(source: string): string[] {
   return ["init", "--quiet", "--object-format=sha1", source];
 }
 
-/// `rust-analyzer scip` needs more than the default 1 MiB Windows main-thread
-/// stack for this workspace. Raise the reserve on an isolated cached copy.
 export function patchStackReserve(image: Buffer): void {
   if (image.length < PE_MINIMUM_HEADER || image.readUInt16LE(0) !== PE_DOS_MAGIC) {
     throw new Error("rust-analyzer.exe is not a PE image");
@@ -99,9 +95,6 @@ function analyzerComplete(directory: string, dlls: readonly string[]): boolean {
   );
 }
 
-/// Stages an immutable cached copy keyed by the source executable and DLL
-/// versions. Concurrent runs reuse the published directory without rewriting
-/// it, and a toolchain update produces a new directory instead of mixing DLLs.
 export function stageRustAnalyzer(source: string, cacheRoot: string): string {
   const sourceDirectory = dirname(source);
   const dlls = analyzerDllNames(sourceDirectory);
@@ -128,8 +121,6 @@ export function stageRustAnalyzer(source: string, cacheRoot: string): string {
   }
 }
 
-/// Reports a failed or missing rustup lookup before falling back to the
-/// stock analyzer, so a later stack overflow points at the skipped patch.
 export function resolveRustAnalyzer(locate: () => string): string | undefined {
   let source: string;
   try {
@@ -159,8 +150,6 @@ function prepareRustAnalyzer(): string | undefined {
   return stageRustAnalyzer(source, join(cache, "rust-analyzer"));
 }
 
-/// Puts the cached analyzer ahead of the inherited PATH, including when the
-/// environment spells the key `Path` instead of `PATH`.
 export function prependAnalyzerPath(
   environment: NodeJS.ProcessEnv,
   analyzer: string | undefined,

@@ -14,7 +14,6 @@ fn target() -> Target {
     }
 }
 
-/// Writes a jar with only a manifest, which is all the tool reader needs.
 fn synthetic_jar(path: &Path, main_class: &str) {
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
     let file = std::fs::File::create(path).expect("jar");

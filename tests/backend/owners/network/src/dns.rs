@@ -98,7 +98,6 @@ fn an_error_response_cannot_win_a_race() {
     assert!(decode(response, &question).is_none());
 }
 
-/// A resolver without upstreams, so lookups never leave the test.
 fn system_only() -> DohResolver {
     DohResolver::new(DohConfig {
         upstreams: Vec::new(),

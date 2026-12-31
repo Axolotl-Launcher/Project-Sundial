@@ -1,18 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+mod paint;
+
 use super::RecipeGenerator;
 use super::drag::DRAG_THRESHOLD;
 use super::drag::{self, DragSource, DropEffect};
 use axlauncher_recipe::{
-    RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeSlot, RecipeState, SlotBox, SlotValue,
-    get_recipe_layout, hit_slot, layout_target_slot,
+    RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeSlot, RecipeState, SlotValue, get_recipe_layout,
+    hit_slot, layout_target_slot,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, Entity, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Window, canvas, div,
-    point, px, size,
+    AnyElement, App, Bounds, Context, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Window, canvas, div, px,
 };
 
 pub(super) const GHOST_SIDE: f32 = 40.;
@@ -23,19 +24,27 @@ pub(super) struct Press {
     pub(super) start: Point<Pixels>,
 }
 
-pub(super) struct ActiveDrag {
-    pub(super) source: DragSource,
-}
-
 #[derive(Default)]
 pub(super) struct Stage {
     pub(super) bounds: Bounds<Pixels>,
     pub(super) press: Option<Press>,
-    pub(super) drag: Option<ActiveDrag>,
+    pub(super) drag: Option<DragSource>,
     pub(super) pointer: Option<Point<Pixels>>,
 }
 
 impl Stage {
+    fn defer_resize(
+        current: Bounds<Pixels>,
+        area: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+        resize: impl FnOnce(&Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    ) {
+        if current != area {
+            window.defer(cx, move |window, cx| resize(&area, window, cx));
+        }
+    }
+
     pub(super) fn is_active(&self) -> bool {
         self.press.is_some() || self.drag.is_some()
     }
@@ -43,21 +52,6 @@ impl Stage {
 
 impl RecipeGenerator {
     pub(super) fn stage_element(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let view = cx.entity();
-        let resize = cx.listener(Self::stage_resize);
-        let paint = cx.entity();
-        let move_out = cx.listener(Self::stage_move);
-        let up_out = cx.listener(Self::stage_up);
-        let canvas = canvas(
-            move |area: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
-                record_bounds(area, window, cx, &view, resize);
-            },
-            move |area: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
-                paint_canvas(area, window, cx, &paint, move_out, up_out);
-            },
-        )
-        .size_full();
-
         div()
             .id("recipe-stage")
             .relative()
@@ -70,7 +64,7 @@ impl RecipeGenerator {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::stage_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::stage_up))
             .on_scroll(cx.listener(Self::stage_scroll))
-            .child(canvas)
+            .child(Self::stage_canvas(cx))
             .children(self.stage_hint(cx))
             .into_any_element()
     }
@@ -132,9 +126,7 @@ impl RecipeGenerator {
         let Some(press) = self.stage.press.as_ref() else {
             return;
         };
-        self.stage.drag = Some(ActiveDrag {
-            source: DragSource::Slot(press.slot),
-        });
+        self.stage.drag = Some(DragSource::Slot(press.slot));
     }
 
     fn moved_past_threshold(&self, position: Point<Pixels>) -> bool {
@@ -158,12 +150,12 @@ impl RecipeGenerator {
         self.commit_effect(effect, cx);
     }
 
-    fn drop_effect(&self, active: &ActiveDrag, position: Point<Pixels>) -> DropEffect {
+    fn drop_effect(&self, active: &DragSource, position: Point<Pixels>) -> DropEffect {
         let Some(recipe) = self.recipe() else {
             return DropEffect::None;
         };
         let target = self.drag_target(recipe, Some(position));
-        drag::effect_for(recipe, &active.source, target)
+        drag::effect_for(recipe, active, target)
     }
 
     fn stage_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -187,10 +179,11 @@ impl RecipeGenerator {
             ScrollDelta::Pixels(delta) => delta.y > px(0.),
         };
         let next = if up {
-            (current + 1).min(maximum)
+            current.saturating_add(1)
         } else {
-            current.saturating_sub(1).max(1)
-        };
+            current.saturating_sub(1)
+        }
+        .clamp(1, maximum);
         (next != current).then_some((slot, next))
     }
 
@@ -237,7 +230,7 @@ impl RecipeGenerator {
             textures.push(barrier);
         }
         if let Some(drag) = &self.stage.drag {
-            let DragSource::Slot(slot) = &drag.source;
+            let DragSource::Slot(slot) = drag;
             textures.extend(self.slot_texture(*slot));
         }
         for texture in textures {
@@ -281,7 +274,7 @@ impl RecipeGenerator {
                 self.context.item(id).and_then(|item| item.texture.clone())
             }
             SlotValue::CustomItem { .. } => None,
-            SlotValue::VanillaTag { id } => self.tag_texture(id),
+            SlotValue::VanillaTag { id, .. } => self.tag_texture(id),
             SlotValue::CustomTag { .. } => None,
         }
     }
@@ -291,33 +284,37 @@ impl RecipeGenerator {
             .item("minecraft:barrier")
             .and_then(|item| item.texture.clone())
     }
-}
 
-fn record_bounds(
-    area: Bounds<Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-    view: &Entity<RecipeGenerator>,
-    resize: impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static,
-) {
-    if view.read(cx).stage.bounds != area {
-        window.defer(cx, move |window, cx| resize(&area, window, cx));
+    fn stage_canvas(cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        let resize = cx.listener(Self::stage_resize);
+        let paint = cx.entity();
+        let move_out = cx.listener(Self::stage_move);
+        let up_out = cx.listener(Self::stage_up);
+        canvas(
+            move |area: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+                Stage::defer_resize(view.read(cx).stage.bounds, area, window, cx, resize);
+            },
+            move |area: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
+                let page = paint.read(cx);
+                page.paint_stage(area, window, cx);
+                track_drag_outside(area, window, page.stage.is_active(), move_out, up_out);
+            },
+        )
+        .size_full()
     }
 }
 
-fn paint_canvas<M, U>(
+fn track_drag_outside<M, U>(
     area: Bounds<Pixels>,
     window: &mut Window,
-    cx: &mut App,
-    view: &Entity<RecipeGenerator>,
+    active: bool,
     move_out: M,
     up_out: U,
 ) where
     M: Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
     U: Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
 {
-    let active = view.read(cx).stage.is_active();
-    view.read(cx).paint_stage(area, window, cx);
     if !active {
         return;
     }
@@ -331,12 +328,4 @@ fn paint_canvas<M, U>(
             up_out(event, window, cx);
         }
     });
-}
-
-pub(super) fn box_rect(area: Bounds<Pixels>, scale: f32, slot_box: SlotBox) -> Bounds<Pixels> {
-    let origin = area.origin + point(px(slot_box.x1 * scale), px(slot_box.y1 * scale));
-    Bounds::new(
-        origin,
-        size(px(slot_box.width() * scale), px(slot_box.height() * scale)),
-    )
 }

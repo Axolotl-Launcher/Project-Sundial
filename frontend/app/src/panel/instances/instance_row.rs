@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance rows and their launch actions.
-
 use crate::launches::Launch;
 use axlauncher_core::desktop::instance_model::Instance;
 
@@ -12,7 +10,6 @@ pub(in crate::panel) enum RowAction {
     Stop,
 }
 
-/// The stored loader kind, or `vanilla` for a game without one.
 pub(in crate::panel) fn loader_kind(instance: &Instance) -> &str {
     instance
         .game()
@@ -22,7 +19,6 @@ pub(in crate::panel) fn loader_kind(instance: &Instance) -> &str {
 
 const VANILLA: &str = "vanilla";
 
-/// The product name a loader kind is spelled with in the user interface.
 pub(in crate::panel) fn loader_label(kind: &str) -> String {
     match kind {
         VANILLA => "Vanilla",

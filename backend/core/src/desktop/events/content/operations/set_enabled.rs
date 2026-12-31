@@ -78,9 +78,6 @@ fn recover_inventory(
     }
 }
 
-/// Re-keys the toggled file's cache row instead of rescanning the instance.
-///
-/// The caller holds the content writer across the suffix rename and cache write.
 fn rename_cache_row(
     instance: &ContentInstance,
     relative_path: &str,

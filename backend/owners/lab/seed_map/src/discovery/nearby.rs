@@ -1,17 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Nearest starts in a fixed-radius disk, independent of loaded map tiles.
-
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
 use crate::{
     DataDir, Layers, Renderer, WORLD_LIMIT, World,
     query::{Query, QueryError},
 };
 
-/// Search radii in blocks offered by the nearby structure picker.
 pub const NEARBY_RADII: [i32; 3] = [1024, 4096, 16384];
-/// Maximum number of nearby structure results to keep.
 const RESULT_LIMIT: usize = 8;
 
 pub struct NearbySearch {
@@ -73,7 +69,6 @@ impl NearbySearch {
         result
     }
 
-    /// Bound the amount of work even for a caller outside the map UI.
     pub fn new(kind: Feature, origin: [i32; 2], radius: i32) -> Self {
         let origin = origin.map(|v| v.clamp(-WORLD_LIMIT, WORLD_LIMIT));
         let radius = radius.clamp(1, NEARBY_RADII[2]);
@@ -101,7 +96,6 @@ impl NearbySearch {
         (self.scanned, self.regions.len())
     }
 
-    /// The next marker-only request. Equal-distance ties must all be checked.
     pub fn next_region(&self) -> Option<Region> {
         let &(minimum, region) = self.regions.get(self.scanned)?;
         if self.hits.len() == RESULT_LIMIT
@@ -112,7 +106,6 @@ impl NearbySearch {
         Some(region)
     }
 
-    /// Supply the result of the current region. A failed request should stop the search.
     pub fn accept(&mut self, markers: &[Marker]) {
         let Some(region) = self.next_region() else {
             return;
@@ -132,7 +125,6 @@ impl NearbySearch {
         self.scanned += 1;
     }
 
-    /// Only expose rows that cannot move or be displaced by another region.
     pub fn hits(&self) -> &[Marker] {
         let Some(&(minimum, _)) = self.regions.get(self.scanned) else {
             return &self.hits;
@@ -153,8 +145,6 @@ fn region_bounds(region: Region) -> Rect {
     [[region.x, region.z], [region.x + size, region.z + size]]
 }
 
-/// Center the first tile on the query so even an origin on a grid line
-/// usually finds its first results in a single request.
 fn search_regions(
     kind: Feature,
     origin: [i32; 2],

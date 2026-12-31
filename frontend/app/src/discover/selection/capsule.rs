@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The floating selection capsule: the checked count, representative icons,
-//! clear and next, with the pending list unfolding above it.
-
 use axlauncher_core::desktop::content::ResourceKind;
 use axlauncher_core::desktop::content_catalog::ProjectKind;
 use axlauncher_ui::prelude::*;
@@ -19,16 +16,11 @@ use super::is_checked;
 use crate::content_cart::rows::{CartRow, RowDetail, RowRole, cart_rows};
 use crate::i18n::{interpolate, tr};
 
-/// Project icons shown in the capsule before the rest are left to the list.
 const CAPSULE_ICONS: usize = 3;
-/// How far the capsule rises while it appears.
 const CAPSULE_TRAVEL: axlauncher_ui::Pixels = px(24.);
-/// How far the pending list rises from the capsule.
 const SHEET_TRAVEL: axlauncher_ui::Pixels = px(10.);
 
 impl Discover {
-    /// The capsule while the active list has entries. It hides once the list
-    /// is empty, and while a full page covers the results.
     pub(in crate::discover) fn render_capsule(
         &self,
         window: &mut Window,
@@ -72,7 +64,6 @@ impl Discover {
         )
     }
 
-    /// Up to three icons of the selected projects, overlapping one another.
     fn capsule_icons<'a>(
         &self,
         checked: impl Iterator<Item = &'a CartRow>,
@@ -89,7 +80,6 @@ impl Discover {
             .collect()
     }
 
-    /// The count that unfolds the list, the icons, clear and next.
     fn capsule_bar(
         &self,
         selected: usize,
@@ -161,7 +151,6 @@ impl Discover {
         motion::unfold_above(sheet, "content-cart-sheet", SHEET_TRAVEL).into_any_element()
     }
 
-    /// Rows of the active list with the dependencies its latest plan adds.
     fn pending_rows(&self) -> Vec<CartRow> {
         let Some(key) = self.cart_key() else {
             return Vec::new();
@@ -181,7 +170,6 @@ impl Discover {
         rows
     }
 
-    /// The checked projects, excluding dependencies, with the kind they share.
     fn capsule_label(&self, selected: usize, cx: &App) -> String {
         let kind = self
             .cart_key()
@@ -195,7 +183,6 @@ impl Discover {
         )
     }
 
-    /// Clearing affects pending entries only, after the player confirms.
     fn confirm_clear(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let entity = cx.weak_entity();
         let (title, description) = (

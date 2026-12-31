@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Game version and loader menus in the download dialog.
-
 use std::rc::Rc;
 
 use axlauncher_ui::prelude::*;
@@ -10,12 +8,9 @@ use axlauncher_ui::{
     Anchor, AnyElement, App, Button, IntoElement, QuietMenuItem, Skeleton, Window, quiet_dropdown,
 };
 
-/// Height of the release card while the first page of versions loads.
 const RELEASE_PLACEHOLDER_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(84.);
-/// Long version lists scroll inside the menu instead of leaving the window.
 const OPTION_MENU_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(320.);
 
-/// A checked menu of plain string choices, such as game versions or loaders.
 pub(super) fn option_menu(
     trigger: Button,
     options: Vec<String>,
@@ -37,7 +32,6 @@ pub(super) fn option_menu(
     )
 }
 
-/// One version or loader choice; loaders show their product name.
 pub(super) fn option_item(
     option: &str,
     selected: Option<&str>,

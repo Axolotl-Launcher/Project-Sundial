@@ -6,11 +6,11 @@ use axlauncher_recipe::{ResolvedRecipeNaming, resolve_recipe_names};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, FontWeight, IconName, IntoElement, Label, SurfaceLevels, div, h_flex,
-    px, square_icon_button, v_flex,
+    square_icon_button, v_flex,
 };
 use std::collections::HashMap;
 
-const SIDEBAR_WIDTH: f32 = 224.;
+pub(super) const SIDEBAR_WIDTH: f32 = 224.;
 
 impl RecipeGenerator {
     pub(super) fn sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -24,8 +24,9 @@ impl RecipeGenerator {
             .map(|(index, recipe)| self.recipe_row(index, recipe, &names, cx))
             .collect::<Vec<_>>();
         v_flex()
-            .w(px(SIDEBAR_WIDTH))
-            .flex_shrink_0()
+            .debug_selector(|| "recipe-list-panel".into())
+            .flex_1()
+            .min_w_0()
             .min_h_0()
             .rounded_xl()
             .border_1()
@@ -83,11 +84,8 @@ impl RecipeGenerator {
         let id = recipe.id.clone();
         let selected = recipe.id == self.project.selected_recipe_id;
         let naming = names.get(&recipe.id);
-        let type_label = Self::type_label(recipe.recipe_type, cx);
-        let title = naming
-            .map(|naming| naming.sidebar_title.clone())
-            .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| type_label.clone());
+        let type_label = type_label(recipe.recipe_type, cx);
+        let title = Self::recipe_title(naming, || type_label.clone());
         let file_name = naming
             .map(|naming| naming.resolved_name.clone())
             .unwrap_or_default();

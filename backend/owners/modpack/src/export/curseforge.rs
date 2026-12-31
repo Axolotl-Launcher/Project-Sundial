@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The CurseForge pack manifest and its override tree.
-
 use std::collections::BTreeSet;
 
 use serde::Serialize;
@@ -90,7 +88,6 @@ pub(super) fn layout(pack: &ExportPack) -> Result<PackLayout, ExportError> {
     })
 }
 
-/// Splits the pack into listed CurseForge entries and bundled files.
 fn collect(pack: &ExportPack) -> (Vec<Entry>, Vec<BundledFile>) {
     let mut entries = Vec::new();
     let mut bundled = Vec::new();
@@ -119,8 +116,6 @@ fn collect(pack: &ExportPack) -> (Vec<Entry>, Vec<BundledFile>) {
     (entries, bundled)
 }
 
-/// CurseForge derives the path from the project class and file name, so only a
-/// file that already sits in its content folder can be listed.
 fn representable(path: &str) -> bool {
     const FOLDERS: [&str; 4] = ["mods", "resourcepacks", "shaderpacks", "datapacks"];
     let mut segments = path.split('/');

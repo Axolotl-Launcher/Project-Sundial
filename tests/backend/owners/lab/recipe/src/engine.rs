@@ -43,6 +43,7 @@ fn context() -> SlotContext {
 
 fn slot_item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -50,6 +51,7 @@ fn slot_item(id: &str) -> SlotValue {
 
 fn slot_item_count(id: &str, count: u32) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: Some(count),
     }
@@ -114,6 +116,7 @@ fn builds_shapeless_crafting_with_tag_ingredients() {
         ..CraftingOptions::default()
     };
     let tag = SlotValue::VanillaTag {
+        extra: BTreeMap::new(),
         id: "minecraft:planks".to_string(),
     };
     put(&mut state, RecipeSlot::Crafting1, tag.clone());

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Guards business instrumentation on changed code: every added or modified
-// `pub`/`pub(crate)` function under backend/ must carry a trace marker in its
-// body or in a same-file function it calls, or an explicit `// no-trace:` note.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -65,8 +62,6 @@ function touches(fn: RustFunction, changedLines: ReadonlySet<number>): boolean {
   return false;
 }
 
-/// True for a tracked backend Rust file the gate owns: not a test file, not a
-/// vendored path, and not the observability crate that defines the markers.
 export function isGatedFile(file: string): boolean {
   return (
     file.startsWith(BACKEND_PREFIX) &&
@@ -76,7 +71,6 @@ export function isGatedFile(file: string): boolean {
   );
 }
 
-/// Checks one source file; `changedLines` null checks every function.
 export function checkSource(
   file: string,
   source: string,
@@ -117,7 +111,6 @@ function readFile(root: string, file: string): string | null {
   }
 }
 
-/// Checks the functions touched by the working tree or the PR base diff.
 export function checkChanges(root: string, base: string | undefined): InstrumentationReport {
   const { summary } = collectPullRequestDiff(root, base);
   const problems: InstrumentationProblem[] = [];
@@ -138,7 +131,6 @@ export function checkChanges(root: string, base: string | undefined): Instrument
   return { problems, warnings: [], checked };
 }
 
-/// Scans every tracked backend file; findings are warnings only.
 export function checkAll(root: string): InstrumentationReport {
   const warnings: InstrumentationProblem[] = [];
   let checked = 0;

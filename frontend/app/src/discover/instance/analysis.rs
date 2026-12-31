@@ -30,7 +30,6 @@ impl Discover {
         self.cart.prefetch(key, analysis, cx);
     }
 
-    /// Shows the resolved plan in the install list once its analysis finishes.
     fn watch_plan(&self, key: &CartKey, analysis: &Analysis, cx: &mut Context<'_, Self>) {
         let Analysis::Plan(reply) = analysis.clone() else {
             return;

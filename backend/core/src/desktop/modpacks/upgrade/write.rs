@@ -287,7 +287,6 @@ impl<'a> Edit<'a> {
                 .as_ref()
                 .and_then(|path| reviewed.old.files.get(path))
                 .ok_or_else(invalid_plan)?;
-            // An unfetched MD5-only release has no SHA-1 to replace the last verified digest.
             file.sha1.clone_from(&previous.sha1);
         }
         Ok((path, file))
@@ -341,7 +340,6 @@ impl<'a> Edit<'a> {
                 .staged
                 .replace(previous.as_str(), target.as_str(), verified);
         }
-        // The staged copy is disposable. Vacate an alias before writing its new name.
         self.staged.remove(previous.as_str())?;
         self.staged.install(target.as_str(), verified)
     }

@@ -25,6 +25,7 @@ fn context() -> SlotContext {
 
 fn item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -122,6 +123,7 @@ fn naming_keeps_legacy_data_suffix_and_strips_minecraft_namespace() {
     state.slots.insert(
         RecipeSlot::CraftingResult,
         SlotValue::Item {
+            extra: BTreeMap::new(),
             id: "minecraft:stone:1".to_string(),
             count: None,
         },

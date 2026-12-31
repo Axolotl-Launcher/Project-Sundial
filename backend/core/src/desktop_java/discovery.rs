@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Machine-wide Java discovery merged into the saved Java list.
-
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -14,7 +12,6 @@ use axlauncher_storage::{DataDir, DataPath};
 use super::{JavaCatalog, JavaCatalogError, catalog, inspector, register};
 use crate::desktop::composition::DesktopDrivers;
 
-/// Loads the Java list at application startup, discovering only when it is empty.
 pub(in crate::desktop) fn startup(
     data: &DataDir,
     drivers: &DesktopDrivers,
@@ -27,7 +24,6 @@ pub(in crate::desktop) fn startup(
     discover_with(data, true, || drivers.discover_java())
 }
 
-/// Scans the machine and merges the results into the saved Java list.
 pub(in crate::desktop) fn discover(
     data: &DataDir,
     drivers: &DesktopDrivers,

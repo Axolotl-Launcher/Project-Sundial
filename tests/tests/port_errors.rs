@@ -1,14 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keeps every port error usable as an error.
-//!
-//! A port error that lacks `Display` cannot be formatted into a caller's own
-//! message, and one that lacks `Error` cannot be a `source`. Both gaps surfaced
-//! one at a time while wiring systems together, each discovered only when a
-//! caller tried to use it. This test asks the question once, at compile time,
-//! so the next port error is written correctly from the start.
-
 use std::error::Error;
 use std::fmt::Display;
 

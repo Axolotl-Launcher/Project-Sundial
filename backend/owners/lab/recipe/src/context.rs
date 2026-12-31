@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use axlauncher_lab_minecraft::{ItemInfo, LoadedVersionResources, VanillaTags};
+use axlauncher_lab_minecraft::{ItemInfo, VanillaTags};
 
 use crate::identifier::ItemRef;
 use crate::model::{CustomItem, CustomTag, SlotValue};
@@ -19,28 +20,14 @@ pub struct SlotContext {
     items_by_id: HashMap<String, ItemInfo>,
     custom_items: HashMap<String, CustomItem>,
     custom_tags: HashMap<String, CustomTag>,
-    vanilla_tags: VanillaTags,
+    vanilla_tags: Arc<VanillaTags>,
 }
 
 impl SlotContext {
     // no-trace: in-memory lookup over already loaded version resources.
-    pub fn new(
-        resources: &LoadedVersionResources,
-        custom_items: &[CustomItem],
-        custom_tags: &[CustomTag],
-    ) -> Self {
-        Self::from_parts(
-            resources.items.iter().cloned(),
-            resources.vanilla_tags.as_ref().clone(),
-            custom_items,
-            custom_tags,
-        )
-    }
-
-    // no-trace: in-memory lookup over already loaded version resources.
     pub fn from_parts(
         items: impl IntoIterator<Item = ItemInfo>,
-        vanilla_tags: VanillaTags,
+        vanilla_tags: impl Into<Arc<VanillaTags>>,
         custom_items: &[CustomItem],
         custom_tags: &[CustomTag],
     ) -> Self {
@@ -57,7 +44,7 @@ impl SlotContext {
                 .iter()
                 .map(|tag| (tag.uid.clone(), tag.clone()))
                 .collect(),
-            vanilla_tags,
+            vanilla_tags: vanilla_tags.into(),
         }
     }
 
@@ -98,7 +85,7 @@ impl SlotContext {
                 reference: ItemRef::parse(id),
                 is_tag: false,
             }),
-            SlotValue::VanillaTag { id } => Some(ResolvedSlot {
+            SlotValue::VanillaTag { id, .. } => Some(ResolvedSlot {
                 reference: ItemRef::parse(id),
                 is_tag: true,
             }),
@@ -109,7 +96,7 @@ impl SlotContext {
                     is_tag: false,
                 })
             }
-            SlotValue::CustomTag { uid } => {
+            SlotValue::CustomTag { uid, .. } => {
                 let tag = self.custom_tags.get(uid)?;
                 Some(ResolvedSlot {
                     reference: ItemRef::parse(&tag.id),

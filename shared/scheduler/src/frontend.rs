@@ -8,13 +8,8 @@ use std::rc::Rc;
 
 use futures::task::LocalSpawnExt;
 
-/// A stable UI admission key. Later submissions with the same key win.
 pub type UiKey = &'static str;
 
-/// The frontend role instance, pinned to the UI thread.
-///
-/// It admits UI callbacks and runs their render step on the supplied local
-/// executor. It has no backend queue, handler or pipeline entry point.
 #[derive(Clone)]
 pub struct FrontendScheduler {
     shared: Rc<Frontend>,
@@ -39,8 +34,6 @@ impl FrontendScheduler {
         }
     }
 
-    /// Runs `reply` on the UI executor and renders only the newest result for
-    /// `key`. A failed spawn is logged and leaves the older render pending.
     pub fn submit<T: 'static>(
         &self,
         key: UiKey,
@@ -60,10 +53,6 @@ impl FrontendScheduler {
         }
     }
 
-    /// Runs every reply on the UI executor until pending work is cancelled.
-    ///
-    /// Terminals use this path; unlike [`Self::submit`], a later submission
-    /// with the same key does not suppress an earlier result.
     pub fn submit_reliable<T: 'static>(
         &self,
         key: UiKey,
@@ -81,7 +70,6 @@ impl FrontendScheduler {
         }
     }
 
-    /// Invalidates every pending render, for example after the data root moves.
     pub fn cancel_pending(&self) {
         self.shared
             .generation

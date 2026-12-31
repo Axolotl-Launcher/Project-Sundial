@@ -230,7 +230,7 @@ fn create_instances(data: &DataDir) -> gpui::Result<()> {
 }
 
 fn check_motion(app: &TestAppContext, test: &mut VisualTestContext, view: &gpui::Entity<RootView>) {
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let name = test.debug_bounds("home-instance-name").unwrap().center();
     move_to(test, name);
     let frame = |test: &mut VisualTestContext, ms| {

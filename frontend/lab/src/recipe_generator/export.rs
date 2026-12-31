@@ -14,6 +14,56 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{AsyncWindowContext, NotificationType, WeakEntity, WindowExt, quiet_toast};
 
 impl RecipeGenerator {
+    pub(super) fn issues(&self) -> Vec<RecipeIssue> {
+        self.recipe()
+            .map(|recipe| self.recipe_issues(recipe))
+            .unwrap_or_default()
+    }
+
+    fn recipe_issues(&self, recipe: &RecipeState) -> Vec<RecipeIssue> {
+        let version = self.selected_version();
+        let mut issues = validate_recipe(recipe, version, &self.context);
+        let Some(resources) = self
+            .resources
+            .as_ref()
+            .filter(|resources| resources.version == version)
+        else {
+            return issues;
+        };
+        issues.extend(recipe.slots.iter().filter_map(|(slot, value)| {
+            let unavailable = match value {
+                SlotValue::Item { id, .. } => resources.item(id).is_none(),
+                SlotValue::VanillaTag { id, .. } => resources.tag(id).is_none(),
+                SlotValue::CustomItem { .. } | SlotValue::CustomTag { .. } => false,
+            };
+            unavailable.then_some(RecipeIssue {
+                code: axlauncher_recipe::RecipeIssueCode::UnavailableResource,
+                slot: Some(*slot),
+            })
+        }));
+        issues
+    }
+
+    pub(super) fn version_ready(&self) -> bool {
+        self.resources
+            .as_ref()
+            .is_some_and(|resources| resources.version == self.selected_version())
+    }
+
+    pub(super) fn can_save_json(&self) -> bool {
+        self.version_ready() && self.issues().is_empty()
+    }
+
+    pub(super) fn all_valid(&self) -> bool {
+        self.version_ready()
+            && self.selected_version().meta().pack_format.is_some()
+            && self
+                .project
+                .recipes
+                .iter()
+                .all(|recipe| self.recipe_issues(recipe).is_empty())
+    }
+
     fn save_parent(&self) -> Option<PathBuf> {
         self.root
             .as_ref()
@@ -21,6 +71,9 @@ impl RecipeGenerator {
     }
 
     pub(super) fn save_json(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.can_save_json() {
+            return;
+        }
         let Some(value) = self.generated_json() else {
             return;
         };
@@ -47,30 +100,12 @@ impl RecipeGenerator {
             return;
         }
         let version = self.selected_version();
-        let names = resolve_recipe_names(&self.project.recipes, &self.context);
-        let recipes: Vec<DatapackRecipe> = self
-            .project
-            .recipes
-            .iter()
-            .filter_map(|recipe| {
-                let name = names.get(&recipe.id)?.resolved_name.clone();
-                let json = generate_java_recipe(recipe, version, &self.context).ok()?;
-                Some(DatapackRecipe { name, json })
-            })
-            .collect();
+        let Some((recipes, product_names)) = self.datapack_recipes(version, cx) else {
+            self.error = Some(tr(cx, "recipe-generator.export-invalid").to_string());
+            cx.notify();
+            return;
+        };
         let tags = create_tag_files(&self.project.custom_tags);
-        let product_names: Vec<String> = self
-            .project
-            .recipes
-            .iter()
-            .map(|recipe| {
-                names
-                    .get(&recipe.id)
-                    .map(|naming| naming.sidebar_title.clone())
-                    .filter(|title| !title.is_empty())
-                    .unwrap_or_else(|| Self::type_label(recipe.recipe_type, cx))
-            })
-            .collect();
         let description = create_datapack_description(&product_names);
         let bytes = create_datapack_files(version, &recipes, &tags, &description)
             .and_then(|files| create_datapack_zip(&files));
@@ -92,6 +127,27 @@ impl RecipeGenerator {
                 cx.notify();
             }
         }
+    }
+
+    fn datapack_recipes(
+        &self,
+        version: JavaVersionId,
+        cx: &App,
+    ) -> Option<(Vec<DatapackRecipe>, Vec<String>)> {
+        let names = resolve_recipe_names(&self.project.recipes, &self.context);
+        let mut recipes = Vec::with_capacity(self.project.recipes.len());
+        let mut titles = Vec::with_capacity(self.project.recipes.len());
+        for recipe in &self.project.recipes {
+            let naming = names.get(&recipe.id)?;
+            let json = generate_java_recipe(recipe, version, &self.context).ok()?;
+            recipes.push(DatapackRecipe {
+                name: naming.resolved_name.clone(),
+                json,
+            });
+            let fallback = || type_label(recipe.recipe_type, cx);
+            titles.push(Self::recipe_title(Some(naming), fallback));
+        }
+        Some((recipes, titles))
     }
 
     pub(super) fn save_preview(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -148,17 +204,44 @@ impl RecipeGenerator {
         let Some(parent) = self.save_parent() else {
             return;
         };
-        let prompt = cx.prompt_for_new_path(&parent, Some(&file_name));
-        cx.spawn_in(window, async move |view, cx| {
-            let chosen = prompt.await.ok().and_then(|result| result.ok()).flatten();
-            complete_export(view, cx, chosen, bytes, success_key);
+        let prompt = axlauncher_ui::choose_save_path(&parent, &file_name, cx);
+        self.export_task = Some(cx.spawn_in(window, async move |view, cx| {
+            Self::write_selected(view, prompt.await, bytes, success_key, cx).await;
+        }));
+    }
+
+    async fn write_export_file(
+        path: PathBuf,
+        bytes: Vec<u8>,
+        cx: &AsyncWindowContext,
+    ) -> std::io::Result<()> {
+        cx.background_spawn(async move {
+            axlauncher_core::desktop::recipe_generator::save_export(&path, &bytes)
         })
-        .detach();
+        .await
+    }
+
+    async fn write_selected(
+        view: WeakEntity<Self>,
+        chosen: Result<Option<PathBuf>, String>,
+        bytes: Vec<u8>,
+        success_key: &'static str,
+        cx: &mut AsyncWindowContext,
+    ) {
+        let result = match chosen {
+            Ok(Some(path)) => Self::write_export_file(path, bytes, cx).await,
+            Ok(None) => return,
+            Err(_) => Err(std::io::ErrorKind::Other.into()),
+        };
+        view.update_in(cx, |this, window, cx| {
+            this.export_finished(result, success_key, window, cx);
+        })
+        .unwrap_or_else(|_| tracing::debug!("Recipe generator closed"));
     }
 
     fn export_finished(
         &mut self,
-        result: Result<(), String>,
+        result: std::io::Result<()>,
         success_key: &'static str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -166,7 +249,7 @@ impl RecipeGenerator {
         match result {
             Ok(()) => {
                 let message = tr(cx, success_key).to_string();
-                self.notify_success(&message, window, cx);
+                window.push_notification(quiet_toast(NotificationType::Success, message, cx), cx);
             }
             Err(_) => self.report_error(cx),
         }
@@ -178,25 +261,4 @@ impl RecipeGenerator {
         self.error = Some(tr(cx, key).to_string());
         cx.notify();
     }
-}
-
-fn complete_export(
-    view: WeakEntity<RecipeGenerator>,
-    cx: &mut AsyncWindowContext,
-    chosen: Option<PathBuf>,
-    bytes: Vec<u8>,
-    success_key: &'static str,
-) {
-    let Some(path) = chosen else {
-        return;
-    };
-    let result = write_file(path, bytes);
-    view.update_in(cx, |this, window, cx| {
-        this.export_finished(result, success_key, window, cx);
-    })
-    .ok();
-}
-
-fn write_file(path: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
-    std::fs::write(&path, bytes).map_err(|error| error.to_string())
 }

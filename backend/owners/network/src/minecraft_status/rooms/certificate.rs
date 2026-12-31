@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A protected room trusts exactly the frpc certificate shared by its host.
 use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, Error, RootCertStore, SignatureScheme,
     client::{
@@ -53,7 +52,6 @@ impl ServerCertVerifier for RoomCertificate {
         if <[u8; 32]>::from(Sha256::digest(leaf.as_ref())) != self.expected {
             return Err(Error::InvalidCertificate(CertificateError::UnknownIssuer));
         }
-        // frpc creates a self-signed leaf per session. Only that leaf can anchor this handshake.
         let mut roots = RootCertStore::empty();
         roots.add(leaf.clone())?;
         let cert = ParsedCertificate::try_from(leaf)?;

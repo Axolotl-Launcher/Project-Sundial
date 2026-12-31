@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Choose one landscape image in memory before entering the instance write lane.
-
 use super::{
     ArtworkImage, DataRoot, DesktopEvents, Instance, InstanceArt, InstanceCommandError, Reply,
     artwork::{MAX_BYTES, commit_artwork, normalize_bytes},
@@ -51,7 +49,6 @@ pub fn save_wallpaper(
 
 fn cover(bytes: &[u8], name: &str) -> io::Result<WallpaperCover> {
     let mut zip = archive(bytes)?;
-    // Some collections bundle the main wallpaper with separate, unrelated bonus ZIPs.
     let image = if let Some(index) = zip.index_for_name(name) {
         let inner = read_member(&mut zip, index, 32 * 1024 * 1024)?;
         landscape(&mut archive(&inner)?)?
@@ -129,7 +126,6 @@ fn landscape(zip: &mut Archive<'_>) -> io::Result<Vec<u8>> {
     Err(io::ErrorKind::InvalidData.into())
 }
 
-// Use real dimensions. Some ZIPs contain JPEGs with PNG names and multiple 1080p variants.
 fn quality(bytes: &[u8]) -> Option<(bool, u32, u32, usize)> {
     let (width, height) = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()

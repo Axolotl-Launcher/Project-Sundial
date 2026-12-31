@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Split sessions at local midnight before deriving calendar and weekly totals.
 use super::{RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;

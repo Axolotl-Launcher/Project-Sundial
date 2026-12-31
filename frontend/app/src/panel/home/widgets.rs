@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The information grid uses persisted ordering and widths, not mock dashboard data.
 use super::{Geometry, RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::settings::{HomePreferences, Widget, WidgetKind as Kind};
@@ -28,7 +27,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let (section, width) = g.section(window);
+        let (section, width) = g.section(window, cx);
         let today = TimeZone::system().to_datetime(Timestamp::now()).date();
         let prefs = self.home_preferences();
         let mut grid = h_flex().items_stretch().w_full().gap(px(20.)).flex_wrap();

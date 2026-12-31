@@ -1,15 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Mojang's Java runtimes, fetched as the files a version needs.
-//!
-//! A version document states the Java major it was built for, and the game
-//! ships a runtime for it. Downloading that runtime is the same pipeline as the
-//! game's own files: a manifest names every file with a hash, and a verified
-//! copy lands under the launcher's runtime directory. The official runtime is
-//! the one the game was tested against, so a machine without the right JDK
-//! still gets a working launch.
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
@@ -32,16 +23,10 @@ mod record;
 pub use lock::{LocalRuntimeLock, RuntimeLock};
 use objects::{Downloads, place_files};
 
-/// The index of every runtime Mojang publishes.
 const RUNTIME_INDEX: &str = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 
-/// The Java executable's file name on this platform.
 const JAVA_BIN: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
-/// The component that provides a Java major, in Mojang's own naming.
-///
-/// The mapping is Mojang's, not a guess: a version that asks for 17 is shipped
-/// `java-runtime-gamma`, and one that asks for 25 is `java-runtime-epsilon`.
 #[axlauncher_attributes::compat_scope]
 pub fn component_for(major: u32) -> Option<&'static str> {
     match major {
@@ -58,7 +43,6 @@ pub fn component_for(major: u32) -> Option<&'static str> {
     }
 }
 
-/// The platform key this build's runtimes are published under.
 pub fn platform() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => Some("windows-x64"),
@@ -72,50 +56,23 @@ pub fn platform() -> Option<&'static str> {
     }
 }
 
-/// A runtime that is on disk and can be started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstalledRuntime {
-    /// The Java executable.
     pub java: PathBuf,
-    /// The runtime's own version, as Mojang names it.
     pub full_version: String,
-    /// The Java major it provides.
     pub major: u32,
-    /// The component directory it lives in.
     pub component: String,
 }
 
-/// Why a runtime was not installed.
 #[derive(Debug)]
 pub enum RuntimeError {
-    /// No published runtime exists for this Java major.
-    Unsupported {
-        major: u32,
-    },
-    /// This platform is not one Mojang publishes runtimes for.
+    Unsupported { major: u32 },
     UnsupportedPlatform,
-    Transfer {
-        path: PathBuf,
-        reason: String,
-    },
-    /// A fetch failed.
-    Fetch {
-        url: String,
-        source: FetchError,
-    },
-    /// A fetched document or object is not what its hash says it is.
-    Verify {
-        path: String,
-    },
-    /// A document did not parse.
-    Malformed {
-        reason: String,
-    },
-    /// A file could not be written.
-    Write {
-        path: PathBuf,
-        source: io::Error,
-    },
+    Transfer { path: PathBuf, reason: String },
+    Fetch { url: String, source: FetchError },
+    Verify { path: String },
+    Malformed { reason: String },
+    Write { path: PathBuf, source: io::Error },
 }
 
 impl fmt::Display for RuntimeError {
@@ -192,10 +149,6 @@ pub(super) struct RuntimeFile {
 }
 
 impl RuntimeFile {
-    /// The digest the file must have on disk, whichever form the manifest used.
-    ///
-    /// `raw` is the decompressed file, and it is what lands on disk whether or
-    /// not the object was shipped packed, so it is the digest to check.
     pub(super) fn digest(&self) -> Option<&str> {
         self.downloads
             .as_ref()?
@@ -205,8 +158,6 @@ impl RuntimeFile {
     }
 }
 
-/// A runtime for `major` is fetched once and reused: a directory carrying this
-/// launcher's completion marker is accepted as the installed answer.
 pub async fn install(
     network: &impl Network,
     files: &impl FileDownloader,
@@ -246,7 +197,6 @@ async fn install_locked(
     let entry = runtime_entry(network, platform, component, major).await?;
 
     let java = executable_in(directory, platform);
-    // A verified installation can be reused without fetching the file manifest.
     if let Some(recorded) = record::read(directory)
         && java.is_file()
         && record::matches(directory, &recorded)
@@ -268,7 +218,6 @@ async fn install_locked(
     Ok(installed(java, &entry.version.name, major, component))
 }
 
-/// Fetches and verifies the manifest a runtime entry names.
 async fn runtime_manifest(
     network: &impl Network,
     reference: &ManifestRef,
@@ -294,15 +243,10 @@ fn installed(java: PathBuf, full_version: &str, major: u32, component: &str) -> 
     }
 }
 
-/// Where a runtime's Java executable sits.
 fn executable_in(directory: &Path, platform: &str) -> PathBuf {
     home_of(directory, platform).join("bin").join(JAVA_BIN)
 }
 
-/// The JDK home inside a runtime's component directory.
-///
-/// A macOS runtime is a bundle, so its home sits three levels down. Everywhere
-/// else the component directory is the home.
 pub fn home_of(directory: &Path, platform: &str) -> PathBuf {
     if platform.starts_with("mac-os") {
         return directory.join("jre.bundle/Contents/Home");
@@ -310,7 +254,6 @@ pub fn home_of(directory: &Path, platform: &str) -> PathBuf {
     directory.to_path_buf()
 }
 
-/// One object, fetched and checked against its hash.
 async fn verified(
     network: &impl Network,
     url: &str,
@@ -328,7 +271,6 @@ async fn verified(
         .await
 }
 
-/// A manifest path, checked to stay under the runtime directory.
 pub(super) fn safe_join(root: &Path, name: &str) -> Option<PathBuf> {
     let mut relative = PathBuf::new();
     for component in Path::new(name).components() {

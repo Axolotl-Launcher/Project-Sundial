@@ -1,48 +1,45 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Account controls share the same menu on Home and in the title bar.
 use super::{AccountsPanel, capsule::AccountMenu, players::account_detail};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, DesignIcon, Entity, FontWeight,
-    Icon, IntoElement, Pixels, SurfaceLevels, div, h_flex, img, library, px, quiet_view_popover,
-    title_account_capsule, title_popup_detail, v_flex,
+    Icon, IntoElement, NavigationFrame, Pixels, SurfaceLevels, TitleAccount, Window, div, h_flex,
+    img, library, px, quiet_view_popover, title_account_capsule, title_popup_detail, v_flex,
 };
 
-/// Builds the title bar's account control; `current` marks the account center page.
 pub(in crate::panel) fn account_capsule(
     panel: &Entity<AccountsPanel>,
     current: bool,
+    frame: NavigationFrame,
     cx: &App,
 ) -> Option<AnyElement> {
     account_control(
         panel,
         "account-menu",
         Anchor::TopRight,
-        false,
+        None,
         cx,
-        move |who, open, cx| {
-            title_account_capsule(who.avatar(px(0.)), who.name, current || open, cx)
-                .id("account-capsule")
-                .debug_selector(|| "account-capsule".into())
-                .cursor_pointer()
-                .into_any_element()
+        move |who, open, _| {
+            title_account_capsule(
+                who.avatar(TitleAccount::AVATAR_RADIUS),
+                who.name,
+                current,
+                open,
+                frame,
+            )
         },
     )
 }
 
-/// Where Home shows the account switcher.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::panel) enum AccountPlacement {
-    /// Enlarged in the first section's bottom row.
     Home,
-    /// Compact in the bar pinned over the later sections.
     Pinned,
 }
 
-/// Builds Home's account switcher for the given placement.
 pub(in crate::panel) fn account_block(
     panel: &Entity<AccountsPanel>,
     placement: AccountPlacement,
@@ -52,45 +49,37 @@ pub(in crate::panel) fn account_block(
         AccountPlacement::Home => ("home-account-menu", Anchor::BottomLeft),
         AccountPlacement::Pinned => ("pinned-account-menu", Anchor::TopRight),
     };
-    account_control(
-        panel,
-        id,
-        anchor,
-        placement == AccountPlacement::Home,
-        cx,
-        move |who, _, cx| {
-            let large = placement != AccountPlacement::Pinned;
-            let radius = px(if large { 12. } else { 8. });
-            let portrait = portrait(who.avatar(radius), large, cx);
-            let name = h_flex()
-                .gap_2()
-                .child(
-                    div()
-                        .max_w(px(180.))
-                        .truncate()
-                        .text_size(px(if large { 20. } else { 15. }))
-                        .font_weight(FontWeight::BOLD)
-                        .child(who.name),
-                )
-                .child(
-                    Icon::new(DesignIcon::ChevronDown)
-                        .size(px(16.))
-                        .text_color(cx.theme().muted_foreground),
-                );
-            let detail = large.then(|| title_popup_detail(who.detail, cx));
-            h_flex()
-                .id(id)
-                .debug_selector(move || id.into())
-                .cursor_pointer()
-                .gap_3()
-                .child(portrait)
-                .child(v_flex().child(name).children(detail))
-                .into_any_element()
-        },
-    )
+    account_control(panel, id, anchor, Some(placement), cx, move |who, _, cx| {
+        let large = placement != AccountPlacement::Pinned;
+        let radius = px(if large { 12. } else { 8. });
+        let portrait = portrait(who.avatar(radius), large, cx);
+        let name = h_flex()
+            .gap_2()
+            .child(
+                div()
+                    .max_w(px(180.))
+                    .truncate()
+                    .text_size(px(if large { 20. } else { 15. }))
+                    .font_weight(FontWeight::BOLD)
+                    .child(who.name),
+            )
+            .child(
+                Icon::new(DesignIcon::ChevronDown)
+                    .size(px(16.))
+                    .text_color(cx.theme().muted_foreground),
+            );
+        let detail = large.then(|| title_popup_detail(who.detail, cx));
+        h_flex()
+            .id(id)
+            .debug_selector(move || id.into())
+            .cursor_pointer()
+            .gap_3()
+            .child(portrait)
+            .child(v_flex().child(name).children(detail))
+            .into_any_element()
+    })
 }
 
-/// The selected account as a trigger draws it.
 struct Who {
     name: String,
     detail: String,
@@ -158,6 +147,23 @@ enum Trigger {
 }
 
 impl AccountsPanel {
+    pub(in crate::panel) fn title_account(
+        &self,
+        cx: &App,
+        window: &Window,
+    ) -> Option<TitleAccount> {
+        let snapshot = self.snapshot.as_ref()?;
+        Some(match snapshot.selected() {
+            Some(account) => TitleAccount::player(account.name(), window),
+            None if snapshot.iter().len() == 0 => TitleAccount::add(
+                tr(cx, "accounts.offline.add"),
+                library::icon_label_inset(),
+                window,
+            ),
+            None => TitleAccount::choose(tr(cx, "accounts.choose"), window),
+        })
+    }
+
     fn account_trigger(&self, cx: &App) -> Option<Trigger> {
         let snapshot = self.snapshot.as_ref()?;
         if snapshot.iter().len() == 0 {
@@ -177,21 +183,21 @@ impl AccountsPanel {
     }
 }
 
-/// Anchors the account menu to `draw`'s trigger, or offers to add the first account.
 fn account_control(
     panel: &Entity<AccountsPanel>,
     id: &'static str,
     anchor: Anchor,
-    home_dock: bool,
+    placement: Option<AccountPlacement>,
     cx: &App,
     draw: impl FnOnce(Who, bool, &App) -> AnyElement + 'static,
 ) -> Option<AnyElement> {
     let Trigger::Choose(who) = panel.read(cx).account_trigger(cx)? else {
         let adding = panel.clone();
-        let button = if home_dock {
+        let button = if placement == Some(AccountPlacement::Home) {
             add_account_button(id, cx)
         } else {
             library::button((id, 0usize), library::Tone::Subtle, cx)
+                .debug_selector(|| "account-capsule".into())
                 .h(px(34.))
                 .icon(DesignIcon::UserPlus)
                 .label(tr(cx, "accounts.offline.add"))

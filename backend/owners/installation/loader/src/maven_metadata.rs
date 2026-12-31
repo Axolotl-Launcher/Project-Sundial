@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Published artifact versions from the Forge and NeoForge Maven indexes.
-
 use axlauncher_mc_version::{MavenArtifact, MavenBuilds, MavenTarget};
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{LoaderError, LoaderInstaller, LoaderKind};

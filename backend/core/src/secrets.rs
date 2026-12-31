@@ -1,5 +1,3 @@
-//! Resolves launcher secrets once, before any consumer can use them.
-
 use std::env;
 use std::path::Path;
 use std::sync::LazyLock;

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Offline packer for the shared Lab Minecraft data bundle. Desktop builds read
-// the checked-in archive and manifest; this script rebuilds both from an
-// unpacked asset tree with the same layout as AXL1's lab/shared/minecraft/assets.
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

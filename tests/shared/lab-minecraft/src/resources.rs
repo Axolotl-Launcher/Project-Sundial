@@ -19,9 +19,18 @@ fn extracted() -> (tempfile::TempDir, Resources) {
 fn version_resources_include_items_and_optional_tags() {
     let (_root, resources) = extracted();
     let latest = resources
-        .load_version_resources(JavaVersionId::V26p3)
+        .load_version_resources(JavaVersionId::V26p4)
         .expect("latest resources");
-    assert_eq!(latest.version, JavaVersionId::V26p3);
+    assert_eq!(latest.version, JavaVersionId::V26p4);
+    let ice = latest.item("minecraft:ice_ball").expect("Java 26.4 item");
+    assert_eq!(ice.name, "Ice Ball");
+    assert!(latest.item("minecraft:frosted_ice").is_none());
+    assert!(latest.tag("minecraft:jukebox_containers").is_some());
+    let previous = resources
+        .load_version_resources(JavaVersionId::V26p3)
+        .unwrap();
+    assert!(previous.item("minecraft:ice_ball").is_none());
+    assert!(previous.tag("minecraft:jukebox_containers").is_none());
     let dirt = latest.item("minecraft:dirt").expect("dirt item");
     assert_eq!(dirt.name, "Dirt");
     assert!(dirt.texture.is_some());
@@ -178,4 +187,62 @@ fn a_missing_manifest_is_reported() {
         .items(JavaVersionId::V26p3)
         .expect_err("missing items file must fail");
     assert!(error.to_string().contains("No item manifest for 26.3"));
+}
+
+#[test]
+fn java_26_4_resources_include_translated_items_tags_and_freezing_potions() {
+    let (_root, resources) = extracted();
+    let version = resources
+        .load_version_resources(JavaVersionId::V26p4)
+        .unwrap();
+    let atlas = resources.atlas_layout().unwrap();
+    assert_eq!(version.items.len(), 1_685);
+    assert_eq!(version.vanilla_tags.len(), 241);
+    for item in version.iter_items() {
+        assert!(
+            item.texture
+                .as_ref()
+                .is_some_and(|key| atlas.contains_key(key)),
+            "{}",
+            item.id
+        );
+    }
+    assert!(
+        version
+            .vanilla_tags
+            .values()
+            .flatten()
+            .all(|id| !id.starts_with('#'))
+    );
+    assert_eq!(
+        resources
+            .resolve_recipe_item_name("minecraft:ice_crystal", "zh-CN", "")
+            .unwrap(),
+        "冰晶"
+    );
+    assert_eq!(
+        resources
+            .resolve_recipe_potion_name("minecraft:freezing", "zh-CN")
+            .unwrap(),
+        "冰冻药水"
+    );
+    let items = resources.potion_items().unwrap();
+    for potion in ["minecraft:freezing", "minecraft:long_freezing"] {
+        assert!(
+            resources
+                .potion_ids()
+                .unwrap()
+                .iter()
+                .any(|id| id == potion)
+        );
+        let variants: Vec<_> = items.iter().filter(|row| row.potion == potion).collect();
+        assert_eq!(variants.len(), 4);
+        for row in variants {
+            assert!(
+                row.texture
+                    .as_ref()
+                    .is_some_and(|key| atlas.contains_key(key))
+            );
+        }
+    }
 }

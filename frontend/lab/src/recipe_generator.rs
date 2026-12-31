@@ -9,8 +9,8 @@ mod icons;
 mod inputs;
 mod mutations;
 mod options;
-mod paint;
 mod palette;
+mod persistence;
 mod resources;
 mod sidebar;
 mod stage;
@@ -37,23 +37,17 @@ use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
 
 use icons::Icons;
-use inputs::{Inputs, make_picker};
+use inputs::{Inputs, make_picker, set_input};
 use resources::{LoadedResources, load_version_data};
 use resources::{
-    category_key, category_options, result_count_max, result_count_slot, trim_options, type_key,
-    type_options,
+    category_options, result_count_max, result_count_slot, trim_options, type_label, type_options,
 };
 use stage::Stage;
 
 enum Persistence {
+    Loading,
     Ready,
     ReadOnly,
-}
-
-pub(super) struct PaletteItem {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) texture: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,10 +62,12 @@ pub struct RecipeGenerator {
     root: Option<DataRoot>,
     pub(super) project: RecipeProject,
     persistence: Persistence,
+    io: persistence::ProjectIo,
+    export_task: Option<axlauncher_ui::Task<()>>,
     bundle: Option<Arc<lab_minecraft::Bundle>>,
     pub(super) resources: Option<Arc<LoadedVersionResources>>,
     pub(super) context: Arc<SlotContext>,
-    pub(super) palette_items: Vec<PaletteItem>,
+    pub(super) palette_items: Vec<ItemInfo>,
     pub(super) potions: Vec<String>,
     pub(super) potion_labels: HashMap<String, String>,
     pub(super) potion_items: Vec<PotionItem>,
@@ -102,24 +98,10 @@ impl RecipeGenerator {
         let version = JavaVersionId::parse(&project.selected_version)
             .unwrap_or(axlauncher_lab_minecraft::LATEST_JAVA_VERSION);
         let recipe_type = coerce_recipe_type_for_version(None, version);
-        let version_options = axlauncher_lab_minecraft::JAVA_VERSIONS
-            .iter()
-            .map(|meta| {
-                OptionLabel::new(
-                    meta.id,
-                    tr(cx, "recipe-generator.version-label").replace("{version}", meta.id.as_str()),
-                )
-            })
-            .collect();
+        let version_options = resources::version_options(cx);
         let type_options = type_options(version, cx);
         let category_options = category_options(recipe_type, cx);
-        let name_mode_options = vec![
-            OptionLabel::new(NameMode::Auto, tr(cx, "recipe-generator.name-mode.auto")),
-            OptionLabel::new(
-                NameMode::Manual,
-                tr(cx, "recipe-generator.name-mode.manual"),
-            ),
-        ];
+        let name_mode_options = resources::name_mode_options(cx);
         let trim_options = trim_options(cx);
         let potion_options = vec![OptionLabel::new(
             String::new(),
@@ -129,6 +111,7 @@ impl RecipeGenerator {
             root: None,
             project,
             persistence: Persistence::Ready,
+            io: persistence::ProjectIo::default(),
             bundle: None,
             resources: None,
             context: Arc::new(SlotContext::empty()),
@@ -138,6 +121,7 @@ impl RecipeGenerator {
             potion_items: Vec::new(),
             icons: Icons::default(),
             generation: 0,
+            export_task: None,
             stage: Stage::default(),
             version: make_picker(version_options, &version, window, cx),
             recipe_type: make_picker(type_options, &recipe_type, window, cx),
@@ -160,30 +144,14 @@ impl RecipeGenerator {
     }
 
     pub fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
+        self.close(cx);
+        self.error = None;
         self.root = root.clone();
         let Some(root) = root else {
             return;
         };
-        match lab_minecraft::bundle(&root) {
-            Ok(bundle) => self.bundle = Some(bundle),
-            Err(_) => {
-                tracing::warn!(
-                    error_kind = "resources",
-                    "Recipe generator resource load failed"
-                );
-                self.error = Some(tr(cx, "recipe-generator.error.resources").to_string());
-            }
-        }
-        let task =
-            cx.background_spawn(
-                async move { axlauncher_core::desktop::recipe_generator::load(&root) },
-            );
-        cx.spawn(async move |view, cx| {
-            let result = task.await;
-            view.update(cx, |this, cx| this.project_loaded(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Recipe generator closed"));
-        })
-        .detach();
+        self.load_project(root, cx);
+        cx.notify();
     }
 
     fn project_loaded(
@@ -211,15 +179,37 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    pub fn close(&mut self, _: &mut Context<'_, Self>) {
+    pub fn close(&mut self, cx: &mut Context<'_, Self>) {
+        self.io.invalidate();
+        self.export_task = None;
+        self.generation += 1;
+        self.root = None;
+        self.persistence = Persistence::ReadOnly;
+        self.context = Arc::new(SlotContext::empty());
+        self.potions.clear();
+        self.potion_items.clear();
+        self.potion_labels.clear();
+        self.project = RecipeProject::default();
         self.bundle = None;
         self.resources = None;
-        self.icons = Icons::default();
+        self.icons.clear(cx);
+        self.editing_item = None;
+        self.editing_tag = None;
         self.stage = Stage::default();
         self.palette_items.clear();
     }
 
-    pub fn refresh_language(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+    pub fn refresh_language(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.inputs.refresh_language(window, cx);
+        self.version.update(cx, |picker, cx| {
+            picker.set_items(resources::version_options(cx), window, cx);
+        });
+        self.name_mode.update(cx, |picker, cx| {
+            picker.set_items(resources::name_mode_options(cx), window, cx);
+        });
+        self.trim_pattern.update(cx, |picker, cx| {
+            picker.set_items(trim_options(cx), window, cx);
+        });
         self.pending_sync = true;
         self.load_resources(cx);
         cx.notify();
@@ -252,10 +242,15 @@ impl RecipeGenerator {
         axlauncher_recipe::generate_java_recipe(recipe, self.selected_version(), &self.context).ok()
     }
 
-    pub(super) fn issues(&self) -> Vec<RecipeIssue> {
-        self.recipe()
-            .map(|recipe| validate_recipe(recipe, self.selected_version(), &self.context))
-            .unwrap_or_default()
+    fn recipe_title(
+        naming: Option<&ResolvedRecipeNaming>,
+        fallback: impl FnOnce() -> String,
+    ) -> String {
+        naming
+            .map(|name| &name.sidebar_title)
+            .filter(|title| !title.is_empty())
+            .cloned()
+            .unwrap_or_else(fallback)
     }
 
     pub(super) fn naming(&self) -> Option<ResolvedRecipeNaming> {
@@ -267,26 +262,22 @@ impl RecipeGenerator {
         ))
     }
 
-    pub(super) fn all_valid(&self) -> bool {
-        let version = self.selected_version();
-        self.project
-            .recipes
-            .iter()
-            .all(|recipe| validate_recipe(recipe, version, &self.context).is_empty())
-    }
-
     fn load_resources(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(bundle) = self.bundle.clone() else {
+        if !matches!(self.persistence, Persistence::Ready) {
+            return;
+        }
+        let Some(root) = self.root.clone() else {
             return;
         };
         let version = self.selected_version();
         let locale = crate::i18n::language(cx).to_string();
         self.generation += 1;
         let generation = self.generation;
-        let task =
-            cx.background_spawn(
-                async move { load_version_data(bundle.resources(), version, &locale) },
-            );
+        let task = cx.background_spawn(async move {
+            let bundle = lab_minecraft::bundle(&root)?;
+            let resources = load_version_data(bundle.resources(), version, &locale)?;
+            Ok((bundle, resources))
+        });
         cx.spawn(async move |view, cx| {
             let result = task.await;
             view.update(cx, |this, cx| this.resources_loaded(generation, result, cx))
@@ -298,39 +289,48 @@ impl RecipeGenerator {
     fn resources_loaded(
         &mut self,
         generation: u64,
-        result: Result<LoadedResources, String>,
+        result: Result<(Arc<lab_minecraft::Bundle>, LoadedResources), String>,
         cx: &mut Context<'_, Self>,
     ) {
         if generation != self.generation {
             return;
         }
         match result {
-            Ok((resources, textures, palette, potions, potion_names, potion_items)) => {
+            Ok((bundle, (resources, textures, palette, potions, potion_names, potion_items))) => {
+                self.bundle = Some(bundle);
                 self.resources = Some(resources);
-                self.icons.set_textures(textures);
+                self.icons.set_textures(textures, cx);
                 self.palette_items = palette;
                 self.potions = potions;
                 self.potion_items = potion_items;
                 self.rebuild_context();
                 self.pending_sync = true;
                 self.potion_labels = potion_names;
-                self.error = None;
+                self.clear_resource_error(cx);
             }
             Err(_) => {
                 tracing::warn!(
                     error_kind = "resources",
                     "Recipe generator resource load failed"
                 );
-                self.error = Some(tr(cx, "recipe-generator.error.resources").to_string());
+                self.error
+                    .get_or_insert_with(|| tr(cx, "recipe-generator.error.resources").to_string());
             }
         }
         cx.notify();
     }
 
+    fn clear_resource_error(&mut self, cx: &App) {
+        if self.error.as_deref() == Some(tr(cx, "recipe-generator.error.resources")) {
+            self.error = None;
+        }
+    }
+
     pub(super) fn rebuild_context(&mut self) {
         if let Some(resources) = &self.resources {
-            self.context = Arc::new(SlotContext::new(
-                resources,
+            self.context = Arc::new(SlotContext::from_parts(
+                self.palette_items.iter().cloned(),
+                resources.vanilla_tags(),
                 &self.project.custom_items,
                 &self.project.custom_tags,
             ));
@@ -343,7 +343,7 @@ fn project_error_key(
 ) -> &'static str {
     use axlauncher_core::desktop::recipe_generator::RecipeGeneratorError;
     match error {
-        RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.newer-schema",
+        RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.unsupported-schema",
         RecipeGeneratorError::Write { .. } => "recipe-generator.error.save",
         _ => "recipe-generator.error.load",
     }

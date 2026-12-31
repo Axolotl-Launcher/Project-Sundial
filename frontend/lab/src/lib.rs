@@ -1,5 +1,3 @@
-//! Desktop Lab tools and their retained view state.
-
 mod cover;
 mod i18n;
 mod lab_home;

@@ -4,7 +4,6 @@
 use super::*;
 use axlauncher_ui::{Div, FontWeight, SurfaceLevels, kit::base::Link, settings_disclosure};
 
-/// SakuraFrp user dashboard URL.
 const NATFRP_USER_URL: &str = "https://www.natfrp.com/user/";
 
 struct ConnectionDialog(Entity<Connections>);

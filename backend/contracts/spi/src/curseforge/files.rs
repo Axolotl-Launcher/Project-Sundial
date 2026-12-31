@@ -9,7 +9,6 @@ const MAX_PAGE_SIZE: u8 = 50;
 const MAX_RESULT_WINDOW: u32 = 10_000;
 const MAX_QUERY_BYTES: usize = 512;
 
-/// A bounded, zero-based page request for search or file listing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageRequest {
     index: u32,
@@ -33,7 +32,6 @@ impl PageRequest {
     }
 }
 
-/// Optional filters for the files published by one project.
 #[derive(Debug, Clone, Default)]
 pub struct FileFilters {
     pub game_version: Option<String>,
@@ -82,7 +80,6 @@ pub struct Page<T> {
 }
 
 impl<T> Page<T> {
-    /// The results from this page in provider order.
     pub fn into_items(self) -> Vec<T> {
         self.items
     }
@@ -91,7 +88,6 @@ impl<T> Page<T> {
         self.pagination.total_count
     }
 
-    /// Number of hits reachable within the catalog's pagination window.
     pub fn accessible_count(&self) -> u32 {
         self.total_count().min(MAX_RESULT_WINDOW)
     }

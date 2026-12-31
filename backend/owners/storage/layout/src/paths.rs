@@ -11,7 +11,6 @@ use crate::startup::absolute_directory;
 
 const DATA_DIR_ENV: &str = "AXLAUNCHER_DATA_DIR";
 
-/// Locations that can be overridden for the current launcher session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Directory {
     Workspace,
@@ -25,7 +24,6 @@ pub enum RunMode {
     Isolated,
 }
 
-/// A fixed location resolved against the active data-directory snapshot.
 #[derive(Clone, Copy)]
 pub enum DataPath {
     Config,
@@ -44,14 +42,12 @@ pub enum DataPath {
     AiServer,
 }
 
-/// Selects the root for a private, automatically removed directory.
 #[derive(Clone, Copy)]
 pub enum ScratchSpace {
     Task,
     Worker,
 }
 
-/// Resolved launcher directories that a worker can keep for its entire operation.
 #[derive(Debug, Clone)]
 pub struct DataDir {
     config: Arc<DirectoryConfig>,
@@ -118,7 +114,6 @@ impl DirectoryConfig {
 }
 
 impl DataDir {
-    /// Resolves launcher roots from the environment and platform locations.
     pub fn startup() -> io::Result<Self> {
         if let Some(root) = std::env::var_os(DATA_DIR_ENV).filter(|root| !root.is_empty()) {
             return Self::isolated(root);
@@ -137,7 +132,6 @@ impl DataDir {
         )
     }
 
-    /// Explicit roots keep data, cache, instances, and scratch files together.
     pub fn isolated(root: impl AsRef<Path>) -> io::Result<Self> {
         let data = absolute_directory(root.as_ref())?;
         let workspace = data.join(WORKSPACE_DIRECTORY);
@@ -146,7 +140,6 @@ impl DataDir {
         Self::from_resolved_roots(RunMode::Isolated, data, workspace, cache, temp)
     }
 
-    /// Rebuilds a worker snapshot from roots already resolved by the host.
     pub fn from_resolved_roots(
         mode: RunMode,
         data: PathBuf,
@@ -169,13 +162,11 @@ impl DataDir {
         })
     }
 
-    /// Explicitly provisioned roots can inject a separate user directory.
     pub fn with_account_home(mut self, home: PathBuf) -> io::Result<Self> {
         self.account_home = Some(absolute_directory(&home)?);
         Ok(self)
     }
 
-    /// Offline embedders keep all fixtures in their provisioned root.
     pub fn with_isolated_accounts(mut self) -> Self {
         self.account_home = Some(self.identity().to_owned());
         self
@@ -189,14 +180,12 @@ impl DataDir {
         self.config.mode
     }
 
-    /// The executable directory that anchors paths carried with the portable launcher.
     pub fn portable_root(&self) -> Option<&Path> {
         (self.mode() == RunMode::Portable)
             .then(|| self.identity().parent())
             .flatten()
     }
 
-    /// Rewrites a missing path if it can be found relative to the new portable root.
     pub fn relocate_portable(&self, path: &Path, previous: &Path) -> Option<PathBuf> {
         let current = self.portable_root()?;
         if previous == current || path.try_exists().ok()? {
@@ -206,7 +195,6 @@ impl DataDir {
         candidate.try_exists().ok()?.then_some(candidate)
     }
 
-    /// `None` restores the default. Invalid input leaves the snapshot unchanged.
     pub fn set_directory(&mut self, directory: Directory, path: Option<&Path>) -> io::Result<()> {
         match directory {
             Directory::Workspace => {
@@ -247,17 +235,14 @@ impl DataDir {
         }
     }
 
-    /// Stable configuration root used to identify a launcher session.
     pub fn identity(&self) -> &Path {
         self.path(DataPath::Config)
     }
 
-    /// Resolves a launcher-owned document in its scope.
     pub fn document(&self, document: Document) -> PathBuf {
         document.path(self.document_directory(document))
     }
 
-    /// Serializes document writers in the same directory as the document.
     pub fn lock_document(&self, document: Document) -> Result<fs::File, LockError> {
         document.lock(self.document_directory(document))
     }
@@ -278,7 +263,6 @@ impl DataDir {
         }
     }
 
-    /// A private scratch directory removed when the returned handle is dropped.
     pub fn scratch(&self, space: ScratchSpace) -> io::Result<tempfile::TempDir> {
         match space {
             ScratchSpace::Task => private_scratch(self.path(DataPath::Temp)),
@@ -286,7 +270,6 @@ impl DataDir {
         }
     }
 
-    /// The same game files and native archive cache serve installation and launch.
     pub fn game(&self) -> &GameDir {
         &self.config.game
     }

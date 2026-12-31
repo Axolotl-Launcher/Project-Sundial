@@ -127,6 +127,7 @@ inside a particular instance or runtime directory and carry their own lock.
 | `Document::JavaCatalog` | `settings/javas.json` | `settings/javas.lock` |
 | `Document::SeedMap` | `settings/seed-map.json` | `settings/seed-map.lock` |
 | `Document::Schematics` | `settings/schematics.json` | `settings/schematics.lock` |
+| `Document::RecipeGenerator` | `settings/recipe-generator.json` | `settings/recipe-generator.lock` |
 | `Document::PartialDownloads` | `<cache>/partial-downloads.json` | `partial-downloads.lock` beside it |
 | `DirectoryDocument::Profile` | `.axlprofile` in the instance directory | `.profile-lock-*` beside the instance |
 | `DirectoryDocument::RuntimeReceipt` | `.axlauncher-complete` in the runtime directory | `.axlauncher-install.lock` beside it |

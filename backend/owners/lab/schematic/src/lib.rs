@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! In-memory Litematic and Sponge documents for the schematic workshop.
-
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, HashMap};
@@ -172,7 +170,6 @@ pub enum PreviewTransform {
 
 #[derive(Clone)]
 struct PreviewChunk {
-    // Transactional session clones share unchanged chunks; edits detach only touched data.
     blocks: Arc<Vec<u32>>,
     non_air_blocks: u32,
 }
@@ -187,27 +184,19 @@ struct SessionRegion {
 pub struct PreviewSession {
     manifest: PreviewManifest,
     regions: Vec<SessionRegion>,
-    /// NBT that the preview does not model: block entities, entities, scheduled
-    /// ticks, region/root metadata and unknown fields. Exports rebuild block
-    /// data from the session and carry the rest over.
     preserved: Option<PreservedSchematic>,
 }
 
 #[derive(Clone)]
 enum PreservedSchematic {
-    /// Original Litematic root, minus the block arrays.
     Litematic(Arc<NbtCompound>),
-    /// Sponge data normalised to the version 3 shape.
     Sponge(Arc<SpongePreserved>),
 }
 
 #[derive(Clone)]
 struct SpongePreserved {
-    /// Original root minus the block arrays and the entity lists.
     root: NbtCompound,
-    /// `{ Pos: double[3], Id, Data }` entries.
     entities: NbtList,
-    /// `{ Pos: int[3], Id, Data }` entries.
     block_entities: NbtList,
 }
 
@@ -277,7 +266,6 @@ const PRESERVED_POSITION_LISTS: [&str; 4] = [
     "PendingFluidTicks",
 ];
 
-/// The source path supplies display metadata only.
 pub fn decode(
     input: impl Read,
     path: &Path,

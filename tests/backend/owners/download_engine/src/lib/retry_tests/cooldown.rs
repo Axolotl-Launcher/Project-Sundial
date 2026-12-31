@@ -55,7 +55,6 @@ fn check_cooldown(status: u16) {
         .await;
         network.gate.notify_one();
         let independent = engine.download(&network, job(&other, &[ALTERNATE], 2));
-        // Both contenders must keep polling so a notified queue head can yield its admission.
         let (first, second, independent) = tokio::time::timeout(Duration::from_secs(20), async {
             futures::join!(first, second, independent)
         })

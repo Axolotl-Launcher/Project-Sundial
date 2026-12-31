@@ -26,8 +26,6 @@ interface OpenPullRequest extends Association {
 
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
 
-/// Use GitHub's associations when present. A fork signal can omit them, so
-/// refresh every open PR sharing its source repository, branch and commit.
 export function matchingPullRequests(
   run: WorkflowRun,
   candidates: readonly OpenPullRequest[],
@@ -46,8 +44,6 @@ function openPullRequests(repository: string, run: WorkflowRun, mode: "triage" |
   if (run.head_repository === null || !COMMIT_SHA.test(run.head_sha)) {
     return [];
   }
-  // The GitHub API's head filter requires owner:branch. Query all open PRs
-  // when there is an association so that a branch rename can still match.
   const owner = run.head_repository.owner.login;
   const filter = run.pull_requests.length === 0 ? ["-f", `head=${owner}:${run.head_branch}`] : [];
   const response = execFileSync("gh", [

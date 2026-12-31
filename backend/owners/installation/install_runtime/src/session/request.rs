@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What one installation asks for, and the locks it holds while it runs.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +10,6 @@ use axlauncher_network::ReqwestNetwork;
 use axlauncher_spi::LoaderKind;
 use axlauncher_storage::{DataDir, DataPath, GameAccess, GameDir, GameLayout, RunMode};
 
-/// The game version and optional loader build to install.
 #[derive(Clone)]
 pub struct Target {
     game_version: String,
@@ -38,7 +35,6 @@ impl Target {
     }
 }
 
-/// The registered Java executables and the preferred one for each major version.
 pub struct JavaPaths {
     registered: Vec<PathBuf>,
     preferred: Vec<(u32, PathBuf)>,
@@ -57,7 +53,6 @@ impl JavaPaths {
     }
 }
 
-/// The version folder and same-filesystem staging chosen for a Minecraft root.
 pub struct MinecraftInstall {
     root: PathBuf,
     work: MinecraftWork,
@@ -114,7 +109,6 @@ impl MinecraftInstall {
     }
 }
 
-/// One installation request and the locks its caller already holds.
 pub struct Command {
     pub(super) target: Target,
     pub(super) network: ReqwestNetwork,
@@ -157,7 +151,6 @@ impl Command {
         self
     }
 
-    /// Keeps the workspace lock for the whole installation.
     pub fn with_workspace_lock(mut self, lock: Option<&fs::File>) -> Result<Self, String> {
         self.workspace_lock = lock
             .map(fs::File::try_clone)
@@ -166,7 +159,6 @@ impl Command {
         Ok(self)
     }
 
-    /// The game and workspace locks every write of this installation runs under.
     pub(super) fn lock(&mut self, data: &DataDir) -> Result<Vec<fs::File>, String> {
         let workspace = self.workspace_lock.take();
         if workspace.is_none() && data.mode() == RunMode::Installed {
@@ -199,7 +191,6 @@ impl Command {
     }
 }
 
-/// Safe installation observations for the caller's progress view.
 #[derive(Clone, Copy)]
 pub enum Update {
     Progress(Progress),

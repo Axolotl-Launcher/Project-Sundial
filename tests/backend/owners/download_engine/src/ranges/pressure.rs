@@ -45,7 +45,6 @@ impl DownloadBody for Response<'_> {
         if self.hold {
             return std::future::pending().await;
         }
-        // Stall the tail only after the shared origin has left its cooldown.
         if !self.stalled
             && let Some(at) = self.origin.rejected.get()
             && at.elapsed() >= Duration::from_secs(32)
@@ -88,13 +87,11 @@ impl Network for Origin {
                 .borrow_mut()
                 .push(interval.end - interval.start);
         }
-        // Some origins keep charging old streams until they process the reset.
         let draining = self
             .rejected
             .get()
             .is_some_and(|at| at.elapsed() < self.drain);
         if active > self.limit || draining {
-            // A zero-length 429 can beat the accepted response headers.
             sleep(Duration::from_millis(10)).await;
             self.rejections.set(self.rejections.get() + 1);
             self.rejected.set(Some(Instant::now()));
@@ -172,7 +169,6 @@ fn one_accepted_connection_does_not_retry_every_cancelled_stripe() {
     let data = Bytes::from(vec![7; 6 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
     let (_, _, resumed) = paused(check_origin(1, &data, &digest));
-    // The charged recovery and the contiguous unused part of the file.
     assert!(
         (1..=2).contains(&resumed.len()),
         "requests after cooldown: {resumed:?}"
@@ -255,8 +251,6 @@ async fn throttled(
         .await
         .unwrap()
         .unwrap();
-    // The first interruption reserves half of the split budget so a
-    // second rejection can still restore every outstanding sibling.
     let recovery = axlauncher_download_spi::DEFAULT_FILE_CONNECTIONS / 2;
     assert_eq!(server.recovered.get(), limit.min(recovery));
     assert_eq!(server.active.get(), 0);

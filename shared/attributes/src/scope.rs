@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recursive token walker for `#[compat_scope]`.
-
 use proc_macro::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 
 use crate::parse::{ArgToken, TokenKind, ValidationError, validate_args};
@@ -12,7 +10,6 @@ pub(crate) struct ScopeOutcome {
     pub(crate) errors: Vec<ValidationError<Span>>,
 }
 
-/// Converts a `proc_macro::TokenStream` into flat `ArgToken` entries for argument validation.
 pub(crate) fn collect_tokens(stream: TokenStream) -> Vec<ArgToken<Span>> {
     stream
         .into_iter()
@@ -45,8 +42,6 @@ pub(crate) fn collect_tokens(stream: TokenStream) -> Vec<ArgToken<Span>> {
         .collect()
 }
 
-/// Validates and strips every inner `#[compat(...)]` marker inside an item annotated with
-/// `#[compat_scope]`.
 pub(crate) fn rewrite_item(item: TokenStream) -> ScopeOutcome {
     let mut errors = Vec::new();
     let mut count = 0usize;
@@ -166,7 +161,6 @@ fn outer_attribute_group(trees: &[TokenTree], index: usize) -> Option<&Group> {
     (group.delimiter() == Delimiter::Bracket).then_some(group)
 }
 
-/// Validation outcome when `[...]` names `compat(...)` or `axlauncher_attributes::compat(...)`.
 fn inspect_compat_attribute(bracket: &Group) -> Option<Result<(), ValidationError<Span>>> {
     let inner: Vec<TokenTree> = bracket.stream().into_iter().collect();
     let tail_index = match_compat_path(&inner)?;

@@ -64,7 +64,6 @@ pub(crate) enum AttemptEvent {
     Finished(AttemptKey, ModpackTerminalOutcome),
 }
 
-/// Session owner of modpack commands, watchers and suspended staging leases.
 pub(crate) struct ModpackAttempts {
     client: ModpackClient,
     next_key: u64,

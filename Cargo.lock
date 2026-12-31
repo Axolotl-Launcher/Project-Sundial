@@ -850,6 +850,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]
@@ -909,6 +910,7 @@ dependencies = [
  "axlauncher_mc_version",
  "axlauncher_minecraft_instances",
  "axlauncher_mod_metadata",
+ "axlauncher_mode",
  "axlauncher_modpack",
  "axlauncher_multiplayer",
  "axlauncher_network",
@@ -1013,6 +1015,7 @@ dependencies = [
  "axlauncher_i18n",
  "axlauncher_lab",
  "axlauncher_launch",
+ "axlauncher_mode",
  "axlauncher_render",
  "axlauncher_scheduler",
  "axlauncher_state",
@@ -1289,6 +1292,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_mode"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "axlauncher_modpack"
 version = "0.1.0"
 dependencies = [
@@ -1436,6 +1446,7 @@ dependencies = [
 name = "axlauncher_recipe"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_domain",
  "axlauncher_lab_minecraft",
  "image",
  "jiff 1.1.1",
@@ -1523,6 +1534,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
+ "axlauncher_mode",
  "axlauncher_recipe",
  "axlauncher_storage",
  "dunce",
@@ -1585,6 +1597,7 @@ dependencies = [
 name = "axlauncher_ui"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_mode",
  "gpui-component",
  "gpui-kit",
  "image",

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Narrow downloader capability for a desktop task stage.
-
 use std::sync::Arc;
 
 use super::download_progress::TransferProgress;

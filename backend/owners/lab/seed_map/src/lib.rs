@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Java Edition seed map queries and interpretation of the worker's results.
-
 mod assets;
 pub mod data_packs;
 pub mod discovery;
@@ -70,11 +68,9 @@ pub struct World {
     terrain: bool,
     contours: bool,
     layers: Layers,
-    /// Java "Large Biomes" world type, available from 1.3.
     large_biomes: bool,
 }
 
-/// Large Biomes exists from Java 1.3.
 const LARGE_BIOMES_MIN_CODE: i32 = 10300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -172,7 +168,6 @@ impl World {
         }
     }
 
-    /// Restore a saved world with the current map slice, keeping the supported Y range.
     pub fn with_elevation(self, elevation: i32) -> Self {
         Self {
             elevation: elevation.clamp(-64, 319),
@@ -204,7 +199,6 @@ impl World {
         self.version
     }
 
-    /// The shared fields of every worker request for this world.
     fn command(self, op: &str) -> serde_json::Value {
         serde_json::json!({
             "op": op,
@@ -215,17 +209,14 @@ impl World {
         })
     }
 
-    /// History groups generated worlds by seed and version.
     pub fn same_seed(self, other: Self) -> bool {
         self.seed == other.seed && self.version == other.version
     }
 
-    /// The Overworld spawn depends on the seed, version and effective generator flags.
     pub fn same_spawn(self, other: Self) -> bool {
         self.same_seed(other) && self.flags() == other.flags()
     }
 
-    /// Worlds with the same seed, version, dimension and world type generate the same ores.
     pub fn same_ores(self, other: Self) -> bool {
         self.dimension == other.dimension && self.same_spawn(other)
     }
@@ -268,7 +259,6 @@ impl World {
     }
 }
 
-/// A batch holds a single native worker alive across adjacent tiles.
 pub struct Renderer(seed_map::Renderer, Option<Arc<DataPacks>>);
 
 impl Renderer {
@@ -317,7 +307,6 @@ impl Renderer {
         markers.into_iter().map(Marker::decode).collect()
     }
 
-    /// Layer changes reuse the cached terrain and only query structure positions.
     pub async fn markers(
         &self,
         root: &DataDir,
@@ -331,7 +320,6 @@ impl Renderer {
         query.record_outcome(result, |error| error.into())
     }
 
-    /// The Overworld spawn lies near the origin, so one coarse markers query finds it.
     pub async fn spawn(
         &self,
         root: &DataDir,

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Saving from the download dialog: one file through the save chooser, or
-//! every file into a folder or a zip. Cancelling a chooser keeps the choices.
-
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::content_catalog::{
@@ -74,7 +71,6 @@ impl ManualDownload {
         });
     }
 
-    /// Only the native chooser belongs to the dialog. The window owns transfer feedback.
     fn choose<T: Send + 'static>(
         &mut self,
         window: &mut Window,
@@ -111,7 +107,6 @@ impl ManualDownload {
         cx.notify();
     }
 
-    /// The task and zip name: the project and its chosen release.
     fn bundle_name(&self) -> String {
         match self.release() {
             Some(release) => format!("{}-{}", self.name, release.number),
@@ -120,14 +115,12 @@ impl ManualDownload {
     }
 }
 
-/// The zip path the save chooser returned, when it returned one.
 async fn archive_choice<E: std::fmt::Display, C: std::fmt::Display>(
     selection: impl Future<Output = Result<Result<Option<PathBuf>, E>, C>>,
 ) -> Result<Option<SaveTarget>, String> {
     chosen(selection.await).map(|path| path.map(SaveTarget::Archive))
 }
 
-/// The one folder the folder chooser returned, when it returned any.
 async fn folder_choice<E: std::fmt::Display, C: std::fmt::Display>(
     selection: impl Future<Output = Result<Result<Option<Vec<PathBuf>>, E>, C>>,
 ) -> Result<Option<SaveTarget>, String> {
@@ -138,7 +131,6 @@ async fn folder_choice<E: std::fmt::Display, C: std::fmt::Display>(
     })
 }
 
-/// Picks one folder for saving every file separately.
 const FOLDER_PROMPT: PathPromptOptions = PathPromptOptions {
     files: false,
     directories: true,
@@ -146,7 +138,6 @@ const FOLDER_PROMPT: PathPromptOptions = PathPromptOptions {
     prompt: None,
 };
 
-/// The chooser's answer, with a platform failure reported as text.
 fn chosen<T, E: std::fmt::Display, C: std::fmt::Display>(
     answer: Result<Result<Option<T>, E>, C>,
 ) -> Result<Option<T>, String> {

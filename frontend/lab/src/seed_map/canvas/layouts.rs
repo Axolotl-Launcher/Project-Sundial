@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Close-up structure layouts: piece footprints drawn on the map and labelled badges.
-
 #[path = "layouts/badges.rs"]
 mod badges;
 
@@ -13,15 +11,12 @@ use axlauncher_ui::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// Layouts appear at 2 blocks per pixel or closer, like the original map.
 pub(super) const LAYOUT_MAX_SCALE: f64 = 2.;
-/// Structures this many blocks outside the view still load, so panning reveals them at once.
 const LOOKAHEAD: f64 = 256.;
 const LAYOUT_LIMIT: usize = 128;
 const PIECE: u32 = 0x4F9CFF;
 const PIECE_SELECTED: u32 = 0xFF9A3C;
 const PIECE_PORTAL: u32 = 0x1BD96A;
-/// Keep a single icon until the outline would make a practical target.
 const MIN_FOOTPRINT: f32 = 18.;
 
 enum Entry {
@@ -65,7 +60,6 @@ impl Footprint {
         f64::from(span) >= scale * f64::from(MIN_FOOTPRINT)
     }
 
-    /// Overlapping pieces are ordered smallest first; a repeat click advances to the next.
     fn next_piece(&self, at: [i32; 2], current: Option<usize>) -> Option<usize> {
         let mut hits = self
             .parts
@@ -89,7 +83,6 @@ impl Footprint {
         for (_, part) in others {
             Self::paint_piece(camera, part, false, window);
         }
-        // A roof or the next floor must not cover the active room.
         if let Some(part) = selected
             .and_then(|i| self.parts.get(i))
             .filter(|p| !p.is_guide())
@@ -157,7 +150,6 @@ impl SeedMap {
         self.surface_mode == Mode::Structures && self.camera.scale <= LAYOUT_MAX_SCALE
     }
 
-    /// Whether a structure is drawn as its layout instead of its icon.
     pub(super) fn projected(&self, marker: Marker) -> bool {
         self.layouts_visible()
             && self
@@ -189,7 +181,6 @@ impl SeedMap {
         found
     }
 
-    /// Loads one missing layout at a time, nearest to the view centre first.
     pub(super) fn request_layouts(&mut self, cx: &mut Context<'_, Self>) {
         let Some(world) = self.world else {
             return;
@@ -268,7 +259,6 @@ impl SeedMap {
         self.load_next_layout(cx);
     }
 
-    /// Keep paint, label placement and picking on the same center-first candidate list.
     fn ready_layouts(&self) -> impl Iterator<Item = (Marker, &Footprint)> {
         self.layouts.order.iter().copied().filter_map(|marker| {
             let layout = self.layouts.ready(marker)?;
@@ -277,7 +267,6 @@ impl SeedMap {
         })
     }
 
-    /// Selects the next overlapping piece under the pointer, cycling like the original map.
     pub(super) fn layout_hit(&self, at: [i32; 2]) -> Option<(Marker, usize)> {
         if !self.layouts_visible() {
             return None;

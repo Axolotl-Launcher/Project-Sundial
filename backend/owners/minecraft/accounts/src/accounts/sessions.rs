@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Account mutations and the in-memory cache of Minecraft access tokens.
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -27,7 +25,6 @@ mod skins;
 
 const REFRESH_RETRY_DELAY: Duration = Duration::from_secs(15);
 
-/// The identity resolved for the next game process.
 pub enum LaunchIdentity {
     Microsoft {
         account: McAccount,
@@ -61,7 +58,6 @@ impl Cached {
         self.generation == account.generation && self.credential == account.credential
     }
 }
-/// Manages the current user's player records and serializes credential changes with launch refreshes.
 pub struct AccountService<S> {
     file: AccountFile,
     external: std::sync::Mutex<grants::State>,
@@ -160,7 +156,6 @@ impl<S: CredentialStore> AccountService<S> {
         self.file.update(|root| root.select(key))
     }
 
-    /// Removes an account and reports credential cleanup and any deselection.
     pub async fn remove(
         &self,
         key: AccountKey,
@@ -173,7 +168,6 @@ impl<S: CredentialStore> AccountService<S> {
         Ok((cleared, selection))
     }
 
-    /// Saves a verified account or replaces the credentials for the expected identity.
     #[cfg(test)]
     pub async fn remember(
         &self,
@@ -219,7 +213,6 @@ impl<S: CredentialStore> AccountService<S> {
         .await
     }
 
-    /// Saves a profile and its server-bound access and client tokens in the system credential store.
     #[cfg(test)]
     pub async fn remember_yggdrasil(
         &self,
@@ -279,7 +272,6 @@ impl<S: CredentialStore> AccountService<S> {
         Ok((key, selection))
     }
 
-    /// Resolves a saved online player and refreshes credentials when needed.
     pub async fn resolve(
         &self,
         key: AccountKey,

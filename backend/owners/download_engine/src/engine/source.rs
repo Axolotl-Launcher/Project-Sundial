@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! One candidate source and its resumable transfer attempt.
-
 use std::borrow::Cow;
 use std::sync::{
     Arc,
@@ -57,8 +55,6 @@ impl<'a> Source<'a> {
         let parsed = Url::parse(&url)
             .ok()
             .filter(|url| matches!(url.scheme(), "http" | "https"));
-        // Mirror rate limits count every request for an object, so assets
-        // from a mirror keep one whole-object request.
         let whole = crate::profile::tiny(job.size)
             || job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
         Self {
@@ -179,11 +175,6 @@ impl<'a> Source<'a> {
         )
         .await
     }
-    /// Registers a file that splits its ranges by the connections other files leave free.
-    ///
-    /// Ranged assets join HTTP/1.1 files, so the last large objects of a batch
-    /// spread across connections. A buffered asset makes one request and may
-    /// hedge it, which a single-connection share would block.
     fn file_share<'r>(
         &self,
         engine: &SourceResources<'r>,
@@ -333,7 +324,6 @@ impl<'a> Source<'a> {
 }
 
 pub(super) fn source_failure(sources: &[Source<'_>], originals: &[&str]) -> DownloadFailure {
-    // A caller can explicitly list the same URL that the mirror policy supplies.
     let missing = sources
         .iter()
         .find(|source| source.is_original(originals) && source.rejection() == Some(404));

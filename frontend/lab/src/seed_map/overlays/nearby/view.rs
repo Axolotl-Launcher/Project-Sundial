@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Radius and structure controls stay in reach above the nearest confirmed starts.
-
 use super::{
     Marker, NEARBY_RADII, SeedMap, WIDTH,
     bearing::{Bearing, compass},
@@ -29,8 +27,6 @@ fn result_row(origin: [i32; 2], marker: Marker, cx: &App) -> NearbyRow {
         direction: heading.unit,
         description: format!("{at}, {direction}, {distance}").into(),
         at: at.into(),
-        // The radius heading names the unit. Leave room for signed
-        // world-border coordinates and the completed checkmark.
         bearing: format!("{direction} · {blocks}").into(),
     }
 }
@@ -262,7 +258,6 @@ impl SeedMap {
                         .text_color(cx.theme().muted_foreground),
                 )
             });
-        // Anchor the header so new results grow down without moving earlier buttons.
         let panel = panel
             .top(self.camera.bounds.size.height - bottom - height)
             .right(px(self.nearby_side()))

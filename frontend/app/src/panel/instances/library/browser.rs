@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance sections own a cancellable directory read and the current search.
 use super::screenshot_images::Thumbnails;
 use super::{RootView, filters};
 use crate::i18n::tr;

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Apply the worker's rotated origins in placement order. Collision boxes can
-//! include reserved space, so keep them independent of the visible blocks.
-
 use super::{
     Block, BlockShape, ContainerKind, Layout, Native, Part, Piece, Position, add, piece_bounds,
     rotate,
@@ -28,8 +25,6 @@ struct Snapshot {
     runs: Vec<(u32, u16)>,
 }
 
-// Only a full 3D preview needs templates. The finished layout owns its
-// blocks, so release the decoded data before returning to the map.
 fn pack() -> Result<Pack, String> {
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut XzDecoder::new(super::assets::JIGSAW), &mut bytes)
@@ -55,7 +50,6 @@ pub(super) fn assemble(native: Native, version: i32) -> Result<Layout, String> {
     let parts = bounds(&native)?;
     let mut scene = Scene::default();
     let pack = &pack()?;
-    // As in the worker, the bare 1.16 label denotes 1.16.5, not 1.16.1.
     let version = if version == 11600 { 11605 } else { version };
     for piece in &native.pieces {
         if piece.name.starts_with("feature/") || super::guide(&piece.name) {
@@ -87,7 +81,6 @@ pub(super) fn assemble(native: Native, version: i32) -> Result<Layout, String> {
             )?;
         }
     }
-    // Archaeology processors turn only some gravel into brushable blocks.
     for spot in &native.containers {
         let Some(y) = spot
             .y

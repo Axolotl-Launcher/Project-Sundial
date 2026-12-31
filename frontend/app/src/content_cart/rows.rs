@@ -1,30 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The install list rows: the projects a user picked, then the required
-//! dependencies the background plan added for them.
-
 use axlauncher_core::desktop::content::{
     ContentPlan, PlanNote, PlanNoteKind, Platform, ProjectRef, UnresolvedReason,
 };
 
 use super::CartEntry;
 
-/// Whether a row came from the user or from dependency resolution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RowRole {
     Picked { checked: bool },
     Dependency,
 }
 
-/// The line under a row's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowDetail {
-    /// The plan for the current selection has not finished.
     Checking,
-    /// The project is not part of the current selection.
     Unselected,
-    /// A data pack, whose plan waits for the world chosen in review.
     ChooseWorld,
     Version {
         label: String,
@@ -44,8 +36,6 @@ pub(crate) struct CartRow {
     pub(crate) detail: RowDetail,
 }
 
-/// Lists the picked projects in list order, followed by the dependencies the
-/// plan installs or enables for them.
 pub(crate) fn cart_rows<'a>(
     entries: impl Iterator<Item = (&'a ProjectRef, &'a CartEntry)>,
     plan: Option<&ContentPlan>,

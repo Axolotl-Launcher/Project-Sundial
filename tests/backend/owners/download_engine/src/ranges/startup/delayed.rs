@@ -5,8 +5,6 @@ use super::*;
 
 #[test]
 fn a_shared_path_leaving_slow_start_cannot_expand_on_an_ack_burst() {
-    // The leading pair sped up and so did the cold peers, but only
-    // one of those peers could match even half the fastest gain.
     for (mib, before, after) in [
         (
             32,
@@ -63,8 +61,6 @@ fn a_smaller_file_can_make_progress_before_the_cold_peers_catch_up() {
 #[test]
 fn a_burst_just_below_one_mib_cannot_expand_without_matching_peers() {
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
-    // On a 160 kbps uplink the first two streams gained 432 and 288 KiB.
-    // None of the cold connections gained even half of the leading burst.
     let before = [573216, 212760, 81688, 65305, 48922];
     let after = [1015584, 507672, 229144, 179993, 163610];
     for (ms, moved, expected) in [
@@ -93,9 +89,6 @@ fn four_matching_gains_still_unlock_the_next_group_below_one_mib() {
 
 #[test]
 fn two_fast_leaders_and_two_half_speed_peers_do_not_prove_a_cap() {
-    // At 160 kbps upstream, two cold peers barely cleared half the
-    // fastest gain while the third gained just 32 KiB. Splitting into
-    // 24 ranges delayed acknowledgements for the streams already running.
     let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
     let before = [1163038, 622360, 294680, 245528, 16152];
     let after = [1834782, 1261336, 655128, 589592, 48920];
@@ -110,8 +103,6 @@ fn two_fast_leaders_and_two_half_speed_peers_do_not_prove_a_cap() {
 
 #[test]
 fn late_connections_can_still_expand_with_one_record_of_skew() {
-    // Delayed headers on a 4 Mbps per-stream path. The three cold
-    // connections together gained about 688 KiB against the pair's 1040 KiB.
     let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
     let before = [737054, 343832, 130840, 0, 0];
     let after = [1310494, 835352, 409368, 294680, 130840];
@@ -127,8 +118,6 @@ fn late_connections_can_still_expand_with_one_record_of_skew() {
 
 #[test]
 fn peers_that_started_after_the_baseline_can_still_prove_a_cap() {
-    // At least two cold peers were waiting for headers at the first
-    // measurement. Their gains only matched after the next two ticks.
     for (mib, width, before, later, after, expected) in [
         (
             16,

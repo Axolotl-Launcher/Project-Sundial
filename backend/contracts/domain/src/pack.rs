@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Catalog links and file ownership shared by modpack readers and instance owners.
-
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use vstd::prelude::*;
@@ -14,7 +12,6 @@ verus! {
 
 broadcast use vstd::string::group_string_axioms;
 
-/// The ASCII case-fold of one character: `a`..`z` become `A`..`Z`, other characters stay unchanged.
 pub open spec fn spec_ascii_upper_char(c: char) -> char {
     if 'a' <= c && c <= 'z' {
         ((c as int) - 32) as char
@@ -23,7 +20,6 @@ pub open spec fn spec_ascii_upper_char(c: char) -> char {
     }
 }
 
-/// Two character sequences agree after ASCII case folding.
 pub open spec fn spec_ascii_ieq(a: Seq<char>, b: Seq<char>) -> bool
     decreases a.len(),
 {
@@ -37,24 +33,20 @@ pub open spec fn spec_ascii_ieq(a: Seq<char>, b: Seq<char>) -> bool
     }
 }
 
-/// Unicode general category Control (`Cc`), as Rust's `char::is_control` defines it.
 pub open spec fn spec_is_control(c: char) -> bool {
     let n = c as int;
     n <= 0x1f || (0x7f <= n && n <= 0x9f)
 }
 
-/// Unicode White_Space, as Rust's `char::is_whitespace` defines it.
 pub open spec fn spec_is_whitespace(c: char) -> bool {
     c.is_whitespace()
 }
 
-/// Characters refused on every host by the portable directory-name rule.
 pub open spec fn spec_is_forbidden_portable_char(c: char) -> bool {
     c == '/' || c == '\\' || c == ':' || c == '<' || c == '>' || c == '"' || c == '|' || c == '?'
         || c == '*'
 }
 
-/// The index of the first `target` at or after `i`, or `s.len()` when absent.
 pub open spec fn spec_first_index_of(s: Seq<char>, target: char, i: nat) -> nat
     decreases s.len() - i,
 {
@@ -67,17 +59,14 @@ pub open spec fn spec_first_index_of(s: Seq<char>, target: char, i: nat) -> nat
     }
 }
 
-/// The prefix before the first `.`, or the whole sequence when it has no `.`.
 pub open spec fn spec_before_first_dot(s: Seq<char>) -> Seq<char> {
     s.take(spec_first_index_of(s, '.', 0) as int)
 }
 
-/// The prefix before the first `/`, or the whole sequence when it has no `/`.
 pub open spec fn spec_first_segment(s: Seq<char>) -> Seq<char> {
     s.take(spec_first_index_of(s, '/', 0) as int)
 }
 
-/// Some character of `s` is refused by the portable directory-name rule.
 pub open spec fn spec_contains_forbidden(s: Seq<char>) -> bool
     decreases s.len(),
 {
@@ -88,7 +77,6 @@ pub open spec fn spec_contains_forbidden(s: Seq<char>) -> bool
     }
 }
 
-/// Some character of `s` is a Unicode control character.
 pub open spec fn spec_contains_control(s: Seq<char>) -> bool
     decreases s.len(),
 {
@@ -99,7 +87,6 @@ pub open spec fn spec_contains_control(s: Seq<char>) -> bool
     }
 }
 
-/// The length left after removing trailing ASCII spaces, as `trim_end_matches(' ')` does.
 pub open spec fn spec_trim_end_ascii_spaces_len(s: Seq<char>) -> nat
     decreases s.len(),
 {
@@ -112,12 +99,10 @@ pub open spec fn spec_trim_end_ascii_spaces_len(s: Seq<char>) -> nat
     }
 }
 
-/// `s` without trailing ASCII spaces.
 pub open spec fn spec_trim_end_ascii_spaces(s: Seq<char>) -> Seq<char> {
     s.take(spec_trim_end_ascii_spaces_len(s) as int)
 }
 
-/// The length left after removing trailing Unicode whitespace, as `trim_end` does.
 pub open spec fn spec_trim_end_whitespace_len(s: Seq<char>) -> nat
     decreases s.len(),
 {
@@ -130,12 +115,10 @@ pub open spec fn spec_trim_end_whitespace_len(s: Seq<char>) -> nat
     }
 }
 
-/// `s` without trailing Unicode whitespace.
 pub open spec fn spec_trim_end_whitespace(s: Seq<char>) -> Seq<char> {
     s.take(spec_trim_end_whitespace_len(s) as int)
 }
 
-/// A `COM1`..`COM9`, `LPT1`..`LPT9`, or superscript-digit suffix after the prefix.
 pub open spec fn spec_numbered_device_suffix(suffix: Seq<char>) -> bool {
     if suffix.len() == 1 {
         ('1' <= suffix[0] && suffix[0] <= '9')
@@ -147,7 +130,6 @@ pub open spec fn spec_numbered_device_suffix(suffix: Seq<char>) -> bool {
     }
 }
 
-/// `stem` is `COM` or `LPT` followed by a numbered-device suffix, ignoring ASCII case.
 pub open spec fn spec_numbered_device(stem: Seq<char>) -> bool {
     stem.len() >= 3
         && (spec_ascii_ieq(stem.take(3), seq!['C', 'O', 'M'])
@@ -155,7 +137,6 @@ pub open spec fn spec_numbered_device(stem: Seq<char>) -> bool {
         && spec_numbered_device_suffix(stem.skip(3))
 }
 
-/// Windows device names are reserved with any extension, ignoring ASCII case.
 pub open spec fn spec_windows_device(stem: Seq<char>) -> bool {
     spec_ascii_ieq(stem, seq!['C', 'O', 'N'])
         || spec_ascii_ieq(stem, seq!['P', 'R', 'N'])
@@ -166,7 +147,6 @@ pub open spec fn spec_windows_device(stem: Seq<char>) -> bool {
         || spec_numbered_device(stem)
 }
 
-/// A single file or directory name that is portable across Windows, macOS, and Linux.
 pub open spec fn spec_portable_directory_name(name: Seq<char>) -> bool {
     if name.len() == 0 {
         false
@@ -179,7 +159,6 @@ pub open spec fn spec_portable_directory_name(name: Seq<char>) -> bool {
     }
 }
 
-/// Pack segments also reserve port zero and device stems followed by Unicode whitespace.
 pub open spec fn spec_reserved_pack_device(segment: Seq<char>) -> bool {
     let stem = spec_trim_end_whitespace(spec_before_first_dot(segment));
     spec_ascii_ieq(stem, seq!['C', 'O', 'M', '0'])
@@ -187,14 +166,12 @@ pub open spec fn spec_reserved_pack_device(segment: Seq<char>) -> bool {
         || spec_windows_device(stem)
 }
 
-/// One pack path segment: at most 255 UTF-8 bytes, portable, and not a reserved device.
 pub open spec fn spec_valid_segment(segment: Seq<char>) -> bool {
     vstd::utf8::encode_utf8(segment).len() <= 255
         && spec_portable_directory_name(segment)
         && !spec_reserved_pack_device(segment)
 }
 
-/// Launcher-managed root names that no pack may use as its first segment.
 pub open spec fn spec_reserved_root(name: Seq<char>) -> bool {
     spec_ascii_ieq(name, seq!['.', 'a', 'x', 'l', 'p', 'r', 'o', 'f', 'i', 'l', 'e'])
         || spec_ascii_ieq(name, seq!['.', 'a', 'x', 'l', 'p', 'a', 'c', 'k'])
@@ -208,7 +185,6 @@ pub open spec fn spec_reserved_root(name: Seq<char>) -> bool {
         || spec_ascii_ieq(name, seq!['A', 'X', 'L', 'a', 'u', 'n', 'c', 'h', 'e', 'r'])
 }
 
-/// Every `/`-separated segment of the remaining text and current segment is valid.
 pub open spec fn spec_segments_valid(s: Seq<char>, segment: Seq<char>) -> bool
     decreases s.len(),
 {
@@ -221,18 +197,15 @@ pub open spec fn spec_segments_valid(s: Seq<char>, segment: Seq<char>) -> bool
     }
 }
 
-/// A portable pack-relative path at most 4096 UTF-8 bytes long outside launcher-managed roots.
 pub open spec fn spec_valid_pack_path(path: Seq<char>) -> bool {
     vstd::utf8::encode_utf8(path).len() <= 4096
         && !spec_reserved_root(spec_first_segment(path))
         && spec_segments_valid(path, Seq::empty())
 }
 
-/// The supplied path could not safely name a file in a pack.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PackPathError;
 
-/// A portable pack-relative path outside launcher-managed locations.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PackPath(String);
 
@@ -245,11 +218,10 @@ impl View for PackPath {
 }
 
 impl PackPath {
+    // no-trace: pure path validation and projection
     pub fn parse(path: &str) -> (result: Result<Self, PackPathError>)
         ensures
-            // Pack paths accept exactly portable relative names within the size and reserved-name rules
             result.is_ok() == spec_valid_pack_path(path@),
-            // An accepted pack path preserves the caller's text exactly
             match result {
                 Ok(value) => value@ == path@,
                 Err(_) => true,
@@ -259,19 +231,18 @@ impl PackPath {
         Ok(Self(path.to_owned()))
     }
 
+    // no-trace: pure accessor returning the validated path slice
     pub fn as_str(&self) -> (res: &str)
         ensures
-            // An accepted pack path preserves the caller's text exactly
             res@ == self@,
     {
         &self.0
     }
 }
 
-} // verus!
+}
 
 impl PackPath {
-    /// Player data that a pack upgrade keeps once it exists.
     pub fn is_preserved(&self) -> bool {
         let root = self.0.split('/').next().unwrap_or_default();
         ["saves", "options.txt", "servers.dat"]
@@ -280,7 +251,6 @@ impl PackPath {
     }
 }
 
-// Thin conversion over the verified validate_path, outside the parse unit.
 impl TryFrom<String> for PackPath {
     type Error = PackPathError;
 
@@ -309,7 +279,6 @@ impl<'de> Deserialize<'de> for PackPath {
     }
 }
 
-// Fixed error text outside the verified parse contract.
 impl fmt::Display for PackPathError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("invalid pack-relative path")
@@ -320,7 +289,6 @@ impl std::error::Error for PackPathError {}
 
 verus! {
 
-// The wrapper assumes Rust str::split('/') and Iterator::all apply the verified valid_segment contract to every segment, matching spec_segments_valid.
 #[verifier::external_body]
 fn str_all_segments_valid(path: &str) -> (r: bool)
     ensures
@@ -372,7 +340,7 @@ fn is_reserved_pack_device(segment: &str) -> (result: bool)
     zero || crate::is_windows_device(stem)
 }
 
-} // verus!
+}
 
 #[cfg(test)]
 #[path = "../../../../tests/backend/contracts/domain/src/pack.rs"]

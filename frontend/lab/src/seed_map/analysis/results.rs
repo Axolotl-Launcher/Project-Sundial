@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Mineral count and loot search results.
-
 use super::{AreaPanel, Status, minerals::Tally as OreTally, search};
 use crate::i18n::{language, tr};
 use crate::seed_map::{details::labels, features::container_name, ores::label_key};
@@ -54,7 +52,6 @@ fn table_row(
         .into_any_element()
 }
 
-/// An item with its count, then one indented line per enchantment.
 fn item_text(
     item: &axlauncher_core::desktop::seed_map::structure::loot::LootItem,
     catalog: &crate::seed_map::items::Items,
@@ -70,7 +67,6 @@ fn item_text(
 }
 
 impl AreaPanel {
-    /// The scan notice for results that are still growing or were cut short.
     fn state_note(&self, cx: &App) -> Option<AnyElement> {
         let key = match self.status {
             Status::Running => "seed-map.area.scanning",

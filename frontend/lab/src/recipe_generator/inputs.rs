@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use axlauncher_ui::TextareaState;
 
 const CUSTOM_TEXTURE_PLACEHOLDER: &str = "https://example.com/texture.png";
+
+const CUSTOM_TAG_LINES: usize = 3;
 
 pub(super) fn text_input(
     window: &mut Window,
@@ -25,7 +28,7 @@ pub(super) struct Inputs {
     pub(super) custom_item_name: Entity<InputState>,
     pub(super) custom_item_texture: Entity<InputState>,
     pub(super) custom_tag_id: Entity<InputState>,
-    pub(super) custom_tag_values: Entity<InputState>,
+    pub(super) custom_tag_values: Entity<TextareaState>,
 }
 
 impl Inputs {
@@ -46,20 +49,60 @@ impl Inputs {
             ),
             custom_item_texture: text_input(window, cx, CUSTOM_TEXTURE_PLACEHOLDER),
             custom_tag_id: text_input(window, cx, "namespace:tag_id"),
-            custom_tag_values: text_input(window, cx, "minecraft:oak_planks"),
+            custom_tag_values: cx.new(|cx| tag_values_input(window, cx)),
         }
     }
+
+    pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut App) {
+        for (field, key) in [
+            (&self.group, "recipe-generator.group-placeholder"),
+            (&self.name, "recipe-generator.name-placeholder"),
+            (&self.search, "recipe-generator.search-placeholder"),
+            (
+                &self.custom_item_name,
+                "recipe-generator.custom-name-placeholder",
+            ),
+        ] {
+            set_placeholder(field, tr(cx, key), window, cx);
+        }
+    }
+}
+
+fn tag_values_input(window: &mut Window, cx: &mut Context<'_, TextareaState>) -> TextareaState {
+    TextareaState::new(window, cx)
+        .rows(CUSTOM_TAG_LINES)
+        .placeholder("minecraft:oak_planks")
+}
+
+fn set_placeholder(
+    field: &Entity<InputState>,
+    placeholder: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    field.update(cx, |input, cx| {
+        input.set_placeholder(placeholder, window, cx)
+    });
 }
 
 pub(super) fn make_picker<T: Clone + PartialEq + 'static>(
     options: Vec<OptionLabel<T>>,
     selected: &T,
     window: &mut Window,
-    cx: &mut Context<'_, RecipeGenerator>,
+    cx: &mut App,
 ) -> Picker<T> {
     let state = cx.new(|cx| SelectState::new(options, Some(IndexPath::default()), window, cx));
     state.update(cx, |picker, cx| {
         picker.set_selected_value(selected, window, cx)
     });
     state
+}
+
+pub(super) fn set_input(
+    input: &Entity<InputState>,
+    value: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    input.update(cx, |state, cx| state.set_value(value, window, cx));
 }

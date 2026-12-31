@@ -16,7 +16,6 @@ impl MarkedChild {
         #[cfg(unix)]
         let mut command = {
             let mut command = Command::new("/bin/sh");
-            // A shell can exec its last external command and lose the marker in argv.
             command.args(["-c", "read -r line", marker]);
             command
         };

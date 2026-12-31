@@ -6,7 +6,7 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
-pub(super) fn home_window(
+pub(in crate::panel) fn home_window(
     app: &TestAppContext,
     startup: crate::Startup,
 ) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {
@@ -23,7 +23,6 @@ pub(super) fn home_window(
 
 #[cfg(debug_assertions)]
 fn wait_for_account_button(test: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
-    // The account snapshot arrives from a worker outside GPUI's executor.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         test.run_until_parked();
@@ -43,9 +42,6 @@ fn wait_for_account_button(test: &mut VisualTestContext) -> gpui::Bounds<Pixels>
 pub(super) fn wait_for_accounts(app: &TestAppContext, view: &axlauncher_ui::Entity<RootView>) {
     use std::time::{Duration, Instant};
 
-    // The runtime reads accounts asynchronously after GPUI parks. Until that
-    // read finishes, Home's launch button animates its busy state and quick
-    // play stays disabled, so wait before interacting or measuring idle frames.
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         app.run_until_parked();
@@ -193,7 +189,7 @@ fn check_upward_scroll(
             ..Default::default()
         })
     };
-    app.update(|cx| cx.set_reduce_motion(false));
+    app.update(crate::enable_standard_balanced_motion);
     let start = offset(test);
     wheel(test, 3.);
     assert_eq!(

@@ -14,6 +14,7 @@ license.workspace = true
 test-support = ["dep:gpui-component"]
 
 [dependencies]
+axlauncher_mode = { workspace = true }
 gpui-component = { workspace = true, features = ["test-support"], optional = true }
 gpui-kit = { workspace = true }
 tracing = { workspace = true }

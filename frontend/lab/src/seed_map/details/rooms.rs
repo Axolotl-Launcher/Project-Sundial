@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Narrow a layout's piece list without changing native IDs, camera or zoom.
-
 use super::Inspector;
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{
@@ -160,7 +158,6 @@ impl Inspector {
     fn filter_parts(&mut self) {
         if let Some(layout) = &self.layout {
             self.part_order = self.filter.order(layout);
-            // The caption and expandable details bookend the part rows.
             self.part_scroll.reset(self.part_order.len() + 2);
             self.reveal_part(None);
         }

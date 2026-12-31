@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cubiomes uses the same verified image and request lifetime as other workers.
-
 mod scope;
 pub use crate::limits::MAX_SNAPSHOT_BYTES;
 pub use scope::QueryScope;
@@ -22,7 +20,6 @@ pub(crate) const IMAGE: Image = Image::new(
     WorkerLibrary::SeedMap,
     include_bytes!(env!("AXLAUNCHER_SEED_MAP_IMAGE")),
 );
-// The C worker processes requests serially. Independent slots bound parallel tile work.
 pub const LANES: usize = 3;
 static WORKERS: OnceLock<[Service<Reply>; LANES]> = OnceLock::new();
 
@@ -60,9 +57,7 @@ struct PackedTile<'a> {
 
 #[derive(serde::Serialize)]
 pub struct Tile {
-    // JSON numbers in cJSON cannot represent every Java long.
     pub seed: String,
-    /// Cubiomes generator flags; bit 0 selects Large Biomes.
     pub flags: i32,
     pub feature: u32,
     pub markers_only: bool,
@@ -147,7 +142,6 @@ impl Renderer {
         }
     }
 
-    /// Runs a named operation such as `profile`, `ores`, `loot`, `underground` or `chunk`.
     pub async fn call(
         &self,
         data: &DataDir,
@@ -211,7 +205,6 @@ impl Renderer {
         }
     }
 
-    /// Each tile carries interleaved red, green, blue and biome ID bytes.
     pub async fn render(
         &self,
         data: &DataDir,

@@ -1,24 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The ore display mode: the original ore table, the scan cache and the visible candidates.
-
 use axlauncher_core::desktop::seed_map::{Dimension, ores::OreKind};
 use std::collections::BTreeSet;
 
-/// Ores scan only when the map shows at most this many blocks per pixel.
 pub(super) const ORE_MAX_SCALE: f64 = 0.25;
-/// The Y range when no ore is selected.
 const FULL_RANGE: [i32; 2] = [-64, 319];
 
-/// A texture in the bundled ore set or a `minecraft:` item atlas id.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Art {
     Bundled(&'static [u8]),
     Item(&'static str),
 }
 
-/// One ore of the original table: home dimension, Y span and artwork.
 pub(super) struct OreDef {
     pub kind: OreKind,
     pub dimension: Dimension,
@@ -29,7 +23,6 @@ pub(super) struct OreDef {
     pub deepslate: Option<Art>,
 }
 
-/// Paths are relative to this file and include their folders.
 macro_rules! bundled {
     ($path:literal) => {
         Art::Bundled(include_bytes!($path))
@@ -68,7 +61,6 @@ const fn block(kind: OreKind, dimension: Dimension, id: &'static str) -> OreDef 
     }
 }
 
-/// The original ore table in its display order.
 pub(super) const ORES: [OreDef; 25] = [
     overworld(
         OreKind::Diamond,
@@ -230,7 +222,6 @@ pub(super) fn label_key(kind: OreKind) -> &'static str {
     }
 }
 
-/// Wide bands are expensive, so the per-pass chunk budget shrinks with the tallest band.
 pub(super) fn scan_budget(kinds: &BTreeSet<OreKind>) -> usize {
     let rows = kinds
         .iter()
@@ -248,7 +239,6 @@ pub(super) fn y_range(kinds: &BTreeSet<OreKind>) -> [i32; 2] {
         .unwrap_or(FULL_RANGE)
 }
 
-/// A candidate ore block, kept once per kind and column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct Hit {
     pub kind: OreKind,
@@ -277,7 +267,6 @@ impl OreFilter {
         }
     }
 
-    /// The selection limited to ores that generate in `dimension`.
     pub(super) fn active(&self, available: &[OreKind]) -> BTreeSet<OreKind> {
         self.selected
             .iter()

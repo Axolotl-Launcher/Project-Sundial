@@ -1,17 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Applies `platform:`, `module:` and `version:` labels to an opened issue.
-//
-// The body arrives from `triage.yml` as ISSUE_BODY. Labels the form's front
-// matter already applied (the `type:` label) are left alone.
 
 import { execFileSync } from "node:child_process";
 
 import { moduleLabels, platformLabels, versionLabels } from "./issue-labels.ts";
 import { ensureVersionLabel } from "./version-labels.ts";
 
-/// Issue forms render an unanswered optional field this way.
 const NO_RESPONSE = "_No response_";
 
 function apply(number: string, labels: readonly string[]): void {

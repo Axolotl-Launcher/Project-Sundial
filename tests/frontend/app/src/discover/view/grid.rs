@@ -177,7 +177,6 @@ impl Render for Cover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let state = self.images.load_state(self.url, window, cx);
         let cover = card_cover("Example", state, Some(&self.icon), &self.images, window, cx);
-        // Sample once after loading settles. A first request can only return None.
         if std::mem::take(&mut self.inspect) {
             self.backdrop =
                 self.images
@@ -259,7 +258,6 @@ fn grid_loading_cards_align_the_badge_title_and_metadata_with_the_cover() -> gpu
             view.request = Some(pending_lookup(view.input_query(cx)));
             cx.notify();
         });
-        // The grid takes its first column count from the available width.
         window.draw(cx).clear(cx);
         window.draw(cx).clear(cx);
         let mut painted = window.painted_quads();

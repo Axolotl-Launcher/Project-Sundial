@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Grouping preserves the chosen file order within each section.
 use super::{Order, Screenshot};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use std::{
@@ -37,7 +36,6 @@ pub(super) enum Row {
 
 fn section_for(shot: &Screenshot, grouping: Grouping, zone: &TimeZone) -> Section {
     if grouping == Grouping::Instance {
-        // A shared directory contributes each capture only once, under its owner.
         let owner = shot.instance();
         return Section::Instance {
             name: owner.name().to_owned(),

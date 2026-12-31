@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A stationary footer for the search and release lists.
-
 use axlauncher_ui::kit::base::{Pagination, PaginationItem, PaginationState};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -73,7 +71,7 @@ impl Discover {
                 .w_full()
                 .flex_shrink_0()
                 .h(px(54.))
-                .px(PageLayout::new(window).inset())
+                .px(PageLayout::new(window, cx).inset())
                 .bg(cx.theme().background)
                 .border_t_1()
                 .border_color(cx.theme().border)

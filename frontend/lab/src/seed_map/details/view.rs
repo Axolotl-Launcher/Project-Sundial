@@ -14,11 +14,9 @@ use axlauncher_ui::{
     secondary_button, v_flex,
 };
 
-/// Match the renderer's frame while using the full width of the pane.
 pub(super) const PREVIEW_ASPECT: f32 = 4. / 3.;
 
 impl Inspector {
-    /// Use the same pointer capture as the map when a drag leaves the preview.
     fn size_probe(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let preview = self.preview.clone();
         let drag = self.drag.map(|_| cx.listener(Self::rotate));

@@ -28,7 +28,6 @@ impl<Reply> Pending<Reply> {
 
 impl<Reply> State<Reply> {
     pub(super) fn deliver(&mut self, output: Output<Reply>) -> Option<()> {
-        // Reject a broken pipe's correlation before consuming the reservation.
         if let Output::Event { id, trace, .. } | Output::Finished { id, trace, .. } = &output
             && self.requests.get(id)?.trace != *trace
         {

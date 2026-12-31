@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Apply the saved offline appearance to this launch through a private resource pack.
 use std::{
     fs,
     io::{self, Cursor, Read, Write},
@@ -19,10 +18,8 @@ use crate::{
 
 const MARK: &[u8] = b"Axolotl offline player appearance";
 const PACKS: &str = "resourcePacks:";
-// Minecraft 1.13 introduced file/ IDs. Format 65 introduced major/minor ranges.
 const FILE_ID_FORMAT: u32 = 4;
 const RANGE_FORMAT: u32 = 65;
-// Bound decompression of version.json from third-party client jars.
 const MAX_METADATA_BYTES: u64 = 64 * 1024;
 
 pub(crate) fn prepare(

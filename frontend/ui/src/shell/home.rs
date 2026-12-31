@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home's launch dock and the current instance's version block.
-
 use std::sync::{Arc, LazyLock};
 
 use crate::prelude::FluentBuilder;
@@ -67,34 +65,16 @@ fn home_artwork(artwork: Option<Img>, empty_library: bool) -> Option<(Img, &'sta
     }
 }
 
-/// A horizontal wash protects the text while the far edge retains the artwork.
-/// The lower fade gives the launch controls an almost opaque background.
 pub fn home_backdrop(
     artwork: Option<Img>,
     previous: Option<(Img, f32)>,
     empty_library: bool,
     cx: &App,
 ) -> Div {
-    let corner = super::PAGE_RADIUS;
+    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let dark = cx.theme().is_dark();
-    let layer = div().absolute().inset_0();
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {
-        let top = if dark { 0x151923 } else { 0xFFFFFF };
-        let middle = SurfaceLevels::current(cx).plate;
-        return layer
-            .rounded_tl(corner)
-            .bg(gradient(180., rgb(top).into(), middle))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded_tl(corner)
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(cx.theme().background.opacity(0.), 0.67),
-                        linear_color_stop(cx.theme().background, 1.),
-                    )),
-            );
+        return home_gradient(cx);
     };
     let wash: Hsla = rgb(if dark { 0x0F1119 } else { 0xFFFFFF }).into();
     let fade: Hsla = rgb(if dark { 0x12141D } else { 0xFFFFFF }).into();
@@ -107,7 +87,7 @@ pub fn home_backdrop(
         div()
             .w(relative(end - start))
             .h_full()
-            .rounded_tl(if start == 0. { corner } else { px(0.) })
+            .when(start == 0., |strip| strip.rounded_tl(left))
             .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
@@ -121,20 +101,46 @@ pub fn home_backdrop(
             .h(relative(end - start))
             .bg(gradient(180., fade.opacity(a), to))
     });
-    layer
+    div()
+        .absolute()
+        .inset_0()
         .child(
             div()
                 .absolute()
                 .inset_0()
                 .debug_selector(move || selector.into())
-                .child(image.rounded_tl(corner)),
+                .child(image.rounded_tl(left).rounded_tr(right)),
         )
         .when_some(previous, |layer, (old, opacity)| {
             let overlay = div().absolute().inset_0().opacity(opacity);
-            layer.child(overlay.child(old.rounded_tl(corner)))
+            layer.child(overlay.child(old.rounded_tl(left).rounded_tr(right)))
         })
         .child(h_flex().absolute().inset_0().children(side))
         .child(v_flex().absolute().inset_0().justify_end().children(bottom))
+}
+
+fn home_gradient(cx: &App) -> Div {
+    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
+    let top = if cx.theme().is_dark() {
+        0x151923
+    } else {
+        0xFFFFFF
+    };
+    let middle = SurfaceLevels::current(cx).plate;
+    let surface = || {
+        div()
+            .absolute()
+            .inset_0()
+            .rounded_tl(left)
+            .rounded_tr(right)
+    };
+    surface()
+        .bg(gradient(180., rgb(top).into(), middle))
+        .child(surface().bg(linear_gradient(
+            180.,
+            linear_color_stop(cx.theme().background.opacity(0.), 0.67),
+            linear_color_stop(cx.theme().background, 1.),
+        )))
 }
 
 fn gradient(angle: f32, from: Hsla, to: Hsla) -> crate::Background {
@@ -173,7 +179,6 @@ const LOADER_TEXT: crate::Pixels = px(22.);
 const LOADER_LINE: crate::Pixels = px(28.);
 const LOADER_GAP: crate::Pixels = px(8.);
 
-/// Builds the launch dock with slots for its leading and trailing groups.
 pub fn home_dock(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     h_flex()
@@ -188,7 +193,6 @@ pub fn home_dock(cx: &App) -> Div {
         .border_color(surfaces.border)
 }
 
-/// Builds the dock's statistics group with dividers between the statistics.
 pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
     let divider = cx.theme().border;
     let mut group = h_flex().gap(DOCK_STAT_GAP);
@@ -201,12 +205,10 @@ pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
     group
 }
 
-/// Builds the dock's end group that holds the account and the play action.
 pub fn home_dock_actions() -> Div {
     h_flex().items_center().gap(DOCK_ACTIONS_GAP)
 }
 
-/// Builds the dock's account block: the avatar well beside the name and sign-in provider.
 pub fn home_account(
     avatar: impl IntoElement,
     name: impl Into<SharedString>,
@@ -241,7 +243,6 @@ pub fn home_account(
         )
 }
 
-/// Builds one statistic: a large value, its unit and a caption below.
 pub fn home_stat(
     value: impl Into<SharedString>,
     unit: impl Into<SharedString>,
@@ -284,7 +285,6 @@ fn caption_text(text: impl Into<SharedString>, color: crate::Hsla) -> Div {
         .child(text.into())
 }
 
-/// Builds the loader line under the large version; append it to the version block.
 pub fn home_version_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
     let mark =
         crate::LoaderMark::for_kind(kind).map(|mark| crate::loader_mark(mark, LOADER_MARK, cx));
@@ -298,7 +298,6 @@ pub fn home_version_loader(kind: &str, name: impl Into<SharedString>, cx: &App) 
     )
 }
 
-/// Builds the version block: the current instance's header above its large version.
 pub fn home_version_block(
     art: impl IntoElement,
     name: impl Into<SharedString>,

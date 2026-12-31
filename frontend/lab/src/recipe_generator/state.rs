@@ -15,15 +15,11 @@ impl RecipeGenerator {
             &inputs.predicates[0],
             &inputs.predicates[1],
             &inputs.predicates[2],
-            &inputs.search,
-            &inputs.custom_item_id,
-            &inputs.custom_item_name,
-            &inputs.custom_item_texture,
-            &inputs.custom_tag_id,
-            &inputs.custom_tag_values,
         ] {
             cx.subscribe(input, Self::field_event).detach();
         }
+        cx.subscribe(&inputs.search, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
         cx.subscribe(&self.version, Self::version_event).detach();
         cx.subscribe(&self.recipe_type, Self::type_event).detach();
         cx.subscribe(&self.category, Self::category_event).detach();
@@ -198,6 +194,8 @@ impl RecipeGenerator {
             .value()
             .trim()
             .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite())
             .unwrap_or(0.)
             .max(0.);
         let cooking = self
@@ -247,37 +245,5 @@ impl RecipeGenerator {
         self.schedule_save(cx);
         self.pending_sync = true;
         cx.notify();
-    }
-
-    fn schedule_save(&mut self, cx: &mut Context<'_, Self>) {
-        if !matches!(self.persistence, Persistence::Ready) {
-            return;
-        }
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        let project = self.project.clone();
-        let task = cx.background_spawn(async move {
-            axlauncher_core::desktop::recipe_generator::save(&root, &project)
-        });
-        cx.spawn(async move |view, cx| {
-            let result = task.await;
-            view.update(cx, |this, cx| this.save_finished(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Recipe generator closed"));
-        })
-        .detach();
-    }
-
-    fn save_finished(
-        &mut self,
-        result: Result<(), axlauncher_core::desktop::recipe_generator::RecipeGeneratorError>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let Err(error) = result {
-            let key = project_error_key(&error);
-            tracing::warn!(error_kind = key, "Recipe generator project save failed");
-            self.error = Some(tr(cx, key).to_string());
-            cx.notify();
-        }
     }
 }

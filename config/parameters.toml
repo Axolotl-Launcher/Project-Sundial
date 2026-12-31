@@ -641,6 +641,13 @@ value = "Duration::from_millis(250)"
 summary = "Progress update interval while relocating a workspace."
 
 [[parameter]]
+name = "MAX_EXPORT_NAME_BYTES"
+owner = "backend/core/src/desktop_data.rs"
+kind = "number"
+value = "255"
+summary = "Maximum byte length of a Lab export file name, including its extension."
+
+[[parameter]]
 name = "CONTENT_CATALOG_TIMEOUT"
 owner = "backend/core/src/desktop_discovery.rs"
 kind = "duration"
@@ -3280,6 +3287,13 @@ value = "[ 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_00
 summary = "Duration buckets in microseconds. The last bucket catches every longer operation in its own overflow counter."
 
 [[parameter]]
+name = "MAX_LAB_DOCUMENT_BYTES"
+owner = "backend/owners/state/src/document.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum bytes accepted when reading or replacing a saved Lab document."
+
+[[parameter]]
 name = "MAX_NAME_BYTES"
 owner = "backend/owners/state/src/profile/folders.rs"
 kind = "number"
@@ -3626,7 +3640,7 @@ summary = "Maximum waiting event subscriptions."
 name = "WINDOW_HEIGHT"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "820."
+value = "840."
 summary = "Initial window height."
 
 [[parameter]]
@@ -3647,7 +3661,7 @@ summary = "Minimum window width."
 name = "WINDOW_WIDTH"
 owner = "frontend/app/src/lib.rs"
 kind = "number"
-value = "1080."
+value = "1260."
 summary = "Initial window width."
 
 [[parameter]]
@@ -3810,6 +3824,13 @@ owner = "frontend/app/src/panel/instances/screenshots/hover.rs"
 kind = "duration"
 value = "Duration::from_millis(500)"
 summary = "Hover delay for screenshot cards."
+
+[[parameter]]
+name = "CHROME_TINT_RATIO"
+owner = "frontend/app/src/panel/shell/backdrop.rs"
+kind = "number"
+value = "0.7"
+summary = "Opacity of the shell tint over macOS blur or when the app and Windows themes differ."
 
 [[parameter]]
 name = "SAKURA_DOWNLOAD_URL"
@@ -3999,6 +4020,13 @@ owner = "frontend/lab/src/recipe_generator/drag.rs"
 kind = "number"
 value = "4."
 summary = "Pointer travel before a press on a filled recipe slot becomes a drag."
+
+[[parameter]]
+name = "CUSTOM_TAG_LINES"
+owner = "frontend/lab/src/recipe_generator/inputs.rs"
+kind = "number"
+value = "3"
+summary = "Visible lines in the custom tag editor for items and nested tags."
 
 [[parameter]]
 name = "CUSTOM_TEXTURE_PLACEHOLDER"
@@ -4538,6 +4566,13 @@ owner = "frontend/ui/src/motion/curves.rs"
 kind = "duration"
 value = "Duration::from_millis(200)"
 summary = "Slide duration of page transitions."
+
+[[parameter]]
+name = "UNDERLINE_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Time for the top navigation underline to stretch and settle."
 
 [[parameter]]
 name = "MAX_BYTES"

@@ -18,7 +18,6 @@ pub(in crate::desktop) fn project_pairs() -> Vec<ProjectPair> {
     }
 }
 
-/// Project identity comes from curated links. File digests only identify artifacts.
 pub(super) fn confirmed_pairs(names: Option<&NameIndex>) -> Vec<ProjectPair> {
     let pairs = names
         .into_iter()

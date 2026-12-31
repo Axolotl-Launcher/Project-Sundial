@@ -9,7 +9,6 @@ use std::num::NonZeroU16;
 const INVITE_LIMIT: usize = 384;
 const SAKURA_CODE_LIMIT: usize = 2 + (4 * INVITE_LIMIT).div_ceil(3);
 
-/// Only the last step of a confirmed join can turn an invitation into a destination.
 #[derive(Clone)]
 pub enum Invite {
     Terracotta {
@@ -26,7 +25,6 @@ pub enum Invite {
 }
 
 impl Invite {
-    /// Anyone with this code can recover the included room password.
     pub fn sakura_code(invitation: &str) -> String {
         format!("S/{}", URL_SAFE_NO_PAD.encode(invitation))
     }

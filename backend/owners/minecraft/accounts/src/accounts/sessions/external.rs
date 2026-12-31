@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep credential writes and changes to the active connection under the same account lock.
 use super::super::{
     AccountError,
     document::{Grant, Root, Transaction},
@@ -19,7 +18,6 @@ use uuid::Uuid;
 
 use crate::external::*;
 use crate::rooms::grant_lease;
-/// Timeout for exchanging an external session token.
 const EXCHANGE_TIMEOUT: std::time::Duration = Duration::from_secs(300);
 
 impl From<AccountError> for Failure {

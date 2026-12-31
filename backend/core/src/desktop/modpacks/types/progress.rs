@@ -8,7 +8,6 @@ use axlauncher_install::prepare::Progress as GameProgress;
 
 use crate::desktop::downloads::TaskId;
 
-/// The pack half of a modpack attempt's latest progress.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ModpackPackState {
     #[default]
@@ -31,7 +30,6 @@ pub enum ModpackPackState {
     Publishing,
 }
 
-/// The game half of a modpack attempt's latest progress.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ModpackGameState {
     #[default]
@@ -41,7 +39,6 @@ pub enum ModpackGameState {
     Failed,
 }
 
-/// Installer stages shown while the required game version is prepared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModpackGameStage {
     Version,
@@ -73,7 +70,6 @@ impl From<GameProgress> for ModpackGameStage {
     }
 }
 
-/// One latest-value progress sample for an installation attempt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ModpackProgressEvent {
     pub task: Option<TaskId>,

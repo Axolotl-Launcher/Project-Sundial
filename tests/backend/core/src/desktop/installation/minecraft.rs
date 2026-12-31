@@ -191,7 +191,6 @@ fn register_root(data: &DataDir, parent: &Path) -> MinecraftRoot {
     settings.minecraft_roots().next().unwrap().clone()
 }
 
-/// A stage with a bundled mod and, when `prepared`, the files the installer stages.
 fn staged_pack(
     data: &DataDir,
     root: &MinecraftRoot,

@@ -102,7 +102,6 @@ fn writable(directory: &Path) -> io::Result<()> {
         })
 }
 
-/// A platform directory a caller-owned save dialog can start from.
 pub fn user_directory() -> io::Result<PathBuf> {
     let directory = dirs::download_dir()
         .or_else(dirs::document_dir)
@@ -111,7 +110,6 @@ pub fn user_directory() -> io::Result<PathBuf> {
     absolute_directory(&directory)
 }
 
-/// The executable image used to start embedded workers.
 pub fn launcher_executable() -> io::Result<PathBuf> {
     if let Some(executable) = std::env::var_os("AXLAUNCHER_EXECUTABLE") {
         return dunce::canonicalize(executable);

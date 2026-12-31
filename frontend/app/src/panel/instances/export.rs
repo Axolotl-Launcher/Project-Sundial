@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Exporting one instance as a modpack archive.
-
 use std::path::{Path, PathBuf};
 
 use axlauncher_core::desktop::{
@@ -24,7 +22,6 @@ use crate::i18n::{interpolate, tr};
 use crate::modpacks::export::{ExportPage, ExportRequest, ExportServices, StopExport, stage_key};
 use crate::panel::RootView;
 
-/// One export running for an instance directory.
 pub(in crate::panel) struct ExportRun {
     page: WeakEntity<ExportPage>,
     cancellation: ModpackExportCancellation,
@@ -277,7 +274,6 @@ impl RootView {
     }
 }
 
-/// The game and loader line the export page shows for the manifest.
 fn requirements(instance: &Instance) -> String {
     let game = instance.game();
     let minecraft = game

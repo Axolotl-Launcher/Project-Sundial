@@ -59,9 +59,6 @@ impl PreviewSession {
         }
     }
 
-    /// Metadata the source file carried, whichever format it came from. Both
-    /// exporters seed from it so converting between formats does not drop
-    /// fields the manifest does not model.
     pub(super) fn source_metadata(&self) -> Option<NbtCompound> {
         match self.preserved.as_ref()? {
             PreservedSchematic::Litematic(root) => root.compound("Metadata").ok().cloned(),

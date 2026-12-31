@@ -10,6 +10,7 @@ use axlauncher_ui::{
 
 pub(super) fn issue_label(issue: &RecipeIssue, cx: &App) -> String {
     let key = match issue.code {
+        RecipeIssueCode::UnavailableResource => "recipe-generator.issue.unavailable-resource",
         RecipeIssueCode::UnsupportedType => "recipe-generator.issue.unsupported-type",
         RecipeIssueCode::InvalidBrewingJson => "recipe-generator.issue.invalid-brewing-json",
         RecipeIssueCode::InvalidResultCount => "recipe-generator.issue.invalid-result-count",

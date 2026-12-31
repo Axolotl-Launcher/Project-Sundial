@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Labels, badges and metadata for list rows.
-
 use crate::{
     ActiveTheme, App, Div, Icon, IntoElement, ListColumn, ListRowKind, Palette, ParentElement,
     SharedString, Styled, div, h_flex, rgb,
@@ -10,7 +8,6 @@ use crate::{
     v_flex,
 };
 
-/// Builds a truncated row title; a `dimmed` title marks disabled content.
 pub fn list_title(kind: ListRowKind, text: impl Into<SharedString>, dimmed: bool, cx: &App) -> Div {
     let (size, line) = match kind {
         ListRowKind::Content => (list::TITLE_TEXT, list::TITLE_LINE),
@@ -38,17 +35,14 @@ pub fn list_title(kind: ListRowKind, text: impl Into<SharedString>, dimmed: bool
     )
 }
 
-/// Builds a line of secondary metadata items separated by the design gap.
 pub fn list_meta_line() -> Div {
     h_flex().min_w_0().gap(list::META_GROUP_GAP)
 }
 
-/// Builds the wider-spaced line of resource statistics.
 pub fn list_stat_line() -> Div {
     h_flex().flex_shrink_0().gap(list::STAT_GROUP_GAP)
 }
 
-/// Builds one metadata item, optionally led by a small icon.
 pub fn list_meta(icon: Option<Icon>, text: impl Into<SharedString>, cx: &App) -> Div {
     let muted = cx.theme().muted_foreground;
     h_flex()
@@ -69,7 +63,6 @@ fn meta_text(text: impl Into<SharedString>, color: crate::Hsla) -> Div {
         .child(text.into())
 }
 
-/// Builds a resource description line under the title.
 pub fn list_description(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .w_full()
@@ -82,7 +75,6 @@ pub fn list_description(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds a download or update statistic with an emphasized value.
 pub fn list_stat(
     icon: impl Into<Icon>,
     value: impl Into<SharedString>,
@@ -102,7 +94,6 @@ pub fn list_stat(
         .child(meta_text(label, muted))
 }
 
-/// Builds the version column: an emphasized value above its file name.
 pub fn list_version(
     value: impl Into<SharedString>,
     detail: impl Into<SharedString>,
@@ -132,9 +123,6 @@ pub fn list_version(
     )
 }
 
-/// Builds the loader column with its mark and name.
-///
-/// `kind` is the stored loader kind; loaders without a drawn mark get a neutral glyph.
 pub fn list_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     let mark = match crate::LoaderMark::for_kind(kind) {
@@ -159,7 +147,6 @@ pub fn list_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
     )
 }
 
-/// Builds the monospaced game version column; callers may append a kind tag.
 pub fn list_game_version(version: impl Into<SharedString>, cx: &App) -> Div {
     ListColumn::GameVersion.sized(
         ListRowKind::Instance,
@@ -177,7 +164,6 @@ pub fn list_game_version(version: impl Into<SharedString>, cx: &App) -> Div {
     )
 }
 
-/// Builds the small inline badge that marks a disabled or dependency entry.
 pub fn list_badge(label: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()

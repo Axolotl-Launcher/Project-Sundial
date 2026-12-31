@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version selection and catalog queries for the instance creation form.
-
 use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::installation::InstallState;
@@ -48,7 +46,6 @@ struct LoaderCatalog {
     revision: u64,
     status: CatalogStatus,
     versions: Vec<LoaderBuild>,
-    /// Dropping the pending request cancels its catalog query.
     request: Option<Task<()>>,
 }
 

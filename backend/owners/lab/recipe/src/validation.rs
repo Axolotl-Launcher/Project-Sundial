@@ -15,6 +15,7 @@ use crate::versions::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecipeIssueCode {
     UnsupportedType,
+    UnavailableResource,
     InvalidBrewingJson,
     InvalidResultCount,
     MissingIngredient,
@@ -47,12 +48,14 @@ fn slot_issue(code: RecipeIssueCode, slot: RecipeSlot) -> RecipeIssue {
     }
 }
 
-fn valid_identifier_part(value: &str, allow_slash: bool) -> bool {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+pub(super) fn valid_identifier_part(value: &str, allow_slash: bool) -> bool {
+    if value
+        .split('/')
+        .any(|segment| matches!(segment, "" | "." | ".."))
+    {
         return false;
     }
-    trimmed.chars().all(|character| {
+    value.chars().all(|character| {
         character.is_ascii_lowercase()
             || character.is_ascii_digit()
             || matches!(character, '_' | '.' | '-')
@@ -63,8 +66,8 @@ fn valid_identifier_part(value: &str, allow_slash: bool) -> bool {
 fn resolved_id(value: &SlotValue, context: &SlotContext) -> Option<String> {
     match value {
         SlotValue::CustomItem { uid, .. } => context.custom_item(uid).map(|item| item.id.clone()),
-        SlotValue::CustomTag { uid } => context.custom_tag(uid).map(|tag| tag.id.clone()),
-        SlotValue::Item { id, .. } | SlotValue::VanillaTag { id } => Some(id.clone()),
+        SlotValue::CustomTag { uid, .. } => context.custom_tag(uid).map(|tag| tag.id.clone()),
+        SlotValue::Item { id, .. } | SlotValue::VanillaTag { id, .. } => Some(id.clone()),
     }
 }
 
@@ -89,7 +92,7 @@ fn slot_issues(
         {
             issues.push(slot_issue(RecipeIssueCode::MissingCustomItem, *slot));
         }
-        if matches!(value, SlotValue::CustomTag { uid } if context.custom_tag(uid).is_none()) {
+        if matches!(value, SlotValue::CustomTag { uid, .. } if context.custom_tag(uid).is_none()) {
             issues.push(slot_issue(RecipeIssueCode::MissingCustomTag, *slot));
         }
         if value.is_tag() && result_slots.contains(slot) {
@@ -262,6 +265,13 @@ pub fn validate_recipe(
     }
     issues.extend(slot_issues(state, version, context));
     if state.recipe_type == RecipeType::Brewing {
+        if state
+            .brewing
+            .as_ref()
+            .is_some_and(|options| !crate::versions::supports_brewing_options(version, options))
+        {
+            issues.push(issue(RecipeIssueCode::UnavailableResource));
+        }
         issues.extend(brewing_issues(state));
     }
     issues.extend(type_issues(state, version));

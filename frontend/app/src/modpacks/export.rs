@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A page for choosing instance files and building an export archive.
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::{
@@ -33,7 +32,6 @@ mod selection;
 use load::{Load, RefreshNotice};
 use selection::ExportDraft;
 
-/// The services used for the export snapshot.
 #[derive(Clone)]
 pub(crate) struct ExportServices {
     pub(crate) content: DesktopContent,
@@ -42,7 +40,6 @@ pub(crate) struct ExportServices {
     pub(crate) data: DataRoot,
 }
 
-/// A validated export after the archive destination has been chosen.
 #[derive(Clone)]
 pub(crate) struct ExportRequest {
     pub(crate) destination: PathBuf,
@@ -63,7 +60,6 @@ impl Focusable for ExportPage {
     }
 }
 
-/// The archive name a chosen format suggests.
 pub(crate) fn suggested_name(
     metadata: &ModpackExportMetadata,
     format: ModpackExportFormat,

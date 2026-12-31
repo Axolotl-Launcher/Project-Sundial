@@ -8,7 +8,6 @@ use crate::{IndexError, IndexSession, Sha1, Target, UpdateKey, UpgradeVersions};
 use super::{provider_lookups, update, version};
 
 impl IndexSession<'_> {
-    /// Uses the batched catalog result for each hash regardless of release date.
     pub fn upgrade_versions(
         &self,
         hashes: &[Sha1],

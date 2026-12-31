@@ -15,7 +15,6 @@ fn confirmation_requires_an_explicit_button_and_returns_focus() -> gpui::Result<
 
     press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));
-    // The destructive alert focuses Cancel first, so bare Enter cancels rather than confirms.
     press_key(&mut window, "enter");
     window.update(|window, cx| {
         assert!(!window.has_active_dialog(cx));

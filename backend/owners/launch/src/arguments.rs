@@ -1,21 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The command line a launch runs with.
-//!
-//! Modern argument lists drop missing option pairs. Flat game arguments
-//! keep unknown placeholders unless the caller explicitly omits them.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::rules::{self, Target};
 use crate::version::Argument;
 
-/// Values substituted into the game's arguments.
-///
-/// A key absent from the map is omitted; `Resolve` turns that into a dropped
-/// flag. `omit` records a name the caller knows about but has no value for, so
-/// the distinction from a name this build never heard of stays visible.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Values {
     present: BTreeMap<String, String>,
@@ -32,7 +22,6 @@ impl Values {
         self
     }
 
-    /// Records a name the caller has no value for, so its flag is dropped.
     pub fn omit(&mut self, key: impl Into<String>) {
         self.omitted.insert(key.into());
     }
@@ -41,18 +30,11 @@ impl Values {
         self.present.get(key).map(String::as_str)
     }
 
-    /// Whether the caller deliberately has no value for `key`.
     pub fn is_omitted(&self, key: &str) -> bool {
         self.omitted.contains(key)
     }
 }
 
-/// Replaces every known `${key}` in `argument`.
-///
-/// Unknown keys are left in place on purpose: an empty string would produce a
-/// command that looks valid and fails at runtime in a harder place to read.
-/// Dropping the whole `--flag value` pair is a different decision and runs
-/// through [`resolved`].
 pub fn substitute(argument: &str, values: &Values) -> String {
     let mut result = String::with_capacity(argument.len());
     let mut rest = argument;
@@ -76,22 +58,13 @@ pub fn substitute(argument: &str, values: &Values) -> String {
     result
 }
 
-/// A value the caller either has or deliberately omits.
-///
-/// The game writes an optional pair as `--flag ${name}`, so a value the caller
-/// does not have means the flag goes too. Leaving `--flag` in place would make
-/// the game read whatever follows as its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
-    /// The caller has a value.
     Present(String),
-    /// The caller has none, so the flag is omitted.
     Absent,
 }
 
-/// The values a caller can supply, and which of them it deliberately omits.
 pub trait Resolve {
-    /// The value for `name`, or `Absent` when the argument should be dropped.
     fn resolve(&self, name: &str) -> Value;
 }
 
@@ -99,19 +72,11 @@ impl Resolve for Values {
     fn resolve(&self, name: &str) -> Value {
         match self.get(name) {
             Some(value) => Value::Present(value.to_string()),
-            // Both an omitted name and one never seen drop the flag: the game
-            // supplies its own default either way.
             None => Value::Absent,
         }
     }
 }
 
-/// The arguments for `target`, with every `${name}` replaced and every
-/// `--flag ${name}` pair dropped when the caller has no such value.
-///
-/// A placeholder that is only part of an argument (`-Dfoo=${bar}`) is not a
-/// pair, so an absent value there substitutes an empty string and leaves the
-/// surrounding text as the game wrote it.
 pub fn resolved(arguments: &[Argument], target: &Target, values: &impl Resolve) -> Vec<String> {
     let mut assembler = Assembler::default();
     for argument in rules::applicable(arguments, target) {
@@ -120,8 +85,6 @@ pub fn resolved(arguments: &[Argument], target: &Target, values: &impl Resolve) 
     assembler.finish()
 }
 
-/// Collects arguments while remembering a flag that is still waiting for its
-/// value.
 #[derive(Debug, Default)]
 struct Assembler {
     kept: Vec<String>,
@@ -136,8 +99,6 @@ impl Assembler {
         }
     }
 
-    /// A bare `${name}` is the value of the flag before it, so an absent value
-    /// takes the flag with it.
     fn push_value(&mut self, name: &str, values: &impl Resolve) {
         match values.resolve(name) {
             Value::Present(value) => {
@@ -169,12 +130,10 @@ impl Assembler {
     }
 }
 
-/// Whether `argument` is a flag that takes the next argument as its value.
 fn is_flag(argument: &str) -> bool {
     argument.starts_with("--") && !argument.contains('=')
 }
 
-/// The placeholder name when `argument` is exactly `${name}`.
 fn sole_placeholder(argument: &str) -> Option<&str> {
     argument
         .strip_prefix("${")
@@ -182,8 +141,6 @@ fn sole_placeholder(argument: &str) -> Option<&str> {
         .filter(|name| !name.contains('}') && !name.contains('{'))
 }
 
-/// Replaces the placeholders inside an argument, using an empty string for a
-/// value the caller omits.
 fn substitute_resolved(argument: &str, values: &impl Resolve) -> String {
     let mut result = String::with_capacity(argument.len());
     let mut rest = argument;
@@ -206,17 +163,6 @@ fn substitute_resolved(argument: &str, values: &impl Resolve) -> String {
     result
 }
 
-/// The game arguments a version before 1.13 states as one flat string.
-///
-/// The string is the game's own format, not a launcher convenience: a document
-/// without `arguments` has no other place to say `--username` and `--gameDir`,
-/// so a build that ignores it starts the game with nothing to read. Splitting
-/// on whitespace is what the format expects; the values are placeholders or
-/// flags, never paths with spaces.
-///
-/// Options the modern list already states are dropped, together with their
-/// inline values: a merged loader profile can carry the same option in both
-/// shapes, and the game's parser rejects a repeated option.
 #[axlauncher_attributes::compat(
     reason = "Minecraft manifests before 1.13 (17w43a) state game arguments as a single whitespace-delimited minecraftArguments string",
     remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"
@@ -263,10 +209,6 @@ impl Resolve for LegacyValues<'_> {
     }
 }
 
-/// Consumes the value that follows a dropped option, when it has one.
-///
-/// A value is whatever does not itself start with `-`; the game's own options
-/// never take a negative number, so this cannot swallow a neighbouring flag.
 #[axlauncher_attributes::compat(
     reason = "Deduplicates inline option values when merging pre-1.13 flat minecraftArguments with modern arguments.game",
     remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"

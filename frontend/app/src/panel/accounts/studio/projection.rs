@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Orthographic textured boxes. A projected face is a parallelogram, so one
-//! inverse transform per face suffices for pixel sampling and depth testing.
 mod finish;
 pub(super) use finish::shadow;
 mod layer;
@@ -122,8 +120,6 @@ pub(super) trait Painter: Sized {
     }
 
     fn draw_cape(&mut self, block: &Block, image: &RgbaImage) {
-        // The cape's first atlas face points away from the player's back.
-        // Flip local X and Z together before the shoulder tilt to keep the artwork readable.
         if !self.begin(block) {
             return;
         }
@@ -169,8 +165,6 @@ fn faces(size: Point, uv: [u32; 2], mirror: bool) -> [([usize; 3], [u32; 4], boo
         ([0, 4, 2], if mirror { right } else { left }, false),
         ([5, 1, 7], if mirror { left } else { right }, false),
         ([0, 1, 4], [u + depth, v, width, depth], false),
-        // Keep the outward +Y winding for lighting; Minecraft reverses only
-        // the UV strip's V axis on this face.
         ([6, 7, 2], [u + depth + width, v, width, depth], true),
     ]
 }
@@ -185,8 +179,6 @@ fn face(
 ) {
     let horizontal: Point = std::array::from_fn(|i| right[i] - origin[i]);
     let vertical: Point = std::array::from_fn(|i| bottom[i] - origin[i]);
-    // Entity layers render without back-face culling; depth still resolves the
-    // visible side, and transparent texels let the inner side show through.
     let det = horizontal[0] * vertical[1] - vertical[0] * horizontal[1];
     if det.abs() < 0.01 {
         return;
@@ -284,8 +276,6 @@ impl TexturedFace<'_> {
     }
 }
 
-// Rotate the grid to cover four distinct positions along each screen axis.
-// Project these offsets into UV and depth once per face.
 struct Footprint {
     offsets: [Point; 4],
     du: f32,
@@ -330,7 +320,6 @@ struct Sample {
     color: Rgba<u8>,
 }
 
-// Only pixels straddling texels need independent depth and color samples.
 struct Edges {
     lookup: Vec<u32>,
     pixels: Vec<(usize, [Sample; 4])>,

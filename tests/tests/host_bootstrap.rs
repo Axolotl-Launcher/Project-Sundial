@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The host owns process bootstrap and the platform shells delegate to it.
-
 use std::fs;
 use std::path::Path;
 

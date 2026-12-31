@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use super::Page;
+use super::{
+    Page,
+    sidebar::{FOOTER, PRIMARY},
+};
 use axlauncher_ui::{
     AppContext, Button, Context, ElementId, IntoElement, Palette, ParentElement, Pixels, Point,
     Render, Role, Styled, Window, WindowOptions, accessibility_snapshots, div, h_flex, kit,
@@ -36,19 +39,13 @@ impl SidebarFixture {
 }
 
 impl Render for SidebarFixture {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let primary = super::primary_tiles(|page| self.tile(page, cx));
-        let footer = [
-            Page::Settings,
-            #[cfg(feature = "dev-tools")]
-            Page::Debug,
-            #[cfg(feature = "dev-tools")]
-            Page::ComponentPreview,
-        ]
-        .map(|page| self.tile(page, cx));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(window, cx);
+        let primary = PRIMARY.map(|page| self.tile(page, cx));
+        let footer = FOOTER.iter().map(|page| self.tile(*page, cx));
         h_flex()
             .size_full()
-            .child(navigation_rail("main-sidebar", primary, footer))
+            .child(navigation_rail("main-sidebar", frame, primary, footer))
     }
 }
 
@@ -164,19 +161,18 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (mut window, view) =
+        crate::panel::home::home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     view.update(&mut window, |root, cx| {
         root.page = Page::Settings;
+        root.navigation_preferences.position =
+            axlauncher_core::desktop::settings::NavigationPosition::Left;
+        root.apply_navigation_layout(cx);
         cx.notify();
     });
     window.update(|w, cx| w.draw(cx).clear(cx));
+    app.update(crate::enable_standard_balanced_motion);
+    element_bounds(&mut window, "main-sidebar");
     let sidebar = window.debug_bounds("settings-sidebar").unwrap();
     let initial = layout::background_alpha(&mut window, sidebar);
     let settings = element_bounds(&mut window, "navigate-settings");
@@ -201,7 +197,9 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     assert!(start.top() > middle.top() && middle.top() > rest.top());
     assert!(start.top() - middle.top() > middle.top() - rest.top());
     assert_eq!(element_bounds(&mut window, "navigate-instances"), instances);
-    app.update(|cx| cx.set_reduce_motion(true));
+    app.update(|cx| {
+        axlauncher_ui::mode::set_motion_preference(cx, axlauncher_mode::MotionPreference::Reduced);
+    });
     click_point(&mut window, settings.center());
     app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     element_bounds(&mut window, "settings-search");
@@ -209,6 +207,10 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     app.quit();
     Ok(())
 }
+
+#[cfg(debug_assertions)]
+#[path = "shell/adaptive.rs"]
+mod adaptive;
 
 #[cfg(debug_assertions)]
 #[path = "shell/layout.rs"]
@@ -348,51 +350,5 @@ fn find_element_bounds(
 #[path = "shell/creation.rs"]
 mod creation;
 
-#[test]
-fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(720.), px(560.)));
-    let settings = element_bounds(&mut window, "navigate-settings");
-    click_point(&mut window, settings.center());
-    let light = element_bounds(&mut window, "settings.theme.light");
-    click_point(&mut window, light.center());
-    for (tab, item) in [
-        ("instance-settings.runtime", "configure-global-memory"),
-        ("settings.directories", "minecraft-roots-status"),
-        ("connections.title", "connections.sakura"),
-        ("settings.network", "download-connections"),
-        ("settings.general", "settings-save"),
-    ] {
-        let category = element_bounds(&mut window, tab);
-        assert!(category.right() <= px(720.));
-        click_point(&mut window, category.center());
-        let button = element_bounds(&mut window, item);
-        assert!(
-            button.left() > category.right() && button.right() <= px(720.),
-            "{item} {button:?}"
-        );
-    }
-    #[cfg(debug_assertions)]
-    layout::assert_settings_motion(&app, &mut window);
-    #[cfg(debug_assertions)]
-    layout::assert_settings_search(&mut window, &view);
-    app.read(|cx| {
-        assert_eq!(
-            view.read(cx).theme,
-            axlauncher_core::desktop::settings::ThemeChoice::Light
-        )
-    });
-    app.quit();
-    Ok(())
-}
+#[path = "shell/settings.rs"]
+mod settings;

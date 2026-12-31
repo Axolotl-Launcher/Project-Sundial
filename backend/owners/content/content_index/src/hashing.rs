@@ -22,7 +22,6 @@ pub enum HashError {
     Io(#[from] io::Error),
 }
 
-/// A digest and metadata taken from a stable read of one file.
 #[derive(Debug, PartialEq, Eq)]
 pub struct HashedFile {
     pub sha1: Sha1,
@@ -31,7 +30,6 @@ pub struct HashedFile {
     pub filtered_length: u64,
 }
 
-/// SHA-1 and both byte counts from a stable, cancellable read.
 pub fn hash_file(path: &Path, canceled: impl Fn() -> bool) -> Result<HashedFile, HashError> {
     stable_read(path, &canceled, |file, buffer, stat, _| {
         let mut digest = FileDigest::default();
@@ -49,7 +47,6 @@ pub fn hash_file(path: &Path, canceled: impl Fn() -> bool) -> Result<HashedFile,
     })
 }
 
-/// Hashes an archive entry without extracting it to disk.
 pub fn hash_reader(
     input: &mut dyn Read,
     canceled: impl Fn() -> bool,
@@ -60,7 +57,6 @@ pub fn hash_reader(
     Ok((digest.finish().sha1, size))
 }
 
-/// CurseForge's fingerprint, with a length pass only when needed.
 pub fn fingerprint_file(
     path: &Path,
     filtered_length: Option<u64>,

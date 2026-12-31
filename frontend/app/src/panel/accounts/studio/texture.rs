@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Player textures and the embedded preview atlas.
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 

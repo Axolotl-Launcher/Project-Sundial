@@ -5,15 +5,15 @@ use super::*;
 use axlauncher_recipe::{CustomItem, TagEntryKind};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, FontWeight, IconName, IntoElement, Label, SurfaceLevels, h_flex, secondary_button,
-    square_icon_button, text_input, v_flex,
+    AnyElement, FontWeight, IconName, IntoElement, Label, SurfaceLevels, Textarea, h_flex,
+    secondary_button, square_icon_button, text_input, v_flex,
 };
 
 impl RecipeGenerator {
     pub(super) fn custom_items_section(&mut self, cx: &mut Context<'_, Self>) -> AnyElement {
         let add = secondary_button("recipe-add-custom-item", false, cx)
             .label(tr(cx, "recipe-generator.custom.add-item"))
-            .on_click(cx.listener(|this, _, _, cx| this.new_custom_item(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.new_custom_item(window, cx)));
         let rows = self
             .project
             .custom_items
@@ -44,6 +44,7 @@ impl RecipeGenerator {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let value = SlotValue::CustomItem {
+            extra: std::collections::BTreeMap::new(),
             uid: item.uid.clone(),
             count: None,
         };
@@ -126,7 +127,7 @@ impl RecipeGenerator {
     pub(super) fn custom_tags_section(&mut self, cx: &mut Context<'_, Self>) -> AnyElement {
         let add = secondary_button("recipe-add-custom-tag", false, cx)
             .label(tr(cx, "recipe-generator.custom.add-tag"))
-            .on_click(cx.listener(|this, _, _, cx| this.new_custom_tag(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.new_custom_tag(window, cx)));
         let rows = self
             .project
             .custom_tags
@@ -158,6 +159,7 @@ impl RecipeGenerator {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let value = SlotValue::CustomTag {
+            extra: std::collections::BTreeMap::new(),
             uid: uid.to_string(),
         };
         let edit_uid = uid.to_string();
@@ -209,8 +211,8 @@ impl RecipeGenerator {
             .id("custom-tag-id")
             .aria_label(tr(cx, "recipe-generator.custom.tag-id"))
             .w_full();
-        let values = text_input(&self.inputs.custom_tag_values, false, cx)
-            .id("custom-tag-values")
+        let values = Textarea::new(&self.inputs.custom_tag_values)
+            .accessibility_id("custom-tag-values")
             .aria_label(tr(cx, "recipe-generator.custom.tag-values"))
             .w_full();
         let save = secondary_button("custom-tag-save", false, cx)
@@ -227,7 +229,14 @@ impl RecipeGenerator {
         )
     }
 
-    fn new_custom_item(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn new_custom_item(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        for field in [
+            &self.inputs.custom_item_id,
+            &self.inputs.custom_item_name,
+            &self.inputs.custom_item_texture,
+        ] {
+            set_input(field, "", window, cx);
+        }
         self.editing_item = Some(None);
         cx.notify();
     }
@@ -237,7 +246,9 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    fn new_custom_tag(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn new_custom_tag(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        set_input(&self.inputs.custom_tag_id, "", window, cx);
+        self.set_tag_values("", window, cx);
         self.editing_tag = Some(None);
         cx.notify();
     }
@@ -255,15 +266,26 @@ impl RecipeGenerator {
             .find(|item| item.uid == uid)
             .cloned();
         if let Some(item) = found {
-            set_field(&self.inputs.custom_item_id, &item.id, window, cx);
-            set_field(&self.inputs.custom_item_name, &item.name, window, cx);
-            set_field(&self.inputs.custom_item_texture, &item.texture, window, cx);
+            set_input(&self.inputs.custom_item_id, &item.id, window, cx);
+            set_input(&self.inputs.custom_item_name, &item.name, window, cx);
+            set_input(&self.inputs.custom_item_texture, &item.texture, window, cx);
         }
         self.editing_item = Some(Some(uid.to_string()));
         cx.notify();
     }
 
-    fn edit_custom_tag(&mut self, uid: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn set_tag_values(&self, text: &str, window: &mut Window, cx: &mut App) {
+        self.inputs
+            .custom_tag_values
+            .update(cx, |state, cx| state.set_value(text, window, cx));
+    }
+
+    pub(super) fn edit_custom_tag(
+        &mut self,
+        uid: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let found = self
             .project
             .custom_tags
@@ -271,30 +293,26 @@ impl RecipeGenerator {
             .find(|tag| tag.uid == uid)
             .cloned();
         if let Some(tag) = found {
-            let values = tag
-                .values
-                .iter()
-                .map(|entry| match entry.kind {
-                    TagEntryKind::Tag => format!("#{}", entry.id),
-                    TagEntryKind::Item => entry.id.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            set_field(&self.inputs.custom_tag_id, &tag.id, window, cx);
-            set_field(&self.inputs.custom_tag_values, &values, window, cx);
+            set_input(&self.inputs.custom_tag_id, &tag.id, window, cx);
+            self.set_tag_values(&tag_entries_text(&tag.values), window, cx);
         }
         self.editing_tag = Some(Some(uid.to_string()));
         cx.notify();
     }
 }
 
-fn set_field(
-    input: &Entity<InputState>,
-    value: &str,
-    window: &mut Window,
-    cx: &mut Context<'_, RecipeGenerator>,
-) {
-    input.update(cx, |input, cx| input.set_value(value, window, cx));
+fn tag_entries_text(entries: &[TagValue]) -> String {
+    let mut text = String::new();
+    for (index, entry) in entries.iter().enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        if entry.kind == TagEntryKind::Tag {
+            text.push('#');
+        }
+        text.push_str(&entry.id);
+    }
+    text
 }
 
 fn section_heading(key: &'static str, action: AnyElement, cx: &App) -> AnyElement {

@@ -1,25 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reading jar entries with the `zip` decoder.
-//!
-//! This is the production [`NativeReader`]: it opens a jar, walks its entries in
-//! archive order, and hands their bytes to the extractor. A file that is not a
-//! zip archive is reported as such rather than surfacing a decoder message, so a
-//! damaged download reads differently from an unreadable archive.
-
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::natives::{NativeError, NativeReader};
 
-/// Reads entries from real jar files.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct JarReader;
 
 impl JarReader {
-    /// The game ID embedded in a modern client JAR, if present.
     pub fn game_id(&self, path: &Path) -> Option<String> {
         #[derive(serde::Deserialize)]
         struct GameVersion {

@@ -10,7 +10,6 @@ use axlauncher_observability::{Metrics, metric};
 
 use super::{DesktopEvents, EventId, EventPayload, EventScope, delivery_gap};
 
-/// A desktop event projection without construction or publication operations.
 #[derive(Clone)]
 pub struct EventView<E>(EventEnvelope<E>);
 
@@ -51,12 +50,10 @@ impl<E: EventPayload> EventView<E> {
     }
 }
 
-/// Dropping the handle unbinds one desktop consumer.
 pub struct ScopedSubscription {
     _registration: ScopedRegistration,
 }
 
-/// Result of projecting one sample into a desktop consumer's mailbox.
 pub enum UiDelivery {
     Skipped,
     Delivered,
@@ -68,7 +65,6 @@ pub enum UiDelivery {
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(1);
 
 impl DesktopEvents {
-    /// A window shares the desktop session and has its own subscription lifetime.
     pub fn for_window(&self) -> Self {
         Self {
             subscriber: Some(uuid::Uuid::new_v4()),
@@ -76,7 +72,6 @@ impl DesktopEvents {
         }
     }
 
-    /// A registration belongs to one exact scope.
     pub fn register(
         &self,
         scope: EventScope,
@@ -85,7 +80,6 @@ impl DesktopEvents {
         self.bus.register(scope, self.instrument(registration))
     }
 
-    /// A callback for one reserved event in the shared system scope.
     pub fn register_event(
         &self,
         event: EventId,
@@ -100,7 +94,6 @@ impl DesktopEvents {
         registration.with_observer(observer)
     }
 
-    /// Binds an existing desktop handle to a payload's postprocessor in one scope.
     pub fn register_handle_hook<E: EventPayload + Clone>(
         &self,
         scope: EventScope,
@@ -128,7 +121,6 @@ impl DesktopEvents {
         })
     }
 
-    /// Observes the terminal from one system-scope reservation.
     pub fn register_terminal_hook<E: EventPayload + Clone>(
         &self,
         event: EventId,

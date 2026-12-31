@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Asset index, flat legacy asset tree, and logging configuration resolution for [`Version`].
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -29,10 +27,6 @@ fn legacy_assets_id(version: &Version) -> Option<String> {
     version.assets.clone()
 }
 
-/// The argument that points the game at its logging configuration.
-///
-/// A document without logging needs no argument, and neither does one whose
-/// file has not been downloaded: the game then logs with its built-in default.
 // no-trace: resolves a local logging argument; desktop launching owns the operation span.
 pub(crate) fn logging_argument(version: &Version, game_root: &GameDir) -> Option<String> {
     let client = version.logging.as_ref()?.client.as_ref()?;
@@ -47,7 +41,6 @@ pub(crate) fn logging_argument(version: &Version, game_root: &GameDir) -> Option
     )
 }
 
-/// The flat asset tree the game reads by plain path, when the index asks for one.
 #[compat(
     reason = "Minecraft 1.7.2 and older read ${game_assets} from a reconstructed flat virtual or resources directory",
     remove_when = "Minecraft versions prior to 1.7.3 are dropped"

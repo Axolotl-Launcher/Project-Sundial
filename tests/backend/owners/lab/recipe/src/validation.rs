@@ -21,6 +21,7 @@ fn context(custom_items: &[CustomItem], custom_tags: &[CustomTag]) -> SlotContex
 
 fn item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -56,6 +57,7 @@ fn reports_missing_ingredients_and_results_per_type() {
 #[test]
 fn rejects_tags_in_result_slots_and_missing_custom_resources() {
     let item = CustomItem {
+        extra: BTreeMap::new(),
         uid: "uid".to_string(),
         id: "custom:gem".to_string(),
         name: "Gem".to_string(),
@@ -67,6 +69,7 @@ fn rejects_tags_in_result_slots_and_missing_custom_resources() {
     state.slots.insert(
         RecipeSlot::Crafting1,
         SlotValue::CustomItem {
+            extra: BTreeMap::new(),
             uid: "uid".to_string(),
             count: None,
         },
@@ -74,6 +77,7 @@ fn rejects_tags_in_result_slots_and_missing_custom_resources() {
     state.slots.insert(
         RecipeSlot::Crafting2,
         SlotValue::CustomItem {
+            extra: BTreeMap::new(),
             uid: "missing".to_string(),
             count: None,
         },
@@ -81,6 +85,7 @@ fn rejects_tags_in_result_slots_and_missing_custom_resources() {
     state.slots.insert(
         RecipeSlot::CraftingResult,
         SlotValue::VanillaTag {
+            extra: BTreeMap::new(),
             id: "minecraft:planks".to_string(),
         },
     );
@@ -101,6 +106,7 @@ fn rejects_item_tags_before_1_13_and_invalid_identifiers() {
     state.slots.insert(
         RecipeSlot::Crafting1,
         SlotValue::Item {
+            extra: BTreeMap::new(),
             id: "Bad Id".to_string(),
             count: None,
         },
@@ -108,6 +114,7 @@ fn rejects_item_tags_before_1_13_and_invalid_identifiers() {
     state.slots.insert(
         RecipeSlot::CraftingResult,
         SlotValue::VanillaTag {
+            extra: BTreeMap::new(),
             id: "minecraft:planks".to_string(),
         },
     );
@@ -131,6 +138,7 @@ fn brewing_result_count_must_stay_within_1_to_99() {
     state.slots.insert(
         RecipeSlot::BrewingResult,
         SlotValue::Item {
+            extra: BTreeMap::new(),
             id: "minecraft:potion".to_string(),
             count: Some(100),
         },

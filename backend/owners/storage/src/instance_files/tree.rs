@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Every nameable file below a pinned diagnostic directory.
-
 use std::ffi::OsString;
 use std::io;
 use std::path::Path;
@@ -12,7 +10,6 @@ use super::DiagnosticDirectory;
 type DirectoryItem = (String, Option<u64>, Option<std::time::SystemTime>);
 
 impl DiagnosticDirectory {
-    /// Lists immediate children without traversing links. Only files have a size.
     pub fn children(&self) -> io::Result<Vec<DirectoryItem>> {
         let mut entries = Vec::new();
         for name in self.names()? {
@@ -42,7 +39,6 @@ impl DiagnosticDirectory {
         ))
     }
 
-    /// Every regular file below the directory, by slash-separated relative name.
     pub fn walk(&self) -> io::Result<InstanceTree> {
         let mut tree = InstanceTree::default();
         self.walk_into("", 0, &mut tree)?;
@@ -107,18 +103,14 @@ fn join_segment(prefix: &str, name: &str) -> String {
     }
 }
 
-/// Every file below a pinned directory that a pack can name.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct InstanceTree {
     pub files: Vec<TreeFile>,
-    /// Linked, special, unnamed or too deeply nested entries.
     pub skipped: usize,
 }
 
-/// One regular file a walk found, with the metadata a content cache stamp compares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeFile {
-    /// The slash-separated name relative to the walked directory.
     pub path: String,
     pub size: u64,
     pub modified: Option<std::time::SystemTime>,

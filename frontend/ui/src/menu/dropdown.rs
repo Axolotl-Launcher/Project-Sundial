@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Popover host wiring [`QuietMenu`] to a Quiet button trigger.
-
 use crate::{
     Anchor, AnyElement, AppContext as _, Button, Context, Disableable, ElementId,
     InteractiveElement, IntoElement, Window,
@@ -10,7 +8,6 @@ use crate::{
 
 use super::{QuietMenu, anchored::anchored_view_popup};
 
-/// Attaches a Quiet dropdown menu to a button trigger.
 pub fn quiet_dropdown(
     mut trigger: Button,
     anchor: Anchor,

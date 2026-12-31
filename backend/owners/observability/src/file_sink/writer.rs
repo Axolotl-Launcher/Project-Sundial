@@ -75,7 +75,6 @@ impl WriterTask {
         }
     }
 
-    /// Handles one command. `false` tells the writer loop to stop.
     pub fn handle(&mut self, command: WriterCommand) -> bool {
         match command {
             WriterCommand::Record(record) => self.handle_record(record),

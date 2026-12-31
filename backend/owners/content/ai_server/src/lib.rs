@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runtime models.dev metadata catalog, cache, and provider selection policy.
-//!
-//! The library does not issue inference requests and does not persist API keys.
-//! Catalog transport goes through `network_spi::Network`; cache files live under
-//! the storage-owned `DataPath::AiServer` directory.
-
 #![forbid(unsafe_code)]
 
 mod cost;
@@ -38,9 +32,6 @@ pub use validation::{
     is_valid_provider_id,
 };
 
-/// The public models.dev v2 index endpoint.
 pub const INDEX_URL: &str = "https://models.dev/experimental/v2.0/index.json";
-/// The public models.dev v2 provider shard endpoint prefix.
 pub const PROVIDERS_URL: &str = "https://models.dev/experimental/v2.0/providers/";
-/// Models.dev catalog attribution; the upstream catalog is MIT licensed.
 pub const MODELS_DEV_ATTRIBUTION: &str = "models.dev (https://models.dev), MIT License";

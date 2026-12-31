@@ -6,12 +6,13 @@ use super::*;
 use axlauncher_recipe::default_cooking_time;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Div, FontWeight, IntoElement, Label, NotificationType, PageLayout,
-    Render, SurfaceLevels, WindowExt, code_block, compact_select, div, h_flex, primary_button, px,
-    quiet_toast, secondary_button, v_flex,
+    ActiveTheme, AnyElement, Div, FontWeight, IntoElement, Label, PageLayout, Render,
+    SurfaceLevels, code_block, compact_select, div, h_flex, primary_button, px, secondary_button,
+    v_flex,
 };
 
 const PALETTE_WIDTH: f32 = 300.;
+const THREE_COLUMN_WIDTH: f32 = 900.;
 
 impl RecipeGenerator {
     fn sync_if_pending(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -67,11 +68,7 @@ impl RecipeGenerator {
             tr(cx, "recipe-generator.brewing.any"),
         )];
         for potion in &self.potions {
-            let label = self
-                .potion_labels
-                .get(potion)
-                .cloned()
-                .unwrap_or_else(|| potion.clone());
+            let label = self.potion_label(potion, cx);
             potion_options.push(OptionLabel::new(potion.clone(), label));
         }
         let brewing = recipe.brewing.clone().unwrap_or_default();
@@ -95,9 +92,20 @@ impl RecipeGenerator {
         });
     }
 
+    pub(super) fn potion_label(&self, id: &str, cx: &App) -> String {
+        let name = self.potion_labels.get(id).map_or(id, String::as_str);
+        if id.starts_with("minecraft:long_") {
+            tr(cx, "recipe-generator.brewing.extended").replace("{name}", name)
+        } else if id.starts_with("minecraft:strong_") {
+            tr(cx, "recipe-generator.brewing.strong").replace("{name}", name)
+        } else {
+            name.to_string()
+        }
+    }
+
     fn sync_inputs(&self, recipe: &RecipeState, window: &mut Window, cx: &mut Context<'_, Self>) {
         let version = self.selected_version();
-        let experience = format_experience(recipe.cooking.experience);
+        let experience = recipe.cooking.experience.to_string();
         let cooking_time = recipe
             .cooking
             .time
@@ -133,11 +141,12 @@ impl RecipeGenerator {
             .label(tr(cx, "recipe-generator.export-datapack"))
             .on_click(cx.listener(|this, _, window, cx| this.save_datapack(window, cx)));
         h_flex()
+            .flex_wrap()
             .gap_2()
             .items_center()
             .child(version)
             .child(
-                secondary_button("recipe-save-json", false, cx)
+                secondary_button("recipe-save-json", !self.can_save_json(), cx)
                     .label(tr(cx, "recipe-generator.save-json"))
                     .on_click(cx.listener(|this, _, window, cx| this.save_json(window, cx))),
             )
@@ -178,6 +187,7 @@ impl RecipeGenerator {
             .child(self.stage_section(cx))
             .child(self.json_section(cx));
         div()
+            .debug_selector(|| "recipe-editor-panel".into())
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -278,19 +288,66 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
-    pub(super) fn notify_success(&self, message: &str, window: &mut Window, cx: &mut App) {
-        window.push_notification(
-            quiet_toast(NotificationType::Success, message.to_string(), cx),
-            cx,
-        );
+    fn workspace_panels(&mut self, layout: PageLayout, cx: &mut Context<'_, Self>) -> AnyElement {
+        let row = h_flex()
+            .flex_1()
+            .min_h_0()
+            .items_stretch()
+            .gap_3()
+            .px(layout.inset())
+            .pb(px(12.));
+        let sidebar = self.sidebar(cx);
+        let editor = self.editor(cx);
+        if layout.content_width() < px(THREE_COLUMN_WIDTH) {
+            let tools = v_flex()
+                .w(px(super::sidebar::SIDEBAR_WIDTH))
+                .flex_shrink_0()
+                .min_h_0()
+                .gap_3()
+                .child(sidebar)
+                .child(self.palette_section(cx));
+            row.child(tools).child(editor).into_any_element()
+        } else {
+            let palette = div()
+                .w(px(PALETTE_WIDTH))
+                .flex_shrink_0()
+                .flex()
+                .child(self.palette_section(cx));
+            let list = div()
+                .w(px(super::sidebar::SIDEBAR_WIDTH))
+                .flex_shrink_0()
+                .flex()
+                .child(sidebar);
+            row.child(list)
+                .child(editor)
+                .child(palette)
+                .into_any_element()
+        }
     }
 }
 
 impl Render for RecipeGenerator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if matches!(self.persistence, Persistence::Loading) {
+            return v_flex()
+                .id("recipe-generator-loading")
+                .size_full()
+                .items_center()
+                .justify_center()
+                .child(tr(cx, "recipe-generator.loading"));
+        }
+        if matches!(self.persistence, Persistence::ReadOnly)
+            && let Some(error) = self.error.clone()
+        {
+            return v_flex()
+                .id("recipe-generator-read-error")
+                .size_full()
+                .justify_center()
+                .child(self.error_row(error, PageLayout::new(window, cx), cx));
+        }
         self.sync_if_pending(window, cx);
         self.warm_icons();
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let mut page = v_flex()
             .id("recipe-generator")
             .size_full()
@@ -303,38 +360,6 @@ impl Render for RecipeGenerator {
         if let Some(error) = self.error.clone() {
             page = page.child(self.error_row(error, layout, cx));
         }
-        page.child(
-            h_flex()
-                .flex_1()
-                .min_h_0()
-                .items_stretch()
-                .gap_3()
-                .px(layout.inset())
-                .pb(px(12.))
-                .child(self.sidebar(cx))
-                .child(self.editor(cx))
-                .child(self.palette_section(window, cx)),
-        )
+        page.child(self.workspace_panels(layout, cx))
     }
-}
-
-fn set_input(
-    input: &Entity<InputState>,
-    value: &str,
-    window: &mut Window,
-    cx: &mut Context<'_, RecipeGenerator>,
-) {
-    input.update(cx, |state, cx| state.set_value(value, window, cx));
-}
-
-fn format_experience(value: f64) -> String {
-    if value.fract() == 0. {
-        format!("{}", value as i64)
-    } else {
-        value.to_string()
-    }
-}
-
-pub(super) fn palette_width() -> f32 {
-    PALETTE_WIDTH
 }

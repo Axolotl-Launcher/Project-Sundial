@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bridges the dependency-free event bus to metrics and lifecycle hooks.
-
 use std::collections::HashSet;
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -32,12 +30,10 @@ pub(super) fn start_bus(
     )
 }
 
-/// Stops new service work when the Shutdown notification is published.
 pub(super) fn cancel(events: &super::DesktopEvents) {
     events.cancel_services();
 }
 
-/// Keeps diagnostics bounded while the shutdown drain releases service work.
 pub(super) fn shutdown(events: &super::DesktopEvents) {
     events.cancel_services();
 }
@@ -96,13 +92,11 @@ pub(super) async fn report_instrumentation(
     }
 }
 
-/// A diagnostic fact worth surfacing as a typed event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DiagnosticKind {
     HookPanicked,
 }
 
-/// A bounded, credential-free diagnostic observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstrumentationEvent {
     pub kind: DiagnosticKind,
@@ -290,7 +284,7 @@ fn observation(event: EventMetadata, outcome: Outcome) -> EventObservation {
     }
 }
 
-fn trace(event: EventMetadata) -> TraceContext {
+pub(in crate::desktop) fn trace(event: EventMetadata) -> TraceContext {
     TraceContext::from_parts(
         event.trace.trace_id,
         event.trace.span_id,

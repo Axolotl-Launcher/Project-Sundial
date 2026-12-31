@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Only an explicit Go or Enter applies the coordinate draft to the current camera.
-
 #[path = "coordinates/parse.rs"]
 mod parse;
 
@@ -69,7 +67,6 @@ impl SeedMap {
             return;
         };
         let bytes = edit.new_end_byte.saturating_sub(edit.start_byte);
-        // A single keystroke should never split a position while it is being typed.
         if !(3..=512).contains(&bytes) {
             return;
         }
@@ -79,7 +76,6 @@ impl SeedMap {
         let Some(target) = parse::pasted(&added) else {
             return;
         };
-        // The user can already have made a second edit by the time GPUI delivers this one.
         if snapshot != input.read(cx).value().as_ref() {
             return;
         }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The second step: browse the instance and adjust single files.
-
 use axlauncher_core::desktop::modpacks::{ExportCandidate, ExportSources, ModpackExportSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -315,7 +313,6 @@ impl ExportPage {
     }
 }
 
-/// Marks a file the content index already identifies on a catalog.
 fn source_tags(name: Div, sources: ExportSources, index: usize, cx: &App) -> Div {
     let tags = [
         (sources.modrinth, "Modrinth", 0),

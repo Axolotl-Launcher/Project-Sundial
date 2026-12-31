@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use axlauncher_ui::{NotificationType, WindowExt, quiet_toast};
 
 impl RecipeGenerator {
     pub(super) fn new_recipe(&mut self, cx: &mut Context<'_, Self>) {
@@ -90,10 +91,12 @@ impl RecipeGenerator {
             .filter(|line| !line.is_empty())
             .map(|line| match line.strip_prefix('#') {
                 Some(id) => TagValue {
+                    extra: std::collections::BTreeMap::new(),
                     kind: TagEntryKind::Tag,
                     id: id.trim().to_string(),
                 },
                 None => TagValue {
+                    extra: std::collections::BTreeMap::new(),
                     kind: TagEntryKind::Item,
                     id: line.to_string(),
                 },
@@ -145,6 +148,7 @@ impl RecipeGenerator {
                 .project
                 .custom_items
                 .push(axlauncher_recipe::CustomItem {
+                    extra: std::collections::BTreeMap::new(),
                     uid: uuid::Uuid::new_v4().to_string(),
                     id,
                     name,
@@ -183,6 +187,7 @@ impl RecipeGenerator {
                 tag.values = values;
             }
             None => self.project.custom_tags.push(CustomTag {
+                extra: std::collections::BTreeMap::new(),
                 uid: uuid::Uuid::new_v4().to_string(),
                 id,
                 values,
@@ -193,15 +198,63 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
-    pub(super) fn type_label(recipe_type: RecipeType, cx: &App) -> String {
-        tr(cx, type_key(recipe_type)).to_string()
-    }
-
-    pub(super) fn category_label(category: &str, cx: &App) -> String {
-        if category.is_empty() {
-            tr(cx, "recipe-generator.category.none").to_string()
-        } else {
-            tr(cx, category_key(category)).to_string()
+    pub(super) fn place_from_palette(
+        &mut self,
+        value: SlotValue,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(recipe) = self.recipe_mut() else {
+            return;
+        };
+        let slot = auto_place_slots(recipe)
+            .into_iter()
+            .find(|slot| !recipe.slots.contains_key(slot));
+        match slot {
+            Some(slot) => {
+                recipe.slots.insert(slot, value);
+                self.recipe_edited(cx);
+            }
+            None => {
+                window.push_notification(
+                    quiet_toast(
+                        NotificationType::Info,
+                        tr(cx, "recipe-generator.grid-full").to_string(),
+                        cx,
+                    ),
+                    cx,
+                );
+            }
         }
+    }
+}
+
+fn auto_place_slots(recipe: &axlauncher_recipe::RecipeState) -> Vec<RecipeSlot> {
+    match recipe.recipe_type {
+        RecipeType::Crafting => [
+            RecipeSlot::Crafting1,
+            RecipeSlot::Crafting2,
+            RecipeSlot::Crafting3,
+            RecipeSlot::Crafting4,
+            RecipeSlot::Crafting5,
+            RecipeSlot::Crafting6,
+            RecipeSlot::Crafting7,
+            RecipeSlot::Crafting8,
+            RecipeSlot::Crafting9,
+        ]
+        .into_iter()
+        .filter(|slot| !drag::is_disabled(recipe, *slot))
+        .collect(),
+        RecipeType::Smelting
+        | RecipeType::Blasting
+        | RecipeType::Smoking
+        | RecipeType::CampfireCooking => vec![RecipeSlot::CookingIngredient],
+        RecipeType::Brewing => vec![RecipeSlot::BrewingInput, RecipeSlot::BrewingReagent],
+        RecipeType::Stonecutter => vec![RecipeSlot::StonecutterIngredient],
+        RecipeType::Smithing | RecipeType::SmithingTrim | RecipeType::SmithingTransform => vec![
+            RecipeSlot::SmithingTemplate,
+            RecipeSlot::SmithingBase,
+            RecipeSlot::SmithingAddition,
+        ],
     }
 }

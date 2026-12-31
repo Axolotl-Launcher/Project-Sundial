@@ -98,8 +98,6 @@ fn bursts_pauses_and_uneven_growth_do_not_trigger_early_expansion() {
 
 #[test]
 fn late_first_records_on_a_narrow_uplink_do_not_unlock_a_large_group() {
-    // 16 MiB over a 250 kbps return path. At 1.2 s the two leaders
-    // were still accelerating. The old rule opened 28 ranges here.
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     let samples = [
         [47, 0, 0, 0, 0],
@@ -113,7 +111,6 @@ fn late_first_records_on_a_narrow_uplink_do_not_unlock_a_large_group() {
         assert_eq!(plan.classify(moved, elapsed), Decision::Sample);
         plan.previous = [moved[0], moved[1]];
     }
-    // Let a genuinely limited path expand once the cold peers catch up.
     assert_eq!(
         plan.classify(
             [352, 256, 144, 128, 128].map(|n| n * KIB),
@@ -158,7 +155,6 @@ fn group_progress_prevents_another_round_of_splits_on_a_narrow_uplink() {
     let elapsed = Duration::from_millis(2100);
     let moved = [912, 400, 192, 160, 64].map(|n| n * KIB);
     assert_eq!(plan.classify(moved, elapsed), Decision::Keep);
-    // With much more work left, let idle connections help the slowest peer.
     let large = Opening::new(&policy(64), 64 * MIB).unwrap();
     assert_eq!(large.classify(moved, elapsed), Decision::Reuse);
 }
@@ -187,8 +183,6 @@ fn group(plan: Opening, p: &Profile) -> (Schedule, Segments) {
 
 #[test]
 fn a_lone_file_still_gives_new_connections_enough_work_for_a_handshake() {
-    // A single remaining file qualifies for the smaller endgame split floor
-    // even when almost the entire file is still queued.
     let p = policy(32);
     let mut plan = Opening::new(&p, 16 * MIB).unwrap();
     plan.size = QUICK;
@@ -332,8 +326,6 @@ fn one_cold_outlier_cannot_lock_four_similarly_paced_streams_at_five() {
     ] {
         assert_eq!(plan.classify(sample, elapsed), Decision::Expand(32));
     }
-    // This group has already committed over 1/16 of the file. Keeping
-    // the opening layout would leave more than half the file on one peer.
     assert_eq!(
         plan.classify([425760, 392984, 212760, 212760, 0], elapsed),
         Decision::Expand(19)

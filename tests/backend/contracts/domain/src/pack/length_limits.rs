@@ -31,7 +31,7 @@ proof fn lemma_path_of_4097_bytes_is_invalid(path: Seq<char>)
 {
 }
 
-} // verus!
+}
 
 fn segment_path(segment: &str) -> String {
     format!("mods/{segment}")

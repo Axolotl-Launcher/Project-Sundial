@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stable metric names shared by the launcher and its workers.
-
 pub const EVENT_ADMITTED: &str = "event.bus.admitted";
 pub const EVENT_REJECTED: &str = "event.bus.rejected";
 pub const EVENT_INTERRUPTED: &str = "event.bus.interrupted";
@@ -60,7 +58,6 @@ pub const ACCOUNT_COMMITS: &str = "account.commits";
 pub const ACCOUNT_FAILURES: &str = "account.failures";
 
 pub const INSTANCE_COMMITS: &str = "instance.commits";
-/// Committed changes whose event did not reach every subscriber.
 pub const EVENT_DELIVERY_GAPS: &str = "event.delivery_gaps";
 pub const INSTANCE_FAILURES: &str = "instance.failures";
 

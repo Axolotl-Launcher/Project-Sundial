@@ -24,9 +24,7 @@ use crate::desktop::{
 
 use super::{ModpackInstallError, blocking, catalog::has_archive};
 
-/// Timeout for modpack update checks.
 const CHECK_TIMEOUT: std::time::Duration = Duration::from_secs(30);
-/// Timeout for fetching the latest modpack release.
 const LATEST_TIMEOUT: std::time::Duration = Duration::from_secs(25);
 
 #[derive(Clone)]
@@ -46,7 +44,6 @@ pub(super) fn check(
     source: ContentInstance,
 ) -> Reply<Option<PackUpdate>, ModpackInstallError> {
     const CHECK: CallbackOptions = CallbackOptions::new("modpack-check-update", 0, CHECK_TIMEOUT);
-    // A private scope keeps the check off the System lane that modpack finalization reserves.
     let scope = EventScope::Installation(Uuid::new_v4());
     let request = EventEnvelope::new(scope, EventOrigin::User, Check(source));
     let content = ContentClient::new(events).bind(data.clone());

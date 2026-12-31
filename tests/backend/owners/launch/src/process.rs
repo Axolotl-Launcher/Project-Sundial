@@ -12,7 +12,6 @@ use std::path::PathBuf;
 #[path = "process/control_tests.rs"]
 mod control_tests;
 
-/// Runs `future` to completion on this thread, parking between polls.
 fn block_on<F: Future>(future: F) -> F::Output {
     let waker = current_thread_waker();
     let mut context = Context::from_waker(&waker);
@@ -173,7 +172,6 @@ fn an_empty_slot_registers_the_waker() {
     );
 }
 
-/// A waker that unparks the thread it was built on.
 struct ThreadWaker(Thread);
 
 impl Wake for ThreadWaker {
@@ -186,7 +184,6 @@ impl Wake for ThreadWaker {
     }
 }
 
-/// A waker for the current thread, for callers that block on a future.
 pub(crate) fn current_thread_waker() -> Waker {
     Waker::from(Arc::new(ThreadWaker(std::thread::current())))
 }

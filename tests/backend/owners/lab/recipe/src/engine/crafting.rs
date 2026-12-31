@@ -24,6 +24,7 @@ fn context() -> SlotContext {
 
 fn item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -72,6 +73,7 @@ fn custom_missing_references_fall_back_to_their_uid_for_patterns() {
         None,
         None,
         Some(SlotValue::CustomItem {
+            extra: BTreeMap::new(),
             uid: "ghost".to_string(),
             count: None,
         }),

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The embedded compressed archive of Minecraft item data and its extraction.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
@@ -30,7 +28,6 @@ struct ManifestFile {
     sha256: String,
 }
 
-/// One file expected in an extracted bundle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BundleFile {
     pub path: String,
@@ -68,7 +65,6 @@ fn manifest_error(message: &str) -> io::Error {
     invalid(message.to_owned())
 }
 
-/// The SHA-256 of the embedded archive, as lowercase hexadecimal.
 pub fn archive_digest_hex() -> io::Result<&'static str> {
     MANIFEST_DATA
         .as_ref()
@@ -76,12 +72,10 @@ pub fn archive_digest_hex() -> io::Result<&'static str> {
         .map_err(|message| manifest_error(message))
 }
 
-/// The embedded compressed archive bytes.
 pub fn archive_bytes() -> &'static [u8] {
     ARCHIVE
 }
 
-/// Every file the archive must produce, in manifest order.
 pub fn manifest() -> io::Result<&'static [BundleFile]> {
     MANIFEST_FILES
         .as_ref()
@@ -89,10 +83,6 @@ pub fn manifest() -> io::Result<&'static [BundleFile]> {
         .map_err(|message| manifest_error(message))
 }
 
-/// Extracts the embedded archive into `root` and verifies every file.
-///
-/// `root` must be a private directory: entries are written directly and only
-/// manifest paths with normal relative components are accepted.
 pub fn unpack_into(root: &Path) -> io::Result<()> {
     let expected: BTreeMap<&str, &BundleFile> = manifest()?
         .iter()
@@ -131,7 +121,6 @@ pub fn unpack_into(root: &Path) -> io::Result<()> {
     verify(root)
 }
 
-/// Manifest-exact integrity of an extracted bundle under `root`.
 pub fn verify(root: &Path) -> io::Result<()> {
     for file in manifest()? {
         read_verified(root, &file.path)?;
@@ -139,10 +128,6 @@ pub fn verify(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads one manifest file under `root` and verifies its exact bytes.
-///
-/// Every intermediate directory and the file itself must be a real entry, not
-/// a symlink, and the bytes must match the manifest size and SHA-256.
 pub fn read_verified(root: &Path, relative: &str) -> io::Result<Vec<u8>> {
     let file = manifest()?
         .iter()

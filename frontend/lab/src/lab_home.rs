@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The lab's tool picker, as the original lab index; entering a tool shows it in place.
-
+mod session;
 mod view;
 
 use super::recipe_generator::RecipeGenerator;
@@ -92,7 +91,7 @@ pub struct LabHome {
     tool: Option<Tool>,
     seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
-    recipe_generator: Entity<RecipeGenerator>,
+    recipe_generator: session::ToolSession<RecipeGenerator>,
     last: Tool,
     root: Option<DataRoot>,
     search: Entity<InputState>,
@@ -149,11 +148,10 @@ impl LabHome {
             covers: None,
             last: Tool::SeedMap,
             workshop: cx.new(|cx| Workshop::new(window, cx)),
-            recipe_generator: cx.new(|cx| RecipeGenerator::new(window, cx)),
+            recipe_generator: session::ToolSession::new(),
         }
     }
 
-    /// The retained Lab views use the shell's newly selected language.
     pub fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.category.update(cx, |picker, cx| {
             picker.set_items(category_options(cx), window, cx);
@@ -164,7 +162,7 @@ impl LabHome {
         self.seed_map
             .update(cx, |lab, cx| lab.refresh_language(window, cx));
         self.recipe_generator
-            .update(cx, |lab, cx| lab.refresh_language(window, cx));
+            .update_active(cx, |lab, cx| lab.refresh_language(window, cx));
         cx.notify();
     }
 
@@ -184,9 +182,7 @@ impl LabHome {
         match self.tool {
             Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
             Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
-            Some(Tool::RecipeGenerator) => self
-                .recipe_generator
-                .update(cx, |view, cx| view.open(root, cx)),
+            Some(Tool::RecipeGenerator) => self.recipe_generator.request(),
             None => self.load_covers(cx),
         }
     }
@@ -208,12 +204,16 @@ impl LabHome {
     pub fn close(&mut self, cx: &mut App) {
         self.covers = None;
         self.close_tools(cx);
+        self.close_editors(cx);
     }
 
     fn close_tools(&mut self, cx: &mut App) {
         self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
-        self.recipe_generator.update(cx, RecipeGenerator::close);
+    }
+
+    fn close_editors(&mut self, cx: &mut App) {
+        self.recipe_generator.close(cx, RecipeGenerator::close);
     }
 
     fn enter(&mut self, tool: Tool, cx: &mut Context<'_, Self>) {
@@ -242,6 +242,9 @@ impl LabHome {
     pub fn back(&mut self, cx: &mut Context<'_, Self>) {
         self.tool = None;
         self.close_tools(cx);
+        if axlauncher_ui::mode::reduced_motion(cx) {
+            self.close_editors(cx);
+        }
         self.load_covers(cx);
         cx.notify();
     }
@@ -261,7 +264,6 @@ impl LabHome {
             .unwrap_or_default()
     }
 
-    /// Tools matching the search and both filters, favorites first.
     fn visible(&self, cx: &App) -> Vec<Tool> {
         let query = self.search.read(cx).value().trim().to_lowercase();
         let category = self.category.read(cx).selected_value().copied().flatten();

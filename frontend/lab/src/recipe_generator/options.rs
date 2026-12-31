@@ -28,7 +28,7 @@ impl RecipeGenerator {
             body = body.child(rows);
         }
         if supports_show_notification(version, recipe.recipe_type, recipe.crafting.shapeless) {
-            body = body.child(labeled_switch(
+            body = body.child(Self::labeled_switch(
                 "recipe-show-notification",
                 "recipe-generator.show-notification",
                 recipe.show_notification,
@@ -178,21 +178,21 @@ impl RecipeGenerator {
         let switches = h_flex()
             .gap_4()
             .flex_wrap()
-            .child(labeled_switch(
+            .child(Self::labeled_switch(
                 "recipe-shapeless",
                 "recipe-generator.shapeless",
                 recipe.crafting.shapeless,
                 cx,
                 |this, enabled, cx| this.set_shapeless(enabled, cx),
             ))
-            .child(labeled_switch(
+            .child(Self::labeled_switch(
                 "recipe-two-by-two",
                 "recipe-generator.two-by-two",
                 recipe.crafting.two_by_two,
                 cx,
                 |this, enabled, cx| this.set_two_by_two(enabled, cx),
             ))
-            .child(labeled_switch(
+            .child(Self::labeled_switch(
                 "recipe-keep-whitespace",
                 "recipe-generator.keep-whitespace",
                 recipe.crafting.keep_whitespace,
@@ -331,23 +331,25 @@ fn clear_two_by_two_slots(recipe: &mut RecipeState) {
     }
 }
 
-fn labeled_switch(
-    id: &'static str,
-    key: &'static str,
-    on: bool,
-    cx: &Context<'_, RecipeGenerator>,
-    set: fn(&mut RecipeGenerator, bool, &mut Context<'_, RecipeGenerator>),
-) -> Div {
-    h_flex()
-        .gap_2()
-        .items_center()
-        .text_sm()
-        .child(Label::new(tr(cx, key)).text_xs())
-        .child(
-            QuietSwitch::new(id, tr(cx, key), on)
-                .hide_label()
-                .on_change(cx.listener(move |this, enabled, _, cx| set(this, *enabled, cx))),
-        )
+impl RecipeGenerator {
+    fn labeled_switch(
+        id: &'static str,
+        key: &'static str,
+        on: bool,
+        cx: &Context<'_, Self>,
+        set: fn(&mut Self, bool, &mut Context<'_, Self>),
+    ) -> Div {
+        h_flex()
+            .gap_2()
+            .items_center()
+            .text_sm()
+            .child(Label::new(tr(cx, key)).text_xs())
+            .child(
+                QuietSwitch::new(id, tr(cx, key), on)
+                    .hide_label()
+                    .on_change(cx.listener(move |this, enabled, _, cx| set(this, *enabled, cx))),
+            )
+    }
 }
 
 fn field(label: &'static str, control: impl IntoElement, cx: &App) -> Div {

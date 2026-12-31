@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A read-only projection of observed origins into a fixed set of display names.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -27,7 +25,6 @@ pub struct SourceStatus {
     pub bytes_per_second: Option<u64>,
 }
 
-/// The newest observation per service, in stable display order.
 pub fn source_status() -> Vec<SourceStatus> {
     project(recent_sources())
 }

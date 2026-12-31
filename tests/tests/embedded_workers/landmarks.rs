@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compare map, inspector and loot replies for fixed surface structures.
-
 use super::run;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -81,8 +79,6 @@ fn geometry(layout: &Layout) {
 }
 
 fn monument(layout: &Layout) {
-    // Solid blocks by height in the Java 26.4 building at seed 12345,
-    // chunk (38, -115), excluding the supports below Y 39.
     let mut layers = [0_u16; 23];
     for block in &layout.blocks {
         layers[(block.at[1] - 39) as usize] += 1;

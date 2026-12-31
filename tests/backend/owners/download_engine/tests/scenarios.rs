@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Run explicitly with cargo bench --locked -p axlauncher_download_engine --bench download_scenarios -- s1.
 use axlauncher_download_engine::{DownloadEngine, DownloadJob, DownloadWorkers};
 use axlauncher_download_spi::DownloadPurpose;
 use axlauncher_network::{ReqwestNetwork, download_metrics};

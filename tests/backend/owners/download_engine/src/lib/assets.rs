@@ -56,7 +56,6 @@ impl Network for AssetNetwork {
     }
 }
 
-// Let the engine observe successful headers while the bodies occupy slots.
 struct Held<'a, Body>(&'a Semaphore, Body);
 
 impl<Body: DownloadBody> DownloadBody for Held<'_, Body> {
@@ -225,7 +224,6 @@ fn cancelling_an_asset_releases_its_request_without_replacing_the_file() {
 
 const ABC_SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 
-/// Holds the first `stalls` responses for `delay` and answers the rest at once.
 struct StallingNetwork {
     stalls: usize,
     delay: std::time::Duration,

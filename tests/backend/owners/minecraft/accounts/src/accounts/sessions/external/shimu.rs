@@ -82,7 +82,6 @@ async fn verify(service: &Service<'_>, auto: bool) -> AttemptId {
             assert!(auth.submit(&link));
         }
     };
-    // Start listening before submission so a manual link cancels a pending receive.
     let (result, ()) =
         tokio::join!(biased; tokio::time::timeout(Duration::from_secs(4), wait), submit);
     let (result, changed) = result.unwrap().unwrap();

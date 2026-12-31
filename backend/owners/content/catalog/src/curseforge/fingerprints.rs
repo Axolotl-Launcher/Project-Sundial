@@ -5,15 +5,11 @@ use serde::Deserialize;
 
 use super::{Catalog, CatalogError, File, MINECRAFT_GAME_ID, endpoint};
 
-// Each match can carry several records, including candidate files we do not use.
 const BATCH_LIMIT: usize = 50;
 
-/// Exact file matches keyed by the requested CurseForge fingerprint.
-/// A fingerprint can identify several files, so callers can verify their digests.
 pub type FingerprintMatches = BTreeMap<u32, Vec<File>>;
 
 impl<N: AuthNetwork> Catalog<N> {
-    /// Queries precomputed CurseForge fingerprints and omits those without an exact match.
     pub async fn match_fingerprints(
         &self,
         fingerprints: &[u32],
@@ -53,7 +49,6 @@ fn merge_matches(
         return Err(CatalogError::FingerprintIndexUnavailable);
     }
     for ExactMatch { id, file } in result.exact_matches {
-        // CurseForge can return candidates from outside the requested game or batch.
         if file.game_id != MINECRAFT_GAME_ID {
             continue;
         }

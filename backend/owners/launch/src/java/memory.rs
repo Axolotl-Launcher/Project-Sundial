@@ -1,13 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Heap sizing and the defaults supplied to Java at launch.
-//!
-//! The workload targets and diminishing shares are based on PCL-CE's
-//! [`GetRam`](https://github.com/PCL-Community/PCL-CE/blob/d530811c8e464d631e8d159e76c8f78d238812a9/Plain%20Craft%20Launcher%202/Pages/PageSetup/PageSetupLaunch.xaml.cs#L503)
-//! (Apache-2.0). Axolotl implements the sizing in Rust and applies its own
-//! host memory budget and initial heap policy.
-
 use std::path::Path;
 
 use axlauncher_domain::memory::MaximumHeap;
@@ -32,17 +25,12 @@ const OPTIFINE_TARGETS_GIB: [f64; 3] = [1.5, 3.0, 5.0];
 const MODDED_TARGETS_GIB: [f64; 3] = [1.5, 2.7, 4.5];
 const MODS_PER_EXTRA_GIB: [f64; 4] = [150.0, 90.0, 50.0, 25.0];
 
-/// The selected heap policy and the current workload when sizing automatically.
 #[derive(Debug, Clone, Copy)]
 pub enum HeapPolicy {
-    /// `Some(count)` identifies a mod-capable instance, even without installed mods.
-    Automatic {
-        enabled_mods: Option<usize>,
-    },
+    Automatic { enabled_mods: Option<usize> },
     Manual(MaximumHeap),
 }
 
-/// Heap sizes that may be supplied when the version does not specify them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeapDefaults {
     initial_mib: Option<u32>,
@@ -81,7 +69,6 @@ fn automatic_heap(
     let [minimum, first, second, third] = demand(enabled_mods, optifine);
     let bytes_per_gib = BYTES_PER_MIB * u64::from(MIB_PER_GIB);
     let available = round_tenths(available_bytes as f64 / bytes_per_gib as f64);
-    // Leave room for the OS and for heap growth while the game is starting.
     let initial_budget = (available * INITIAL_AVAILABLE_SHARE).max(BASE_HEAP_GIB);
     let goal = staged_maximum(available, [first, second - first, third - second, third]);
     let estimated_mib = gib_to_mib(round_tenths(goal.max(minimum)));
@@ -113,7 +100,6 @@ fn staged_maximum(mut remaining: f64, stages: [f64; 4]) -> f64 {
 }
 
 fn host_budget(available_bytes: u64, total_bytes: u64) -> u32 {
-    // Preserve a basic heap under transient pressure, within the physical limit.
     let available_mib = (available_bytes / BYTES_PER_MIB).max(u64::from(gib_to_mib(BASE_HEAP_GIB)));
     let physical_budget_mib = (total_bytes - total_bytes / HOST_RESERVE_DIVISOR) / BYTES_PER_MIB;
     let budget = if total_bytes == 0 {

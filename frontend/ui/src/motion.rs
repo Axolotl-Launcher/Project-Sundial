@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Short transitions for content and floating surfaces. GPUI renders every
-//! animation in its settled state when the platform asks for reduced motion.
-
 pub use crate::motion_tokens::{
     DECELERATE_MID, DECELERATE_MIN, EASE_MOVE, EASY_EASE, HORIZONTAL_SLIDE, HOVER_DURATION,
     PAGE_SLIDE, SLIDE_IN, SLIDE_OUT,
@@ -19,13 +16,9 @@ use crate::{
     fill, px,
 };
 
-/// How long a floating surface takes to arrive.
 pub const ENTER_DURATION: Duration = Duration::from_millis(240);
-/// How long a floating surface takes to leave; shorter so dismissal feels immediate.
 pub const EXIT_DURATION: Duration = Duration::from_millis(160);
-/// How long swapped content takes to settle, such as a new preview or layout.
 pub const SWAP_DURATION: Duration = Duration::from_millis(180);
-/// How long a plain fade takes, such as a foreground crossfade.
 pub const FADE_DURATION: Duration = Duration::from_millis(100);
 
 fn ease_out(delta: f32) -> f32 {
@@ -45,7 +38,6 @@ const SECTION_TRAVEL: Pixels = px(80.);
 const PANE_TRAVEL: Pixels = px(16.);
 const PREVIEW_TRAVEL: Pixels = px(56.);
 
-/// Direction of an incoming page relative to the reading order.
 #[derive(Clone, Copy, Default)]
 pub enum PageSlide {
     #[default]
@@ -56,7 +48,6 @@ pub enum PageSlide {
 }
 
 impl PageSlide {
-    /// The key follows the displayed destination across redraws.
     pub fn enter<E: Styled>(
         self,
         element: E,
@@ -107,7 +98,6 @@ impl PageSlide {
     }
 }
 
-/// Move the old page opposite to the incoming one. The caller owns the swap.
 pub fn exit_page(
     element: Div,
     id: impl Into<ElementId>,
@@ -141,7 +131,6 @@ pub fn exit_page(
     (exiting, leaving && progress >= 1.)
 }
 
-/// Crossfade only when a mounted skeleton is replaced by its content.
 pub fn loading_swap(
     id: impl Into<ElementId>,
     content: Option<AnyElement>,
@@ -179,7 +168,6 @@ pub fn loading_swap(
         .into_any_element()
 }
 
-/// Slide changed sections in their navigation order, skipping the initial mount.
 pub fn slide_section(element: Div, id: &'static str, index: usize) -> impl IntoElement {
     SlidingSection {
         element,
@@ -189,7 +177,6 @@ pub fn slide_section(element: Div, id: &'static str, index: usize) -> impl IntoE
     }
 }
 
-/// Slide a full-size child page in from the end, or its parent from the start.
 pub fn drill_in(element: Div, id: &'static str, detail: bool) -> impl IntoElement {
     SlidingSection {
         element,
@@ -199,7 +186,6 @@ pub fn drill_in(element: Div, id: &'static str, detail: bool) -> impl IntoElemen
     }
 }
 
-/// Keep controls within the narrow margins of a dialog or inspector.
 pub fn slide_pane(element: Div, id: &'static str, index: usize) -> impl IntoElement {
     SlidingSection {
         element,
@@ -247,7 +233,6 @@ pub(crate) fn ordered_slide(
     slide
 }
 
-/// The next preview rises from below and the previous one settles from above.
 pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut App) -> Div {
     let id = "drawer-preview";
     let distance = match ordered_slide(id, index, window, cx) {
@@ -272,7 +257,6 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
 
 pub(crate) type SelectionBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-/// Follow a measured selection in local coordinates, even while the page moves.
 pub(crate) fn selection_indicator(
     selected: SelectionBounds,
     radius: Pixels,
@@ -306,7 +290,6 @@ pub(crate) fn selection_indicator(
     .inset_0()
 }
 
-/// Samples a reversible surface transition. Drop the surface when its exit finishes.
 pub fn surface_progress(
     id: &'static str,
     open: bool,
@@ -321,7 +304,6 @@ pub fn surface_progress(
     (open || sample.progress > 0.).then_some(sample.progress)
 }
 
-/// Raises a bottom-anchored surface from below its resting `inset`.
 pub fn rise_in<E>(
     element: E,
     id: impl Into<ElementId>,
@@ -338,7 +320,6 @@ where
     })
 }
 
-/// Raises a panel above a bottom trigger without resizing its siblings.
 pub fn unfold_above<E>(element: E, id: impl Into<ElementId>, travel: Pixels) -> AnimationElement<E>
 where
     E: Styled + IntoElement + 'static,

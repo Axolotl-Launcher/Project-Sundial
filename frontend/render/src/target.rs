@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reuse attachments and a single aligned staging buffer until the viewport changes.
 use super::{COLOR, DEPTH};
 use std::{sync::mpsc, time::Duration};
 use wgpu::*;
 
-/// Timeout for reading from a render target.
 const READ_TIMEOUT: std::time::Duration = Duration::from_secs(3);
-/// Timeout for receiving from a render target.
 const RECV_TIMEOUT: std::time::Duration = Duration::from_secs(1);
 
 pub(super) struct Target {

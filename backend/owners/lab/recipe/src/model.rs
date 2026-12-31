@@ -73,17 +73,25 @@ pub enum SlotValue {
         id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<u32>,
+        #[serde(flatten)]
+        extra: BTreeMap<String, serde_json::Value>,
     },
     CustomItem {
         uid: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<u32>,
+        #[serde(flatten)]
+        extra: BTreeMap<String, serde_json::Value>,
     },
     VanillaTag {
         id: String,
+        #[serde(flatten)]
+        extra: BTreeMap<String, serde_json::Value>,
     },
     CustomTag {
         uid: String,
+        #[serde(flatten)]
+        extra: BTreeMap<String, serde_json::Value>,
     },
 }
 
@@ -112,7 +120,7 @@ impl SlotValue {
     // no-trace: pure recipe model accessor.
     pub fn custom_uid(&self) -> Option<&str> {
         match self {
-            Self::CustomItem { uid, .. } | Self::CustomTag { uid } => Some(uid),
+            Self::CustomItem { uid, .. } | Self::CustomTag { uid, .. } => Some(uid),
             Self::Item { .. } | Self::VanillaTag { .. } => None,
         }
     }
@@ -128,6 +136,8 @@ pub struct CustomItem {
     pub texture: String,
     #[serde(default)]
     pub created_at: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +152,8 @@ pub struct TagValue {
     #[serde(rename = "type")]
     pub kind: TagEntryKind,
     pub id: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +162,8 @@ pub struct CustomTag {
     pub id: String,
     #[serde(default)]
     pub values: Vec<TagValue>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +181,8 @@ pub struct BrewingState {
     pub reagent_predicate: String,
     #[serde(default = "empty_object")]
     pub output_components: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for BrewingState {
@@ -178,6 +194,7 @@ impl Default for BrewingState {
             input_predicate: empty_object(),
             reagent_predicate: empty_object(),
             output_components: empty_object(),
+            extra: BTreeMap::new(),
         }
     }
 }
@@ -195,6 +212,8 @@ pub struct CraftingOptions {
     pub keep_whitespace: bool,
     #[serde(default)]
     pub two_by_two: bool,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -204,6 +223,8 @@ pub struct CookingOptions {
     pub time: Option<u32>,
     #[serde(default)]
     pub experience: f64,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +232,8 @@ pub struct CookingOptions {
 pub struct SmithingOptions {
     #[serde(default)]
     pub trim_pattern: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +269,8 @@ pub struct RecipeState {
     pub cooking: CookingOptions,
     #[serde(default)]
     pub smithing: SmithingOptions,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 fn default_true() -> bool {
@@ -268,6 +293,7 @@ impl RecipeState {
             brewing: Some(BrewingState::default()),
             cooking: CookingOptions::default(),
             smithing: SmithingOptions::default(),
+            extra: BTreeMap::new(),
         }
     }
 }
@@ -285,6 +311,8 @@ pub struct RecipeProject {
     pub custom_items: Vec<CustomItem>,
     #[serde(default)]
     pub custom_tags: Vec<CustomTag>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for RecipeProject {
@@ -299,6 +327,7 @@ impl Default for RecipeProject {
             recipes: vec![recipe],
             custom_items: Vec::new(),
             custom_tags: Vec::new(),
+            extra: BTreeMap::new(),
         }
     }
 }

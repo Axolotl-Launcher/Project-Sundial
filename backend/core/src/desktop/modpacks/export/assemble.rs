@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The pack one export writes from its selected files and their identities.
-
 use axlauncher_modpack::export::{CurseForgeIds, ExportFile, ExportPack, ModrinthFile};
 use axlauncher_spi::LoaderKind;
 use axlauncher_storage::DataDir;
@@ -13,7 +11,6 @@ use super::{ModpackExportError, ModpackExportFormat, ModpackExportRequest};
 use crate::desktop::content::ContentInstance;
 use crate::desktop::instance_model::LoaderDescriptor;
 
-/// Each selected file's cached identity, read from the content index.
 pub(super) fn identities(
     data: &DataDir,
     content: &ContentInstance,

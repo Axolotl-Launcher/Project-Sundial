@@ -59,8 +59,8 @@ fn item_slug(value: Option<&SlotValue>, context: &SlotContext) -> Option<String>
         SlotValue::CustomItem { uid, .. } => {
             context.custom_item(uid).map(|item| item.id.as_str())?
         }
-        SlotValue::CustomTag { uid } => context.custom_tag(uid).map(|tag| tag.id.as_str())?,
-        SlotValue::Item { id, .. } | SlotValue::VanillaTag { id } => id.as_str(),
+        SlotValue::CustomTag { uid, .. } => context.custom_tag(uid).map(|tag| tag.id.as_str())?,
+        SlotValue::Item { id, .. } | SlotValue::VanillaTag { id, .. } => id.as_str(),
     };
     let reference = ItemRef::parse(id);
     let raw = reference.raw_id();

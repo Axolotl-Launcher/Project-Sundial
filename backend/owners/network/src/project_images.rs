@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded retrieval of project descriptions' images and installed pack artwork.
-
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
@@ -23,9 +21,7 @@ use crate::{
 use transfer::TransferError;
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
-// Applies to establishing a connection. The desktop gateway sets the full request deadline.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-// Reuse a few connections to each CDN without retaining the full request concurrency when idle.
 const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 4;
 static CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
 static PACK_DOH: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
@@ -36,7 +32,6 @@ pub enum ImageKind {
     Pack(DnsResolution),
 }
 
-/// A failure while retrieving an image for a project description.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectImageError {
     InvalidUrl,
@@ -53,7 +48,6 @@ pub enum ProjectImageError {
 }
 
 impl ProjectImageError {
-    /// Transient failures permit retry after this delay. Permanent failures yield `None`.
     pub fn retry_delay(&self) -> Option<Duration> {
         match self {
             Self::Timeout(_) | Self::TemporaryTransport(_) => Some(Duration::ZERO),
@@ -142,7 +136,6 @@ struct PackResolver(DohResolver);
 
 impl Resolve for PackResolver {
     fn resolve(&self, name: Name) -> Resolving {
-        // Filter before any connection, including when DoH falls back to system DNS.
         let lookup = self.0.resolve(name);
         Box::pin(async move { Ok(pack_addresses(lookup.await?)?) })
     }
@@ -157,7 +150,6 @@ fn pack_addresses(addresses: impl Iterator<Item = SocketAddr>) -> std::io::Resul
 }
 
 impl ImageKind {
-    /// Apply the same destination policy initially and at every redirect.
     pub async fn download(self, url: &str) -> Result<Vec<u8>, ProjectImageError> {
         let (cache, allow): (_, fn(&Url) -> bool) = match self {
             Self::Description => (&CLIENT, allows_image),
@@ -198,7 +190,6 @@ async fn download(client: &Client, url: &str) -> Result<Vec<u8>, ProjectImageErr
 fn image_client(kind: ImageKind, allow: fn(&Url) -> bool) -> Result<Client, ProjectImageError> {
     let builder = match kind {
         ImageKind::Description => Client::builder(),
-        // A proxy could resolve the hostname again after filtering the actual connection targets.
         ImageKind::Pack(dns) => {
             let resolver = DohResolver::new(DohConfig::for_resolution(dns))
                 .map_err(|error| ProjectImageError::Internal(error.to_string()))?;

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Required dependencies of a catalog release, resolved for one game version and loader.
-
 use std::collections::HashMap;
 
 use axlauncher_content_index::{Channel, Target};
@@ -22,7 +20,6 @@ pub(super) mod relations;
 
 const RELEASE_LOOKUP_CONCURRENCY: usize = 8;
 
-/// A bundle always starts with the root file and includes every required file.
 pub fn bundle_files(
     root: &VersionSummary,
     dependencies: &[ResolvedDependency],
@@ -34,12 +31,10 @@ pub fn bundle_files(
     Some(files)
 }
 
-/// One required dependency with the release that fits the chosen game version and loader.
 #[non_exhaustive]
 #[derive(Clone)]
 pub struct ResolvedDependency {
     pub dependency: RequiredDependency,
-    /// The project title, or its ID when the catalog no longer lists the project.
     pub name: String,
     pub icon_url: Option<String>,
     pub release: DependencyRelease,
@@ -53,7 +48,6 @@ impl ResolvedDependency {
         }
     }
 
-    /// A missing version-only pin has its own identity even without project metadata.
     pub fn key(&self) -> String {
         match &self.dependency.project_id {
             Some(project) => format!("project:{project}"),
@@ -65,24 +59,18 @@ impl ResolvedDependency {
     }
 }
 
-/// Whether a dependency can be downloaded for the chosen game version and loader.
 #[derive(Clone)]
 pub enum DependencyRelease {
-    /// The exact compatible pin or the newest compatible release for an unpinned requirement.
     Compatible(Box<VersionSummary>),
-    /// The catalog publishes no release for the chosen game version and loader.
     Unavailable,
-    /// The catalog could not list this dependency's releases.
     Failed(String),
 }
 
-/// What the dependency lookup needs from a selected release and the dialog's choices.
 #[derive(Clone)]
 pub struct DependencyRequest {
     pub provider: Provider,
     pub root: Box<VersionSummary>,
     pub game_version: String,
-    /// The loader tag shown on the release, such as `fabric`; `None` skips loader matching.
     pub loader: Option<String>,
 }
 
@@ -102,7 +90,6 @@ pub(super) async fn resolve(request: DependencyRequest) -> Result<Lookup, String
     Ok(Lookup::Dependencies(resolved))
 }
 
-/// Loaders that also run the chosen loader's mods count as compatible, such as Fabric under Quilt.
 pub fn search_target(game_version: &str, loader: Option<&str>) -> SearchTarget {
     let game = GameTarget {
         minecraft: game_version.to_owned(),
@@ -118,7 +105,6 @@ pub fn search_target(game_version: &str, loader: Option<&str>) -> SearchTarget {
     SearchTarget::from_instance(target)
 }
 
-/// The newest release for the target, preferring a stable release over any prerelease.
 pub(super) fn newest_compatible(
     candidates: Vec<VersionSummary>,
     target: &SearchTarget,
@@ -191,13 +177,11 @@ async fn preview_with(
     Ok(newest_compatible(releases, target, provider))
 }
 
-/// Catalog data fetched in bulk before each dependency's own release listing.
 pub(super) struct Prefetched {
     pub projects: HashMap<String, ProjectSummary>,
     pub pinned: HashMap<String, VersionSummary>,
 }
 
-/// Pairs each dependency with its project and release, listing releases only where no pin applies.
 pub(super) async fn assemble(
     dependencies: Vec<RequiredDependency>,
     prefetched: Prefetched,

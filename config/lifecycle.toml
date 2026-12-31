@@ -415,8 +415,8 @@ reason = "Pure adapter capability queries share no runtime state and own no desk
 
 [[excluded]]
 name = "recipe-generator"
-modules = ["recipe_generator.rs"]
-owner = "backend/core/src/desktop/recipe_generator.rs"
+modules = ["lab/recipe_generator.rs"]
+owner = "backend/core/src/lab/recipe_generator.rs"
 reason = "Blocking recipe project persistence facade over State; it holds no runtime state, events or lifecycle hooks."
 
 [[excluded]]

@@ -10,6 +10,18 @@ Vanilla Minecraft data reused across Lab tools, ported from AXL1's
 - `assets/manifest.json` — SHA-256 digest of the archive and of every file it contains; storage verifies extracted caches against it.
 - `src/` — version primitives (`types.rs`, `versions.rs`), archive extraction (`bundle.rs`), cached document loading (`resources.rs`), name resolution (`item_names.rs`) and atlas cropping (`atlas.rs`).
 
+New recipe projects target Java 26.4 (data version 5136, data pack format
+129.0). The version picker retains Java 1.12 through 26.3. The 26.3 pack
+format stays at 121.0. Version-specific game rules belong to the recipe
+capability checks. Changing the default does not update a saved project.
+
+For Java 26.4, intersect the item manifest with the Java item registry and
+omit air. Expand nested item tags recursively and reject cycles or unknown
+references. Take only Java entries from the potion manifest. Include the
+freezing and extended freezing variants starting at 26.4. Keep the atlas
+rectangles of earlier releases and reuse unchanged textures. See
+[sources.json](sources.json) for the pinned inputs and the npm integrity value.
+
 Rebuild the archive and manifest from an unpacked asset tree:
 
 ```sh

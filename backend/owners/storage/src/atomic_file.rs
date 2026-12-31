@@ -7,33 +7,34 @@ use std::path::Path;
 
 pub(crate) mod partial;
 
-/// A private file written alongside its destination and removed on drop.
 pub struct AtomicFile(tempfile::NamedTempFile);
 
 impl AtomicFile {
-    /// The staging file shares the destination's filesystem for atomic promotion.
-    pub fn new(destination: &Path) -> io::Result<Self> {
-        let parent = destination
+    // no-trace: Resolves the staging directory without accessing the filesystem.
+    pub fn destination_directory(destination: &Path) -> &Path {
+        destination
             .parent()
-            .filter(|path| !path.as_os_str().is_empty());
-        let parent = parent.unwrap_or_else(|| Path::new("."));
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    }
+
+    // no-trace: The enclosing write operation reports staging failures and owns the span.
+    pub fn new(destination: &Path) -> io::Result<Self> {
+        let parent = Self::destination_directory(destination);
         fs::create_dir_all(parent)?;
         tempfile::NamedTempFile::new_in(parent).map(Self)
     }
 
-    /// The staged file, supporting both sequential and random-access writes.
     pub fn file(&mut self) -> &mut File {
         self.0.as_file_mut()
     }
 
-    /// The staged file positioned at its first byte for verification.
     pub fn rewind(&mut self) -> io::Result<&mut File> {
         let file = self.file();
         file.rewind()?;
         Ok(file)
     }
 
-    /// Atomically replaces the destination with the completed file.
     pub fn commit(self, destination: &Path) -> io::Result<()> {
         let started = std::time::Instant::now();
         let result = self
@@ -56,7 +57,6 @@ impl AtomicFile {
         result
     }
 
-    /// Persists the file and its directory entry before the caller removes old data.
     pub fn commit_durable(self, destination: &Path) -> io::Result<()> {
         self.0.as_file().sync_all()?;
         #[cfg(windows)]
@@ -68,7 +68,6 @@ impl AtomicFile {
         }
     }
 
-    /// Promotes the completed file only while nothing exists at the destination.
     pub fn commit_new(self, destination: &Path) -> io::Result<()> {
         self.0
             .persist_noclobber(destination)

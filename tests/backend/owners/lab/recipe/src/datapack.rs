@@ -140,14 +140,17 @@ fn uses_recipes_directory_before_1_21_and_rejects_1_12() {
 #[test]
 fn custom_tags_convert_to_tag_files_with_nested_tag_prefixes() {
     let tags = create_tag_files(&[CustomTag {
+        extra: std::collections::BTreeMap::new(),
         uid: "uid".to_string(),
         id: "mypack:ores".to_string(),
         values: vec![
             TagValue {
+                extra: std::collections::BTreeMap::new(),
                 kind: TagEntryKind::Item,
                 id: "minecraft:iron_ore".to_string(),
             },
             TagValue {
+                extra: std::collections::BTreeMap::new(),
                 kind: TagEntryKind::Tag,
                 id: "minecraft:gold_ores".to_string(),
             },
@@ -164,4 +167,137 @@ fn custom_tags_convert_to_tag_files_with_nested_tag_prefixes() {
             ],
         }]
     );
+}
+
+#[test]
+fn datapack_paths_allow_nested_resources_but_reject_unsafe_components() {
+    let tag = DatapackTag {
+        namespace: "example".into(),
+        id: "ores/copper".into(),
+        values: Vec::new(),
+    };
+    let pack = |tag| create_datapack_files(version("1.21"), &[], &[tag], PACK_DESCRIPTION);
+    let files = pack(tag.clone()).unwrap();
+    assert!(
+        files
+            .iter()
+            .any(|file| file.path == "data/example/tags/item/ores/copper.json")
+    );
+    assert!(create_datapack_zip(&files).is_ok());
+    assert_eq!(
+        pack(DatapackTag {
+            namespace: "bad/name".into(),
+            ..tag.clone()
+        }),
+        Err(DatapackError::InvalidPath)
+    );
+    for path in [
+        "..",
+        "../outside",
+        "ores/./coal",
+        "a//b",
+        "/absolute",
+        r"a\b",
+        "C:/root",
+        "",
+    ] {
+        assert_eq!(
+            pack(DatapackTag {
+                id: path.into(),
+                ..tag.clone()
+            }),
+            Err(DatapackError::InvalidPath)
+        );
+        let file = PackFile {
+            path: path.into(),
+            content: PackContent::Bytes(Vec::new()),
+        };
+        assert_eq!(
+            create_datapack_zip(&[file]),
+            Err(DatapackError::InvalidPath)
+        );
+    }
+}
+
+#[test]
+fn datapack_names_respect_device_byte_and_duplicate_limits_after_json_suffix() {
+    let tag = |id: &str| DatapackTag {
+        namespace: "example".into(),
+        id: id.into(),
+        values: Vec::new(),
+    };
+    let pack =
+        |tags: &[DatapackTag]| create_datapack_files(version("1.21"), &[], tags, PACK_DESCRIPTION);
+    let valid = [tag(&"a".repeat(250))];
+    let files = pack(&valid).unwrap();
+    assert!(create_datapack_zip(&files).is_ok());
+    assert_eq!(
+        pack(&[tag(&"a".repeat(251))]),
+        Err(DatapackError::InvalidPath)
+    );
+    let nested = "more/".repeat(820) + "leaf";
+    for value in [
+        "nul",
+        "com1/name",
+        "aux.ext",
+        "bad./name",
+        "ore/lpt9",
+        &nested,
+    ] {
+        assert_eq!(
+            pack(&[tag(value)]),
+            Err(DatapackError::InvalidPath),
+            "{value}"
+        );
+    }
+    assert_eq!(
+        pack(&[tag("ores"), tag("ores")]),
+        Err(DatapackError::InvalidPath)
+    );
+    let file = |path: &str| PackFile {
+        path: path.to_owned(),
+        content: PackContent::Bytes(Vec::new()),
+    };
+    for path in [
+        "con.json",
+        "data/trailing.",
+        "data/file ",
+        "data/AUX",
+        "data/dir/com8.dat",
+    ] {
+        assert_eq!(
+            create_datapack_zip(&[file(path)]),
+            Err(DatapackError::InvalidPath)
+        );
+    }
+    assert_eq!(
+        create_datapack_zip(&[file("pack.png"), file("pack.png")]),
+        Err(DatapackError::InvalidPath)
+    );
+}
+
+#[test]
+fn java_26_4_archives_target_pack_format_129_while_26_3_remains_on_121() {
+    let recipe = DatapackRecipe {
+        name: "packed_ice".to_string(),
+        json: json!({"type":"minecraft:crafting_shapeless","ingredients":["minecraft:packed_ice"],"result":{"id":"minecraft:ice"}}),
+    };
+    for (target, major) in [("26.4", 129), ("26.3", 121)] {
+        let files = create_datapack_files(
+            version(target),
+            std::slice::from_ref(&recipe),
+            &[],
+            PACK_DESCRIPTION,
+        )
+        .unwrap();
+        let archive = read_zip(&create_datapack_zip(&files).unwrap());
+        let meta: Value = serde_json::from_slice(&archive[0].1).unwrap();
+        assert_eq!(meta["pack"]["min_format"], json!([major, 0]));
+        assert_eq!(meta["pack"]["max_format"], json!([major, 0]));
+        assert_eq!(archive[2].0, "data/crafting/recipe/packed_ice.json");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&archive[2].1).unwrap(),
+            recipe.json
+        );
+    }
 }

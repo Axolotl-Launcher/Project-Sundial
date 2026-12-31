@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search, project and version replies for Discover.
-
 use axlauncher_core::desktop::content_catalog::{
     Lookup, Page, PageCursor, ProjectDetails, Query, VersionSummary,
 };

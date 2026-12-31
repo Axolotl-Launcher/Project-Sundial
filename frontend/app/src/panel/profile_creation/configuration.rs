@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Instance preview, installation destination and loader selection.
-
 use super::{
     BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested, choices::loader_options,
     nonempty, versions::meadow, view::field,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reads the seed and game version from a user-selected Java world folder.
-
 use super::{
     VERSIONS,
     data_packs::{self, DataPacks, PackResult, SavedGenerator, invalid_input},
@@ -21,12 +19,10 @@ use std::{
 
 const MAX_METADATA_BYTES: u64 = 16 * 1024 * 1024;
 
-/// What a world folder tells the seed map.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ImportedWorld {
     pub name: String,
     pub seed: i64,
-    /// A version label from [`super::versions`], when the world's version is known.
     pub version: Option<&'static str>,
     pub large_biomes: bool,
     enabled: Vec<String>,
@@ -79,10 +75,8 @@ struct LevelData {
     packs: Option<PackConfig>,
     #[serde(rename = "Version")]
     version: Option<VersionTag>,
-    /// Java 1.16 and later.
     #[serde(rename = "WorldGenSettings")]
     settings: Option<Seeded>,
-    /// Java 1.15 and earlier.
     #[serde(rename = "RandomSeed")]
     random_seed: Option<i64>,
     #[serde(rename = "generatorName")]
@@ -169,7 +163,6 @@ fn legacy_settings(data: &LevelData) -> (Option<i64>, bool) {
     (data.random_seed, large)
 }
 
-/// Recent snapshots move world generation settings into their own file.
 fn split_settings(world: &Path) -> io::Result<Option<Seeded>> {
     match read_nbt::<SplitSettings>(&ManagedFile::WorldGenSettings.path(world)) {
         Ok(settings) => Ok(Some(settings.data)),
@@ -195,7 +188,6 @@ fn version_of(data: &LevelData) -> Option<&'static str> {
     named.or_else(by_data_version)
 }
 
-/// Blocking read of `level.dat`; call from a background task.
 pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
     let query = Query::start("seed_map.read_world");
     query.record_outcome(read_world_metadata(folder), |_| QueryError::InvalidInput)

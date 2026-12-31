@@ -14,7 +14,6 @@ use crate::log_fs::{FileIdentity, LogRoot, ModuleDir, is_link};
 use crate::log_modules::KNOWN_LOG_MODULES;
 use crate::log_name::parse_log_file_name;
 
-/// Outcome of one bounded retention sweep.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SweepReport {
     pub scanned: usize,
@@ -54,7 +53,6 @@ impl LogMetrics {
     }
 }
 
-/// The rotating position of a long-lived cleaner across bounded sweeps.
 #[derive(Default)]
 pub(crate) struct SweepCursor {
     modules: BTreeMap<&'static str, ModuleScan>,
@@ -72,7 +70,6 @@ struct SweepState<'a> {
     report: SweepReport,
 }
 
-/// Sweeps every allowlisted one-level module directory under `root`.
 pub fn sweep_root(
     root: &Path,
     policy: &RetentionPolicy,
@@ -82,7 +79,6 @@ pub fn sweep_root(
     sweep_root_with_cursor(root, policy, now, active, &mut SweepCursor::default())
 }
 
-/// Sweeps with a cursor that resumes beyond the previous bounded window.
 pub(crate) fn sweep_root_with_cursor(
     root: &Path,
     policy: &RetentionPolicy,
@@ -233,7 +229,6 @@ impl EntryStamp {
     }
 }
 
-/// Revalidates identity and age metadata immediately before the name-based unlink.
 fn remove_if_unchanged(directory: &Dir, name: &OsStr, stamp: EntryStamp) -> io::Result<bool> {
     let current = directory.symlink_metadata(name)?;
     if is_link(&current) || !current.is_file() || EntryStamp::from_metadata(&current)? != stamp {

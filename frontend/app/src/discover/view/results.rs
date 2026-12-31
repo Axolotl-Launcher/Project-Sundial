@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search rows and the actions shared with result cards.
-
 use std::rc::Rc;
 
 use axlauncher_content_render::ContentImages;
@@ -35,7 +33,6 @@ const STATS_MIN_WIDTH: Pixels = px(200.);
 const CATEGORY_WIDTH: Pixels = px(140.);
 const ROW_ACTION_WIDTH: Pixels = px(96.);
 
-/// How a result is drawn, which decides the action's emphasis.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Surface {
     Row,

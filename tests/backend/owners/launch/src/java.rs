@@ -31,7 +31,6 @@ impl Drop for TempDir {
     }
 }
 
-/// A fake Java executable named for `mode` under `directory`.
 pub(super) fn java_in(directory: &Path, mode: JavaMode) -> PathBuf {
     fs::create_dir_all(directory).expect("directory");
     let path = directory.join(executable_name(mode));
@@ -106,19 +105,15 @@ fn the_windowed_mode_falls_back_to_the_console_executable() {
     let console = install_fixture(&home, "21.0.1");
     let java = SystemJava::with_environment(Some(home), None);
 
-    // On platforms whose two names are the same file this is trivially the
-    // console path; on Windows it exercises the fallback.
     assert_eq!(java.executable(JavaMode::Windowed), Some(console));
 }
 
-/// A JDK home whose `release` file reports `version`.
 fn jdk_home(root: &Path, version: &str) -> PathBuf {
     let home = root.join(format!("jdk-{version}"));
     install_fixture(&home, version);
     home
 }
 
-/// Installs the executable and its version metadata under an isolated JDK home.
 pub(super) fn install_fixture(home: &Path, version: &str) -> PathBuf {
     fs::create_dir_all(home.join("bin")).expect("bin");
     fs::write(
@@ -310,8 +305,6 @@ fn the_default_executable_ignores_a_chosen_runtime() {
     let chosen_executable = chosen.join("bin").join(executable_name(JavaMode::Console));
     let environment_executable = home.join("bin").join(executable_name(JavaMode::Console));
 
-    // A choice is keyed by major, and this call has no major to match it
-    // against. Applying it here would start every document on that runtime.
     let java =
         SystemJava::with_environment(Some(home), None).with_chosen(vec![(21, chosen_executable)]);
 
@@ -345,9 +338,6 @@ fn a_version_without_a_stated_major_prefers_the_environment() {
     let environment = jdk_home(&temp.path().join("env"), "8.0.392");
     let search_path = std::env::join_paths([environment.join("bin")]).expect("path");
 
-    // A pre-1.17 document asks for nothing in particular. Picking a managed
-    // runtime there would start an old game on whatever the launcher fetched
-    // last, so the user's own Java is the answer.
     let java =
         SystemJava::with_environment(None, Some(search_path)).with_runtime_roots(vec![managed]);
 

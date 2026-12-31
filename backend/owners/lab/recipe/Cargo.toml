@@ -11,6 +11,7 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
+axlauncher_domain = { workspace = true }
 axlauncher_lab_minecraft = { workspace = true }
 image = { workspace = true }
 jiff = { workspace = true }

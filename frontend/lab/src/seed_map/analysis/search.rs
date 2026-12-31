@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Container loot search: find structures near the area, then match their predicted items.
-
 use super::{AreaPanel, Status};
 use crate::seed_map::details::matches_item;
 use crate::seed_map::items::Items;
@@ -20,14 +18,12 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::{AppContext, AsyncApp, Context, WeakEntity};
 use std::{collections::BTreeSet, sync::Arc};
 
-/// Structures starting this far outside the area can still place chests inside it.
 const MARGIN: i32 = 512;
 const WORLD_EDGE: i32 = 30_000_000;
 const MAX_STRUCTURES: usize = 50_000;
 const MAX_CONTAINERS: usize = 100_000;
 const MAX_MATCHES: usize = 2000;
 
-/// One container with matching items.
 pub(in crate::seed_map) struct Match {
     pub marker: Marker,
     pub container: Container,
@@ -36,7 +32,6 @@ pub(in crate::seed_map) struct Match {
     pub position_estimated: bool,
 }
 
-/// What the search found so far.
 #[derive(Default)]
 pub(in crate::seed_map) struct Tally {
     pub query: String,
@@ -50,7 +45,6 @@ pub(in crate::seed_map) struct Tally {
     attempted: usize,
 }
 
-/// One structure's facts and the loot of its containers inside the area.
 struct Read {
     insight: Insight,
     loot: Vec<(Container, Result<Loot, QueryError>)>,
@@ -159,7 +153,6 @@ impl AreaPanel {
     }
 }
 
-/// Apply the same item, enchantment and effect search as the inspector.
 fn matching(
     items: &[LootItem],
     query: &str,
@@ -301,8 +294,6 @@ impl Tally {
     }
 
     fn record_layout(&mut self, rect: Rect, marker: Marker, read: &Read) {
-        // Truncation can hide containers even when we found none. A partial
-        // template in the discovery margin alone says nothing about this area.
         self.truncated |= read.insight.truncated;
         if read.loot.is_empty() && !contains(rect, marker.at) {
             return;
@@ -345,7 +336,6 @@ impl Tally {
     }
 }
 
-/// A container being added, with where it came from.
 struct Found {
     marker: Marker,
     container: Container,

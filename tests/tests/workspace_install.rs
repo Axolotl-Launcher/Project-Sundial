@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Workspace installation exercises system access in its own test binary.
-
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -120,7 +118,6 @@ impl Fixture {
             .unwrap();
         let job = LaunchJob::for_instance(&self.data, entry, "Fixture".into(), None).unwrap();
         let attempt = LaunchAttempt::begin(job, &self.lifecycle.events()).unwrap();
-        // This fixture cannot run a game. Only the preceding repair can succeed.
         let result = attempt.run(
             Player::offline("Fixture"),
             SettingsSnapshot::download_options(None),

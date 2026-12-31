@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Validated destinations and Minecraft Quick Play command line arguments.
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct Destination(Target);
 

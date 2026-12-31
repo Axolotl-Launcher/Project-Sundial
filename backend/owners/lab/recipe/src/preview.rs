@@ -92,10 +92,11 @@ pub fn render_preview(
         let Some(entry) = slots.iter().find(|entry| entry.slot == target) else {
             continue;
         };
-        let side = (rect.2 - rect.0).min(rect.3 - rect.1).max(1) as u32;
+        let side = u32::try_from((rect.2 - rect.0).min(rect.3 - rect.1).max(1))
+            .map_err(|_| PreviewError::Background)?;
         let origin = (
-            (rect.0 + rect.2 - side as i64) / 2,
-            (rect.1 + rect.3 - side as i64) / 2,
+            (rect.0 + rect.2 - i64::from(side)) / 2,
+            (rect.1 + rect.3 - i64::from(side)) / 2,
         );
         if let Some(image) = &entry.image {
             let resized = imageops::resize(image, side, side, imageops::FilterType::Nearest);
@@ -109,8 +110,8 @@ pub fn render_preview(
 }
 
 fn darken(canvas: &mut RgbaImage, rect: (i64, i64, i64, i64)) {
-    for y in rect.1.max(0)..rect.3.min(canvas.height() as i64) {
-        for x in rect.0.max(0)..rect.2.min(canvas.width() as i64) {
+    for y in rect.1.max(0)..rect.3.min(i64::from(canvas.height())) {
+        for x in rect.0.max(0)..rect.2.min(i64::from(canvas.width())) {
             let pixel = canvas.get_pixel_mut(x as u32, y as u32);
             pixel.0[0] = pixel.0[0].saturating_sub(DISABLED_OVERLAY / 2);
             pixel.0[1] = pixel.0[1].saturating_sub(DISABLED_OVERLAY / 2);
@@ -124,14 +125,14 @@ fn draw_count(canvas: &mut RgbaImage, count: u32, icon_side: u32, icon_x: i64, i
     let pixel = ((icon_side as f32 * 0.32 / 7.).round() as u32).max(1);
     let glyph_width = 4 * pixel;
     let glyph_height = 5 * pixel;
-    let inset = (icon_side / 50).max(2) as i64;
-    let total = glyph_width * text.len() as u32;
-    let start_x = icon_x + icon_side as i64 - inset - total as i64;
-    let start_y = icon_y + icon_side as i64 - inset - glyph_height as i64;
-    for (index, digit) in text.chars().filter_map(|c| c.to_digit(10)).enumerate() {
-        let origin_x = start_x + (index as u32 * glyph_width) as i64;
-        paint_digit(canvas, digit as usize, origin_x, start_y, pixel, true);
-        paint_digit(canvas, digit as usize, origin_x, start_y, pixel, false);
+    let inset = i64::from((icon_side / 50).max(2));
+    let start_y = icon_y + i64::from(icon_side) - inset - i64::from(glyph_height);
+    let mut origin_x = icon_x + i64::from(icon_side) - inset;
+    for digit in text.bytes().rev() {
+        origin_x -= i64::from(glyph_width);
+        let index = usize::from(digit - b'0');
+        paint_digit(canvas, index, origin_x, start_y, pixel, true);
+        paint_digit(canvas, index, origin_x, start_y, pixel, false);
     }
 }
 

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Portable profile documents and their local resources.
-
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
@@ -65,7 +63,6 @@ pub use {staged::StagedProfile, upgrade::InstanceUpgradeSnapshot};
 
 const SCHEMA_VERSION: u32 = 1;
 
-/// A portable snapshot of the instance and its pack origin.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Profile {
@@ -114,7 +111,6 @@ pub enum InstallStatus {
 
 pub use axlauncher_domain::playtime::Playtime;
 
-/// A missing marker means the directory is not an `.axlprofile` instance.
 pub fn read(directory: &Path) -> Result<Option<Profile>, DiscoveryError> {
     let path = DirectoryDocument::Profile.path(directory);
     read_marker(&path).map(|marker| marker.map(|(_, profile)| profile))
@@ -239,11 +235,6 @@ impl Profile {
         Ok(())
     }
 
-    /// A fresh profile: a new UUID, current schema, nothing installed yet.
-    ///
-    /// The id is generated rather than derived from the directory, so moving a
-    /// profile keeps its identity and copying it produces a duplicate the
-    /// discovery reports instead of a silent second instance.
     pub fn new(name: impl Into<String>, game: Option<Game>) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
@@ -317,16 +308,11 @@ impl Profile {
     }
 }
 
-/// Why a profile was not written.
 #[derive(Debug)]
 pub enum ProfileWriteError {
-    /// The profile does not satisfy the document's own rules.
     Invalid { reason: String },
-    /// The marker belongs to another schema and is left untouched.
     RefusedSchema { path: PathBuf, found: u32 },
-    /// The marker is not a document this build can safely replace.
     RefusedMarker { path: PathBuf, reason: String },
-    /// The write failed.
     Write { path: PathBuf, source: io::Error },
 }
 

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cargo metadata exposes the original package name even for renamed, optional
-//! and target-specific dependencies that are inactive on the test host.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -260,6 +257,12 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
         return matches!(
             owner,
             "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab" | "axlauncher_recipe"
+        );
+    }
+    if name == "axlauncher_mode" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_state" | "axlauncher_ui" | "axlauncher_frontend"
         );
     }
     if name == "axlauncher_event" {

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Builds the Debian package from an already built binary.
-//
-// Usage: node packaging/linux/package-deb.ts <axlauncher-binary> <output-dir>
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +22,6 @@ import {
 const binary = argument(process.argv[2], "axlauncher binary");
 const outDir = argument(process.argv[3], "output directory");
 const version = workspaceVersion();
-/// Debian spells the two architectures differently from everyone else.
 const DEBIAN_ARCHITECTURES: Record<Architecture, string> = {
   x86_64: "amd64",
   aarch64: "arm64",
@@ -58,8 +54,6 @@ try {
   const usage = execFileSync("du", ["-sk", "--exclude=DEBIAN", stage], { encoding: "utf8" });
   const installedSize = /^(\d+)/.exec(usage)?.[1] ?? "0";
 
-  // Vulkan replaced OpenGL as the game's default renderer, so the loader is a
-  // runtime dependency rather than an optional backend.
   mkdirSync(join(stage, "DEBIAN"), { recursive: true });
   writeFileSync(
     join(stage, "DEBIAN/control"),

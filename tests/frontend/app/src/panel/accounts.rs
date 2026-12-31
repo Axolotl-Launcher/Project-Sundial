@@ -11,6 +11,16 @@ use axlauncher_storage::DataDir;
 use super::*;
 
 #[cfg(debug_assertions)]
+impl AccountsPanel {
+    pub(in crate::panel) fn set_test_player(&mut self, name: &str) {
+        let id = AccountId::Offline("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
+        let key = AccountKey::new(id.uuid(), id);
+        let player = Account::new(key, name.into(), None, None);
+        self.snapshot = Some(AccountSnapshot::new(1, vec![player], Some(key)));
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<()> {
     use axlauncher_ui::{
@@ -218,7 +228,6 @@ fn quitting_during_the_initial_read_releases_account_event_capacity() -> gpui::R
     app.update(|cx| assert!(panel.read(cx).pending_snapshot.is_some()));
     app.quit();
     drop(lock);
-    // Keep the entity alive while the lifecycle drains, without polling GPUI again.
     let shutdown = lifecycle.begin_shutdown().unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !shutdown.is_finished() {

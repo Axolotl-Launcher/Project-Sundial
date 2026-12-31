@@ -438,7 +438,6 @@ fn the_logging_configuration_is_named_on_the_jvm_command_line() {
         }),
     });
 
-    // An install puts the file there; a launch without it stays silent.
     let log_config = layout
         .game_root
         .root()

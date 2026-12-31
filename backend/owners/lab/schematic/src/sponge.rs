@@ -110,8 +110,6 @@ pub(super) fn strip_sponge_block_data(compound: &mut NbtCompound) {
     }
 }
 
-/// Removes a list from a compound, handing its entries over instead of
-/// copying them.
 pub(super) fn take_nbt_list(compound: &mut NbtCompound, key: &str) -> Vec<NbtTag> {
     match compound.remove(key) {
         Some(NbtTag::List(list)) => list,

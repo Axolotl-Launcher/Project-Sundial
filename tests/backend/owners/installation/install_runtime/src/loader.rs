@@ -149,7 +149,6 @@ const CLIENT_JAR: &[u8] = b"client jar";
 const CLIENT_SHA1: &str = "e0ede96191ad4f38d167edb4cad56c99fda06502";
 const CLIENT_URL: &str = "https://example.test/client.jar";
 
-/// A Java port with one answer for every request.
 struct FixedJava(Option<PathBuf>);
 
 impl axlauncher_spi::Java for FixedJava {
@@ -184,7 +183,6 @@ impl Network for FakeNetwork {
     }
 }
 
-/// A provider the install never heard of, standing in for any loader.
 struct FakeLoader {
     fail: bool,
     files: Vec<LoaderFile>,

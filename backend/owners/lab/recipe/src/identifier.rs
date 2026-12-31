@@ -18,7 +18,7 @@ impl ItemRef {
                 data: None,
             };
         };
-        if let Some((id, data)) = split_legacy_data(rest) {
+        if let Some((id, data)) = split_item_damage(rest) {
             return Self {
                 namespace: namespace.to_string(),
                 id: id.to_string(),
@@ -46,7 +46,7 @@ impl ItemRef {
     }
 }
 
-fn split_legacy_data(rest: &str) -> Option<(&str, u32)> {
+fn split_item_damage(rest: &str) -> Option<(&str, u32)> {
     let (id, data) = rest.rsplit_once(':')?;
     let data = data.parse().ok()?;
     Some((id, data))

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Cross-instance screenshot browser. Visible indices always refer to the current scan.
 use super::{Instance, filters, library::screenshot_images::Thumbnails};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
@@ -301,7 +300,7 @@ impl Screenshots {
 
 impl Render for Screenshots {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let compact = layout.content_width() < px(760.);
         let message = self.message();
         let empty = message.is_none() && self.gallery.screenshots.is_empty();

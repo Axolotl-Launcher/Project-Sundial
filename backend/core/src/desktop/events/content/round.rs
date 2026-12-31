@@ -153,13 +153,11 @@ struct CacheWrite {
     reverified: bool,
 }
 
-/// Publishes current paths and stamps after a mutation, before remote resolution.
 pub(super) fn sync_inventory(instance: &ContentInstance) -> Result<(), ContentError> {
     let (mut round, _) = Round::scan(instance)?;
     round.stage_cache().save(instance)
 }
 
-/// Validates only one batch from an existing inventory, without scanning the instance.
 pub(super) fn cached_hashes(
     instance: &ContentInstance,
     offset: usize,
@@ -191,7 +189,6 @@ pub(super) fn cached_hashes(
     Ok((target, hashes, entries.next().is_some()))
 }
 
-/// Reads a current, hashed inventory for a target-version preview.
 pub(super) async fn upgrade_entries(
     data: &DataDir,
     instance: &ContentInstance,
@@ -333,7 +330,6 @@ fn scan_files(directory: &Path) -> io::Result<Vec<(ScanFile, ResourceKind, bool)
     Ok(files)
 }
 
-/// Compares paths and stamps without hashing files on every list open.
 pub(super) fn changed_inventory(
     instance: &ContentInstance,
     cache: &Cache,

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The title bar's download center: a progress trigger and the task popup under it.
-
 use axlauncher_core::desktop::downloads::{TaskId, TaskSnapshot, TaskState};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -20,10 +18,8 @@ use super::{DownloadsPanel, received};
 use crate::i18n::{interpolate, tr};
 
 const POPUP_WIDTH: axlauncher_ui::Pixels = px(420.);
-/// Rows beyond this height scroll inside the popup.
 const POPUP_LIST_MAX: axlauncher_ui::Pixels = px(420.);
 
-/// Draws the download trigger in the title bar and opens its popup.
 pub(in crate::panel) struct DownloadIndicator {
     panel: Entity<DownloadsPanel>,
 }
@@ -40,6 +36,7 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
     let Some(task) = panel.featured_task() else {
         return title_download_idle(open, cx)
             .id("download-center-trigger")
+            .debug_selector(|| "download-center-trigger".into())
             .cursor_pointer()
             .into_any_element();
     };
@@ -53,6 +50,7 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
         cx,
     )
     .id("download-center-trigger")
+    .debug_selector(|| "download-center-trigger".into())
     .cursor_pointer()
     .into_any_element()
 }
@@ -152,7 +150,6 @@ impl DownloadPopup {
     }
 }
 
-/// Bytes when the running stage reports them, otherwise its file count.
 fn progress_text(task: &TaskSnapshot, cx: &App) -> String {
     let Some(stage) = active_stage(task) else {
         return String::new();

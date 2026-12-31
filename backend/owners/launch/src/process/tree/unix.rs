@@ -31,7 +31,6 @@ impl Tree {
         if exited.is_none() {
             return Ok(None);
         }
-        // Keep the leader waitable until its stopped process group is terminated.
         if stopped {
             self.signal(Signal::KILL)?;
         }

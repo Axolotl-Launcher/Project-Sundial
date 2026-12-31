@@ -2,22 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_recipe::{RecipeType, SlotValue};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, ElementId, FontWeight, IntoElement, Label, NotificationType,
-    RenderImage, SurfaceLevels, WindowExt, div, h_flex, img, px, quiet_toast, search_input, v_flex,
+    ActiveTheme, AnyElement, ElementId, FontWeight, IntoElement, Label, RenderImage, SurfaceLevels,
+    div, h_flex, img, px, search_input, v_flex,
 };
 
 const PALETTE_RENDER_LIMIT: usize = 400;
 const PALETTE_ICON: f32 = 20.;
 
 impl RecipeGenerator {
-    pub(super) fn palette_section(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    pub(super) fn palette_section(&mut self, cx: &mut Context<'_, Self>) -> AnyElement {
         let levels = SurfaceLevels::current(cx);
         let tabs = h_flex()
             .gap_1()
@@ -32,8 +27,9 @@ impl RecipeGenerator {
             PaletteTab::Tags => self.tags_tab(cx),
         };
         v_flex()
-            .w(px(super::view::palette_width()))
-            .flex_shrink_0()
+            .debug_selector(|| "recipe-palette-panel".into())
+            .flex_1()
+            .min_w_0()
             .min_h_0()
             .rounded_xl()
             .border_1()
@@ -101,6 +97,7 @@ impl RecipeGenerator {
                 .as_deref()
                 .and_then(|texture| self.icons.icon(texture));
             let value = SlotValue::Item {
+                extra: std::collections::BTreeMap::new(),
                 id: item.id.clone(),
                 count: None,
             };
@@ -170,6 +167,7 @@ impl RecipeGenerator {
             .enumerate()
         {
             let value = SlotValue::VanillaTag {
+                extra: std::collections::BTreeMap::new(),
                 id: tag.to_string(),
             };
             let texture = self.tag_texture(tag);
@@ -195,65 +193,5 @@ impl RecipeGenerator {
                 .item(member)
                 .and_then(|item| item.texture.clone())
         })
-    }
-
-    pub(super) fn place_from_palette(
-        &mut self,
-        value: SlotValue,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(recipe) = self.recipe_mut() else {
-            return;
-        };
-        let slot = auto_place_slots(recipe)
-            .into_iter()
-            .find(|slot| !recipe.slots.contains_key(slot));
-        match slot {
-            Some(slot) => {
-                recipe.slots.insert(slot, value);
-                self.recipe_edited(cx);
-            }
-            None => {
-                window.push_notification(
-                    quiet_toast(
-                        NotificationType::Info,
-                        tr(cx, "recipe-generator.grid-full").to_string(),
-                        cx,
-                    ),
-                    cx,
-                );
-            }
-        }
-    }
-}
-
-fn auto_place_slots(recipe: &axlauncher_recipe::RecipeState) -> Vec<RecipeSlot> {
-    match recipe.recipe_type {
-        RecipeType::Crafting => [
-            RecipeSlot::Crafting1,
-            RecipeSlot::Crafting2,
-            RecipeSlot::Crafting3,
-            RecipeSlot::Crafting4,
-            RecipeSlot::Crafting5,
-            RecipeSlot::Crafting6,
-            RecipeSlot::Crafting7,
-            RecipeSlot::Crafting8,
-            RecipeSlot::Crafting9,
-        ]
-        .into_iter()
-        .filter(|slot| !drag::is_disabled(recipe, *slot))
-        .collect(),
-        RecipeType::Smelting
-        | RecipeType::Blasting
-        | RecipeType::Smoking
-        | RecipeType::CampfireCooking => vec![RecipeSlot::CookingIngredient],
-        RecipeType::Brewing => vec![RecipeSlot::BrewingInput, RecipeSlot::BrewingReagent],
-        RecipeType::Stonecutter => vec![RecipeSlot::StonecutterIngredient],
-        RecipeType::Smithing | RecipeType::SmithingTrim | RecipeType::SmithingTransform => vec![
-            RecipeSlot::SmithingTemplate,
-            RecipeSlot::SmithingBase,
-            RecipeSlot::SmithingAddition,
-        ],
     }
 }

@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{Cursor, Write};
 
+use axlauncher_domain::pack::PackPath;
 use axlauncher_lab_minecraft::{JavaVersionId, PackFormatVersion, get_java_version_meta};
 use serde_json::{Map, Value};
 
 use crate::identifier::ItemRef;
 use crate::model::{CustomTag, TagEntryKind};
+use crate::validation::valid_identifier_part;
 
 pub const PACK_DESCRIPTION: &str = "Axolotl Recipe Generator";
 const PACK_ICON: &[u8] = include_bytes!("../assets/datapack.png");
@@ -52,6 +55,7 @@ pub struct DatapackTag {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DatapackError {
     Unavailable(JavaVersionId),
+    InvalidPath,
     Archive(String),
 }
 
@@ -65,6 +69,7 @@ impl fmt::Display for DatapackError {
                     version.as_str()
                 )
             }
+            Self::InvalidPath => formatter.write_str("Invalid datapack entry path"),
             Self::Archive(detail) => {
                 write!(formatter, "Unable to write the datapack archive: {detail}")
             }
@@ -182,19 +187,40 @@ pub fn create_datapack_files(
         },
     ];
     for recipe in recipes {
+        if !valid_identifier_part(&recipe.name, true) {
+            return Err(DatapackError::InvalidPath);
+        }
         files.push(PackFile {
             path: format!("data/{RECIPE_NAMESPACE}/{recipe_dir}/{}.json", recipe.name),
             content: PackContent::Text(pretty(&recipe.json)),
         });
     }
     for tag in tags {
+        if !valid_identifier_part(&tag.namespace, false) || !valid_identifier_part(&tag.id, true) {
+            return Err(DatapackError::InvalidPath);
+        }
         let body = serde_json::json!({ "replace": false, "values": tag.values });
         files.push(PackFile {
             path: format!("data/{}/{tag_dir}/{}.json", tag.namespace, tag.id),
             content: PackContent::Text(pretty(&body)),
         });
     }
+    validate_paths(&files)?;
     Ok(files)
+}
+
+fn validate_paths(files: &[PackFile]) -> Result<(), DatapackError> {
+    let mut paths = BTreeSet::new();
+    for file in files {
+        let path = file.path.as_str();
+        if !valid_identifier_part(path, true)
+            || PackPath::parse(path).is_err()
+            || !paths.insert(path)
+        {
+            return Err(DatapackError::InvalidPath);
+        }
+    }
+    Ok(())
 }
 
 fn pretty(value: &Value) -> String {
@@ -226,6 +252,7 @@ pub fn create_tag_files(custom_tags: &[CustomTag]) -> Vec<DatapackTag> {
 
 // no-trace: in-memory datapack layout and zip byte encoding.
 pub fn create_datapack_zip(files: &[PackFile]) -> Result<Vec<u8>, DatapackError> {
+    validate_paths(files)?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);

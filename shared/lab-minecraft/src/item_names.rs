@@ -1,21 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla localization lookups for item, potion, enchantment and effect names.
-
 use std::collections::HashMap;
 
 use serde::Deserialize;
 
-/// Which vanilla registry an attribute name comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttributeCategory {
     Enchantment,
     Effect,
 }
 
-/// The English, Simplified Chinese and Traditional Chinese strings from the
-/// bundled vanilla language files.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NameIndex {
     en_us: HashMap<String, String>,
@@ -45,12 +40,10 @@ impl NameIndex {
         self.en_us.contains_key(key) || self.zh_cn.contains_key(key) || self.zh_tw.contains_key(key)
     }
 
-    /// A raw translation key, falling back to English.
     pub fn translate(&self, key: &str, locale: &str) -> Option<String> {
         self.lookup(key, locale).map(str::to_owned)
     }
 
-    /// The localized name of an item id, falling back to `readable` and then the id itself.
     pub fn resolve_item_name(&self, id: &str, locale: &str, readable: &str) -> String {
         let fallback = if readable.is_empty() { id } else { readable };
         let Some(key) = self.translation_key(id) else {
@@ -59,7 +52,6 @@ impl NameIndex {
         self.lookup(&key, locale).unwrap_or(fallback).to_owned()
     }
 
-    /// The localized name of a potion id, falling back to the id itself.
     pub fn resolve_potion_name(&self, id: &str, locale: &str) -> String {
         let key = format!(
             "item.minecraft.potion.effect.{}",
@@ -68,7 +60,6 @@ impl NameIndex {
         self.lookup(&key, locale).unwrap_or(id).to_owned()
     }
 
-    /// The localized enchantment or status effect name, when the index has one.
     pub fn attribute_name(
         &self,
         category: AttributeCategory,
@@ -101,7 +92,6 @@ impl NameIndex {
             .map(str::to_owned)
     }
 
-    /// The English numeral for an enchantment level, falling back to the number.
     pub fn enchantment_level(&self, level: u32) -> String {
         self.en_us
             .get(&format!("enchantment.level.{level}"))

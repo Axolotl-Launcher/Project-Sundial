@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Offscreen rendering shared by desktop views. All GPU work runs on background tasks.
 mod model;
 mod pipeline;
 pub mod structure;
@@ -51,7 +50,6 @@ impl DeviceState {
     }
 
     fn is_idle(&self, now: Instant) -> bool {
-        // A stationary scene can retain device-specific resources without drawing frames.
         matches!(self, Self::Ready { gpu, last_used }
             if Arc::strong_count(gpu) == 1 && now.duration_since(*last_used) >= IDLE_TIMEOUT)
     }
@@ -78,7 +76,6 @@ impl Gpu {
     async fn open(allow_cpu: bool) -> Result<Self, String> {
         let mut backends = Instance::enabled_backend_features()
             & (Backends::VULKAN | Backends::METAL | Backends::DX12 | Backends::GL);
-        // Avoid loading both Windows driver stacks when Vulkan can render the scene.
         if backends.contains(Backends::VULKAN | Backends::DX12) {
             match Self::open_with(Backends::VULKAN, allow_cpu).await {
                 Ok(gpu) => return Ok(gpu),
@@ -190,7 +187,6 @@ fn discover_device(allow_cpu: bool) {
     }
 }
 
-// Keep one discovery in flight even if the requesting worker has already fallen back.
 fn finish_startup(result: Result<Gpu, String>) {
     let mut state = GPU.lock().unwrap_or_else(|error| error.into_inner());
     *state = match result {
@@ -205,7 +201,6 @@ fn finish_startup(result: Result<Gpu, String>) {
     };
 }
 
-// Destroy the device on the discovery thread, outside the lock and off the UI thread.
 fn release_when_idle() {
     loop {
         std::thread::sleep(IDLE_TIMEOUT);
@@ -221,7 +216,6 @@ fn release_when_idle() {
     }
 }
 
-/// A retained viewport. Move it into one background job at a time and return it with the frame.
 #[derive(Default)]
 pub struct Viewport {
     target: Option<Target>,
@@ -229,12 +223,10 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    /// Call on a render worker. Only the first caller waits for discovery, for at most three seconds.
     pub fn initialize_on_worker() -> bool {
         Self::initialize(false)
     }
 
-    /// Allow a software Vulkan adapter for headless rendering tests.
     #[cfg(feature = "gpu-tests")]
     pub fn initialize_for_test() -> bool {
         Self::initialize(true)
@@ -253,7 +245,6 @@ impl Viewport {
         Self::available()
     }
 
-    /// Query the current device without starting or waiting for initialization.
     pub fn available() -> bool {
         let state = GPU.lock().unwrap_or_else(|error| error.into_inner());
         matches!(&*state, DeviceState::Ready { gpu, .. } if !gpu.failed.load(Ordering::Relaxed))
@@ -275,7 +266,6 @@ impl Viewport {
             self.gpu = self.target.as_ref().map(|_| gpu.clone());
         }
         let mut target = self.target.take()?;
-        // A timed-out map may still complete. Only recycle a successfully unmapped buffer.
         let pixels = render(&mut target)
             .map_err(|error| {
                 tracing::warn!(%error, "Discarding 3D target after readback failure");

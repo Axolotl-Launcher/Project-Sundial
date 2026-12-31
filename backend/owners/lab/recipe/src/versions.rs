@@ -3,7 +3,7 @@
 
 use axlauncher_lab_minecraft::{JavaVersionId, is_version_at_least};
 
-use crate::model::{RecipeSlot, RecipeType};
+use crate::model::{BrewingState, RecipeSlot, RecipeType};
 
 pub const ALL_RECIPE_TYPES: [RecipeType; 10] = [
     RecipeType::Crafting,
@@ -169,27 +169,21 @@ impl CookingAppliance {
 
     // no-trace: static version capability lookup and conversion.
     pub fn default_time(self, version: JavaVersionId) -> u32 {
-        match self {
-            Self::Blasting | Self::Smoking => processing_ticks(self.legacy_time(), version),
-            _ => self.legacy_time(),
-        }
-    }
-
-    fn legacy_time(self) -> u32 {
-        match self {
+        let ticks = match self {
             Self::Smelting => DEFAULT_COOKING_TIME[0],
             Self::Blasting => DEFAULT_COOKING_TIME[1],
             Self::Smoking => DEFAULT_COOKING_TIME[2],
             Self::CampfireCooking => DEFAULT_COOKING_TIME[3],
-        }
+        };
+        ticks * self.time_scale(version)
     }
-}
 
-fn processing_ticks(legacy: u32, version: JavaVersionId) -> u32 {
-    if is_version_at_least(version, "26.3") {
-        legacy * 2
-    } else {
-        legacy
+    fn time_scale(self, version: JavaVersionId) -> u32 {
+        if matches!(self, Self::Blasting | Self::Smoking) && is_version_at_least(version, "26.3") {
+            2
+        } else {
+            1
+        }
     }
 }
 
@@ -208,24 +202,16 @@ pub fn convert_cooking_time(
     to: JavaVersionId,
 ) -> Option<u32> {
     let time = time?;
-    if !matches!(recipe_type, RecipeType::Blasting | RecipeType::Smoking) {
+    let Some(appliance) = CookingAppliance::from_recipe_type(recipe_type) else {
         return Some(time);
-    }
-    let from_multiplier = if is_version_at_least(from, "26.3") {
-        2
-    } else {
-        1
     };
-    let to_multiplier = if is_version_at_least(to, "26.3") {
-        2
-    } else {
-        1
-    };
+    let from_multiplier = appliance.time_scale(from);
+    let to_multiplier = appliance.time_scale(to);
     if from_multiplier == to_multiplier {
         return Some(time);
     }
     let ticks = time.div_ceil(from_multiplier).max(1);
-    Some(ticks * to_multiplier)
+    Some(ticks.saturating_mul(to_multiplier))
 }
 
 // no-trace: static version capability lookup and conversion.
@@ -269,4 +255,21 @@ pub fn slot_keys_for_type(recipe_type: RecipeType) -> &'static [RecipeSlot] {
             RecipeSlot::SmithingAddition,
         ],
     }
+}
+
+// no-trace: pure lookup for the selected Java recipe version.
+pub fn is_potion_available(version: JavaVersionId, id: &str) -> bool {
+    let path = id.strip_prefix("minecraft:").unwrap_or(id);
+    !matches!(path, "freezing" | "long_freezing") || is_version_at_least(version, "26.4")
+}
+
+// no-trace: in-memory validation of the three potion choices for the selected version.
+pub(crate) fn supports_brewing_options(version: JavaVersionId, options: &BrewingState) -> bool {
+    [
+        &options.input_potion,
+        &options.reagent_potion,
+        &options.output_potion,
+    ]
+    .into_iter()
+    .all(|id| is_potion_available(version, id))
 }

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Folder operations for an existing managed profile.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,7 +13,6 @@ use axlauncher_storage::{
 
 use super::{is_link, read};
 
-/// A user-selected name for a single directory in the profile root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileFolderName(String);
 
@@ -37,7 +34,6 @@ impl ProfileFolderName {
         Ok(Self(name.to_owned()))
     }
 
-    /// A dangling symlink still reserves the chosen folder name.
     pub fn check_available(&self, instances: &Path) -> io::Result<()> {
         let destination = self.path_in(instances);
         match fs::symlink_metadata(&destination) {
@@ -58,13 +54,11 @@ impl ProfileFolderName {
     }
 }
 
-/// Opens the directory of the profile the caller saw in discovery.
 pub fn open_folder(paths: &DataDir, directory: &Path, id: &str) -> io::Result<()> {
     let directory = current_directory(paths, directory, id)?;
     storage::open_folder(&directory)
 }
 
-/// Removes the directory only if it still belongs to the confirmed profile.
 pub fn delete_folder(paths: &DataDir, directory: &Path, id: &str) -> io::Result<FolderRemoval> {
     let directory = current_directory(paths, directory, id)?;
     let _lock = DirectoryDocument::Profile
@@ -77,8 +71,6 @@ pub fn delete_folder(paths: &DataDir, directory: &Path, id: &str) -> io::Result<
 }
 
 fn remove_held(original: &Path, holding: &Path, id: &str) -> io::Result<FolderRemoval> {
-    // The no-replace move captures one directory entry. Validate that entry
-    // before passing its private name to the path-based system trash API.
     let removal = check_identity(holding, id).and_then(|()| storage::remove_folder(holding));
     removal.or_else(|error| restore_after_move_failure(original, holding, error))
 }

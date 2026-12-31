@@ -4,7 +4,6 @@
 use super::*;
 use crate::desktop::data::DataRoot;
 
-// Minimal Sponge v2 compound with a single stone block.
 const STONE: &[u8] = b"\x0a\0\0\
     \x03\0\x07Version\0\0\0\x02\
     \x03\0\x0bDataVersion\0\0\x0e\x74\

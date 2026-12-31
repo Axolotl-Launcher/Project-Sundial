@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Desktop settings: the async facade, the command handler and the owner
-//! configuration used at bootstrap.
-
 mod command;
 pub(crate) mod configuration;
 mod facade;
@@ -19,8 +16,8 @@ pub use axlauncher_domain::{
 };
 pub use axlauncher_state::locations::{PendingWorkspace, WorkspaceAction, WorkspaceStage};
 pub use axlauncher_state::{
-    DownloadSource, LauncherLanguage, MinecraftRoot, SETTINGS_SCHEMA_VERSION, SourcePreference,
-    ThemeChoice,
+    DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference, NavigationPosition,
+    NavigationPreferences, SETTINGS_SCHEMA_VERSION, SourcePreference, ThemeChoice,
 };
 pub use command::{
     SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome, SettingsReply,

@@ -6,6 +6,7 @@ use axlauncher_recipe::{CraftingOptions, RecipeState, RecipeType};
 
 fn item(id: &str) -> SlotValue {
     SlotValue::Item {
+        extra: std::collections::BTreeMap::new(),
         id: id.to_string(),
         count: None,
     }
@@ -182,6 +183,7 @@ fn result_slots_only_accept_copied_items() {
     );
 
     let tag = SlotValue::VanillaTag {
+        extra: std::collections::BTreeMap::new(),
         id: "minecraft:planks".to_string(),
     };
     let tag_recipe = filled(crafting(), &[(RecipeSlot::Crafting2, tag)]);
@@ -228,6 +230,7 @@ fn counts_travel_with_swapped_values() {
             (
                 RecipeSlot::Crafting1,
                 SlotValue::Item {
+                    extra: std::collections::BTreeMap::new(),
                     id: "minecraft:iron_ingot".to_string(),
                     count: Some(3),
                 },
@@ -235,6 +238,7 @@ fn counts_travel_with_swapped_values() {
             (
                 RecipeSlot::Crafting2,
                 SlotValue::Item {
+                    extra: std::collections::BTreeMap::new(),
                     id: "minecraft:stick".to_string(),
                     count: Some(7),
                 },
@@ -247,6 +251,7 @@ fn counts_travel_with_swapped_values() {
     assert_eq!(
         recipe.slots[&RecipeSlot::Crafting1],
         SlotValue::Item {
+            extra: std::collections::BTreeMap::new(),
             id: "minecraft:stick".to_string(),
             count: Some(7)
         }
@@ -254,6 +259,7 @@ fn counts_travel_with_swapped_values() {
     assert_eq!(
         recipe.slots[&RecipeSlot::Crafting2],
         SlotValue::Item {
+            extra: std::collections::BTreeMap::new(),
             id: "minecraft:iron_ingot".to_string(),
             count: Some(3)
         }

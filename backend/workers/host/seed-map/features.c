@@ -96,9 +96,6 @@ static int8_t axolotl_end_city_has_ship(uint64_t seed, int block_x, int block_z)
     return 0;
 }
 
-// Each worker handles one request at a time. Keep only its last Overworld.
-// Older releases consume the biome search RNG while choosing the next position,
-// so their cursor has to advance in order even for a tile in an outer ring.
 enum { STRONGHOLDS = 128 };
 
 typedef struct {
@@ -126,8 +123,6 @@ static int add_strongholds(const Generator *g, int left, int top, int right, int
     StrongholdIter it = cache.cursor;
     for (int i = 0; i < total; i++) {
         if (independent) {
-            // 1.19.3+ can skip a biome lookup without changing subsequent rings.
-            // Allow 112 blocks for relocation plus one chunk for alignment.
             Pos p = it.nextapprox;
             if (cache.known[i] || p.x < left - 128 || p.x > right + 128 ||
                                   p.z < top - 128 || p.z > bottom + 128) {
@@ -139,8 +134,6 @@ static int add_strongholds(const Generator *g, int left, int top, int right, int
                 cache.known[i] = 1;
             }
         } else if (!cache.known[i]) {
-            // Rings start at 128 chunks, spaced by 192, with up to 40 chunks
-            // of jitter. Leave 256 blocks for rounding and biome relocation.
             int64_t radius = (128 + 192 * it.ringnum - 40) * 16 - 256;
             if (g->mc >= MC_1_9 && radius * radius > far_x * far_x + far_z * far_z)
                 break;

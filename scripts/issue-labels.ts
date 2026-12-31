@@ -1,21 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Turns an issue form's rendered body into labels.
-//
-// GitHub renders a form answer as markdown headings plus the value:
-//
-//     ### Platform
-//
-//     Windows
-//
-// Issue forms can only apply the static `labels:` list from their front matter,
-// so the choice a reporter makes in a dropdown cannot become a label on its
-// own. This module maps those answers to the label vocabulary the workflows
-// apply.
 
-/// Label prefixes. Keeping them consistent lets a filter like
-/// `label:"module: *"` select every module.
 export const PREFIX = {
   platform: "platform: ",
   module: "module: ",
@@ -24,7 +10,6 @@ export const PREFIX = {
   status: "status: ",
 } as const;
 
-/// Values a platform dropdown may offer.
 const PLATFORM_VALUES: ReadonlyMap<string, string> = new Map([
   ["windows", "windows"],
   ["linux", "linux"],
@@ -32,7 +17,6 @@ const PLATFORM_VALUES: ReadonlyMap<string, string> = new Map([
   ["all platforms", "all"],
 ]);
 
-/// Values a module dropdown may offer.
 const MODULE_VALUES: ReadonlyMap<string, string> = new Map([
   ["domain", "domain"],
   ["content", "content"],
@@ -53,13 +37,11 @@ const MODULE_VALUES: ReadonlyMap<string, string> = new Map([
   ["not sure", "unknown"],
 ]);
 
-/// A rendered form section: its heading text and the value beneath it.
 export interface Section {
   readonly heading: string;
   readonly value: string;
 }
 
-/// Splits a rendered issue body into `### heading` sections.
 export function sections(body: string): Section[] {
   const lines = body.split("\n");
   const result: Section[] = [];
@@ -88,8 +70,6 @@ export function sections(body: string): Section[] {
   return result;
 }
 
-/// Finds the value of the section whose heading matches `name`, ignoring case
-/// and surrounding whitespace.
 export function answer(body: string, name: string): string | undefined {
   const wanted = name.trim().toLowerCase();
   const found = sections(body).find(
@@ -99,8 +79,6 @@ export function answer(body: string, name: string): string | undefined {
   return value === undefined || value === "" ? undefined : value;
 }
 
-/// Maps a dropdown answer onto a label, or `undefined` when the answer is not
-/// one the dropdown offers.
 export function mapValue(
   table: ReadonlyMap<string, string>,
   value: string | undefined,
@@ -114,30 +92,23 @@ export function mapValue(
   return slug === undefined ? undefined : prefix + slug;
 }
 
-/// The heading each form uses, so the maps below stay in one place.
 export const HEADING = {
   platform: "Platforms affected",
   module: "Affected module",
   version: "Version",
 } as const;
 
-/// Labels for the platform a report names.
 export function platformLabels(body: string): string[] {
   const label = mapValue(PLATFORM_VALUES, answer(body, HEADING.platform), PREFIX.platform);
   return label === undefined ? [] : [label];
 }
 
-/// Labels for the module a report names.
 export function moduleLabels(body: string): string[] {
   const raw = answer(body, HEADING.module);
   const label = mapValue(MODULE_VALUES, raw, PREFIX.module);
   return label === undefined ? [] : [label];
 }
 
-/// A version label, normalised to the shape the release tags use.
-///
-/// The answer is free text, so anything that is not a version number is
-/// dropped rather than becoming a label nobody can filter on.
 export function versionLabels(body: string): string[] {
   const raw = answer(body, HEADING.version);
   if (raw === undefined) {

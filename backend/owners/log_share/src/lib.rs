@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Fixed LogShare routes, bounded uploads and deletion-token handling.
 #![forbid(unsafe_code)]
 
 use axlauncher_network_spi::auth::{AuthNetwork, Body, Request, Response, TransportError};
@@ -12,7 +11,6 @@ use url::Url;
 mod models;
 pub use models::*;
 
-/// Timeout for log share requests.
 const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
 const BASE: &str = "https://api.logshare.cn";

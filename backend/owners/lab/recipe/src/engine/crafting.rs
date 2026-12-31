@@ -105,7 +105,7 @@ fn key_info(value: &SlotValue, context: &SlotContext) -> (String, String) {
     }
     let (kind, uid) = match value {
         SlotValue::CustomItem { uid, .. } => ("custom_item", uid.as_str()),
-        SlotValue::CustomTag { uid } => ("custom_tag", uid.as_str()),
+        SlotValue::CustomTag { uid, .. } => ("custom_tag", uid.as_str()),
         SlotValue::Item { .. } => ("item", ""),
         SlotValue::VanillaTag { .. } => ("vanilla_tag", ""),
     };

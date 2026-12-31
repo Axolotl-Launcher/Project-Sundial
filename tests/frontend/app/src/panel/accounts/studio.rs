@@ -39,7 +39,6 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
     window.run_until_parked();
     let accounts = app.read(|cx| view.read(cx).accounts.clone());
     check_account_switch(&mut window, &accounts);
-    let settings = rail(&mut window, "navigate-settings");
     view.update_in(&mut window, |root, window, cx| {
         root.select_page(crate::panel::shell::Page::Accounts, window, cx);
     });
@@ -58,6 +57,7 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
     click_skin_control(&mut window, "clear-armor");
     let frame = app.read(|cx| studio.read(cx).image.clone().unwrap());
     window.update(|window, _| assert!(window.has_image_atlas_entry(&frame)));
+    let settings = rail(&mut window, "navigate-settings");
     window.simulate_click(settings.center(), Modifiers::default());
     window.run_until_parked();
     window.update(|window, _| assert!(!window.has_image_atlas_entry(&frame)));

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft labels and loader choices for the instance form.
-
 use axlauncher_core::desktop::{
     data::GameSelection,
     launching::{self, LoaderBuild, LoaderKind, MinecraftVersionKind},

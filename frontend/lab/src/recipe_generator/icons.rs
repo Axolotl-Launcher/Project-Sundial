@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axlauncher_recipe::{ALL_RECIPE_TYPES, RecipeType, get_recipe_layout};
-use axlauncher_ui::RenderImage;
+use axlauncher_ui::{App, RenderImage};
 use image::{Frame, RgbaImage};
 
 #[derive(Default)]
@@ -16,8 +16,18 @@ pub(super) struct Icons {
 }
 
 impl Icons {
-    pub(super) fn set_textures(&mut self, textures: HashMap<String, RgbaImage>) {
+    pub(super) fn set_textures(&mut self, textures: HashMap<String, RgbaImage>, cx: &mut App) {
+        for (_, image) in self.images.drain() {
+            cx.drop_image(image, None);
+        }
         self.textures = textures;
+    }
+
+    pub(super) fn clear(&mut self, cx: &mut App) {
+        self.set_textures(HashMap::new(), cx);
+        for (_, image) in self.backgrounds.drain() {
+            cx.drop_image(image, None);
+        }
     }
 
     pub(super) fn ensure_backgrounds(&mut self) {

@@ -1,7 +1,5 @@
 #![forbid(unsafe_code)]
 
-//! Typed in-process event dispatch, lifecycle hooks and bounded diagnostics.
-
 mod bus;
 mod contract;
 mod diagnostics;

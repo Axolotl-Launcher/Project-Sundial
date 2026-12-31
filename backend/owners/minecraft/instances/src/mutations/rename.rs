@@ -125,7 +125,6 @@ fn move_entry(source: &Path, destination: &Path) -> io::Result<()> {
         }
         Err(error) => return Err(error),
     }
-    // Claim case-only names through a vacant sibling on case-insensitive filesystems.
     let (holding, _lock) = reserve_instance_move(source)?;
     move_instance_folder(source, &holding)?;
     if let Err(error) = move_instance_folder(&holding, destination) {

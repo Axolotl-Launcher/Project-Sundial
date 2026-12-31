@@ -15,6 +15,21 @@ fn embedded_archive_matches_the_manifest_digest() {
     }
     assert_eq!(hex, archive_digest_hex().expect("embedded manifest"));
     let files = manifest().expect("embedded manifest");
-    assert_eq!(files.len(), 43);
-    assert!(files.iter().any(|file| file.path == "texture-atlas.webp"));
+    let mut expected = vec![
+        "texture-atlas.webp".to_owned(),
+        "texture-atlas.json".to_owned(),
+        "vanilla/item-name-index.json".to_owned(),
+        "vanilla/potions.json".to_owned(),
+        "vanilla/potion-items.json".to_owned(),
+    ];
+    for version in JAVA_VERSIONS.iter() {
+        let id = version.id.as_str();
+        expected.push(format!("items/{id}.json"));
+        if version.has_vanilla_tags {
+            expected.push(format!("tags/{id}.json"));
+        }
+    }
+    expected.sort();
+    let actual: Vec<_> = files.iter().map(|file| &file.path).collect();
+    assert_eq!(actual, expected.iter().collect::<Vec<_>>());
 }

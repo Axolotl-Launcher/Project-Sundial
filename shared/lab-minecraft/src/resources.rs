@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Loads and caches the bundled Minecraft documents from an extracted bundle root.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
@@ -22,7 +20,6 @@ use crate::versions::LATEST_JAVA_VERSION;
 const ITEMS_DIRECTORY: &str = "items";
 const TAGS_DIRECTORY: &str = "tags";
 
-/// An error reading or decoding a bundled data file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError(String);
 
@@ -40,7 +37,6 @@ impl fmt::Display for ResourceError {
 
 impl std::error::Error for ResourceError {}
 
-/// A potion item variant from the bundled vanilla list.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PotionItem {
@@ -69,9 +65,6 @@ struct RawItem {
     texture: String,
 }
 
-/// Decoded access to the version manifests, tags, atlas and names under one
-/// extracted bundle root. Successful loads are cached and failures can retry;
-/// the decoded atlas image is not cached.
 pub struct Resources {
     root: PathBuf,
     versions: RwLock<HashMap<JavaVersionId, Arc<LoadedVersionResources>>>,
@@ -84,7 +77,6 @@ pub struct Resources {
 }
 
 impl Resources {
-    /// Opens an extracted bundle root. Files are read lazily on first use.
     pub fn open(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
@@ -98,12 +90,10 @@ impl Resources {
         }
     }
 
-    /// The directory the bundle was extracted into.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// The item manifest for a version.
     pub fn items(&self, version: JavaVersionId) -> Result<Arc<[ItemInfo]>, ResourceError> {
         if let Some(items) = read_cache(&self.items, &version) {
             return Ok(items);
@@ -134,7 +124,6 @@ impl Resources {
         Ok(items)
     }
 
-    /// The vanilla item tags for a version; versions without tags yield an empty map.
     pub fn vanilla_tags(&self, version: JavaVersionId) -> Result<Arc<VanillaTags>, ResourceError> {
         if let Some(tags) = read_cache(&self.tags, &version) {
             return Ok(tags);
@@ -165,7 +154,6 @@ impl Resources {
             .map_err(|error| ResourceError::new(format!("invalid {relative}: {error}")))
     }
 
-    /// The item manifest and vanilla tags for a version, decoded together.
     pub fn load_version_resources(
         &self,
         version: JavaVersionId,
@@ -180,7 +168,6 @@ impl Resources {
         Ok(resources)
     }
 
-    /// Atlas rectangles keyed by texture file name.
     pub fn atlas_layout(&self) -> Result<Arc<AtlasLayout>, ResourceError> {
         cached(&self.layout, || {
             let layout: AtlasLayout = self.read_json("texture-atlas.json")?;
@@ -188,24 +175,15 @@ impl Resources {
         })
     }
 
-    /// The decoded item texture atlas.
-    ///
-    /// The atlas is decoded on each call and never cached in `Resources`, so
-    /// callers that only need a few icons do not retain the ~11.8 MB RGBA image.
     pub fn atlas_image(&self) -> Result<RgbaImage, ResourceError> {
         let bytes = self.read_bytes("texture-atlas.webp")?;
         decode_atlas(&bytes)
     }
 
-    /// The atlas rectangle for a texture file name, when present.
     pub fn icon_rect(&self, texture: &str) -> Option<[f64; 4]> {
         self.atlas_layout().ok()?.get(texture).copied()
     }
 
-    /// Crops every icon in a version manifest, keyed by item id.
-    ///
-    /// The atlas is decoded once and dropped after cropping rather than kept
-    /// in the bundle cache, so callers that only need icons do not retain it.
     pub fn item_icons(
         &self,
         version: JavaVersionId,
@@ -219,7 +197,6 @@ impl Resources {
             .collect())
     }
 
-    /// The cropped icon pixels for a latest-version item id.
     pub fn item_icon_pixels(&self, id: &str) -> Option<RgbaImage> {
         let items = self.items(LATEST_JAVA_VERSION).ok()?;
         let item = items.iter().find(|item| item.id == id)?;
@@ -228,7 +205,6 @@ impl Resources {
         crop_item(item, &layout, &atlas)
     }
 
-    /// The bundled vanilla localization index.
     pub fn name_index(&self) -> Result<Arc<NameIndex>, ResourceError> {
         cached(&self.names, || {
             let names: NameIndex = self.read_json("vanilla/item-name-index.json")?;
@@ -236,7 +212,6 @@ impl Resources {
         })
     }
 
-    /// The localized item name for an id, falling back to `readable` and then the id.
     pub fn resolve_recipe_item_name(
         &self,
         id: &str,
@@ -246,7 +221,6 @@ impl Resources {
         Ok(self.name_index()?.resolve_item_name(id, locale, readable))
     }
 
-    /// The localized potion name for an id, falling back to the id.
     pub fn resolve_recipe_potion_name(
         &self,
         id: &str,
@@ -255,7 +229,6 @@ impl Resources {
         Ok(self.name_index()?.resolve_potion_name(id, locale))
     }
 
-    /// The localized enchantment or status effect name, when the index has one.
     pub fn resolve_minecraft_attribute_name(
         &self,
         category: AttributeCategory,
@@ -265,17 +238,14 @@ impl Resources {
         Ok(self.name_index()?.attribute_name(category, id, locale))
     }
 
-    /// The English numeral for an enchantment level.
     pub fn minecraft_enchantment_level(&self, level: u32) -> Result<String, ResourceError> {
         Ok(self.name_index()?.enchantment_level(level))
     }
 
-    /// A raw translation key, falling back to English.
     pub fn translate(&self, key: &str, locale: &str) -> Option<String> {
         self.name_index().ok()?.translate(key, locale)
     }
 
-    /// Every potion id in the bundled vanilla list.
     pub fn potion_ids(&self) -> Result<Arc<[String]>, ResourceError> {
         cached(&self.potions, || {
             let ids: Vec<String> = self.read_json("vanilla/potions.json")?;
@@ -283,7 +253,6 @@ impl Resources {
         })
     }
 
-    /// Every potion item variant in the bundled vanilla list.
     pub fn potion_items(&self) -> Result<Arc<[PotionItem]>, ResourceError> {
         cached(&self.potion_items, || {
             let items: Vec<PotionItem> = self.read_json("vanilla/potion-items.json")?;

@@ -26,8 +26,6 @@ pub(super) fn sign_payload() -> NbtCompound {
     payload
 }
 
-/// A chest holding one shulker box whose item components hold another
-/// item, so the assertions cover nesting several levels deep.
 pub(super) fn chest_payload() -> NbtCompound {
     let mut inner_item = NbtCompound::new();
     inner_item.put("id", "minecraft:diamond");
@@ -51,7 +49,6 @@ pub(super) fn chest_payload() -> NbtCompound {
     payload
 }
 
-/// A 2x1x1 Litematic region holding an oak sign and a chest.
 pub(super) fn sign_litematic_fixture() -> NbtCompound {
     let mut palette = NbtList::new();
     for name in ["minecraft:oak_sign", "minecraft:chest"] {
@@ -87,8 +84,6 @@ pub(super) fn sign_litematic_fixture() -> NbtCompound {
     root
 }
 
-/// A version 2 Sponge schematic with the same sign and chest, whose
-/// entries keep the payload flat next to `Pos` and `Id`.
 pub(super) fn sign_sponge_v2_fixture() -> NbtCompound {
     let mut palette = NbtCompound::new();
     palette.put("minecraft:oak_sign", 0i32);
@@ -131,8 +126,6 @@ pub(super) fn list_strings(list: &NbtList) -> Vec<String> {
         .collect()
 }
 
-/// Finds a block entity by id in either layout: Litematic keeps the id in
-/// a lowercase `id` field, a Sponge entry uses a capitalised `Id`.
 pub(super) fn find_tile<'a>(list: &'a NbtList, id: &str) -> &'a NbtCompound {
     list.iter()
         .filter_map(|tag| match tag {

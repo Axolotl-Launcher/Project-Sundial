@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Jump over ranked prefixes without downloading all intervening projects.
-
 use std::cmp::Reverse;
 
 use futures::future::try_join_all;
@@ -64,8 +62,6 @@ impl SearchCursor {
         (self.number, self.skipped + self.seen.len())
     }
 
-    /// Skip a completed, distinct prefix. The caller finishes any partial page
-    /// through the same merge and refill limits as an ordinary Next request.
     pub(in crate::desktop::content_catalog) async fn seek(
         &mut self,
         fetch: impl AsyncFn(Pending) -> Result<SourceWindow, String>,
@@ -96,15 +92,12 @@ impl SearchCursor {
         match trial.skip_ordered(wanted, fetch).await {
             Ok(()) => *self = trial,
             Err((index, error)) => {
-                // Discard speculative ranks, retaining even the failed source's buffered rows.
                 self.sources[index].state = SourceState::Failed(error);
                 self.can_skip = false;
             }
         }
     }
 
-    /// Only nonempty pages count. Keep the last reachable page if deduplication
-    /// or a failed source has moved the end before the requested page.
     pub(in crate::desktop::content_catalog) fn skip_page(&mut self) -> bool {
         if self.number >= self.target || self.remaining() == 0 {
             return false;
@@ -113,7 +106,6 @@ impl SearchCursor {
         true
     }
 
-    /// Relevance fuses one whole ranking window from each live source at a time.
     fn skip_ranked_windows(&mut self, wanted: usize) -> Result<(), String> {
         let Merge::Rrf(buffer) = &mut self.merge else {
             return Ok(());
@@ -166,8 +158,6 @@ impl SearchCursor {
         fetch: impl AsyncFn(Pending) -> Result<SourceWindow, String>,
     ) -> Result<(), (usize, String)> {
         let start = self.position().1;
-        // Each stream can contribute at most the entire suffix. This makes a
-        // jump to the end proportional to the number of sources, not pages.
         let lengths = self.lengths();
         let total = lengths.iter().copied().fold(0usize, usize::saturating_add);
         let suffix = total.saturating_sub(wanted).max(1);
@@ -175,7 +165,6 @@ impl SearchCursor {
             self.drop_prefix(index, length.saturating_sub(suffix))
                 .map_err(|error| (index, error))?;
         }
-        // Each round removes a fraction of the remaining distance or exhausts a source.
         let mut left = wanted - (self.position().1 - start);
         while let Some((index, count)) = self.prefix_by_rank(left, &fetch).await? {
             self.drop_prefix(index, count)
@@ -212,8 +201,6 @@ impl SearchCursor {
                     .map_err(|error| (index, error))
             });
         let candidates = try_join_all(probes).await?;
-        // The highest of the k-th elements has at most k-1 predecessors
-        // per stream. Its entire prefix precedes the requested rank.
         Ok(candidates
             .into_iter()
             .max()

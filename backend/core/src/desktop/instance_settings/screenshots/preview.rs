@@ -3,7 +3,6 @@
 
 use std::io;
 
-// Stream compressed rows directly into the remaining budget instead of staging a second PNG.
 pub(super) fn encode_preview(frame: image::RgbaImage, budget: u64) -> io::Result<Vec<u8>> {
     use std::io::Write;
 

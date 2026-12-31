@@ -28,8 +28,6 @@ const VERSION_ID: &str = "1.21";
 const MAIN_CLASS: &str = "net.minecraft.client.main.Main";
 const PLAYER_NAME: &str = "Player";
 
-/// The native entries the fake jar carries, relative to the natives
-/// directory; anything with another extension is ignored.
 const NATIVE_FILES: [&str; 2] = ["example.dll", "nested/example.so"];
 
 const IGNORED_ENTRY: &str = "META-INF/MANIFEST.MF";
@@ -40,7 +38,6 @@ const NATIVE_JAR_ENTRIES: [(&str, &[u8]); 3] = [
     (IGNORED_ENTRY, b"not a native"),
 ];
 
-/// A version document with one library, whose natives the host always uses.
 const VERSION_JSON: &str = r#"{
   "id": "1.21",
   "type": "release",
@@ -92,7 +89,6 @@ const VERSION_JSON: &str = r#"{
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-/// A directory of its own per test, removed when the test ends.
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -115,7 +111,6 @@ impl Drop for TempDir {
     }
 }
 
-/// A game root, an instance and a Java executable, all fake.
 struct Fixture {
     temp: TempDir,
 }
@@ -220,8 +215,6 @@ fn write_jar(path: &Path, entries: &[(&str, &[u8])]) {
     }
 }
 
-/// A Java provider with a fixed answer that records the mode it was asked
-/// for.
 #[derive(Default)]
 struct FakeJava {
     executable: Option<PathBuf>,
@@ -260,7 +253,6 @@ impl Java for FakeJava {
     }
 }
 
-/// A launcher that keeps every command it was given.
 #[derive(Default)]
 struct Recorder {
     commands: Mutex<Vec<LaunchCommand>>,
@@ -295,7 +287,6 @@ impl Launcher for Recorder {
     }
 }
 
-/// A launcher that fails before anything starts.
 struct Refusing;
 
 impl Launcher for Refusing {
@@ -307,7 +298,6 @@ impl Launcher for Refusing {
     }
 }
 
-/// Runs `future` to completion on this thread, parking between polls.
 fn finish<F: Future>(future: F) -> F::Output {
     let waker = crate::process::current_thread_waker();
     let mut context = std::task::Context::from_waker(&waker);

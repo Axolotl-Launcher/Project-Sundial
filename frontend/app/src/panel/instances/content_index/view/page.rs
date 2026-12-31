@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The panel as the instance content page draws it, and its route into Discover.
-
 use super::super::super::filters;
 use super::super::selection::Selection;
 use super::super::{ContentIndexDebug, inventory::PER_PAGE};
@@ -176,7 +174,6 @@ pub(super) fn visible_rows(
     let height = ListRowKind::Content.height().unwrap_or_default();
     let height = height + px(8.);
     let total = height * indices.len();
-    // The parent owns scrolling. Only materialize rows inside its current clip.
     canvas(
         move |bounds, window, cx| {
             let clip = window.content_mask().bounds;

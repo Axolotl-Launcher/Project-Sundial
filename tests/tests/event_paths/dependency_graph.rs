@@ -1,5 +1,3 @@
-//! Desktop scheduling and events stay out of converter and worker dependency graphs.
-
 use std::collections::HashSet;
 
 use super::workspace;

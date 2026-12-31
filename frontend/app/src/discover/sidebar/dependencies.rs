@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Version-specific catalogue relationships. Expanding a row reads one additional level.
-
 use super::{Browse, hint, related_placeholder, request, section_surface, tr};
 use crate::i18n::interpolate;
 use axlauncher_core::desktop::content_catalog::{
