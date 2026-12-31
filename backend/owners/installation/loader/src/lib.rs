@@ -15,6 +15,7 @@ mod installer;
 mod library;
 mod maven_metadata;
 mod neoforge;
+pub mod optifine;
 mod profile;
 mod providers;
 pub use profile::native_version_document;
