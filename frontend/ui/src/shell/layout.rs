@@ -52,6 +52,11 @@ pub enum NavigationLayout {
 
 impl Global for NavigationLayout {}
 
+fn page_top_corners(top: f32) -> (Pixels, Pixels) {
+    let right = tokens::TOP_NAV_PAGE_RADIUS * top;
+    (super::PAGE_RADIUS * (1. - top) + right, right)
+}
+
 impl NavigationLayout {
     pub fn current(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or_default()
@@ -77,11 +82,7 @@ impl NavigationLayout {
     }
 
     pub fn page_top_corners(self) -> (Pixels, Pixels) {
-        if self.is_top() {
-            (tokens::TOP_NAV_PAGE_RADIUS, tokens::TOP_NAV_PAGE_RADIUS)
-        } else {
-            (super::PAGE_RADIUS, Pixels::ZERO)
-        }
+        page_top_corners(f32::from(self.is_top()))
     }
 
     pub fn frame(self, show_labels: bool, window: &mut Window, cx: &mut App) -> NavigationFrame {
@@ -98,7 +99,7 @@ impl NavigationLayout {
             menu_width: Pixels::ZERO,
             menu_left: Pixels::ZERO,
             account: AccountSlot::default(),
-            compact,
+            target: self,
             top,
             labels,
         }
@@ -110,12 +111,24 @@ pub struct NavigationFrame {
     pub(super) menu_width: Pixels,
     pub(super) menu_left: Pixels,
     pub(super) account: AccountSlot,
-    pub(super) compact: bool,
+    pub(super) target: NavigationLayout,
     pub(super) top: f32,
     pub(super) labels: f32,
 }
 
 impl NavigationFrame {
+    pub fn shows_top_menu(self) -> bool {
+        self.target.is_top() || self.top > 0.
+    }
+
+    pub fn top_progress(self) -> f32 {
+        self.top
+    }
+
+    pub fn page_top_corners(self) -> (Pixels, Pixels) {
+        page_top_corners(self.top)
+    }
+
     pub(super) fn tile_width(self) -> Pixels {
         tokens::NAV_COMPACT_SIDE + (tokens::NAV_WIDTH - tokens::NAV_COMPACT_SIDE) * self.labels
     }

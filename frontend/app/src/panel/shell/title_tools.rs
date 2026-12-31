@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_ui::{AnyElement, Context, IntoElement, NavigationFrame, Window};
+use crate::panel::downloads::DownloadIndicator;
+use axlauncher_ui::{AnyElement, Context, NavigationFrame, Window};
 
 use super::{Page, RootView};
 
@@ -9,9 +10,13 @@ impl RootView {
     pub(super) fn title_tools(
         &self,
         frame: NavigationFrame,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
-        let mut tools = vec![self.download_indicator.clone().into_any_element()];
+        let mut tools = vec![DownloadIndicator::for_title(
+            &self.download_indicator,
+            frame,
+            cx,
+        )];
         tools.extend(frame.account_control(|| {
             crate::panel::accounts::account_capsule(
                 &self.accounts,

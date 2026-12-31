@@ -284,17 +284,11 @@ impl Render for RootView {
         let layout = NavigationLayout::current(cx);
         let mut frame = layout.frame(self.navigation_preferences.show_labels, window, cx);
         let account = self.accounts.read(cx).title_account(cx, window);
-        frame.prepare_account(
-            account,
-            self.home_page_is_open(),
-            layout.is_top(),
-            window,
-            cx,
-        );
-        let navigation = self.page_trail(layout.is_top(), cx);
+        frame.prepare_account(account, self.home_page_is_open(), window, cx);
+        let navigation = self.page_trail(frame.shows_top_menu(), cx);
         let back = navigation.as_ref().is_some_and(|path| path.back.is_some());
-        let menu = layout
-            .is_top()
+        let menu = frame
+            .shows_top_menu()
             .then(|| self.top_navigation(&mut frame, back, window, cx));
         let header = shell_title_bar(
             crate::BRAND_NAME,
@@ -333,7 +327,7 @@ impl Render for RootView {
                     .child(
                         self.render_page(frame, window, cx)
                             .rounded_br(radii.bottom_right)
-                            .when(layout.is_top(), |page| page.rounded_bl(radii.bottom_left)),
+                            .rounded_bl(radii.bottom_left * frame.top_progress()),
                     ),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))

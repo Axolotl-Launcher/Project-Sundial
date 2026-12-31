@@ -97,7 +97,6 @@ impl NavigationFrame {
         &mut self,
         account: Option<TitleAccount>,
         avatar_only: bool,
-        top: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -109,7 +108,7 @@ impl NavigationFrame {
             presence: title_reveal("title-account-presence", visible, window, cx),
             reveal: 1.,
         };
-        if !top {
+        if !self.shows_top_menu() {
             self.account.fit(window.viewport_size().width, window, cx);
         }
     }
@@ -170,9 +169,10 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
+    compact: bool,
     cx: &App,
 ) -> Div {
-    if crate::NavigationLayout::current(cx).is_top() {
+    if compact {
         return compact_download(name.into(), progress, cx);
     }
     let colors = Palette::current(cx).colors();

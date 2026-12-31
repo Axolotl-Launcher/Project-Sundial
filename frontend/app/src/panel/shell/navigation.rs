@@ -8,8 +8,8 @@ use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
-    Focusable, IntoElement, NavigationFrame, NavigationLayout, PageLayout, Render, Window,
-    WindowExt, div, motion, v_flex,
+    Focusable, IntoElement, NavigationFrame, PageLayout, Render, Window, WindowExt, div, motion,
+    v_flex,
 };
 
 pub(super) struct SettingsNavigation {
@@ -349,8 +349,7 @@ impl RootView {
         let page_layout = PageLayout::with_sidebar(window, frame.sidebar_width());
         let content = self.render_page_content(page_layout, window, cx);
         let home = self.page == Page::Home;
-        let layout = NavigationLayout::current(cx);
-        let (left, right) = layout.page_top_corners();
+        let (left, right) = frame.page_top_corners();
         let slide = self.navigation.entrance;
         let page = slide
             .enter(content, key.clone(), window, cx)
@@ -377,7 +376,7 @@ impl RootView {
                     .border_t_1()
                     .rounded_tl(left)
                     .rounded_tr(right)
-                    .when(!layout.is_top(), |edge| edge.border_l_1())
+                    .border_l(axlauncher_ui::px(1. - frame.top_progress()))
                     .border_color(cx.theme().sidebar_border),
             )
             .children(exit.map(|_| div().absolute().inset_0().occlude()))

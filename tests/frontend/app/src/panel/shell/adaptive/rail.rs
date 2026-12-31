@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::layout::background_alpha;
 use super::*;
 
 fn rail_width(window: &mut VisualTestContext) -> Pixels {
@@ -68,6 +69,7 @@ fn settings_columns_track_the_visible_rail_during_a_reversal() -> gpui::Result<(
 
 fn check_columns(window: &mut VisualTestContext) {
     let width = rail_width(window);
+    check_page_corners(window, width);
     let nav = bounds(window, "settings-sidebar");
     let heading = bounds(window, "settings-heading");
     let combined = nav.size.width + heading.size.width;
@@ -77,4 +79,111 @@ fn check_columns(window: &mut VisualTestContext) {
         (nav.size.width - combined * 0.3).abs() <= px(1.),
         "{width:?} {nav:?} {heading:?}"
     );
+}
+
+fn check_page_corners(window: &mut VisualTestContext, rail: Pixels) {
+    window.update(|w, _| {
+        let scale = w.scale_factor();
+        let progress = 1. - f32::from(rail) / 72.;
+        let right = px(22. * progress).scale(scale);
+        let left = px(10. + 12. * progress).scale(scale);
+        let mut count = 0;
+        for layer in w.painted_quads().into_iter().filter(|quad| {
+            quad.bounds.left() == rail.scale(scale)
+                && quad.bounds.top() == TITLE_BAR_HEIGHT.scale(scale)
+                && quad.bounds.right() == w.viewport_size().width.scale(scale)
+                && quad.bounds.bottom() == w.viewport_size().height.scale(scale)
+                && quad.content_mask.bounds.contains(&quad.bounds.origin)
+        }) {
+            count += 1;
+            let corners = layer.corner_radii;
+            assert!(
+                (corners.top_left - left).0.abs() <= 1.
+                    && (corners.top_right - right).0.abs() <= 1.,
+                "{rail:?}: {corners:?} vs {left:?} / {right:?}, {:?}",
+                layer.background.as_solid()
+            );
+        }
+        assert!(count >= 2);
+    });
+}
+
+#[test]
+fn the_departing_title_menu_fades_without_duplicate_navigation_targets() -> gpui::Result<()> {
+    with_shell(|app, window, _| {
+        window.simulate_resize(size(px(760.), px(660.)));
+        draw(window);
+        let home = element_bounds(window, "navigate-home");
+        let line = bounds(window, "top-navigation-underline");
+        let full = background_alpha(window, line);
+        app.update(crate::enable_standard_balanced_motion);
+        position(window, false);
+        motion::advance(app, window, 84);
+        assert_eq!(bounds(window, "top-navigation-underline"), line);
+        let partial = background_alpha(window, line);
+        assert!(partial > 0. && partial < full, "{partial} / {full}");
+        assert_single_destination(window, false);
+        let menu = bounds(window, "top-navigation");
+        assert!(menu.right() <= bounds(window, "download-center-trigger").left());
+        click_point(window, home.center());
+        assert!(window.debug_bounds("settings-sidebar").is_some());
+        position(window, true);
+        assert_single_destination(window, true);
+        assert_eq!(background_alpha(window, line), partial);
+        motion::advance(app, window, 300);
+        assert_eq!(background_alpha(window, line), full);
+        position(window, false);
+        motion::advance(app, window, 300);
+        assert!(window.debug_bounds("top-navigation").is_none());
+        assert_single_destination(window, false);
+    })
+}
+
+fn assert_single_destination(window: &mut VisualTestContext, top: bool) {
+    let id = gpui::ElementId::from("navigate-home");
+    window.update(|w, _| {
+        let targets: Vec<_> = accessibility_snapshots(w)
+            .into_iter()
+            .filter(|item| item.path().last() == Some(&id))
+            .collect();
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].bounds().bottom() <= TITLE_BAR_HEIGHT, top);
+    });
+}
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn downloads_expand_only_after_the_title_menu_has_left() -> gpui::Result<()> {
+    use axlauncher_core::desktop::{downloads::debug, settings::SettingsSnapshot};
+
+    with_settings_data(|app, window, view, data| {
+        let center = app.read(|cx| view.read(cx).events.download_center());
+        let (id, transfer) = debug::probe(
+            &center,
+            &data.clone().into(),
+            &SettingsSnapshot::download_options(None),
+            "A long download title",
+            "http://127.0.0.1:1/file".into(),
+        )
+        .unwrap();
+        let downloads = app.read(|cx| view.read(cx).downloads.clone());
+        downloads.update(window, |downloads, cx| {
+            downloads.set_visible(true, cx);
+            downloads.set_visible(false, cx);
+        });
+        window.simulate_resize(size(px(800.), px(660.)));
+        draw(window);
+        let compact = bounds(window, "download-center-trigger");
+        app.update(crate::enable_standard_balanced_motion);
+        position(window, false);
+        motion::advance(app, window, 72);
+        let leaving = bounds(window, "top-navigation");
+        let trigger = bounds(window, "download-center-trigger");
+        assert_eq!(trigger.size.width, compact.size.width);
+        assert!(trigger.left() >= leaving.right());
+        motion::advance(app, window, 300);
+        assert!(bounds(window, "download-center-trigger").size.width > compact.size.width);
+        assert!(center.cancel(id));
+        assert!(matches!(transfer(), Err(debug::ProbeError::Cancelled)));
+    })
 }

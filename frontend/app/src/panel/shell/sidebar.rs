@@ -69,8 +69,13 @@ impl RootView {
             cx,
         );
         let buttons = pages.enumerate().map(|(index, page)| {
-            let button = menu.button(index, page.sidebar_icon(), page.label(cx), cx);
-            Self::destination(page, button, cx)
+            menu.item(
+                index,
+                page.sidebar_icon(),
+                page.label(cx),
+                |button| Self::destination(page, button, cx),
+                cx,
+            )
         });
         menu.row(buttons, PRIMARY.len(), cx).into_any_element()
     }
