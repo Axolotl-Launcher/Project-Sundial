@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_core::desktop::settings::{SettingsRequest, SettingsSnapshot};
+use axlauncher_core::desktop::settings::{SettingsClient, ThemeChoice};
 use axlauncher_ui::FontWeight;
 
 #[test]
@@ -24,7 +24,7 @@ fn navigation_labels_filter_the_registered_sections_in_both_languages() -> gpui:
 }
 
 #[test]
-fn separate_row_is_remembered_and_saved_with_the_appearance_draft() -> gpui::Result<()> {
+fn separate_row_is_remembered_and_saved_automatically() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
         click(window, "navigation-separate");
@@ -37,8 +37,7 @@ fn separate_row_is_remembered_and_saved_with_the_appearance_draft() -> gpui::Res
         let draft = app.read(|cx| view.read(cx).navigation_preferences);
         assert_eq!(draft.position, NavigationPosition::Top);
         assert!(draft.separate_row && !draft.show_labels);
-        app.read(|cx| assert_ne!(view.read(cx).settings.as_ref().unwrap().navigation(), draft));
-        click(window, "settings-save");
+        assert!(find_element_bounds(window, "settings-save").is_none());
         wait_for_save(app, view, |snapshot| snapshot.navigation() == draft);
         click(window, "navigate-home");
         window.simulate_resize(size(px(720.), px(560.)));
@@ -55,77 +54,79 @@ fn separate_row_is_remembered_and_saved_with_the_appearance_draft() -> gpui::Res
     })
 }
 
-fn wait_for_save(
-    app: &TestAppContext,
-    view: &Entity<RootView>,
-    saved: impl Fn(&SettingsSnapshot) -> bool,
-) {
-    let end = Instant::now() + Duration::from_secs(10);
-    loop {
-        app.run_until_parked();
-        if app.read(|cx| saved(view.read(cx).settings.as_ref().unwrap())) {
-            break;
-        }
-        assert!(Instant::now() < end, "settings were not committed");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 #[test]
-fn a_language_commit_keeps_the_unsaved_sidebar_and_label_draft() -> gpui::Result<()> {
-    with_shell(|app, window, view| {
+fn rapid_changes_survive_navigation_and_persist_the_last_choice() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        let lock = data
+            .lock_document(axlauncher_storage::Document::Settings)
+            .unwrap();
         position(window, false);
         click(window, "navigation-labels");
-        let draft = app.read(|cx| view.read(cx).navigation_preferences);
-        let language = view.update_in(window, |root, w, cx| {
-            let before = root.settings.as_ref().unwrap().launcher_language();
-            let language = match before {
-                LauncherLanguage::English => LauncherLanguage::SimplifiedChinese,
-                LauncherLanguage::SimplifiedChinese => LauncherLanguage::English,
-            };
-            let service = root.settings_client.as_ref().unwrap();
-            root.submit_settings(
-                "test.appearance-language",
-                service.submit(SettingsRequest::LauncherLanguage(language)),
-                |_, result, _, _| result.unwrap(),
-                w,
-                cx,
-            );
-            language
-        });
-        wait_for_save(app, view, |settings| {
-            settings.launcher_language() == language
-        });
+        let navigation = app.read(|cx| view.read(cx).navigation_preferences);
+        click(window, "settings.theme.light");
+        click(window, "settings.theme.dark");
+        select_language(window, view, LauncherLanguage::SimplifiedChinese);
+        select_language(window, view, LauncherLanguage::English);
+        select_language(window, view, LauncherLanguage::SimplifiedChinese);
         app.read(|cx| {
-            assert_eq!(view.read(cx).navigation_preferences, draft);
+            assert_eq!(
+                crate::i18n::language(cx),
+                LauncherLanguage::SimplifiedChinese
+            );
+            assert_eq!(view.read(cx).theme, ThemeChoice::Dark);
             assert_eq!(
                 NavigationLayout::current(cx),
                 NavigationLayout::CompactSidebar
             );
+            assert!(view.read(cx).last_settings_commit.is_none());
+        });
+        click(window, "navigate-home");
+        drop(lock);
+        wait_for_save(app, view, |settings| {
+            settings.launcher_language() == LauncherLanguage::SimplifiedChinese
+                && settings.navigation() == navigation
+                && settings.theme() == ThemeChoice::Dark
+        });
+        let saved = SettingsClient::load(data).unwrap();
+        assert_eq!(saved.navigation(), navigation);
+        assert_eq!(saved.theme(), ThemeChoice::Dark);
+        assert_eq!(
+            saved.launcher_language(),
+            LauncherLanguage::SimplifiedChinese
+        );
+        app.read(|cx| {
+            assert_eq!(view.read(cx).navigation_preferences, navigation);
+            assert_eq!(view.read(cx).theme, ThemeChoice::Dark);
             assert_eq!(
-                view.read(cx)
-                    .settings
-                    .as_ref()
-                    .unwrap()
-                    .navigation()
-                    .position,
-                NavigationPosition::Top
+                NavigationLayout::current(cx),
+                NavigationLayout::CompactSidebar
             );
         });
-        click(window, "settings-save");
-        wait_for_save(app, view, |saved| saved.navigation() == draft);
     })
 }
 
+fn select_language(
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    language: LauncherLanguage,
+) {
+    window.update(|_, cx| {
+        let picker = view.read(cx).language_picker.clone();
+        picker.update(cx, |_, cx| {
+            cx.emit(axlauncher_ui::SelectEvent::Confirm(Some(language)))
+        });
+    });
+}
+
 #[test]
-fn appearance_heading_and_save_fit_both_languages_in_a_narrow_window() -> gpui::Result<()> {
-    with_shell(|app, window, _| {
+fn appearance_heading_fits_both_languages_in_a_narrow_window() -> gpui::Result<()> {
+    with_shell(|_, window, view| {
         window.simulate_resize(size(px(640.), px(560.)));
         for language in [
             LauncherLanguage::English,
             LauncherLanguage::SimplifiedChinese,
         ] {
-            app.update(|cx| crate::i18n::set_language(language, cx));
+            select_language(window, view, language);
             position(window, true);
             check_heading(window);
             position(window, false);
@@ -135,7 +136,7 @@ fn appearance_heading_and_save_fit_both_languages_in_a_narrow_window() -> gpui::
 }
 
 fn check_heading(window: &mut VisualTestContext) {
-    let save = element_bounds(window, "settings-save");
+    assert!(find_element_bounds(window, "settings-save").is_none());
     let title = bounds(window, "page-title");
     let heading = bounds(window, "settings-heading");
     let text = window.update(|w, cx| {
@@ -146,13 +147,36 @@ fn check_heading(window: &mut VisualTestContext) {
             .shape_line(label.into(), px(20.), &[style.to_run(label.len())], None)
             .width
     });
-    assert!(
-        title.size.width >= text,
-        "{title:?} needs {text:?}, button {save:?}"
-    );
-    assert!(title.right() <= save.left() && save.right() <= heading.right());
+    assert!(title.size.width >= text, "{title:?} needs {text:?}");
+    assert!(title.right() <= heading.right());
     assert!(title.bottom() <= heading.bottom());
-    assert!(save.top() >= TITLE_BAR_HEIGHT);
+    assert!(title.top() >= TITLE_BAR_HEIGHT);
     let switch = element_bounds(window, "navigation-labels");
     assert!(switch.right() <= heading.right() && switch.bottom() <= px(560.));
+}
+
+#[test]
+fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        let path = data.document(axlauncher_storage::Document::Settings);
+        let original = std::fs::read(&path).unwrap();
+        let unsupported = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
+        std::fs::write(&path, unsupported).unwrap();
+        let lock = data
+            .lock_document(axlauncher_storage::Document::Settings)
+            .unwrap();
+        click(window, "settings.theme.light");
+        assert_eq!(app.read(|cx| view.read(cx).theme), ThemeChoice::Light);
+        drop(lock);
+        wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Dark);
+        assert_eq!(app.read(|cx| view.read(cx).theme), ThemeChoice::Dark);
+        assert_eq!(std::fs::read(&path).unwrap(), unsupported);
+        std::fs::write(&path, original).unwrap();
+        click(window, "settings.theme.light");
+        wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Light);
+        assert_eq!(
+            SettingsClient::load(data).unwrap().theme(),
+            ThemeChoice::Light
+        );
+    })
 }

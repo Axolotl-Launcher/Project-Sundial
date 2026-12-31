@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::{LauncherLanguage, SettingsCommandError, SettingsRequest};
-use axlauncher_scheduler::UiKey;
+use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, Context, Entity, IndexPath, IntoElement, SelectEvent, SelectItem, SelectState,
     SharedString, Window, compact_select, rems,
 };
 
-use crate::i18n::{interpolate, language, set_language, tr};
+use crate::i18n::{language, set_language, tr};
 
 use super::super::RootView;
-
-const LAUNCHER_LANGUAGE: UiKey = "settings.launcher-language";
 
 #[derive(Clone, Copy)]
 pub(in crate::panel) struct LanguageOption(LauncherLanguage);
@@ -64,61 +61,20 @@ impl RootView {
         let SelectEvent::Confirm(Some(selected)) = event else {
             return;
         };
-        self.save_launcher_language(*selected, window, cx);
+        self.autosave(*selected, |s| &mut s.language, window, cx);
     }
 
     pub(in crate::panel) fn render_language_picker(&self, cx: &App) -> impl IntoElement + use<> {
         let label = tr(cx, "settings.launcher-language.label");
         axlauncher_ui::library::preference_row(
             label,
-            compact_select(&self.language_picker, self.settings_readonly(), cx)
+            compact_select(&self.language_picker, self.appearance_readonly(), cx)
                 .id("launcher-language")
                 .accessibility_label(label)
                 .w_48()
                 .menu_width(rems(12.)),
             cx,
         )
-    }
-
-    fn save_launcher_language(
-        &mut self,
-        selected: LauncherLanguage,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.settings_readonly() || language(cx) == selected {
-            return;
-        }
-        let Some(service) = self.settings_client.clone() else {
-            return;
-        };
-        self.submit_settings(
-            LAUNCHER_LANGUAGE,
-            service.submit(SettingsRequest::LauncherLanguage(selected)),
-            Self::apply_language_result,
-            window,
-            cx,
-        );
-        cx.notify();
-    }
-
-    fn apply_language_result(
-        &mut self,
-        result: Result<(), SettingsCommandError>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match result {
-            Ok(()) => self.environment_feedback.clear(),
-            Err(error) => {
-                self.apply_launcher_language(language(cx), window, cx);
-                self.environment_feedback.show_error(interpolate(
-                    tr(cx, "settings.launcher-language.save-error"),
-                    &[("error", &error.to_string())],
-                ));
-            }
-        }
-        cx.notify();
     }
 
     pub(in crate::panel) fn apply_launcher_language(

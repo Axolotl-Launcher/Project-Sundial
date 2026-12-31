@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::settings::{wait_for_save, with_settings_data};
 use super::{Page, click_point, element_bounds, find_element_bounds, hover_point, tile_checked};
-use crate::panel::{RootView, home::home_window};
+use crate::panel::RootView;
 use axlauncher_core::desktop::settings::{LauncherLanguage, NavigationPosition};
-use axlauncher_storage::DataDir;
 use axlauncher_ui::{
     ActiveTheme, Entity, NavigationLayout, PageLayout, Palette, Role, TITLE_BAR_HEIGHT,
     accessibility_snapshots, point, px, size,
@@ -12,21 +12,12 @@ use axlauncher_ui::{
 use gpui::{
     Bounds, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, TestAppContext, VisualTestContext,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn with_shell(
     run: impl FnOnce(&TestAppContext, &mut VisualTestContext, &Entity<RootView>),
 ) -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
-    window.simulate_resize(size(px(1128.), px(760.)));
-    click(&mut window, "navigate-settings");
-    run(&app, &mut window, &view);
-    app.quit();
-    Ok(())
+    with_settings_data(|app, window, view, _| run(app, window, view))
 }
 
 fn draw(window: &mut VisualTestContext) {

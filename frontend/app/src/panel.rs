@@ -105,6 +105,7 @@ pub(crate) struct RootView {
     memory_edits: memory_edits::MemoryEdits,
     launches: HashMap<PathBuf, (String, Launch)>,
     crash_reports: HashMap<PathBuf, EventScope>,
+    appearance_saves: environment::settings_commands::AppearanceSaves,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,

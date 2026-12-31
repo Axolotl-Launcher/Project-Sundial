@@ -357,11 +357,11 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Enti
     window.simulate_keystrokes("z z");
     assert!(find_element_bounds(window, "download-speed-limit").is_none());
     window.simulate_keystrokes("secondary-a backspace");
-    element_bounds(window, "settings-save");
+    element_bounds(window, "settings.theme.dark");
     assert!(find_element_bounds(window, "settings.network").is_none());
 
     window.simulate_keystrokes("z z");
-    assert!(find_element_bounds(window, "settings-save").is_none());
+    assert!(find_element_bounds(window, "settings.theme.dark").is_none());
     view.update_in(window, |root, w, cx| {
         root.select_page(Page::Downloads, w, cx)
     });

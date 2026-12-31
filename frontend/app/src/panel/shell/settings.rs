@@ -271,10 +271,7 @@ impl RootView {
             .debug_selector(|| "settings-heading".into())
             .flex_shrink_0()
             .mr(layout.inset())
-            .child(title)
-            .when(section == Section::General, |row| {
-                row.child(self.environment_save(cx))
-            });
+            .child(title);
         v_flex()
             .flex_1()
             .min_w_0()
@@ -282,9 +279,6 @@ impl RootView {
             .pt_4()
             .gap_3()
             .child(heading)
-            .when(section == Section::General, |body| {
-                body.children(self.environment_feedback.render(cx))
-            })
             .child(v_flex().flex_1().min_h_0().overflow_hidden().child(body))
     }
 }

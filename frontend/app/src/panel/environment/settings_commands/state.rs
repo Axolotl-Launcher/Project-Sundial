@@ -8,7 +8,6 @@ use axlauncher_ui::{Context, Window};
 
 use super::super::super::RootView;
 use crate::Loaded;
-use crate::palette_for;
 
 impl RootView {
     pub(in crate::panel) fn apply_settings_commit(
@@ -55,7 +54,6 @@ impl RootView {
             );
             return;
         }
-        self.sync_appearance(saved, cx);
         #[cfg(feature = "dev-tools")]
         if self.settings.as_ref().is_none_or(|snapshot| {
             snapshot.memory() != saved.memory()
@@ -65,41 +63,18 @@ impl RootView {
             self.invalidate_inspection();
         }
         self.last_settings_commit = Some((scope, version));
-        self.apply_settings_snapshot(saved, saved.launcher_language(), window, cx);
-    }
-
-    fn sync_appearance(&mut self, saved: &SettingsSnapshot, cx: &mut Context<'_, Self>) {
-        let previous = self.settings.as_ref();
-        if previous.is_none_or(|snapshot| self.theme == snapshot.theme())
-            && self.theme != saved.theme()
-        {
-            self.theme = saved.theme();
-            palette_for(self.theme).apply(cx);
-        }
-        if previous.is_none_or(|snapshot| self.navigation_preferences == snapshot.navigation())
-            && self.navigation_preferences != saved.navigation()
-        {
-            self.navigation_preferences = saved.navigation();
-            self.apply_navigation_layout(cx);
-        }
-        if previous.is_none_or(|snapshot| self.motion_preference == snapshot.motion_preference())
-            && self.motion_preference != saved.motion_preference()
-        {
-            self.motion_preference = saved.motion_preference();
-            axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
-        }
-    }
-    fn apply_settings_snapshot(
-        &mut self,
-        saved: &SettingsSnapshot,
-        language: axlauncher_core::desktop::settings::LauncherLanguage,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
         self.sync_download_limits(saved, window, cx);
-        self.set_settings(Some(saved.clone()), cx);
-        self.apply_launcher_language(language, window, cx);
-        self.reload_sources(window, cx);
+        if self
+            .settings
+            .as_ref()
+            .is_none_or(|previous| previous.service_sources() != saved.service_sources())
+        {
+            self.set_settings(Some(saved.clone()), cx);
+            self.reload_sources(window, cx);
+        } else {
+            self.settings = Some(saved.clone());
+        }
+        self.sync_appearance(window, cx);
     }
 
     fn apply_paths(
@@ -118,6 +93,7 @@ impl RootView {
             .flatten();
         if !same_data {
             self.ui.cancel_pending();
+            self.appearance_saves = Default::default();
             self.instance_subscriptions.clear();
             self.last_settings_commit = None;
             self.root_editing = false;
@@ -132,26 +108,14 @@ impl RootView {
             self.bind_account_events(cx);
         }
         self.sync_modpack_root(same_data && same_instances, cx);
-        let language = loaded
-            .settings
-            .as_ref()
-            .map(|settings| settings.launcher_language())
-            .unwrap_or_default();
         self.set_settings(loaded.settings, cx);
-        self.sync_navigation_preferences(cx);
+        self.sync_appearance(window, cx);
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
-        self.apply_launcher_language(language, window, cx);
         self.accounts
             .update(cx, |accounts, cx| accounts.reload(self.paths.as_ref(), cx));
         self.reload_sources(window, cx);
         self.notice = loaded.notice;
-        self.theme = self
-            .settings
-            .as_ref()
-            .map(|settings| settings.theme())
-            .unwrap_or_default();
-        self.sync_stored_motion_preference(cx);
         self.environment_feedback.clear();
         self.java
             .update(cx, |panel, cx| panel.reload(self.paths.clone(), cx));
@@ -159,24 +123,6 @@ impl RootView {
         self.instances.rebind(roots, same_data, same_instances);
         self.finish_loaded(previous_selection, window, cx);
         self.check_instance_directories(cx);
-    }
-
-    fn sync_navigation_preferences(&mut self, cx: &mut Context<'_, Self>) {
-        self.navigation_preferences = self
-            .settings
-            .as_ref()
-            .map(|s| s.navigation())
-            .unwrap_or_default();
-        self.apply_navigation_layout(cx);
-    }
-
-    fn sync_stored_motion_preference(&mut self, cx: &mut Context<'_, Self>) {
-        self.motion_preference = self
-            .settings
-            .as_ref()
-            .map(|settings| settings.motion_preference())
-            .unwrap_or_default();
-        axlauncher_ui::mode::set_motion_preference(cx, self.motion_preference);
     }
 
     fn finish_loaded(
@@ -196,7 +142,6 @@ impl RootView {
         self.refresh_workspace_input(window, cx);
         self.download_limits
             .sync(self.settings.as_ref(), window, cx);
-        palette_for(self.theme).apply(cx);
     }
 
     fn configure_instance_destinations(&self, window: &mut Window, cx: &mut Context<'_, Self>) {

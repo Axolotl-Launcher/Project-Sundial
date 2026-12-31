@@ -3,7 +3,7 @@
 
 use super::RootView;
 use crate::i18n::tr;
-use axlauncher_core::desktop::settings::NavigationPosition;
+use axlauncher_core::desktop::settings::{NavigationPosition, NavigationPreferences};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, QuietTabs,
@@ -22,10 +22,15 @@ impl RootView {
         layout.apply(cx);
     }
 
-    fn preview_navigation(&mut self, cx: &mut Context<'_, Self>) {
-        self.apply_navigation_layout(cx);
-        self.environment_feedback.clear();
-        cx.notify();
+    fn update_navigation(
+        &mut self,
+        edit: impl FnOnce(&mut NavigationPreferences),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut next = self.navigation_preferences;
+        edit(&mut next);
+        self.autosave(next, |s| &mut s.navigation, window, cx);
     }
 
     pub(super) fn navigation_controls(
@@ -36,10 +41,12 @@ impl RootView {
     ) -> Div {
         let preferences = self.navigation_preferences;
         let top = preferences.position == NavigationPosition::Top;
-        let select = cx.listener(|view, index: &usize, _, cx| {
-            view.navigation_preferences.position =
-                [NavigationPosition::Left, NavigationPosition::Top][*index];
-            view.preview_navigation(cx);
+        let select = cx.listener(|view, index: &usize, window, cx| {
+            view.update_navigation(
+                |nav| nav.position = [NavigationPosition::Left, NavigationPosition::Top][*index],
+                window,
+                cx,
+            );
         });
         let position = QuietTabs::segmented("navigation-position")
             .tab(None, tr(cx, "settings.navigation.left"))
@@ -50,9 +57,8 @@ impl RootView {
         let labels = QuietSwitch::new("navigation-labels", label, preferences.show_labels)
             .hide_label()
             .disabled(read_only)
-            .on_change(cx.listener(|view, enabled, _, cx| {
-                view.navigation_preferences.show_labels = *enabled;
-                view.preview_navigation(cx);
+            .on_change(cx.listener(|view, enabled, window, cx| {
+                view.update_navigation(|nav| nav.show_labels = *enabled, window, cx);
             }));
         let mut rows = v_flex()
             .child(library::settings_row(tr(cx, "settings.navigation.position"), position).pb_2())
@@ -78,9 +84,8 @@ impl RootView {
         )
         .hide_label()
         .disabled(disabled)
-        .on_change(cx.listener(|view, enabled, _, cx| {
-            view.navigation_preferences.separate_row = *enabled;
-            view.preview_navigation(cx);
+        .on_change(cx.listener(|view, enabled, window, cx| {
+            view.update_navigation(|nav| nav.separate_row = *enabled, window, cx);
         }));
         let copy = v_flex().gap_1().child(title).child(
             div()
