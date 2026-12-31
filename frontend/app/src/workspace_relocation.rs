@@ -28,6 +28,7 @@ pub(super) fn open(
     events: &DesktopEvents,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
+    startup_probe: Option<crate::StartupProbe>,
 ) {
     let title = tr(cx, "workspace-relocation.title");
     let bounds = Bounds::centered(None, size(px(520.), px(300.)), cx);
@@ -42,7 +43,15 @@ pub(super) fn open(
         app_id: Some(crate::APP_ID.to_owned()),
         ..Default::default()
     };
-    spawn_relocation_window(cx, options, client, events, lifecycle, flush_logs);
+    spawn_relocation_window(
+        cx,
+        options,
+        client,
+        events,
+        lifecycle,
+        flush_logs,
+        startup_probe,
+    );
 }
 
 fn spawn_relocation_window(
@@ -52,10 +61,19 @@ fn spawn_relocation_window(
     events: DesktopEvents,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
+    startup_probe: Option<crate::StartupProbe>,
 ) {
     cx.spawn(async move |cx| {
         let opening = cx.update(move |cx| {
-            start_relocation_window(options, cx, client, events, lifecycle, flush_logs)
+            start_relocation_window(
+                options,
+                cx,
+                client,
+                events,
+                lifecycle,
+                flush_logs,
+                startup_probe,
+            )
         });
         if let Err(error) = opening.await {
             tracing::error!(%error, "could not open the workspace relocation window");
@@ -72,9 +90,20 @@ fn start_relocation_window(
     events: DesktopEvents,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
+    startup_probe: Option<crate::StartupProbe>,
 ) -> kit::Task<kit::Result<(kit::AnyWindowHandle, kit::Entity<RelocationView>)>> {
     kit::open_window(options, cx, move |window, cx| {
-        cx.new(|cx| RelocationView::new(client, &events, lifecycle, flush_logs, window, cx))
+        cx.new(|cx| {
+            RelocationView::new(
+                client,
+                &events,
+                lifecycle,
+                flush_logs,
+                startup_probe,
+                window,
+                cx,
+            )
+        })
     })
 }
 
@@ -82,6 +111,7 @@ struct RelocationView {
     client: WorkspaceRelocationClient,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
+    startup_probe: Option<crate::StartupProbe>,
     cancel: Arc<AtomicBool>,
     progress: Option<WorkspaceRelocationProgress>,
     error: Option<WorkspaceRelocationError>,
@@ -94,6 +124,7 @@ impl RelocationView {
         events: &DesktopEvents,
         lifecycle: Rc<RefCell<DesktopLifecycle>>,
         flush_logs: Rc<dyn Fn()>,
+        startup_probe: Option<crate::StartupProbe>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -103,6 +134,7 @@ impl RelocationView {
             client,
             lifecycle,
             flush_logs,
+            startup_probe,
             cancel: Arc::default(),
             progress: None,
             error: None,
@@ -181,6 +213,7 @@ impl RelocationView {
             self.lifecycle.clone(),
             self.flush_logs.clone(),
             Some(previous),
+            self.startup_probe.take(),
         );
     }
 
