@@ -56,16 +56,19 @@ returns its exit code. `pnpm build:test` builds the same release launcher and
 starts it without a data-root override, so the installed user roots apply.
 `pnpm build:verify` and `pnpm dev:verify` build with the `startup-probe` feature
 and verify without a terminal that the main window opens and the launcher exits
-cleanly; they use `target/build-data` and `target/dev-data` respectively. `pnpm dev`
-uses [`scripts/turbo.ts`](scripts/turbo.ts) to select the current OS's platform
-shell and points `AXLAUNCHER_DATA_DIR` at the ignored `target/dev-data` root
-unless the shell already exports it; `pnpm dev:test` runs the same shell without
-assigning `AXLAUNCHER_DATA_DIR`, so the machine's installed roots apply when the
-shell leaves it unset. `pnpm debug` forwards `--features dev-tools` to the
-development shell through Turbo. To start a specific development shell on its
-matching OS, use a command such as `pnpm dev:windows`. The three platform
-packages expose Turbo `build`, `dev` and `dev:verify` tasks. Cargo owns the Rust
-package dependencies, including the frontend, backend, workers, and tools.
+cleanly; they use `target/build-data` and `target/dev-data` respectively and build
+into `target/verify` so they never replace the `target/release` launcher or
+invalidate its build. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to
+select the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the
+ignored `target/dev-data` root unless the shell already exports it;
+`pnpm dev:test` runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the
+machine's installed roots apply when the shell leaves it unset. `pnpm debug`
+forwards `--features dev-tools` to the development shell through Turbo. To start
+a specific development shell on its matching OS, use a command such as
+`pnpm dev:windows`. The three platform packages expose Turbo `build`, `dev` and
+`dev:verify` tasks; their Turbo `build` task runs the build-only release packaging
+mode. Cargo owns the Rust package dependencies, including the frontend, backend,
+workers, and tools.
 
 Use `pnpm build:release` to match the [Windows release workflow](.github/workflows/windows-release.yml).
 It enables fat LTO and one codegen unit for the release build, which takes
@@ -92,7 +95,8 @@ directory while rebuildable files stay in the machine cache. Set
 `AXLAUNCHER_DATA_DIR` for an isolated development root that contains configuration,
 instances, cache and scratch; `pnpm dev`, `pnpm debug` and `pnpm dev:verify` set it to
 `target/dev-data`, `pnpm build` and `pnpm build:verify` set it to `target/build-data`,
-and `pnpm dev:test`, `pnpm build:test` and `pnpm build:release` never assign it. The
+and `pnpm dev:test`, `pnpm build:test` and `pnpm build:release` never assign it;
+`--no-isolated-data` on `pnpm dev:verify` also leaves it unset. The
 [filesystem path policy](.agents/docs/filesystem-paths.md) documents directory
 selection and session overrides.
 
@@ -644,9 +648,13 @@ builds, Clippy and tests start from the same entry point.
 `scripts/desktop.ts` changes the environment only for its own build modes:
 
 - `pnpm build` and `pnpm build:verify` point `AXLAUNCHER_DATA_DIR` at
-  `target/build-data`; `pnpm dev:verify` points it at `target/dev-data`. A
+  `target/build-data`; Turbo `dev:verify` points it at `target/dev-data`. A
   non-empty value already exported by the shell wins, and `pnpm build:test`,
-  `pnpm build:release` and `pnpm dev:test` never assign it.
+  `pnpm build:release`, `pnpm dev:test` and `pnpm dev:verify --no-isolated-data`
+  never assign it.
+- `pnpm build:verify` and `pnpm dev:verify` pass `--target-dir target/verify`, so
+  probe builds stay separate from the `target/release` launcher used by
+  `pnpm build` and `pnpm build:release`.
 - `pnpm build:release` sets `CARGO_PROFILE_RELEASE_LTO=fat` and
   `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`; `pnpm build`, `pnpm build:test` and
   `pnpm build:verify` leave both unset.
@@ -656,7 +664,8 @@ builds, Clippy and tests start from the same entry point.
 - `pnpm build:verify` and `pnpm dev:verify` enable the `startup-probe` feature,
   which starts the main window, writes the marker named by the child's
   `AXLAUNCHER_STARTUP_PROBE` environment variable after `Stage::Ready`, and exits
-  through the normal shutdown path. Other builds omit the probe.
+  through the normal shutdown path. A marker write failure makes the process exit
+  unsuccessfully. Other builds omit the probe.
 - `pnpm build`, `pnpm build:test`, `pnpm build:verify`, `pnpm build:release`, and
   any other Cargo mode given `--release` use the release profile; `pnpm dev:verify`
   and the remaining Cargo modes use the dev profile.

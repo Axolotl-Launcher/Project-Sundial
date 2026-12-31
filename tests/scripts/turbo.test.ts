@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
+import { desktopEnvironment } from "../../scripts/desktop.ts";
 import { prepareTask } from "../../scripts/turbo.ts";
 
 const root = resolve("repo");
@@ -50,6 +51,10 @@ void test("dev:verify uses the isolated development data root too", () => {
   const unisolated = prepareTask("dev:verify", ["--no-isolated-data"], {}, root);
   assert.deepEqual(unisolated.args, []);
   assert.deepEqual(unisolated.env, {});
+  assert.deepEqual(desktopEnvironment("dev:verify", unisolated.env, root), {});
+  assert.deepEqual(desktopEnvironment("dev:verify", invocation.env, root), {
+    AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data"),
+  });
 });
 
 void test("other tasks keep their arguments and environment", () => {

@@ -11,6 +11,8 @@ use std::io;
 #[cfg(feature = "startup-probe")]
 use std::path::PathBuf;
 use std::rc::Rc;
+#[cfg(feature = "startup-probe")]
+use std::sync::atomic::Ordering;
 
 use axlauncher_worker::Images;
 
@@ -44,6 +46,10 @@ pub fn run() -> std::process::ExitCode {
 
 fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
     let startup_probe = startup_probe()?;
+    #[cfg(feature = "startup-probe")]
+    let probe_failure = startup_probe
+        .as_ref()
+        .map(axlauncher_frontend::StartupProbe::failure_flag);
     if bootstrap::register_protocol().is_err() {
         tracing::warn!("Could not register the Axolotl URL handler. Manual sign-in is available.");
     }
@@ -63,6 +69,10 @@ fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
         startup_probe,
     );
     finish_desktop(&lifecycle, &shutdown);
+    #[cfg(feature = "startup-probe")]
+    if probe_failure.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err(io::Error::other("could not write the startup probe marker"));
+    }
     Ok(())
 }
 

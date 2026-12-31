@@ -5,6 +5,11 @@
 use std::io;
 #[cfg(feature = "startup-probe")]
 use std::path::PathBuf;
+#[cfg(feature = "startup-probe")]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[cfg(feature = "startup-probe")]
 use axlauncher_ui::kit;
@@ -12,12 +17,21 @@ use axlauncher_ui::kit;
 pub struct StartupProbe {
     #[cfg(feature = "startup-probe")]
     marker: PathBuf,
+    #[cfg(feature = "startup-probe")]
+    failed: Arc<AtomicBool>,
 }
 
 #[cfg(feature = "startup-probe")]
 impl StartupProbe {
     pub fn new(marker: PathBuf) -> Self {
-        Self { marker }
+        Self {
+            marker,
+            failed: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn failure_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.failed)
     }
 
     pub(crate) fn complete(self, cx: &mut kit::AsyncApp) {
@@ -28,7 +42,11 @@ impl StartupProbe {
     }
 
     fn announce(&self) -> io::Result<()> {
-        std::fs::write(&self.marker, b"ready")
+        let written = std::fs::write(&self.marker, b"ready");
+        if written.is_err() {
+            self.failed.store(true, Ordering::Release);
+        }
+        written
     }
 }
 
