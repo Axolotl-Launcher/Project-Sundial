@@ -27,6 +27,10 @@ name = "ui_focus_rings"
 path = "tests/policy/ui_focus_rings.rs"
 
 [[test]]
+name = "entity_leases"
+path = "tests/policy/entity_leases.rs"
+
+[[test]]
 name = "download_pipeline"
 path = "tests/policy/download_pipeline.rs"
 
