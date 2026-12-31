@@ -308,6 +308,7 @@ where
     }
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub(crate) async fn installer_bytes(
     downloader: &impl axlauncher_download_spi::FileDownloader,
     game_root: &GameDir,

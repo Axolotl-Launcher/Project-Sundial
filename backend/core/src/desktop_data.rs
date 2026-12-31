@@ -62,6 +62,7 @@ impl GameSelection {
         Self(self.0.with_loader(kind, version))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn with_adjunct(self, kind: &str, version: Option<String>) -> Self {
         Self(self.0.with_adjunct(kind, version))
     }
@@ -70,6 +71,7 @@ impl GameSelection {
         &self.0.minecraft
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn loader(&self) -> Option<(&str, Option<&str>)> {
         self.0
             .loader
@@ -77,6 +79,7 @@ impl GameSelection {
             .map(|loader| (loader.kind.as_str(), loader.version.as_deref()))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn adjuncts(&self) -> &[profile::Loader] {
         self.0.adjuncts()
     }

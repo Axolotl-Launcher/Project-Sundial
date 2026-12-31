@@ -12,6 +12,7 @@ const APRIL_FOOLS: [&str; 9] = [
     "26w14a",
 ];
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn april_fools(id: &str) -> bool {
     APRIL_FOOLS.contains(&id)
 }

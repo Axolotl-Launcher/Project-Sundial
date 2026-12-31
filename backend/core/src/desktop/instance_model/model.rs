@@ -308,6 +308,7 @@ impl<'a> GameDescriptor<'a> {
         self.loader.as_ref()
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn adjuncts(&self) -> impl Iterator<Item = LoaderDescriptor<'a>> + '_ {
         self.adjuncts.iter().map(|loader| LoaderDescriptor {
             kind: &loader.kind,

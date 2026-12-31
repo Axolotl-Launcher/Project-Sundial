@@ -90,6 +90,7 @@ impl LockError {
         (self.path, self.source)
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn kind(&self) -> io::ErrorKind {
         self.source.kind()
     }

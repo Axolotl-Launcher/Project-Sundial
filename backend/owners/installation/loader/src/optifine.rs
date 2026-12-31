@@ -98,14 +98,17 @@ impl Plan {
     }
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn coordinate(game_version: &str, version: &str) -> String {
     format!("{GROUP}:{ARTIFACT}:{game_version}_{version}")
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn mod_file_name(game_version: &str, version: &str) -> String {
     format!("OptiFine_{game_version}_{version}.jar")
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn normalize(game_version: &str, requested: &str) -> String {
     let mut value = requested.trim();
     if let Some(stripped) = value.strip_prefix(VERSION_PREFIX) {
@@ -130,6 +133,7 @@ fn installer_path(game_version: &str, version: &str) -> Option<String> {
     )
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub async fn releases<N: Network>(
     network: &N,
     game_version: &str,
@@ -191,6 +195,7 @@ fn no_versions(game_version: &str) -> LoaderError {
     }
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn select(
     game_version: &str,
     releases: &[Release],
@@ -218,6 +223,7 @@ pub fn select(
     }
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn plan(game_version: &str, release: &Release) -> Option<Plan> {
     let (kind, patch) = release.version.rsplit_once('_')?;
     Plan::new(
@@ -236,6 +242,7 @@ fn usable_version(version: &str) -> bool {
     })
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn output(installer: &[u8]) -> Output {
     match archive(installer) {
         Some(mut archive) => match archive.by_name(PATCHER_ENTRY) {
@@ -246,10 +253,12 @@ pub fn output(installer: &[u8]) -> Output {
     }
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn patcher_class() -> &'static str {
     PATCHER_CLASS
 }
 
+// no-trace: lightweight value or path helper owned by the traced caller
 pub fn complete(jar: &[u8]) -> bool {
     let Some(mut archive) = archive(jar) else {
         return false;

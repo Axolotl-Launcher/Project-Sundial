@@ -47,10 +47,12 @@ impl LoaderKind {
 
     pub const ADJUNCTS: [Self; 1] = [Self::OptiFine];
 
+    // no-trace: pure capability query, no I/O
     pub fn is_adjunct(self) -> bool {
         Self::ADJUNCTS.contains(&self)
     }
 
+    // no-trace: pure compatibility query, no I/O
     pub fn supports_adjunct(self, adjunct: Self) -> bool {
         match adjunct {
             Self::OptiFine => matches!(
@@ -61,6 +63,7 @@ impl LoaderKind {
         }
     }
 
+    // no-trace: pure compatibility query, no I/O
     pub fn optifabric_required(self, adjunct: Self) -> bool {
         matches!(
             (self, adjunct),

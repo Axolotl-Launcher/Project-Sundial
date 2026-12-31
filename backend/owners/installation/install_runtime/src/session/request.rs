@@ -19,6 +19,7 @@ pub struct Target {
 }
 
 impl Target {
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn new(game_version: String, loader: Option<(LoaderKind, Option<String>)>) -> Self {
         Self {
             game_version,
@@ -27,6 +28,7 @@ impl Target {
         }
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn with_adjuncts(mut self, adjuncts: Vec<AdjunctLoader>) -> Self {
         self.adjuncts = adjuncts;
         self
@@ -36,12 +38,14 @@ impl Target {
         &self.game_version
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn loader(&self) -> Option<(LoaderKind, Option<&str>)> {
         self.loader
             .as_ref()
             .map(|(kind, build)| (*kind, build.as_deref()))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn adjuncts(&self) -> &[AdjunctLoader] {
         &self.adjuncts
     }
@@ -154,6 +158,7 @@ impl Command {
         }
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn with_mods_directory(mut self, directory: PathBuf) -> Self {
         self.mods_directory = Some(directory);
         self
@@ -170,6 +175,7 @@ impl Command {
         self
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn with_workspace_lock(mut self, lock: Option<&fs::File>) -> Result<Self, String> {
         self.workspace_lock = lock
             .map(fs::File::try_clone)
