@@ -15,25 +15,53 @@ impl InstallTarget {
             return None;
         }
         let game_version = game.minecraft.clone();
-        if game.is_vanilla() {
-            return Some(Self(session::Target::new(game_version, None), None));
-        }
-        let loader = game.loader.as_ref()?;
-        let kind = super::LoaderKind::parse(&loader.kind)?;
-        if !crate::desktop::loader_support::loader_availability(kind).is_available() {
-            return None;
-        }
-        let version = loader
-            .version
-            .as_deref()
-            .map(str::trim)
-            .filter(|version| !version.is_empty())
-            .map(str::to_owned);
+        let loader = primary_loader(game)?;
+        let adjuncts = adjunct_loaders(game, loader.as_ref().map(|(kind, _)| *kind))?;
         Some(Self(
-            session::Target::new(game_version, Some((kind, version))),
+            session::Target::new(game_version, loader).with_adjuncts(adjuncts),
             None,
         ))
     }
+}
+
+fn primary_loader(game: &super::Game) -> Option<Option<(super::LoaderKind, Option<String>)>> {
+    if game.is_vanilla() {
+        return Some(None);
+    }
+    let loader = game.loader.as_ref()?;
+    let kind = super::LoaderKind::parse(&loader.kind)?;
+    if !crate::desktop::loader_support::loader_availability(kind).is_available() {
+        return None;
+    }
+    let version = loader
+        .version
+        .as_deref()
+        .map(str::trim)
+        .filter(|version| !version.is_empty())
+        .map(str::to_owned);
+    Some(Some((kind, version)))
+}
+
+fn adjunct_loaders(
+    game: &super::Game,
+    primary: Option<super::LoaderKind>,
+) -> Option<Vec<axlauncher_spi::AdjunctLoader>> {
+    let mut loaders = Vec::new();
+    for adjunct in game.adjuncts() {
+        let Some(kind) = super::LoaderKind::parse(&adjunct.kind) else {
+            continue;
+        };
+        let supported =
+            kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind));
+        if !supported {
+            return None;
+        }
+        loaders.push(axlauncher_spi::AdjunctLoader {
+            kind,
+            version: adjunct.version.clone(),
+        });
+    }
+    Some(loaders)
 }
 
 pub(in crate::desktop) struct Preparation<'a> {

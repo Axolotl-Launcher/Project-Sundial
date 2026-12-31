@@ -26,6 +26,7 @@ pub(super) use axlauncher_worker::Cancellation as InstallCancellation;
 
 mod minecraft;
 mod observe;
+pub(in crate::desktop) mod optifabric;
 mod preparation;
 mod stages;
 mod upgrade;

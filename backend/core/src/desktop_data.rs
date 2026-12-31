@@ -62,6 +62,10 @@ impl GameSelection {
         Self(self.0.with_loader(kind, version))
     }
 
+    pub fn with_adjunct(self, kind: &str, version: Option<String>) -> Self {
+        Self(self.0.with_adjunct(kind, version))
+    }
+
     pub fn minecraft(&self) -> &str {
         &self.0.minecraft
     }
@@ -71,6 +75,10 @@ impl GameSelection {
             .loader
             .as_ref()
             .map(|loader| (loader.kind.as_str(), loader.version.as_deref()))
+    }
+
+    pub fn adjuncts(&self) -> &[profile::Loader] {
+        self.0.adjuncts()
     }
 }
 

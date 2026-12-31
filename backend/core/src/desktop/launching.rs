@@ -47,7 +47,7 @@ pub const DEFAULT_GAME_LANGUAGE: &str = "en_us";
 mod catalog;
 pub use catalog::{
     CatalogQueryError, LoaderBuild, LoaderKind, MinecraftCatalog, MinecraftVersionKind,
-    loader_versions, minecraft_versions, supported_loaders,
+    adjunct_versions, loader_versions, minecraft_versions, optifabric_file, supported_loaders,
 };
 
 #[derive(Debug)]

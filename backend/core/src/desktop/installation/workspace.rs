@@ -5,14 +5,20 @@ use std::path::PathBuf;
 
 use axlauncher_state::profile::{Game, Profile, StagedProfile};
 
+use crate::desktop::downloads::StageKind;
 use crate::desktop::instances::{
     CommitSelection, DesktopInstances, InstanceChange, InstanceCreation,
 };
 
 use super::{
-    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begin_publish,
+    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begin_publish, optifabric,
     record_profile_failure,
 };
+
+struct PendingOptiFabric {
+    file: optifabric::OptiFabricFile,
+    mods: PathBuf,
+}
 
 impl InstallRequest {
     // no-trace: InstallRequest::run owns the install span and record_profile_failure classifies persistence errors.
@@ -49,28 +55,72 @@ impl InstallRequest {
         if !axlauncher_domain::is_visible_instance_name(name.trim()) {
             return self.reject_new_instance("Instance name must be visible text.".into());
         }
-        let target = &self.target.0;
-        let mut game = Game::new(target.game_version());
-        if let Some((loader, build)) = target.loader() {
+        let game_version = self.target.0.game_version().to_owned();
+        let pending = match optifabric::needed(&self.target.0) {
+            false => None,
+            true => match self
+                .events
+                .runtime()
+                .drive_owner_work(optifabric::resolve(&game_version))
+            {
+                Ok(Some(file)) => Some(file),
+                Ok(None) => {
+                    return self.reject_new_instance(format!(
+                        "OptiFine requires OptiFabric, and no OptiFabric version supports Minecraft {game_version}."
+                    ));
+                }
+                Err(error) => return self.reject_new_instance(error),
+            },
+        };
+        let mut game = Game::new(&game_version);
+        if let Some((loader, build)) = self.target.0.loader() {
             game = game.with_loader(loader.as_str(), build.map(str::to_owned));
+        }
+        for adjunct in self.target.0.adjuncts() {
+            game = game.with_adjunct(adjunct.kind.as_str(), adjunct.version.clone());
+        }
+        if let Some(file) = &pending {
+            game = game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string()));
         }
         let profile = Profile::new(name.trim(), Some(game));
         let instance = InstanceId::from_profile(profile.id());
         let data = self.data.clone();
+        let options = self.options.clone();
+        let events = self.events.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
+        let stage = StagedProfile::new(data.path(DataPath::Profiles))
+            .map_err(|error| error.to_string())?;
+        let mods = stage.directory().join("mods");
+        let pending = pending.map(|file| PendingOptiFabric {
+            file,
+            mods: mods.clone(),
+        });
         self.with_instance(instance).run(
             InstallPurpose::NewInstance,
             drop,
-            Ok,
+            |command| Ok(command.with_mods_directory(mods)),
             |installed, stages| {
                 let version = installed?;
-                let stage = StagedProfile::new(data.path(DataPath::Profiles))
-                    .map_err(|error| error.to_string())?;
                 axlauncher_install::prepare::prepare_instance_assets(
                     data.game(),
                     stage.directory(),
                     &version,
                 )?;
+                if let Some(pending) = &pending {
+                    let stage_handle = stages.stage(StageKind::LoaderInstaller);
+                    stage_handle.start();
+                    let downloaded = events.runtime().drive_owner_work(async {
+                        let downloader = stage_handle.downloader(&options);
+                        optifabric::install(&downloader, &pending.file, &pending.mods).await
+                    });
+                    match downloaded {
+                        Ok(()) => stage_handle.done(),
+                        Err(error) => {
+                            stage_handle.fail();
+                            return Err(error);
+                        }
+                    }
+                }
                 let commit = instances
                     .begin_change(CommitSelection::MayChange)
                     .map_err(|error| error.to_string())?;
