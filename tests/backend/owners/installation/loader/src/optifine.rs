@@ -182,11 +182,49 @@ fn a_pinned_release_accepts_a_loader_prefixed_or_game_prefixed_spelling() {
 }
 
 #[test]
-fn a_pinned_release_absent_from_the_listing_keeps_its_stability() {
-    let selected = select("1.20.1", &[], Some("HD_U_pre7")).expect("release");
+fn a_pinned_release_absent_from_the_listing_is_rejected() {
+    let releases = [Release {
+        version: "HD_U_I6".into(),
+        stable: true,
+    }];
 
-    assert_eq!(selected.version, "HD_U_pre7");
-    assert!(!selected.stable);
+    assert_eq!(select("1.20.1", &releases, Some("HD_U_pre7")), None);
+    assert_eq!(select("1.20.1", &releases, Some("../../etc")), None);
+}
+
+#[test]
+fn a_listing_with_unsafe_names_is_dropped() {
+    let body = r#"[
+  {"mcversion": "1.20.1", "type": "HD_U", "patch": "../../evil"},
+  {"mcversion": "1.20.1", "type": "HD_U", "patch": "I6"}
+]"#;
+    let network = FakeNetwork::default().with(LISTING_URL, body.as_bytes());
+
+    let releases = block_on(releases(&network, "1.20.1")).expect("releases");
+
+    assert_eq!(
+        releases
+            .iter()
+            .map(|release| release.version.as_str())
+            .collect::<Vec<_>>(),
+        ["HD_U_I6"]
+    );
+}
+
+#[test]
+fn an_unsafe_release_has_no_plan() {
+    for version in [
+        "../HD_U_I6",
+        "HD_U/../I6",
+        "HD_U_I6/../../x",
+        "no-separator",
+    ] {
+        let release = Release {
+            version: version.into(),
+            stable: true,
+        };
+        assert_eq!(plan("1.20.1", &release), None, "{version}");
+    }
 }
 
 #[test]
@@ -196,7 +234,7 @@ fn a_plan_names_the_library_module_and_installer_of_a_release() {
         stable: true,
     };
 
-    let plan = plan("1.20.1", &release);
+    let plan = plan("1.20.1", &release).expect("plan");
 
     assert_eq!(
         plan.library,

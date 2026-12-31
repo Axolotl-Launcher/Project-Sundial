@@ -3,7 +3,7 @@
 
 use std::io::{Cursor, Read};
 
-use axlauncher_domain::maven;
+use axlauncher_domain::{is_portable_directory_name, maven};
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{LoaderError, LoaderInstaller, LoaderKind};
 use serde::Deserialize;
@@ -72,23 +72,29 @@ impl Entry {
 }
 
 impl Plan {
-    fn new(game_version: &str, entry: &Entry) -> Self {
+    fn new(game_version: &str, entry: &Entry) -> Option<Self> {
+        if !is_portable_directory_name(game_version)
+            || !is_portable_directory_name(&entry.kind)
+            || !is_portable_directory_name(&entry.patch)
+        {
+            return None;
+        }
         let version = entry.release().version;
         let coordinate = coordinate(game_version, &version);
-        let library = maven::path(&coordinate)
-            .map(|path| path.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default();
+        let library = maven::path(&coordinate)?
+            .to_string_lossy()
+            .replace('\\', "/");
         let installer = LoaderInstaller {
             url: entry.installer_url(game_version),
             sha1: None,
-            path: installer_path(game_version, &version),
+            path: installer_path(game_version, &version)?,
         };
-        Self {
+        Some(Self {
             installer,
             library,
             module: mod_file_name(game_version, &version),
             version,
-        }
+        })
     }
 }
 
@@ -113,13 +119,15 @@ pub fn normalize(game_version: &str, requested: &str) -> String {
     value.to_owned()
 }
 
-fn installer_path(game_version: &str, version: &str) -> String {
+fn installer_path(game_version: &str, version: &str) -> Option<String> {
     let stem = format!("{game_version}_{version}");
     let coordinate = format!("{GROUP}:{ARTIFACT}:{stem}");
-    maven::path(&coordinate)
-        .map(|path| path.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_default()
-        .replace(".jar", INSTALLER_SUFFIX)
+    Some(
+        maven::path(&coordinate)?
+            .to_string_lossy()
+            .replace('\\', "/")
+            .replace(".jar", INSTALLER_SUFFIX),
+    )
 }
 
 pub async fn releases<N: Network>(
@@ -157,7 +165,11 @@ fn parse_entries(
         })?;
     let applicable: Vec<Entry> = entries
         .into_iter()
-        .filter(|entry| entry.mcversion == game_version)
+        .filter(|entry| {
+            entry.mcversion == game_version
+                && is_portable_directory_name(&entry.kind)
+                && is_portable_directory_name(&entry.patch)
+        })
         .collect();
     if applicable.is_empty() {
         return Err(no_versions(game_version));
@@ -195,23 +207,19 @@ pub fn select(
             .cloned(),
         pinned => {
             let version = normalize(game_version, pinned);
-            let known = releases.iter().find(|release| release.version == version);
-            known.cloned().or_else(|| {
-                let patch = version.to_ascii_lowercase();
-                Some(Release {
-                    stable: !patch.contains(PREVIEW_MARKER),
-                    version,
-                })
-            })
+            if !usable_version(&version) {
+                return None;
+            }
+            releases
+                .iter()
+                .find(|release| release.version == version)
+                .cloned()
         }
     }
 }
 
-pub fn plan(game_version: &str, release: &Release) -> Plan {
-    let (kind, patch) = release
-        .version
-        .rsplit_once('_')
-        .unwrap_or((release.version.as_str(), ""));
+pub fn plan(game_version: &str, release: &Release) -> Option<Plan> {
+    let (kind, patch) = release.version.rsplit_once('_')?;
     Plan::new(
         game_version,
         &Entry {
@@ -220,6 +228,12 @@ pub fn plan(game_version: &str, release: &Release) -> Plan {
             mcversion: game_version.to_owned(),
         },
     )
+}
+
+fn usable_version(version: &str) -> bool {
+    version.rsplit_once('_').is_some_and(|(kind, patch)| {
+        is_portable_directory_name(kind) && is_portable_directory_name(patch)
+    })
 }
 
 pub fn output(installer: &[u8]) -> Output {
