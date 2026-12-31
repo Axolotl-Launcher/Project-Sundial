@@ -54,8 +54,13 @@ fn worker_command_carries_the_log_root_and_sanitizes_credentials() {
         *key == OsStr::new(LOG_KIND_VARIABLE) && *value == Some(OsStr::new("seed-map"))
     }));
     assert!(
-        environment
+        !environment
             .iter()
-            .any(|(key, value)| { *key == OsStr::new(CURSEFORGE_API_KEY) && value.is_none() })
+            .any(|(key, value)| { *key == OsStr::new(CURSEFORGE_API_KEY) && value.is_some() })
     );
+    assert!(environment.iter().all(|(key, _)| {
+        key.to_str().is_some_and(|name| {
+            name.starts_with("AXLAUNCHER_") || axlauncher_storage::inherits_child_environment(name)
+        })
+    }));
 }

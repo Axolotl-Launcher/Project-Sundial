@@ -48,9 +48,15 @@ export const EXTRA_CHECKLISTS = [
   "- [ ] Upsert with ON CONFLICT instead of INSERT OR REPLACE when identity matters.",
   "- [ ] Reject reserved device names and keep atomic replaces on one volume.",
   "- [ ] Spawn processes with an argument vector and validate environment values.",
+  "## Submodule and vendored licences checklist",
+  "- [ ] Cover every submodule and vendored directory in REUSE.toml with the upstream copyright and SPDX-License-Identifier, or a per-file SPDX header.",
+  "- [ ] Add the licence text to LICENSES and allow it in deny.toml.",
+  "- [ ] Allow exactly the submodule path in the forbid-new-submodules exclude pattern.",
+  "- [ ] Run pnpm reuse with the submodule populated and empty, and run pnpm submodules:check.",
+  "- [ ] Record the upstream licence and vendoring reason in the Dependency change section.",
 ];
 export const REQUIRED_VOCABULARY =
-  "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard|boundary test|failure class|deferred remediation|trigger condition|known risk|Yoda condition|variable or computed expression|range.contains|TryFrom|char boundaries|monotonic clock|eqeqeq|bound parameters|ON CONFLICT|reserved device name|argument vector";
+  "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard|boundary test|failure class|deferred remediation|trigger condition|known risk|Yoda condition|variable or computed expression|range.contains|TryFrom|char boundaries|monotonic clock|eqeqeq|bound parameters|ON CONFLICT|reserved device name|argument vector|submodule|REUSE.toml|SPDX-License-Identifier|forbid-new-submodules|pnpm submodules:check|upstream licence";
 export const CHECKLIST_NAMES = [
   "Lifecycle",
   "Observability",
@@ -76,4 +82,5 @@ export const CHECKLIST_NAMES = [
   "Yoda conditions",
   "Language and runtime pitfalls",
   "Database and operating-system pitfalls",
+  "Submodule and vendored licences",
 ] as const;

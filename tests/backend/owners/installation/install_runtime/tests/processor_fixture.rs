@@ -19,7 +19,7 @@ fn processor(output: &Path) {
     let mode = fs::read_to_string("processor.mode").unwrap();
     if mode == "check-env" {
         assert!(std::env::var_os("CURSEFORGE_API_KEY").is_none());
-        assert!(std::env::var_os("AXLAUNCHER_TEST_PROCESSOR_ENV").is_some());
+        assert!(std::env::var_os("AXLAUNCHER_TEST_PROCESSOR_ENV").is_none());
     }
     let content = if matches!(mode.as_str(), "pass" | "check-env") {
         b"complete"

@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 24 checklists. All of them
+an observability file. This document currently has 25 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -43,7 +43,12 @@ and the constant on the right. The Language and runtime pitfalls checklist
 records the lessons from mainstream languages and runtimes that keep arithmetic,
 text, time, equality, recursion, and callbacks from failing at the edges. The
 Database and operating-system pitfalls checklist records the lessons from
-SQLite and from Windows, macOS, and Linux file systems and process APIs.
+SQLite and from Windows, macOS, and Linux file systems and process APIs. The
+Submodule and vendored licences checklist records that a new submodule or
+vendored third-party directory is annotated in `REUSE.toml` with its upstream
+copyright and licence, has a licence text in `LICENSES/`, is allowed by the
+submodule hook, and passes `reuse lint` on a checkout with the submodule
+populated as well as one with it empty.
 
 ## Lifecycle checklist
 
@@ -516,3 +521,17 @@ and process arguments passed through a shell. P-43 and P-44 in
 - [ ] Renames and atomic replaces stay on one volume; a cross-device move falls back to copy, flush, and replace, and an interrupted system call is retried rather than reported as a failure.
 - [ ] External processes are spawned with an argument vector and an explicit environment, never through a shell string, and their output and lifetime are bounded.
 - [ ] Environment variables, inherited handles, and working directories are treated as untrusted input: values that affect paths, credentials, or behavior are validated before use.
+## Submodule and vendored licences checklist
+
+A submodule or vendored third-party directory ships upstream files whose
+copyright and licence belong to the upstream project. CI checks out submodules
+empty by default, so a missing annotation can pass in CI and fail on every
+developer checkout that initialises the submodule. `pnpm submodules:check`
+verifies that every `.gitmodules` path is covered, and P-45 in
+[review-lessons.md](review-lessons.md) records the rule.
+- [ ] Every submodule added or changed in `.gitmodules`, and every vendored third-party directory under `vendor/`, is covered by a `REUSE.toml` `[[annotations]]` entry that records the upstream `SPDX-FileCopyrightText` and `SPDX-License-Identifier` matching the upstream licence, unless each file already carries its own SPDX header.
+- [ ] The licence identifier in the annotation has a matching text in `LICENSES/` and is allowed by `deny.toml`; a new licence text is added in the same change.
+- [ ] The `prek.toml` `forbid-new-submodules` exclude pattern allows exactly the new submodule path, so the hook still rejects any other submodule.
+- [ ] `pnpm reuse` passes both with the submodule initialised (`git submodule update --init`) and with it left empty as CI checks it out; the result with the submodule populated is recorded in the PR description.
+- [ ] `pnpm submodules:check` passes, and a negative test covers a submodule path that lacks an annotation or whose licence text is missing.
+- [ ] The PR `## Dependency change` section records the submodule or vendored change, its upstream licence, and the reason it is vendored.
