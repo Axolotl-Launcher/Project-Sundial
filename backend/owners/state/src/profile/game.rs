@@ -37,6 +37,7 @@ impl Game {
             .or_else(|| self.is_vanilla().then_some(self.minecraft.as_str()))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn new(minecraft: impl Into<String>) -> Self {
         Self {
             minecraft: minecraft.into(),
@@ -55,6 +56,7 @@ impl Game {
         self
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn with_adjunct(mut self, kind: impl Into<String>, version: Option<String>) -> Self {
         self.adjuncts.push(Loader {
             kind: kind.into(),
@@ -63,6 +65,7 @@ impl Game {
         self
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn adjuncts(&self) -> &[Loader] {
         &self.adjuncts
     }
@@ -76,3 +79,7 @@ impl Game {
         self.isolated_runtime
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/state/src/profile/game.rs"]
+mod tests;
