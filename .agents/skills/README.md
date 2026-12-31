@@ -13,8 +13,8 @@ that skill's directory.
 | Skill | Use it for | Origin |
 | --- | --- | --- |
 | [`cargo-workflows`](cargo-workflows/SKILL.md) | Cargo lockfile policy, dependency updates, feature resolution, nextest, cross builds, MSRV and toolchain changes | Upstream [po4yka/rust-skills](https://github.com/po4yka/rust-skills/tree/d9ab525a6566b687980d3b4c05b97a197802876a/skills/cargo-workflows); vendored at the intake base commit |
-| [`gpui-kit`](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit/SKILL.md) | Building or changing GPUI Kit views, components, state, actions, async work and tests | Upstream [longbridge/gpui-kit v1.1.0](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit/SKILL.md); linked directly, not vendored |
-| [`gpui-kit-design-guides`](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit-design-guides/SKILL.md) | Design rules for screens, layout, color, typography, interaction states, overlays and interface copy | Upstream [longbridge/gpui-kit v1.1.0](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit-design-guides/SKILL.md); linked directly, not vendored |
+| [`gpui-kit`](https://github.com/longbridge/gpui-kit/blob/v1.2.0/skills/gpui-kit/SKILL.md) | Building or changing GPUI Kit views, components, state, actions, async work and tests | Upstream [longbridge/gpui-kit v1.2.0](https://github.com/longbridge/gpui-kit/blob/v1.2.0/skills/gpui-kit/SKILL.md); linked directly, not vendored |
+| [`gpui-kit-design-guides`](https://github.com/longbridge/gpui-kit/blob/v1.2.0/skills/gpui-kit-design-guides/SKILL.md) | Design rules for screens, layout, color, typography, interaction states, overlays and interface copy | Upstream [longbridge/gpui-kit v1.2.0](https://github.com/longbridge/gpui-kit/blob/v1.2.0/skills/gpui-kit-design-guides/SKILL.md); linked directly, not vendored |
 | [`turborepo`](turborepo/SKILL.md) | Turbo task configuration, filtering, caching, environment variables and CI | Owner's local `magpie-skills/.skills/turborepo`; added in this intake |
 
 ## Selection rationale
@@ -49,7 +49,7 @@ that skill's directory.
   unchanged from the intake commit. No machine-specific paths, lines-only URLs,
   credentials or other environment details were found in the copied files.
 - `gpui-kit` and `gpui-kit-design-guides` are linked directly to the upstream
-  files at `v1.1.0` instead of being copied here. They are not vendored, so
+  files at `v1.2.0` instead of being copied here. They are not vendored, so
   there are no local snapshots to patch or prune; local corrections stay in
   [Axolotl's skill notes](../docs/skills.md).
 
