@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Context, Entity, IndexPath, InputState, SelectState, Window};
 

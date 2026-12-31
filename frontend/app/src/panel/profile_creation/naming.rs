@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
 use axlauncher_ui::{App, Context, Entity, InputEvent, InputState, Window};
 
 use super::choices::kind_label;
@@ -61,12 +64,12 @@ impl ProfileCreation {
     fn unique_name(&self, base: String) -> String {
         let taken =
             |name: &String| self.taken_names.contains(name) || self.pending_names.contains(name);
-        if !taken(&base) {
-            return base;
+        let mut candidate = base.clone();
+        let mut index = 2;
+        while taken(&candidate) {
+            candidate = format!("{base} {index}");
+            index += 1;
         }
-        (2..)
-            .map(|index| format!("{base} {index}"))
-            .find(|name| !taken(name))
-            .expect("a free instance name")
+        candidate
     }
 }
