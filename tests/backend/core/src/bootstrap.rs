@@ -51,6 +51,16 @@ fn startup_reports_path_failure_and_partial_discovery_without_changing_loaded_st
 }
 
 #[test]
+fn startup_defaults_to_balanced_mode_with_full_motion() {
+    let temporary = tempfile::tempdir().unwrap();
+    let paths = DataDir::isolated(temporary.path()).unwrap();
+    let (startup, _) = observe_startup(Ok(paths));
+    let capabilities = startup.mode.api().capabilities();
+    assert!(!capabilities.motion_forced_reduced());
+    assert!(capabilities.allows_full_motion());
+}
+
+#[test]
 fn startup_requires_the_saved_workspace_and_settings_quarantine_preserves_locations() {
     use axlauncher_state::locations::update_locations;
     use axlauncher_storage::{Document, RunMode};
