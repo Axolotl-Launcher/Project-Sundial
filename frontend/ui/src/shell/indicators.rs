@@ -290,14 +290,11 @@ impl NavigationFrame {
             .h(self.tile_height())
             .bg(fill)
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
-            .when(
-                self.target == super::NavigationLayout::CompactSidebar,
-                |button| {
-                    button
-                        .tooltip_show_delay(std::time::Duration::ZERO)
-                        .tooltip_placement(Placement::Right)
-                },
-            )
+            .when(!self.shows_labels(), |button| {
+                button
+                    .tooltip_show_delay(std::time::Duration::ZERO)
+                    .tooltip_placement(Placement::Right)
+            })
             .child(navigation_tile_content(
                 glyph,
                 caption.into(),

@@ -84,7 +84,7 @@ impl AccountSlot {
         TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
     }
 
-    pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
+    fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
         let expand =
             self.action.requires_label || (!self.avatar_only && self.action.width <= available);
         self.reveal = title_reveal("title-account-expansion", expand, window, cx);
@@ -93,6 +93,15 @@ impl AccountSlot {
 }
 
 impl NavigationFrame {
+    pub(super) fn fit_account(
+        &mut self,
+        space: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Pixels {
+        self.account.fit(space, window, cx)
+    }
+
     pub fn prepare_account(
         &mut self,
         account: Option<TitleAccount>,
@@ -109,7 +118,7 @@ impl NavigationFrame {
             reveal: 1.,
         };
         if !self.shows_top_menu() {
-            self.account.fit(window.viewport_size().width, window, cx);
+            self.fit_account(window.viewport_size().width, window, cx);
         }
     }
 

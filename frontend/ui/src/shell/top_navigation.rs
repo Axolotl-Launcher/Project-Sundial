@@ -158,7 +158,7 @@ impl MenuSpace {
         let tools = title_tools_width(window);
         let minimum = required + tokens::NAV_DIVIDER;
         let room = viewport - start - tools - tokens::NAV_TITLE_TOOL_GAP - minimum;
-        let account = frame.account.fit(room, window, cx);
+        let account = frame.fit_account(room, window, cx);
         let end = tools + account;
         let centered = viewport - end * 2.;
         let width = centered.max(minimum).min(viewport - start - end);
@@ -190,7 +190,6 @@ impl TopNavigation {
         destinations: impl IntoIterator<Item = (&'static str, &'static str)>,
         selected: &'static str,
         frame: &mut NavigationFrame,
-        labels: bool,
         detail: bool,
         window: &mut Window,
         cx: &mut App,
@@ -199,6 +198,7 @@ impl TopNavigation {
             .into_iter()
             .map(|(id, label)| Tab::measure(id, label, id == selected, window))
             .collect();
+        let labels = frame.shows_labels();
         let icon = tokens::NAV_TITLE_ICON;
         let count = tabs.len() as f32;
         let all = tabs.iter().map(Tab::caption_width).sum::<Pixels>();
@@ -216,7 +216,7 @@ impl TopNavigation {
             tabs,
             icon,
             labels,
-            active: frame.target.is_top(),
+            active: frame.top_is_active(),
             hover,
         };
         let expanded = hovered.unwrap_or(selected);
@@ -247,9 +247,8 @@ impl TopNavigation {
                 .min(((available - caption) / count).floor() - tokens::NAV_PRESS_INSET_X)
                 .max(Pixels::ZERO);
         }
-        frame.menu_width =
-            menu.tabs.iter().map(|tab| tab.width).sum::<Pixels>() + tokens::NAV_DIVIDER;
-        frame.menu_left = space.left(frame.menu_width);
+        let width = menu.tabs.iter().map(|tab| tab.width).sum::<Pixels>() + tokens::NAV_DIVIDER;
+        frame.place_menu(space.left(width), width);
         menu
     }
 

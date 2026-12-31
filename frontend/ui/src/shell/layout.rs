@@ -88,18 +88,20 @@ impl NavigationLayout {
     pub fn frame(self, show_labels: bool, window: &mut Window, cx: &mut App) -> NavigationFrame {
         let resize = Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MIN);
         let reveal = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID);
-        let compact = match self {
-            Self::Sidebar => false,
-            Self::CompactSidebar => true,
-            Self::TitleBar => !show_labels,
+        let show_labels = match self {
+            Self::Sidebar => true,
+            Self::CompactSidebar => false,
+            Self::TitleBar => show_labels,
         };
-        let top = transition("menu-top", f32::from(self.is_top()), resize, window, cx);
-        let labels = transition("rail-labels", f32::from(!compact), reveal, window, cx);
+        let top_active = self.is_top();
+        let top = transition("menu-top", f32::from(top_active), resize, window, cx);
+        let labels = transition("rail-labels", f32::from(show_labels), reveal, window, cx);
         NavigationFrame {
             menu_width: Pixels::ZERO,
             menu_left: Pixels::ZERO,
             account: AccountSlot::default(),
-            target: self,
+            top_active,
+            show_labels,
             top,
             labels,
         }
@@ -111,14 +113,28 @@ pub struct NavigationFrame {
     pub(super) menu_width: Pixels,
     pub(super) menu_left: Pixels,
     pub(super) account: AccountSlot,
-    pub(super) target: NavigationLayout,
+    top_active: bool,
+    show_labels: bool,
     pub(super) top: f32,
     pub(super) labels: f32,
 }
 
 impl NavigationFrame {
+    pub fn top_is_active(self) -> bool {
+        self.top_active
+    }
+
     pub fn shows_top_menu(self) -> bool {
-        self.target.is_top() || self.top > 0.
+        self.top_active || self.top > 0.
+    }
+
+    pub(super) fn shows_labels(self) -> bool {
+        self.show_labels
+    }
+
+    pub(super) fn place_menu(&mut self, left: Pixels, width: Pixels) {
+        self.menu_left = left;
+        self.menu_width = width;
     }
 
     pub fn top_progress(self) -> f32 {
