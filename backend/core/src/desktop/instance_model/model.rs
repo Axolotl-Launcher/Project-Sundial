@@ -263,6 +263,7 @@ pub struct GameDescriptor<'a> {
     base: Option<&'a str>,
     version: Option<&'a str>,
     loader: Option<LoaderDescriptor<'a>>,
+    adjuncts: &'a [profile::Loader],
     memory: Option<MaximumHeap>,
 }
 
@@ -276,6 +277,7 @@ impl<'a> GameDescriptor<'a> {
                 kind: &loader.kind,
                 build: loader.version.as_deref(),
             }),
+            adjuncts: game.adjuncts(),
         }
     }
 
@@ -288,6 +290,7 @@ impl<'a> GameDescriptor<'a> {
                 kind: loader_kind(loader.kind).as_str(),
                 build: Some(&loader.build),
             }),
+            adjuncts: &[],
         }
     }
 
@@ -303,6 +306,13 @@ impl<'a> GameDescriptor<'a> {
     }
     pub fn loader(&self) -> Option<&LoaderDescriptor<'a>> {
         self.loader.as_ref()
+    }
+
+    pub fn adjuncts(&self) -> impl Iterator<Item = LoaderDescriptor<'a>> + '_ {
+        self.adjuncts.iter().map(|loader| LoaderDescriptor {
+            kind: &loader.kind,
+            build: loader.version.as_deref(),
+        })
     }
 }
 
