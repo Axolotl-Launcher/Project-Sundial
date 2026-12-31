@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{VisualTestContext, click, element_bounds, point, position, px, with_shell};
+use super::*;
 
 #[test]
 fn backdrop_reaches_the_title_and_all_navigation_layouts_but_not_the_page() -> gpui::Result<()> {
@@ -16,15 +16,15 @@ fn backdrop_reaches_the_title_and_all_navigation_layouts_but_not_the_page() -> g
     with_shell(|_, window, _| {
         position(window, false);
         for _ in 0..2 {
-            assert_shell_fills(window, !supported, !supported);
+            assert_shell_fills(window, !supported);
             assert_eq!(tile_is_opaque(window, "navigate-home"), !supported);
             assert!(tile_is_opaque(window, "navigate-settings"));
             click(window, "navigation-labels");
         }
         position(window, true);
-        assert_shell_fills(window, !supported, true);
+        assert_shell_fills(window, !supported);
         click(window, "navigation-labels");
-        assert_shell_fills(window, !supported, true);
+        assert_shell_fills(window, !supported);
     })
 }
 
@@ -33,10 +33,13 @@ fn tile_is_opaque(window: &mut VisualTestContext, id: &'static str) -> bool {
     opaque_at(window, f32::from(tile.left()) + 8., tile.center().y.into())
 }
 
-fn assert_shell_fills(window: &mut VisualTestContext, title: bool, left: bool) {
-    assert_eq!(opaque_at(window, 2., 2.), title);
-    assert_eq!(opaque_at(window, 2., 140.), left);
-    assert!(opaque_at(window, 1100., 740.));
+fn assert_shell_fills(window: &mut VisualTestContext, opaque: bool) {
+    for (x, y) in [(100., 2.), (2., 140.), (1126., 140.), (560., 758.)] {
+        assert_eq!(opaque_at(window, x, y), opaque, "chrome at {x}, {y}");
+    }
+    for (x, y) in [(84., 140.), (1120., 140.), (560., 752.)] {
+        assert!(opaque_at(window, x, y), "content at {x}, {y}");
+    }
 }
 
 fn opaque_at(window: &mut VisualTestContext, x: f32, y: f32) -> bool {
@@ -51,4 +54,66 @@ fn opaque_at(window: &mut VisualTestContext, x: f32, y: f32) -> bool {
                     .is_some_and(|color| color.a == 1.)
         })
     })
+}
+
+#[test]
+fn the_window_material_frames_both_navigation_positions_in_both_themes() -> gpui::Result<()> {
+    with_shell(|app, window, view| {
+        for (palette, width, height) in [(Palette::Dark, 1128., 760.), (Palette::Light, 720., 560.)]
+        {
+            app.update(|cx| palette.apply(cx));
+            window.simulate_resize(size(px(width), px(height)));
+            position(window, true);
+            check_pages(window, view, px(6.));
+            position(window, false);
+            check_pages(window, view, px(72.));
+            click(window, "navigation-labels");
+            check_pages(window, view, px(56.));
+            click(window, "navigation-labels");
+        }
+    })
+}
+
+fn check_pages(window: &mut VisualTestContext, view: &Entity<RootView>, left: Pixels) {
+    for page in super::super::PRIMARY.into_iter().chain([Page::Settings]) {
+        view.update(window, |root, cx| {
+            root.page = page;
+            cx.notify();
+        });
+        draw(window);
+        super::super::layout::assert_page_frame(window, left, page);
+        window.update(|w, cx| {
+            let layout = PageLayout::new(w, cx);
+            let width = layout.content_width() + layout.inset() * 2.;
+            assert_eq!(width, w.viewport_size().width - left - px(6.), "{page:?}");
+        });
+    }
+}
+
+#[test]
+fn page_measurements_match_the_cover_inside_client_and_tiled_frames() -> gpui::Result<()> {
+    with_shell(|_, window, _| {
+        for (top, leading) in [(true, px(6.)), (false, px(72.))] {
+            position(window, top);
+            click(window, "navigate-home");
+            for_each_decoration(window, |w, _| check_cover_geometry(w, leading));
+            click(window, "navigate-settings");
+        }
+    })
+}
+
+fn check_cover_geometry(window: &mut VisualTestContext, leading: Pixels) {
+    let cover = bounds(window, "home-welcome-cover");
+    let title = bounds(window, "shell-title-bar");
+    assert_eq!(cover, bounds(window, "shell-page"));
+    assert_eq!(cover.top(), title.bottom());
+    assert_eq!(cover.left(), title.left() + leading);
+    assert_eq!(cover.right(), title.right() - px(6.));
+    window.update(|w, cx| {
+        let layout = PageLayout::new(w, cx);
+        assert_eq!(
+            layout.content_width() + layout.inset() * 2.,
+            cover.size.width
+        );
+    });
 }

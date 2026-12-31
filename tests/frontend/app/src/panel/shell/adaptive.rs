@@ -139,12 +139,15 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
             app.update(|cx| crate::i18n::set_language(language, cx));
             check_language(window, language);
         }
-        check_decoration_changes(window);
+        for_each_decoration(window, check_title_decoration);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     })
 }
 
-fn check_decoration_changes(window: &mut VisualTestContext) {
+fn for_each_decoration(
+    window: &mut VisualTestContext,
+    check: impl Fn(&mut VisualTestContext, gpui::Decorations),
+) {
     let handle = window.update(|w, _| w.window_handle());
     let client = gpui::Decorations::Client {
         tiling: gpui::Tiling::default(),
@@ -152,6 +155,7 @@ fn check_decoration_changes(window: &mut VisualTestContext) {
     let tiled = gpui::Decorations::Client {
         tiling: gpui::Tiling {
             left: true,
+            bottom: true,
             ..Default::default()
         },
     };
@@ -159,13 +163,17 @@ fn check_decoration_changes(window: &mut VisualTestContext) {
     for decorations in [client, tiled, gpui::Decorations::Server] {
         window.simulate_window_decorations_change(handle, decorations);
         draw(window);
-        check_title_fit(window, 800.);
-        if cfg!(target_os = "linux") {
-            assert_eq!(
-                window.debug_bounds("shell-close").is_some(),
-                decorations != gpui::Decorations::Server
-            );
-        }
+        check(window, decorations);
+    }
+}
+
+fn check_title_decoration(window: &mut VisualTestContext, decorations: gpui::Decorations) {
+    check_title_fit(window, 800.);
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            window.debug_bounds("shell-close").is_some(),
+            decorations != gpui::Decorations::Server
+        );
     }
 }
 

@@ -43,7 +43,8 @@ pub fn settings_disclosure<V, T: IntoElement>(
 #[derive(Clone, Copy)]
 pub struct PageLayout {
     width: Pixels,
-    sidebar: Pixels,
+    leading: Pixels,
+    compact: bool,
 }
 
 pub fn settings_transition(
@@ -124,37 +125,65 @@ impl PageLayout {
     }
 
     pub fn new(window: &Window, cx: &App) -> Self {
-        Self::with_sidebar(window, crate::NavigationLayout::current(cx).sidebar_width())
+        let layout = crate::NavigationLayout::current(cx);
+        Self::measure(window, layout.sidebar_width(), f32::from(layout.is_top()))
     }
 
-    pub fn with_sidebar(window: &Window, sidebar: Pixels) -> Self {
+    pub fn for_frame(window: &Window, frame: crate::NavigationFrame) -> Self {
+        Self::measure(window, frame.sidebar_width(), frame.top_progress())
+    }
+
+    fn measure(window: &Window, sidebar: Pixels, top: f32) -> Self {
+        let width = crate::shell::window_content_size(window).width;
+        let leading = tokens::SHELL_INSET * top;
         Self {
-            width: window.viewport_size().width,
-            sidebar,
+            width: width - sidebar - leading - tokens::SHELL_INSET,
+            leading,
+            compact: width < COMPACT_WIDTH,
         }
     }
 
     pub fn height(window: &Window) -> Pixels {
-        (window.viewport_size().height - crate::TITLE_BAR_HEIGHT).max(tokens::PAGE_MIN_HEIGHT)
+        let height = crate::shell::window_content_size(window).height;
+        (height - crate::TITLE_BAR_HEIGHT - tokens::SHELL_INSET).max(tokens::PAGE_MIN_HEIGHT)
+    }
+
+    pub fn surface(self, content: Div, cx: &App) -> Div {
+        let edge = div()
+            .absolute()
+            .inset_0()
+            .rounded(crate::PAGE_RADIUS)
+            .border_1()
+            .border_color(cx.theme().sidebar_border);
+        v_flex()
+            .debug_selector(|| "shell-page".into())
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .ml(self.leading)
+            .mr(tokens::SHELL_INSET)
+            .mb(tokens::SHELL_INSET)
+            .bg(cx.theme().background)
+            .rounded(crate::PAGE_RADIUS)
+            .overflow_hidden()
+            .child(content)
+            .child(edge)
     }
 
     pub fn inset(self) -> Pixels {
-        if self.width < COMPACT_WIDTH {
-            px(16.)
-        } else {
-            px(28.)
-        }
+        if self.compact { px(16.) } else { px(28.) }
     }
 
     pub fn content_width(self) -> Pixels {
-        self.width - self.sidebar - self.inset() * 2.
+        self.width - self.inset() * 2.
     }
 
     pub fn title(self, title: &'static str, cx: &App) -> Div {
         div()
             .debug_selector(|| "page-title".into())
             .flex_shrink_0()
-            .text_size(if self.width < COMPACT_WIDTH {
+            .text_size(if self.compact {
                 COMPACT_TITLE_SIZE
             } else {
                 TITLE_SIZE

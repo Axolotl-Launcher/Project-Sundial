@@ -7,9 +7,8 @@ use crate::panel::instances::Workflow;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
-    Focusable, IntoElement, NavigationFrame, PageLayout, Render, Window, WindowExt, div, motion,
-    v_flex,
+    AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter, Focusable,
+    IntoElement, NavigationFrame, PageLayout, Render, Window, WindowExt, div, motion,
 };
 
 pub(super) struct SettingsNavigation {
@@ -346,10 +345,9 @@ impl RootView {
             page => ElementId::from((ElementId::from("page-content"), page.navigation_id())),
         };
         let exit = self.navigation.pending.map(|(_, slide)| slide);
-        let page_layout = PageLayout::with_sidebar(window, frame.sidebar_width());
+        let page_layout = PageLayout::for_frame(window, frame);
         let content = self.render_page_content(page_layout, window, cx);
         let home = self.page == Page::Home;
-        let (left, right) = frame.page_top_corners();
         let slide = self.navigation.entrance;
         let page = slide
             .enter(content, key.clone(), window, cx)
@@ -359,26 +357,9 @@ impl RootView {
         if finished {
             cx.defer_in(window, Self::finish_page_exit);
         }
-        v_flex()
-            .relative()
-            .h_full()
-            .flex_1()
-            .min_w_0()
-            .bg(cx.theme().background)
-            .rounded_tl(left)
-            .rounded_tr(right)
-            .overflow_hidden()
-            .child(page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx)))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .border_t_1()
-                    .rounded_tl(left)
-                    .rounded_tr(right)
-                    .border_l(axlauncher_ui::px(1. - frame.top_progress()))
-                    .border_color(cx.theme().sidebar_border),
-            )
+        let page = page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx));
+        page_layout
+            .surface(page, cx)
             .children(exit.map(|_| div().absolute().inset_0().occlude()))
     }
 }

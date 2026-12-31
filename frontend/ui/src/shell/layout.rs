@@ -52,11 +52,6 @@ pub enum NavigationLayout {
 
 impl Global for NavigationLayout {}
 
-fn page_top_corners(top: f32) -> (Pixels, Pixels) {
-    let right = tokens::TOP_NAV_PAGE_RADIUS * top;
-    (super::PAGE_RADIUS * (1. - top) + right, right)
-}
-
 impl NavigationLayout {
     pub fn current(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or_default()
@@ -71,18 +66,14 @@ impl NavigationLayout {
 
     pub fn sidebar_width(self) -> Pixels {
         match self {
-            Self::Sidebar => tokens::SIDEBAR_WIDTH,
-            Self::CompactSidebar => tokens::NAV_COMPACT_SIDE + tokens::SIDEBAR_INSET_X * 2.,
+            Self::Sidebar => tokens::NAV_WIDTH + tokens::SHELL_INSET * 2.,
+            Self::CompactSidebar => tokens::NAV_COMPACT_SIDE + tokens::SHELL_INSET * 2.,
             Self::TitleBar => px(0.),
         }
     }
 
     pub fn is_top(self) -> bool {
         self == Self::TitleBar
-    }
-
-    pub fn page_top_corners(self) -> (Pixels, Pixels) {
-        page_top_corners(f32::from(self.is_top()))
     }
 
     pub fn frame(self, show_labels: bool, window: &mut Window, cx: &mut App) -> NavigationFrame {
@@ -137,12 +128,8 @@ impl NavigationFrame {
         self.menu_width = width;
     }
 
-    pub fn top_progress(self) -> f32 {
+    pub(crate) fn top_progress(self) -> f32 {
         self.top
-    }
-
-    pub fn page_top_corners(self) -> (Pixels, Pixels) {
-        page_top_corners(self.top)
     }
 
     pub(super) fn tile_width(self) -> Pixels {
@@ -154,6 +141,6 @@ impl NavigationFrame {
     }
 
     pub fn sidebar_width(self) -> Pixels {
-        (self.tile_width() + tokens::SIDEBAR_INSET_X * 2.) * (1. - self.top)
+        (self.tile_width() + tokens::SHELL_INSET * 2.) * (1. - self.top)
     }
 }

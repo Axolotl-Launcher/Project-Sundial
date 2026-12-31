@@ -69,43 +69,17 @@ fn settings_columns_track_the_visible_rail_during_a_reversal() -> gpui::Result<(
 
 fn check_columns(window: &mut VisualTestContext) {
     let width = rail_width(window);
-    check_page_corners(window, width);
+    let left = width + px(6.) * (1. - f32::from(width) / 72.);
+    super::super::layout::assert_page_frame(window, left, Page::Settings);
     let nav = bounds(window, "settings-sidebar");
     let heading = bounds(window, "settings-heading");
     let combined = nav.size.width + heading.size.width;
     let inset = window.update(|w, cx| PageLayout::new(w, cx).inset());
-    assert!((nav.left() - width - inset).abs() <= px(1.));
+    assert!((nav.left() - left - inset).abs() <= px(1.));
     assert!(
         (nav.size.width - combined * 0.3).abs() <= px(1.),
         "{width:?} {nav:?} {heading:?}"
     );
-}
-
-fn check_page_corners(window: &mut VisualTestContext, rail: Pixels) {
-    window.update(|w, _| {
-        let scale = w.scale_factor();
-        let progress = 1. - f32::from(rail) / 72.;
-        let right = px(22. * progress).scale(scale);
-        let left = px(10. + 12. * progress).scale(scale);
-        let mut count = 0;
-        for layer in w.painted_quads().into_iter().filter(|quad| {
-            quad.bounds.left() == rail.scale(scale)
-                && quad.bounds.top() == TITLE_BAR_HEIGHT.scale(scale)
-                && quad.bounds.right() == w.viewport_size().width.scale(scale)
-                && quad.bounds.bottom() == w.viewport_size().height.scale(scale)
-                && quad.content_mask.bounds.contains(&quad.bounds.origin)
-        }) {
-            count += 1;
-            let corners = layer.corner_radii;
-            assert!(
-                (corners.top_left - left).0.abs() <= 1.
-                    && (corners.top_right - right).0.abs() <= 1.,
-                "{rail:?}: {corners:?} vs {left:?} / {right:?}, {:?}",
-                layer.background.as_solid()
-            );
-        }
-        assert!(count >= 2);
-    });
 }
 
 #[test]

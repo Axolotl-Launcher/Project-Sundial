@@ -47,10 +47,12 @@ fn top_navigation_always_shares_the_title_bar_and_saves_its_labels() -> gpui::Re
         assert_eq!(row.top(), px(0.));
         assert_eq!(row.bottom(), TITLE_BAR_HEIGHT);
         assert_eq!(cover.top(), row.bottom());
-        assert_eq!(cover.bottom(), px(560.));
+        assert_eq!(cover.bottom(), px(554.));
+        assert_eq!(cover.left(), px(6.));
+        assert_eq!(cover.right(), px(714.));
         window.update(|w, cx| {
             let layout = PageLayout::new(w, cx);
-            assert_eq!(layout.content_width() + layout.inset() * 2., px(720.));
+            assert_eq!(layout.content_width() + layout.inset() * 2., px(708.));
         });
     })
 }

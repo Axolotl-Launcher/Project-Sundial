@@ -320,15 +320,12 @@ impl Render for RootView {
             .child(header)
             .child(
                 h_flex()
+                    .items_stretch()
                     .flex_1()
                     .min_h_0()
                     .w_full()
                     .child(self.render_sidebar(frame, window, cx))
-                    .child(
-                        self.render_page(frame, window, cx)
-                            .rounded_br(radii.bottom_right)
-                            .rounded_bl(radii.bottom_left * frame.top_progress()),
-                    ),
+                    .child(self.render_page(frame, window, cx)),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
     }

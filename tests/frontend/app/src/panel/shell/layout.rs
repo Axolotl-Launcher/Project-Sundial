@@ -79,9 +79,14 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
     Ok(())
 }
 
+pub(super) fn assert_page_frame(window: &mut VisualTestContext, left: gpui::Pixels, page: Page) {
+    window.update(|w, _| frame::assert_page_corners(w, left, page));
+}
+
 fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, width: f32) {
     window.simulate_resize(size(px(width), px(800.)));
     let sidebar = element_bounds(window, "main-sidebar");
+    let page_right = px(width) - px(6.);
     let mut title = None;
     for page in [
         Page::Home,
@@ -97,11 +102,11 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             cx.notify();
         });
         window.update(|w, cx| w.draw(cx).clear(cx));
-        frame::assert_page_corner(window, sidebar, page);
+        assert_page_frame(window, sidebar.right(), page);
         frame::assert_root_trail(window, page);
         assert!(find_element_bounds(window, "reload-all").is_none());
         if page == Page::Settings {
-            frame::assert_settings_layout(window, sidebar.right(), px(width));
+            frame::assert_settings_layout(window, sidebar.right(), page_right);
             continue;
         }
         if page == Page::Home {
@@ -125,9 +130,9 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             "{page:?} at {width}"
         );
         assert_eq!(label.left(), row.left());
-        assert_eq!(row.left() - sidebar.right(), px(width) - row.right());
+        assert_eq!(row.left() - sidebar.right(), page_right - row.right());
         if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
-            frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
+            frame::assert_catalog_layout(window, page, sidebar.right(), page_right, row.bottom());
         }
     }
 }

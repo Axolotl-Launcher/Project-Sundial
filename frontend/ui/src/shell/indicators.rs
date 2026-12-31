@@ -352,7 +352,7 @@ pub fn navigation_rail(
         v_flex()
             .w(frame.tile_width())
             .relative()
-            .left(frame.sidebar_width() - frame.tile_width() - tokens::SIDEBAR_INSET_X)
+            .left(frame.sidebar_width() - frame.tile_width() - tokens::SHELL_INSET)
             .gap(tokens::SIDEBAR_GROUP_GAP)
     };
     v_flex()
