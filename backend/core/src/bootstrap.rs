@@ -304,7 +304,7 @@ pub(crate) fn initialize(
                 drivers: events.session_drivers(),
                 events,
                 relocation: Some(relocation),
-                mode: ModeSource::new(Mode::Performance),
+                mode: ModeSource::new(Mode::Balanced),
             };
         }
         None => load_workspace(paths.clone(), settings),
@@ -394,7 +394,7 @@ fn finish_startup(
         modpacks,
         content,
         relocation: None,
-        mode: ModeSource::new(Mode::Performance),
+        mode: ModeSource::new(Mode::Balanced),
     }
 }
 
