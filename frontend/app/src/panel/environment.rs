@@ -4,11 +4,12 @@
 use axlauncher_core::desktop::settings::{MotionPreference, ThemeChoice};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, Palette,
+    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, QuietTabs,
     Window, h_flex, library, v_flex,
 };
 
 use crate::i18n::tr;
+use crate::palette_for;
 
 use super::RootView;
 
@@ -30,24 +31,23 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let read_only = self.appearance_readonly();
-        let mut themes = h_flex().w_full().gap_3();
-        for (palette, key) in [
-            (Palette::Dark, "settings.theme.dark"),
-            (Palette::Light, "settings.theme.light"),
-        ] {
-            let choice = match palette {
-                Palette::Dark => ThemeChoice::Dark,
-                Palette::Light => ThemeChoice::Light,
-            };
-            let active = self.theme == choice;
-            let option = library::theme_choice(key, tr(cx, key), palette, active, cx)
-                .disabled(read_only)
-                .debug_selector(move || key.into())
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.autosave(choice, |s| &mut s.theme, window, cx)
-                }));
-            themes = themes.child(option);
-        }
+        let themes = appearance_choices(
+            self.theme,
+            [
+                (ThemeChoice::Dark, "settings.theme.dark"),
+                (ThemeChoice::Light, "settings.theme.light"),
+            ]
+            .map(|(choice, key)| {
+                (
+                    choice,
+                    key,
+                    library::AppearancePreview::Theme(palette_for(choice)),
+                )
+            }),
+            read_only,
+            |view, choice, window, cx| view.autosave(choice, |s| &mut s.theme, window, cx),
+            cx,
+        );
         let game = Label::new(tr(cx, "settings.game-language.follow"))
             .id("game-language-follow")
             .text_sm()
@@ -102,45 +102,56 @@ impl RootView {
                 .debug_selector(|| "settings.motion.overridden".into())
                 .child(tr(cx, "settings.motion.overridden"))
         });
-        library::settings_group(tr(cx, "settings.motion.label"), DesignIcon::Palette, cx)
-            .child(library::preference_row(
-                tr(cx, "settings.motion.label"),
-                self.motion_controls(read_only, cx),
-                cx,
-            ))
-            .when_some(notice, |group, notice| group.child(notice))
-    }
-
-    fn motion_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
-        h_flex().gap_2().children(
-            [
-                (MotionPreference::System, "settings.motion.system"),
-                (MotionPreference::Reduced, "settings.motion.reduced"),
-                (MotionPreference::Standard, "settings.motion.standard"),
-            ]
-            .map(|(preference, key)| self.motion_button(preference, key, read_only, cx)),
+        library::settings_group_with_actions(
+            tr(cx, "settings.motion.label"),
+            DesignIcon::Activity,
+            Some(motion_tabs(self.motion_preference, read_only, cx)),
+            cx,
         )
+        .when_some(notice, |group, notice| group.child(notice))
     }
+}
 
-    fn motion_button(
-        &self,
-        preference: MotionPreference,
-        key: &'static str,
-        read_only: bool,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let tone = if self.motion_preference == preference {
-            library::Tone::Primary
-        } else {
-            library::Tone::Normal
-        };
-        library::button(key, tone, cx)
-            .label(tr(cx, key))
-            .debug_selector(move || key.into())
-            .disabled(read_only)
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.autosave(preference, |s| &mut s.motion, window, cx)
-            }))
-            .into_any_element()
+fn appearance_choices<T: Copy + Eq + 'static>(
+    selected: T,
+    choices: [(T, &'static str, library::AppearancePreview); 2],
+    read_only: bool,
+    on_select: impl Fn(&mut RootView, T, &mut Window, &mut Context<'_, RootView>) + Copy + 'static,
+    cx: &Context<'_, RootView>,
+) -> Div {
+    h_flex()
+        .w_full()
+        .gap_3()
+        .children(choices.map(|(choice, key, preview)| {
+            library::appearance_choice(key, tr(cx, key), preview, selected == choice, cx)
+                .disabled(read_only)
+                .debug_selector(move || key.into())
+                .on_click(
+                    cx.listener(move |view, _, window, cx| on_select(view, choice, window, cx)),
+                )
+        }))
+}
+
+fn motion_tabs(
+    selected: MotionPreference,
+    read_only: bool,
+    cx: &Context<'_, RootView>,
+) -> QuietTabs {
+    let options = [
+        (MotionPreference::System, "settings.motion.system"),
+        (MotionPreference::Reduced, "settings.motion.reduced"),
+        (MotionPreference::Standard, "settings.motion.standard"),
+    ];
+    let mut tabs = QuietTabs::segmented("settings-motion");
+    for (index, (preference, key)) in options.into_iter().enumerate() {
+        tabs = tabs.tab(None, tr(cx, key));
+        if selected == preference {
+            tabs = tabs.selected_index(index);
+        }
     }
+    tabs.when(!read_only, |tabs| {
+        tabs.on_change(cx.listener(move |view, index: &usize, window, cx| {
+            view.autosave(options[*index].0, |s| &mut s.motion, window, cx);
+        }))
+    })
 }

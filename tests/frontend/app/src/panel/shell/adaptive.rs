@@ -6,7 +6,7 @@ use super::{Page, click_point, element_bounds, find_element_bounds, hover_point,
 use crate::panel::RootView;
 use axlauncher_core::desktop::settings::{LauncherLanguage, NavigationPosition};
 use axlauncher_ui::{
-    ActiveTheme, Entity, NavigationLayout, PageLayout, Palette, Role, TITLE_BAR_HEIGHT,
+    ActiveTheme, Entity, NavigationLayout, PageLayout, Palette, TITLE_BAR_HEIGHT,
     accessibility_snapshots, point, px, size,
 };
 use gpui::{
@@ -31,24 +31,14 @@ fn click(window: &mut VisualTestContext, id: &'static str) {
 }
 
 fn position(window: &mut VisualTestContext, top: bool) {
-    let tab = window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let label = crate::i18n::tr(
-            cx,
-            if top {
-                "settings.navigation.top"
-            } else {
-                "settings.navigation.left"
-            },
-        );
-        accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
-            .unwrap_or_else(|| panic!("missing position tab {label}"))
-            .bounds()
-    });
-    click_point(window, tab.center());
-    draw(window);
+    click(
+        window,
+        if top {
+            "settings.navigation.top"
+        } else {
+            "settings.navigation.left"
+        },
+    );
 }
 
 fn bounds(window: &mut VisualTestContext, id: &'static str) -> Bounds<Pixels> {

@@ -67,10 +67,22 @@ fn motion_override_bounds(window: &mut VisualTestContext) -> Option<Bounds<Pixel
     window.debug_bounds("settings.motion.overridden")
 }
 
+fn motion_tab(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let label = crate::i18n::tr(cx, key);
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
+            .unwrap_or_else(|| panic!("missing motion tab {label}"))
+            .bounds()
+    })
+}
+
 fn check_motion_widths(window: &mut VisualTestContext) {
     for width in [640., 1128.] {
         window.simulate_resize(size(px(width), px(560.)));
-        let motion = element_bounds(window, "settings.motion.standard");
+        let motion = motion_tab(window, "settings.motion.standard");
         assert!(find_element_bounds(window, "settings-save").is_none());
         assert!(motion.right() <= px(width));
         if let Some(notice) = motion_override_bounds(window) {
@@ -81,7 +93,7 @@ fn check_motion_widths(window: &mut VisualTestContext) {
 }
 
 fn select_standard_motion(app: &TestAppContext, window: &mut VisualTestContext) {
-    let motion_standard = element_bounds(window, "settings.motion.standard");
+    let motion_standard = motion_tab(window, "settings.motion.standard");
     click_point(window, motion_standard.center());
     app.read(|cx| {
         assert_eq!(
@@ -158,5 +170,135 @@ fn assert_saved_appearance(app: &TestAppContext, view: &Entity<RootView>) {
             view.read(cx).motion_preference,
             axlauncher_mode::MotionPreference::Standard
         );
+    });
+}
+
+#[test]
+fn navigation_previews_align_with_themes_and_switch_the_selected_card() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, _| {
+        for width in [640., 1128.] {
+            check_navigation_previews(app, window, view, width);
+        }
+    })
+}
+
+fn check_navigation_previews(
+    app: &TestAppContext,
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    width: f32,
+) {
+    window.simulate_resize(size(px(width), px(1024.)));
+    let left = element_bounds(window, "settings.navigation.left");
+    let top = element_bounds(window, "settings.navigation.top");
+    let dark = element_bounds(window, "settings.theme.dark");
+    let light = element_bounds(window, "settings.theme.light");
+    assert_eq!(left.top(), top.top());
+    assert_eq!(left.left(), dark.left());
+    assert_eq!(left.right(), dark.right());
+    assert_eq!(top.left(), light.left());
+    assert_eq!(top.right(), light.right());
+    assert!(left.size.height > px(100.) && left.bottom() < dark.top());
+    assert!(left.right() < top.left() && top.right() <= px(width));
+    assert!(find_element_bounds(window, "default-game-language").is_none());
+    element_bounds(window, "game-language-follow");
+    check_preview_marks(window, left, false);
+    check_preview_marks(window, top, true);
+    for id in ["settings.navigation.left", "settings.navigation.top"] {
+        let choice = element_bounds(window, id);
+        click_point(window, choice.center());
+        check_selected_card(window, id);
+    }
+    wait_for_save(app, view, |saved| {
+        saved.navigation().position == axlauncher_core::desktop::settings::NavigationPosition::Top
+    });
+}
+
+fn check_selected_card(window: &mut VisualTestContext, active: &'static str) {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let snapshots = accessibility_snapshots(w);
+        for id in ["settings.navigation.left", "settings.navigation.top"] {
+            let key = ElementId::from(id);
+            let choice = snapshots
+                .iter()
+                .find(|s| s.path().last() == Some(&key))
+                .unwrap();
+            assert_eq!(choice.role(), Some(Role::Button));
+            assert_eq!(choice.checked(), Some(id == active));
+            assert_eq!(choice.label(), Some(crate::i18n::tr(cx, id)));
+        }
+    });
+}
+
+fn check_preview_marks(window: &mut VisualTestContext, card: Bounds<Pixels>, horizontal: bool) {
+    window.update(|w, _| {
+        let scale = w.scale_factor();
+        let quads = w.painted_quads();
+        let mut marks = quads
+            .iter()
+            .filter(|quad| {
+                card.scale(scale).contains(&quad.bounds.center())
+                    && quad.bounds.size == size(px(12.), px(12.)).scale(scale)
+            })
+            .map(|quad| quad.bounds.origin)
+            .collect::<Vec<_>>();
+        marks.dedup();
+        assert_eq!(marks.len(), 4, "{marks:?}");
+        assert_eq!(marks[0].x == marks[1].x, !horizontal);
+        assert_eq!(marks[0].y == marks[1].y, horizontal);
+    });
+}
+
+#[test]
+fn read_only_appearance_prevents_edits_and_keeps_the_selected_motion_tab() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        window.simulate_resize(size(px(1128.), px(1024.)));
+        view.update(window, |root, cx| {
+            root.settings_client = None;
+            cx.notify();
+        });
+        let tab = motion_tab(window, "settings.motion.reduced");
+        click_point(window, tab.center());
+        let light = element_bounds(window, "settings.theme.light");
+        click_point(window, light.center());
+        check_disabled_motion_tabs(window);
+        app.read(|cx| {
+            let root = view.read(cx);
+            assert!(root.appearance_saves.idle());
+            assert_eq!(
+                root.theme,
+                axlauncher_core::desktop::settings::ThemeChoice::Dark
+            );
+            assert_eq!(
+                root.motion_preference,
+                axlauncher_mode::MotionPreference::System
+            );
+        });
+        let saved = axlauncher_core::desktop::settings::SettingsClient::load(data).unwrap();
+        assert_eq!(
+            saved.theme(),
+            axlauncher_core::desktop::settings::ThemeChoice::Dark
+        );
+    })
+}
+
+fn check_disabled_motion_tabs(window: &mut VisualTestContext) {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let nodes = accessibility_snapshots(w);
+        for key in [
+            "settings.motion.system",
+            "settings.motion.reduced",
+            "settings.motion.standard",
+        ] {
+            let label = crate::i18n::tr(cx, key);
+            let tab = nodes
+                .iter()
+                .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
+                .unwrap();
+            assert_eq!(tab.disabled(), Some(true));
+            assert_eq!(tab.selected(), Some(key == "settings.motion.system"));
+        }
     });
 }

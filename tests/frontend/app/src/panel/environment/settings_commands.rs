@@ -16,7 +16,8 @@ fn unchanged_choices_do_not_submit_and_a_reversal_stays_visible_until_both_repli
     assert!(field.begin(ThemeChoice::Light, &saved).is_none());
     assert!(field.begin(ThemeChoice::Dark, &saved).is_some());
     assert!(!field.finish(false, &saved));
-    assert_eq!(field.latest, Some(ThemeChoice::Dark));
+    assert!(!field.idle());
+    assert_eq!(field.value(Some(&saved)), ThemeChoice::Dark);
     assert!(!field.finish(true, &saved));
     assert!(saves.idle());
 }

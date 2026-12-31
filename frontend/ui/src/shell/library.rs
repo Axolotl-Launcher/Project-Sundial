@@ -158,16 +158,6 @@ pub fn settings_group_with_actions(
         .child(heading)
 }
 
-pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Div {
-    h_flex()
-        .w_full()
-        .min_w_0()
-        .gap_3()
-        .justify_between()
-        .child(div().text_sm().min_w_0().flex_1().child(label))
-        .child(control)
-}
-
 pub fn settings_row_with_hint(
     title: &'static str,
     hint: &'static str,
@@ -251,18 +241,33 @@ pub fn settings_version(
         )
 }
 
-pub fn theme_choice(
+#[derive(Clone, Copy)]
+pub enum AppearancePreview {
+    Theme(Palette),
+    Navigation(crate::NavigationLayout),
+}
+
+impl AppearancePreview {
+    fn parts(self, current: Palette) -> (Palette, bool, DesignIcon) {
+        match self {
+            Self::Theme(Palette::Dark) => (Palette::Dark, false, DesignIcon::Moon),
+            Self::Theme(Palette::Light) => (Palette::Light, false, DesignIcon::Sun),
+            Self::Navigation(layout) if layout.is_top() => (current, true, DesignIcon::PanelTop),
+            Self::Navigation(_) => (current, false, DesignIcon::PanelLeft),
+        }
+    }
+}
+
+pub fn appearance_choice(
     id: &'static str,
     label: &'static str,
-    palette: Palette,
+    preview: AppearancePreview,
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
-    let icon = match palette {
-        Palette::Dark => DesignIcon::Moon,
-        Palette::Light => DesignIcon::Sun,
-    };
+    let current = Palette::current(cx);
+    let colors = current.colors();
+    let (palette, top, icon) = preview.parts(current);
     let accent = rgb(colors.accent_text);
     let muted = rgb(colors.icon_button_foreground);
     let caption = h_flex()
@@ -312,15 +317,19 @@ pub fn theme_choice(
                 .w_full()
                 .gap_1()
                 .p_2()
-                .child(theme_sample(palette))
+                .child(window_sample(palette, top))
                 .child(caption),
         )
 }
 
-fn theme_sample(palette: Palette) -> Div {
+fn window_sample(palette: Palette, top: bool) -> Div {
     let colors = palette.colors();
     let accent = rgb(colors.accent_text);
     let muted = rgb(colors.icon_button_foreground);
+    let marks = [accent, muted, muted, muted].map(|color| div().size_3().rounded_sm().bg(color));
+    let menu = if top { h_flex() } else { v_flex() }
+        .gap_1()
+        .children(marks);
     let title = h_flex()
         .h_4()
         .px_2()
@@ -328,20 +337,26 @@ fn theme_sample(palette: Palette) -> Div {
         .rounded_t_md()
         .bg(rgb(colors.panel_edge))
         .children([accent, muted, muted].map(|color| div().size_1().rounded_full().bg(color)));
-    let rail = v_flex()
-        .gap_1()
-        .children([accent, muted, muted, muted].map(|color| div().size_3().rounded_sm().bg(color)));
     let art = div()
         .flex_1()
         .h_full()
         .rounded_md()
         .overflow_hidden()
         .bg(rgb(colors.workspace));
+    let body = h_flex().p_1p5().gap_2().h_20();
+    let (title, body) = if top {
+        (
+            title.child(h_flex().flex_1().justify_center().pr_5().child(menu)),
+            body,
+        )
+    } else {
+        (title, body.child(menu))
+    };
     v_flex()
         .rounded_md()
         .bg(rgb(colors.pane))
         .child(title)
-        .child(h_flex().p_1p5().gap_2().h_20().child(rail).child(art))
+        .child(body.child(art))
 }
 
 pub fn preference_row(

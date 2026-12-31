@@ -6,22 +6,11 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::settings::{NavigationPosition, NavigationPreferences};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, QuietTabs,
-    Window, div, library, settings_reveal, v_flex,
+    ActiveTheme, Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, Window, div,
+    library, settings_reveal, v_flex,
 };
 
 impl RootView {
-    pub(in crate::panel) fn apply_navigation_layout(&self, cx: &mut axlauncher_ui::App) {
-        let preferences = self.navigation_preferences;
-        let layout = match preferences.position {
-            NavigationPosition::Left if preferences.show_labels => NavigationLayout::Sidebar,
-            NavigationPosition::Left => NavigationLayout::CompactSidebar,
-            NavigationPosition::Top if preferences.separate_row => NavigationLayout::SeparateRow,
-            NavigationPosition::Top => NavigationLayout::TitleBar,
-        };
-        layout.apply(cx);
-    }
-
     fn update_navigation(
         &mut self,
         edit: impl FnOnce(&mut NavigationPreferences),
@@ -41,18 +30,7 @@ impl RootView {
     ) -> Div {
         let preferences = self.navigation_preferences;
         let top = preferences.position == NavigationPosition::Top;
-        let select = cx.listener(|view, index: &usize, window, cx| {
-            view.update_navigation(
-                |nav| nav.position = [NavigationPosition::Left, NavigationPosition::Top][*index],
-                window,
-                cx,
-            );
-        });
-        let position = QuietTabs::segmented("navigation-position")
-            .tab(None, tr(cx, "settings.navigation.left"))
-            .tab(None, tr(cx, "settings.navigation.top"))
-            .selected_index(usize::from(top))
-            .when(!read_only, |tabs| tabs.on_change(select));
+        let position = self.navigation_choices(read_only, cx);
         let label = tr(cx, "settings.navigation.labels");
         let labels = QuietSwitch::new("navigation-labels", label, preferences.show_labels)
             .hide_label()
@@ -61,7 +39,7 @@ impl RootView {
                 view.update_navigation(|nav| nav.show_labels = *enabled, window, cx);
             }));
         let mut rows = v_flex()
-            .child(library::settings_row(tr(cx, "settings.navigation.position"), position).pb_2())
+            .child(position.pb_3())
             .child(library::preference_row(label, labels, cx));
         if let Some(reveal) = settings_reveal("navigation-row", top, window, cx) {
             rows = rows.child(reveal(self.separate_row_control(read_only || !top, cx)));
@@ -73,6 +51,29 @@ impl RootView {
         )
         .pb_2()
         .child(rows)
+    }
+
+    fn navigation_choices(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
+        super::appearance_choices(
+            self.navigation_preferences.position,
+            [
+                (
+                    NavigationPosition::Left,
+                    "settings.navigation.left",
+                    library::AppearancePreview::Navigation(NavigationLayout::Sidebar),
+                ),
+                (
+                    NavigationPosition::Top,
+                    "settings.navigation.top",
+                    library::AppearancePreview::Navigation(NavigationLayout::TitleBar),
+                ),
+            ],
+            read_only,
+            |view, position, window, cx| {
+                view.update_navigation(|nav| nav.position = position, window, cx);
+            },
+            cx,
+        )
     }
 
     fn separate_row_control(&self, disabled: bool, cx: &Context<'_, Self>) -> Div {

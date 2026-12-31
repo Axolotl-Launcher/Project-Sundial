@@ -231,9 +231,12 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
         let menu = bounds(window, "top-navigation");
         assert!(drag.right() <= menu.left() && drag.size.width >= px(54.));
         resize(window, 1800.);
-        advance(app, window, 48);
+        advance(app, window, 24);
         let returning = bounds(window, "title-brand-name").size.width;
-        assert!(returning > partial && returning < full);
+        assert!(
+            returning > partial && returning < full,
+            "{partial:?} -> {returning:?} / {full:?}"
+        );
         advance(app, window, 300);
         assert_eq!(bounds(window, "title-brand-name").size.width, full);
         app.update(crate::enable_reduced_motion);
@@ -361,7 +364,7 @@ fn assert_top_corners(window: &mut VisualTestContext, page: Page, layout: Naviga
         for quad in layers {
             count += 1;
             let corners = quad.corner_radii;
-            assert_eq!(corners.top_left, px(28.).scale(scale), "{page:?}");
+            assert_eq!(corners.top_left, px(22.).scale(scale), "{page:?}");
             assert_eq!(corners.top_right, corners.top_left, "{page:?}");
         }
         assert!(count >= 2, "{page:?}");

@@ -93,7 +93,7 @@ impl RootView {
             .flatten();
         if !same_data {
             self.ui.cancel_pending();
-            self.appearance_saves = Default::default();
+            self.appearance_saves = super::AppearanceSaves::default();
             self.instance_subscriptions.clear();
             self.last_settings_commit = None;
             self.root_editing = false;

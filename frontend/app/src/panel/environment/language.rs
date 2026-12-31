@@ -8,7 +8,7 @@ use axlauncher_ui::{
     SharedString, Window, compact_select, rems,
 };
 
-use crate::i18n::{language, set_language, tr};
+use crate::i18n::{language, tr};
 
 use super::super::RootView;
 
@@ -75,44 +75,5 @@ impl RootView {
                 .menu_width(rems(12.)),
             cx,
         )
-    }
-
-    pub(in crate::panel) fn apply_launcher_language(
-        &mut self,
-        selected: LauncherLanguage,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.sync_language_picker(selected, window, cx);
-        if language(cx) == selected {
-            return;
-        }
-        set_language(selected, cx);
-        self.settings_search.update(cx, |input, cx| {
-            input.set_placeholder(tr(cx, "settings.search"), window, cx);
-        });
-        self.download_sources.refresh_language(window, cx);
-        self.refresh_library_language(window, cx);
-        self.screenshots
-            .update(cx, |gallery, cx| gallery.refresh_language(window, cx));
-        self.content_index
-            .update(cx, |panel, cx| panel.refresh_language(window, cx));
-        self.profile_creation.update(cx, |form, cx| {
-            form.refresh_language(window, cx);
-        });
-        self.discover
-            .update(cx, |view, cx| view.refresh_kind_picker(window, cx));
-        self.lab
-            .update(cx, |lab, cx| lab.refresh_language(window, cx));
-    }
-
-    fn sync_language_picker(&self, selected: LauncherLanguage, window: &mut Window, cx: &mut App) {
-        if self.language_picker.read(cx).selected_value() == Some(&selected) {
-            return;
-        }
-        self.language_picker.update(cx, |picker, cx| {
-            picker.set_selected_value(&selected, window, cx);
-            cx.notify();
-        });
     }
 }

@@ -205,7 +205,7 @@ impl RootView {
             memory_edits: memory_edits::MemoryEdits::default(),
             launches: HashMap::new(),
             crash_reports: HashMap::new(),
-            appearance_saves: Default::default(),
+            appearance_saves: environment::settings_commands::AppearanceSaves::default(),
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),
