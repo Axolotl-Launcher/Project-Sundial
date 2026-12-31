@@ -94,6 +94,7 @@ impl LaunchJob {
             .map_err(LaunchFailure::Failed)
     }
 
+    // no-trace: Builds the request in memory. LaunchAttempt::run owns the launch span.
     pub fn for_instance(
         data: &DataDir,
         instance: &Instance,
