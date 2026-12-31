@@ -14,8 +14,8 @@ use crate::desktop::instances::{
 use crate::desktop::settings::DownloadOptions;
 
 use super::{
-    DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, TaskStages, begin_publish,
-    optifabric, record_profile_failure,
+    CreationArtwork, DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, TaskStages,
+    begin_publish, optifabric, record_profile_failure,
 };
 
 struct PendingOptiFabric {
@@ -30,6 +30,7 @@ struct NewWorkspace {
     stage: StagedProfile,
     instances: DesktopInstances,
     pending: Option<PendingOptiFabric>,
+    artwork: CreationArtwork,
     options: DownloadOptions,
     events: DesktopEvents,
 }
@@ -87,6 +88,7 @@ impl InstallRequest {
                 file,
                 mods: mods.clone(),
             }),
+            artwork: self.artwork.clone(),
             options: self.options.clone(),
             events: self.events.clone(),
         };
@@ -133,6 +135,16 @@ impl InstallRequest {
 }
 
 impl NewWorkspace {
+    fn write_artwork(&self) -> Result<(), String> {
+        let directory = self.stage.directory();
+        for (kind, source) in self.artwork.entries() {
+            crate::desktop::instance_queries::write_creation(kind, source, directory).map_err(
+                |error| format!("Cannot use the chosen {} image: {error}", artwork_name(kind)),
+            )?;
+        }
+        Ok(())
+    }
+
     fn publish(
         self,
         installed: Result<String, String>,
@@ -147,6 +159,7 @@ impl NewWorkspace {
         if let Some(pending) = &self.pending {
             download_optifabric(pending, stages, &self.options, &self.events)?;
         }
+        self.write_artwork()?;
         let commit = self
             .instances
             .begin_change(CommitSelection::MayChange)
@@ -161,6 +174,13 @@ impl NewWorkspace {
             InstanceChange::Created(InstanceCreation::New),
         );
         Ok(directory)
+    }
+}
+
+fn artwork_name(kind: axlauncher_storage::InstanceArt) -> &'static str {
+    match kind {
+        axlauncher_storage::InstanceArt::Icon => "icon",
+        axlauncher_storage::InstanceArt::Cover => "cover",
     }
 }
 

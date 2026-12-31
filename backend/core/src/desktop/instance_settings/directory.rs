@@ -20,7 +20,8 @@ const DIRECTORY_READ: CallbackOptions =
 #[path = "artwork.rs"]
 mod artwork;
 pub(super) use artwork::normalize_pack_artwork;
-pub use artwork::{ArtworkImage, load_artwork, save_artwork};
+pub use artwork::{ArtworkImage, load_artwork, preview_artwork, save_artwork};
+pub(in crate::desktop) use artwork::write_creation;
 pub use axlauncher_storage::InstanceArt;
 
 #[path = "wallpaper.rs"]

@@ -56,6 +56,23 @@ fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option
     }
 }
 
+pub fn preview_artwork(
+    kind: InstanceArt,
+    source: PathBuf,
+    events: &DesktopEvents,
+) -> Reply<Vec<u8>, BrowseError> {
+    browser::query(events, move || normalize(kind, open_for_read(&source)?))
+}
+
+pub(in crate::desktop) fn write_creation(
+    kind: InstanceArt,
+    source: &Path,
+    directory: &Path,
+) -> io::Result<()> {
+    let bytes = normalize(kind, open_for_read(source)?)?;
+    InstanceFiles::new(directory).set_artwork(kind, Some(&bytes))
+}
+
 pub fn save_artwork(
     kind: InstanceArt,
     events: &DesktopEvents,

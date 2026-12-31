@@ -10,7 +10,7 @@ use axlauncher_install_runtime::session;
 use axlauncher_observability::record_error;
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile::{self, Game};
-use axlauncher_storage::{DataDir, DataPath};
+use axlauncher_storage::{DataDir, DataPath, InstanceArt};
 use uuid::Uuid;
 
 use super::{
@@ -43,6 +43,27 @@ pub(in crate::desktop) use preparation::{Preparation, prepare_shared};
 pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
+
+#[derive(Clone, Debug, Default)]
+pub struct CreationArtwork {
+    pub icon: Option<PathBuf>,
+    pub cover: Option<PathBuf>,
+}
+
+impl CreationArtwork {
+    pub(in crate::desktop) fn is_empty(&self) -> bool {
+        self.icon.is_none() && self.cover.is_none()
+    }
+
+    pub(in crate::desktop) fn entries(&self) -> impl Iterator<Item = (InstanceArt, &Path)> {
+        [
+            (InstanceArt::Icon, self.icon.as_deref()),
+            (InstanceArt::Cover, self.cover.as_deref()),
+        ]
+        .into_iter()
+        .filter_map(|(kind, source)| source.map(|source| (kind, source)))
+    }
+}
 
 pub struct InstallTarget(session::Target, Option<String>);
 
@@ -107,6 +128,7 @@ pub struct InstallRequest {
     scope: EventScope,
     instance: Option<InstanceId>,
     mods: Option<PathBuf>,
+    artwork: CreationArtwork,
     cancellation: InstallCancellation,
     _shutdown: ShutdownHook,
 }
@@ -144,6 +166,7 @@ impl InstallRequest {
             scope,
             instance: None,
             mods: None,
+            artwork: CreationArtwork::default(),
             cancellation,
             _shutdown: shutdown,
         })
@@ -188,6 +211,11 @@ impl InstallRequest {
 
     pub(in crate::desktop) fn with_mods_directory(mut self, mods: PathBuf) -> Self {
         self.mods = Some(mods);
+        self
+    }
+
+    pub fn with_creation_artwork(mut self, artwork: CreationArtwork) -> Self {
+        self.artwork = artwork;
         self
     }
 

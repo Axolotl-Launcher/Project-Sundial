@@ -262,6 +262,11 @@ impl InstallRequest {
         name: &str,
         report: impl FnMut(Progress),
     ) -> Result<PathBuf, String> {
+        if !self.artwork.is_empty() {
+            return self.reject_new_instance(
+                "The icon and cover are set only on Axolotl instances.".into(),
+            );
+        }
         if !self.target.0.adjuncts().is_empty() {
             return self.reject_new_instance(
                 "Additional loaders are only installed into Axolotl instances.".into(),
