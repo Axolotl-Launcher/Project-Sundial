@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use axlauncher_install::prepare::Progress;
 use axlauncher_network::ReqwestNetwork;
-use axlauncher_spi::LoaderKind;
+use axlauncher_spi::{AdjunctLoader, LoaderKind};
 use axlauncher_storage::{DataDir, DataPath, GameAccess, GameDir, GameLayout, RunMode};
 
 #[derive(Clone)]
 pub struct Target {
     game_version: String,
     loader: Option<(LoaderKind, Option<String>)>,
+    adjuncts: Vec<AdjunctLoader>,
 }
 
 impl Target {
@@ -21,7 +22,13 @@ impl Target {
         Self {
             game_version,
             loader,
+            adjuncts: Vec::new(),
         }
+    }
+
+    pub fn with_adjuncts(mut self, adjuncts: Vec<AdjunctLoader>) -> Self {
+        self.adjuncts = adjuncts;
+        self
     }
 
     pub fn game_version(&self) -> &str {
@@ -32,6 +39,10 @@ impl Target {
         self.loader
             .as_ref()
             .map(|(kind, build)| (*kind, build.as_deref()))
+    }
+
+    pub fn adjuncts(&self) -> &[AdjunctLoader] {
+        &self.adjuncts
     }
 }
 
@@ -116,6 +127,7 @@ pub struct Command {
     pub(super) java: JavaPaths,
     pub(super) minecraft: Option<MinecraftInstall>,
     pub(super) required_java: Option<u32>,
+    pub(super) mods_directory: Option<PathBuf>,
     host_lock: Option<Arc<[fs::File]>>,
     workspace_lock: Option<fs::File>,
 }
@@ -135,9 +147,15 @@ impl Command {
             java,
             minecraft: None,
             required_java: None,
+            mods_directory: None,
             host_lock: None,
             workspace_lock: None,
         }
+    }
+
+    pub fn with_mods_directory(mut self, directory: PathBuf) -> Self {
+        self.mods_directory = Some(directory);
+        self
     }
 
     pub fn with_minecraft(mut self, install: MinecraftInstall, lock: Arc<[fs::File]>) -> Self {

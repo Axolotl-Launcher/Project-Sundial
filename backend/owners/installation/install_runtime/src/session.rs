@@ -20,6 +20,8 @@ mod request;
 
 pub use request::{Command, JavaPaths, MinecraftInstall, Target, Update};
 
+mod adjunct;
+
 pub async fn install<D: FileDownloader>(
     data: &DataDir,
     mut command: Command,
@@ -98,6 +100,7 @@ async fn run<'a, D: FileDownloader>(
     cancel: &'a Cancellation,
 ) -> Result<String, String> {
     let target = command.target;
+    let mods = command.mods_directory;
     let install = Install {
         data,
         network: command.network,
@@ -116,7 +119,7 @@ async fn run<'a, D: FileDownloader>(
         return install.minecraft(stage, &target, &java).await;
     }
     let minecraft = target.game_version();
-    match target.loader() {
+    let version = match target.loader() {
         Some((kind, version)) => {
             install
                 .loader(
@@ -127,10 +130,12 @@ async fn run<'a, D: FileDownloader>(
                     },
                     &java,
                 )
-                .await
+                .await?
         }
-        None => install.vanilla(minecraft, &java).await,
-    }
+        None => install.vanilla(minecraft, &java).await?,
+    };
+    install.adjuncts(&target, &java, mods.as_deref()).await?;
+    Ok(version)
 }
 
 struct Install<'a, D> {

@@ -308,6 +308,14 @@ where
     }
 }
 
+pub(crate) async fn installer_bytes(
+    downloader: &impl axlauncher_download_spi::FileDownloader,
+    game_root: &GameDir,
+    installer: &axlauncher_spi::LoaderInstaller,
+) -> Result<Vec<u8>, LoaderInstallError> {
+    installer::download(downloader, game_root, installer, None).await
+}
+
 pub(crate) fn processor_java(
     java: &impl axlauncher_spi::Java,
     version: &Version,
