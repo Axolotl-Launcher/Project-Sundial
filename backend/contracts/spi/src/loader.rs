@@ -60,6 +60,13 @@ impl LoaderKind {
             _ => false,
         }
     }
+
+    pub fn optifabric_required(self, adjunct: Self) -> bool {
+        matches!(
+            (self, adjunct),
+            (Self::Fabric | Self::LegacyFabric, Self::OptiFine)
+        )
+    }
 }
 
 impl fmt::Display for LoaderKind {
