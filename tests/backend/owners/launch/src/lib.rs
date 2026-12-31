@@ -197,13 +197,55 @@ fn an_explicit_curseforge_key_override_does_not_reach_the_game() {
     ));
     let child = command_for(&command);
     assert!(
-        child.get_envs().any(|(name, value)| {
-            name == std::ffi::OsStr::new(CURSEFORGE_API_KEY) && value.is_none()
-        }),
-        "the game command must remove the key after applying explicit overrides"
+        !child.get_envs().any(
+            |(name, value)| name == std::ffi::OsStr::new(CURSEFORGE_API_KEY) && value.is_some()
+        ),
+        "the game command must not pass the key to the child"
+    );
+    let dump = output_of(&command);
+    let names = environment_names(&dump);
+    assert!(
+        !names
+            .iter()
+            .any(|name| same_variable_name(name, CURSEFORGE_API_KEY)),
+        "{CURSEFORGE_API_KEY} reached the child: {names:?}"
     );
 }
-
+#[test]
+fn variables_outside_the_explicit_environment_do_not_reach_the_child() {
+    let inherited = std::env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .find(|name| !axlauncher_storage::inherits_child_environment(name))
+        .expect("the test host must expose at least one unlisted variable");
+    let command = command_from(environment_dump());
+    let dump = output_of(&command);
+    let names = environment_names(&dump);
+    assert!(
+        !names
+            .iter()
+            .any(|name| same_variable_name(name, &inherited)),
+        "{inherited} leaked into the child: {names:?}"
+    );
+    let child = command_for(&command);
+    assert!(
+        child.get_envs().all(|(name, _)| {
+            name.to_str()
+                .is_some_and(axlauncher_storage::inherits_child_environment)
+        }),
+        "only allowlisted variables are inherited"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|name| same_variable_name(name, REMOVED_NAME)),
+        "allowlisted variables still reach the child: {names:?}"
+    );
+    let mut explicit = command_from(echo_variable(GIVEN_NAME));
+    explicit
+        .environment
+        .push((GIVEN_NAME.to_owned(), Some(GIVEN_VALUE.to_owned())));
+    assert_eq!(output_of(&explicit), GIVEN_VALUE);
+}
 #[test]
 fn a_removed_environment_entry_is_absent_in_the_child() {
     assert!(

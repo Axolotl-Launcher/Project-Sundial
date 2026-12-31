@@ -45,6 +45,12 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: node scripts/apply-issue-labels.ts
 
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Issue labels · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+
   resolve:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')
     runs-on: ubuntu-latest
@@ -69,6 +75,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/workflow-pull-request.ts triage
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Resolve PRs · ${{ steps.pr.outcome }} · ${{ steps.pr.outputs.targets == '[]' && 'no targets' || 'see resolver log' }}" >> "$GITHUB_STEP_SUMMARY"
 
   pull-request:
     name: Label pull request
@@ -99,3 +111,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ matrix.pr.number }}
         run: node scripts/apply-pull-request-labels.ts
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## PR labels · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

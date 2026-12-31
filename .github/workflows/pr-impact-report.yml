@@ -20,7 +20,8 @@ permissions: {}
 
 jobs:
   analyze:
-    name: Analyze impact
+    # The parent runs on main. Carry the validated PR head in trusted job metadata.
+    name: Analyze impact @ ${{ inputs.head }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -80,11 +81,13 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build the code graph
+        id: graph
         if: steps.source.outputs.ready == 'true'
         run: |
           "$CODEGRAPH_COMMAND" init --yes "$IMPACT_WORKTREE"
 
       - name: Analyze the pull request
+        id: analyze
         if: steps.source.outputs.ready == 'true'
         env:
           PR_NUMBER: ${{ inputs.number }}
@@ -103,8 +106,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## PR impact · #${{ inputs.number }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Materialize the pull request as source data | ${{ steps.source.outcome }} |
+          | Build the code graph | ${{ steps.graph.outcome }} |
+          | Analyze the pull request | ${{ steps.analyze.outcome }} |
+          | Upload the impact report | ${{ steps.upload.outcome }} |
+          SUMMARY
+
   publish:
-    name: Publish impact artifact
+    name: Publish impact artifact @ ${{ inputs.head }}
     needs: analyze
     if: needs.analyze.outputs.report != ''
     runs-on: ubuntu-24.04
@@ -136,3 +154,9 @@ jobs:
           EXPECTED_BASE_SHA: ${{ inputs.base }}
           IMPACT_REPORT: ${{ runner.temp }}/impact/impact.md
         run: node scripts/post-impact-artifact.ts
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Publish PR impact · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

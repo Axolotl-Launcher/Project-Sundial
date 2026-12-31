@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -56,6 +57,36 @@ fn write_atomic_creates_missing_parents() {
     write_atomic(&target, b"data").expect("write");
 
     assert_eq!(fs::read(&target).expect("read"), b"data");
+}
+
+fn run_concurrent_writer(target: &Path, index: u8) {
+    let payload = vec![index; 4096];
+    for _ in 0..16 {
+        write_atomic(target, &payload).expect("concurrent write");
+    }
+}
+#[test]
+fn concurrent_atomic_writes_never_collide_on_a_temporary_file() {
+    let directory = TempDir::new();
+    let target = directory.0.join("settings.json");
+    let writers: Vec<_> = (0..8_u8)
+        .map(|index| {
+            let target = target.clone();
+            std::thread::spawn(move || run_concurrent_writer(&target, index))
+        })
+        .collect();
+    for writer in writers {
+        writer.join().expect("writer thread");
+    }
+    let final_bytes = fs::read(&target).expect("read");
+    assert_eq!(final_bytes.len(), 4096);
+    assert!(final_bytes.iter().all(|&byte| byte == final_bytes[0]));
+    let leftovers: Vec<_> = fs::read_dir(&directory.0)
+        .expect("read directory")
+        .map(|entry| entry.expect("entry").file_name())
+        .filter(|name| name != "settings.json")
+        .collect();
+    assert!(leftovers.is_empty(), "stray files: {leftovers:?}");
 }
 
 #[test]

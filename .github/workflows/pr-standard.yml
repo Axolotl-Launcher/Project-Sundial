@@ -39,6 +39,7 @@ jobs:
         with:
           node-version-file: package.json
       - name: Prepare pinned gate checkers
+        id: pins
         shell: bash
         run: |
           dir="$RUNNER_TEMP/gates"
@@ -47,13 +48,30 @@ jobs:
           git cat-file blob "$DEPENDENCY_CHECKER_BLOB" > "$dir/check-dependency-change.ts"
           git cat-file blob "$DIFF_LINES_BLOB" > "$dir/diff-lines.ts"
       - name: Check pull request body
+        id: body
+        if: ${{ !cancelled() && steps.pins.outcome == 'success' }}
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node "$RUNNER_TEMP/gates/check-pr-standard.ts" --root "$GITHUB_WORKSPACE"
       - name: Check dependency change notes
+        id: notes
+        if: ${{ !cancelled() && steps.pins.outcome == 'success' }}
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node "$RUNNER_TEMP/gates/check-dependency-change.ts" --root "$GITHUB_WORKSPACE" --base "$PR_BASE_SHA"
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Pull request standard · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Check pull request body | ${{ steps.body.outcome }} |
+          | Check dependency change notes | ${{ steps.notes.outcome }} |
+          SUMMARY
