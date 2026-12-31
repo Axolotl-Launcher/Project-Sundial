@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EXTRA_CHECKLISTS, check, hasProblem } from "./check-development-standard.fixtures.ts";
+import { CHECKLIST_NAMES, EXTRA_CHECKLISTS, REQUIRED_VOCABULARY, check, hasProblem } from "./check-development-standard.fixtures.ts";
 import {
   AGENTS_PATH,
   LIFECYCLE_PATH,
@@ -138,30 +138,6 @@ const STANDARD_DOC = [
   ...EXTRA_CHECKLISTS,
 ].join("\n");
 
-const CHECKLIST_NAMES = [
-  "Lifecycle",
-  "Observability",
-  "Residency",
-  "Dependency change",
-  "Cancellation safety",
-  "Error handling",
-  "Removal",
-  "Persistence and migration",
-  "Settings and schema",
-  "Security boundary",
-  "Tests and reproduction",
-  "Delivery and review",
-  "Code comments and tests",
-  "Feature flag and compatibility branch",
-  "Hot-path performance",
-  "UI consistency",
-  "Cache and disk I/O",
-  "Unsafe memory",
-  "Platform and shared layer",
-  "Performance and motion modes",
-  "Failure boundary tests",
-  "Yoda conditions",
-] as const;
 
 function gate(name: string): string {
   return `- [ ] Confirmed every item in the ${name} checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR`;
@@ -315,7 +291,7 @@ void test("requires the projection, companion file, content store, blocking task
 
 void test("requires the performance, motion, boundary and yoda vocabulary", () => {
   const files = baseFiles();
-  const terms = "performance mode|balanced mode|mode-aware API|motion preference|reduced and standard|boundary test|failure class|deferred remediation|trigger condition|known risk|Yoda condition|variable or computed expression|range.contains".split("|");
+  const terms = REQUIRED_VOCABULARY.split("|");
   files[STANDARD_PATH] = STANDARD_DOC;
   for (const term of terms) {
     files[STANDARD_PATH] = files[STANDARD_PATH].replaceAll(term, "substitute");

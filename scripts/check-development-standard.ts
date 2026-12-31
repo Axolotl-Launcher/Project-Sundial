@@ -120,6 +120,14 @@ const REQUIRED_TERMS = [
   "Yoda condition",
   "variable or computed expression",
   "range.contains",
+  "TryFrom",
+  "char boundaries",
+  "monotonic clock",
+  "eqeqeq",
+  "bound parameters",
+  "ON CONFLICT",
+  "reserved device name",
+  "argument vector",
 ] as const;
 
 export interface StandardReport {

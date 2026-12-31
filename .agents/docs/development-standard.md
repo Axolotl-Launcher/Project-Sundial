@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 22 checklists. All of them
+an observability file. This document currently has 24 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -39,7 +39,11 @@ problem met during development becomes a boundary test that prevents the same
 crash or failure from returning, and that a remediation which cannot land now is
 tracked instead of left as an unrecorded risk. The Yoda conditions checklist
 records that comparisons keep the variable or computed expression on the left
-and the constant on the right.
+and the constant on the right. The Language and runtime pitfalls checklist
+records the lessons from mainstream languages and runtimes that keep arithmetic,
+text, time, equality, recursion, and callbacks from failing at the edges. The
+Database and operating-system pitfalls checklist records the lessons from
+SQLite and from Windows, macOS, and Linux file systems and process APIs.
 
 ## Lifecycle checklist
 
@@ -476,3 +480,31 @@ rule; Rust and other sources are enforced by review and tests. P-41 in
 - [ ] Use the ESLint `yoda` rule at error level with `never` for TypeScript and JavaScript, and keep `pnpm eslint` at `--max-warnings=0` so a reversed comparison fails the check.
 - [ ] Do not use a constant pattern on the left of a match arm or `if let` when equality expresses it, such as `if let Some(2) = value`; write `if value == Some(2)` instead.
 - [ ] Cover a new or changed comparison guard with a positive case for the natural order and a negative case that rejects the reversed constant-first form, and cite this checklist in review when a finding repeats it.
+
+## Language and runtime pitfalls checklist
+Mainstream languages, runtimes, and frameworks repeat the same failures at their
+edges: arithmetic that wraps or truncates, text sliced inside a character,
+floating-point comparisons, wall-clock deadlines, loose equality coercion,
+unbounded recursion, and callbacks invoked while a lock, lease, or transaction
+is held. P-42 in [review-lessons.md](review-lessons.md) records the rule.
+- [ ] Arithmetic on untrusted or unbounded sizes uses checked or saturating operations and TryFrom instead of narrowing `as` casts, and never relies on release-mode wrapping or on a debug-only overflow check.
+- [ ] Text is sliced and indexed on char boundaries or by validated byte ranges, never by an arbitrary byte offset into a string; lengths, offsets, and buffer sizes are checked against overflow before allocation or copy.
+- [ ] Floating-point values are not compared with equality, are not ordered with a partial comparison that can return NaN, and are sorted with a total order; an epsilon or a total-order comparator is used where a float is involved.
+- [ ] Timeouts, deadlines, and elapsed durations use a monotonic clock; wall-clock time is used only for timestamps shown to users or persisted, stored in UTC, and never for measuring an interval.
+- [ ] Scripts compare with strict equality and inequality, enforced by the ESLint `eqeqeq` rule at error level; implicit type coercion is never relied on.
+- [ ] Recursion and iteration over external or nested data are bounded by a depth or count limit registered in `config/parameters.toml`, and regular expressions over external input avoid nested quantifiers or run under a bound.
+- [ ] A callback, observer, or listener is not invoked while the caller holds a lock, lease, or transaction; the work is deferred until the guard is released, so re-entrant updates cannot deadlock or panic.
+
+## Database and operating-system pitfalls checklist
+Databases and operating systems fail at the boundaries the code assumes are
+safe: string-built SQL, partial transactions, per-connection settings that were
+never applied, file names that are legal on one platform and illegal on another,
+and process arguments passed through a shell. P-43 and P-44 in
+[review-lessons.md](review-lessons.md) record the rules.
+- [ ] SQL text is built only from constant statements and bound parameters; a value from any variable, path, or remote payload is never concatenated into a statement.
+- [ ] Multi-statement writes run in one transaction, a read-modify-write happens inside the same transaction, and WAL journal mode, a busy timeout, and foreign-key enforcement are set on every connection and covered by a test.
+- [ ] An upsert uses `ON CONFLICT ... DO UPDATE` when the identity of the existing row matters; `INSERT OR REPLACE` is used only when deleting and reinserting the row, including its triggers and dependent rows, is intended.
+- [ ] File names derived from user input or remote metadata are rejected or escaped when they match a reserved device name (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9), end with a dot or space, collide case-insensitively with an existing entry, or exceed the target platform path-length limit.
+- [ ] Renames and atomic replaces stay on one volume; a cross-device move falls back to copy, flush, and replace, and an interrupted system call is retried rather than reported as a failure.
+- [ ] External processes are spawned with an argument vector and an explicit environment, never through a shell string, and their output and lifetime are bounded.
+- [ ] Environment variables, inherited handles, and working directories are treated as untrusted input: values that affect paths, credentials, or behavior are validated before use.

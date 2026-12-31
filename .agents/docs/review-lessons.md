@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-41`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-44`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1276,6 +1276,81 @@ checklist.
 Source: maintainer direction for Axolotl-2.0.
 Owning documents: Yoda conditions checklist, Code comments and tests checklist,
 and [development-standard.md](development-standard.md).
+## L. Language, runtime, database and operating-system pitfalls
+Mainstream languages, runtimes, frameworks, databases, and operating systems
+repeat the same failures at their edges. Each rule here is a lesson that has
+been learned many times elsewhere; apply it before the code meets the edge.
+### P-42 Language and runtime edges: overflow, text, floats, time, equality and callbacks
+- **Proposal.** Use checked or saturating arithmetic and `TryFrom` for sizes
+  and untrusted numbers, never a narrowing `as` cast or a debug-only overflow
+  check. Slice text on char boundaries or validated byte ranges, never on an
+  arbitrary byte offset. Do not compare floats with equality or order them with
+  a partial comparison that can return NaN; sort with a total order. Measure
+  deadlines and durations with a monotonic clock and use wall-clock time only
+  for persisted or displayed timestamps in UTC. Scripts use strict equality
+  (`eqeqeq` at error level). Bound recursion, nested iteration, and regular
+  expressions over external input. Never call a callback, observer, or listener
+  while holding a lock, lease, or transaction; defer the work until the guard
+  is released.
+- **Why.** Each edge has produced crashes and silent corruption across
+  languages and frameworks: wrapping and truncating arithmetic, slicing a
+  multi-byte character, NaN comparisons that are always false, wall-clock
+  deadlines that jump when the system time changes, loose equality coercion,
+  stack overflow on adversarial nesting, and re-entrant callbacks that
+  deadlock or panic.
+- **Benefit.** The code behaves the same at the edges as in the happy path,
+  and the failure is caught by types, lints, or tests before it reaches a
+  release.
+- **Recommended decision.** MUST for arithmetic, text indexing, float
+  comparison, time measurement, strict equality, bounded recursion, and
+  callback invocation outside a guard.
+Source: lessons from mainstream language and runtime practice.
+Owning documents: Language and runtime pitfalls checklist, Error handling
+checklist, and Unsafe memory checklist.
+### P-43 Database pitfalls: bound SQL, transactions and connection state
+- **Proposal.** Build SQL only from constant statements and bound parameters;
+  never concatenate a variable, path, or remote payload into a statement. Run
+  multi-statement writes in one transaction and keep a read-modify-write inside
+  the same transaction. Set WAL journal mode, a busy timeout, and foreign-key
+  enforcement on every connection and cover the settings with a test. Use
+  `ON CONFLICT ... DO UPDATE` when the identity of an existing row matters, and
+  `INSERT OR REPLACE` only when deleting and reinserting the row, including its
+  triggers and dependent rows, is intended.
+- **Why.** String-built SQL is the classic injection path, partial writes leave
+  the database inconsistent after a crash, per-connection pragmas that were
+  never applied make behavior depend on which connection ran the query, and
+  `INSERT OR REPLACE` silently deletes the old row and fires delete triggers.
+- **Benefit.** Queries stay safe with untrusted input, writes stay atomic, and
+  every connection behaves the same.
+- **Recommended decision.** MUST for bound parameters, transactions around
+  multi-statement writes, connection settings, and the upsert form.
+Source: lessons from SQLite and mainstream database practice.
+Owning documents: Database and operating-system pitfalls checklist, Persistence
+and migration checklist, and Security boundary checklist.
+### P-44 Operating-system pitfalls: file names, volumes, signals and processes
+- **Proposal.** Reject or escape file names derived from user input or remote
+  metadata that match a reserved device name (CON, PRN, AUX, NUL, COM1 to COM9,
+  LPT1 to LPT9), end with a dot or space, collide case-insensitively with an
+  existing entry, or exceed the target platform path-length limit. Keep renames
+  and atomic replaces on one volume; a cross-device move falls back to copy,
+  flush, and replace, and an interrupted system call is retried. Spawn external
+  processes with an argument vector and an explicit environment, never through
+  a shell string, and bound their output and lifetime. Treat environment
+  variables, inherited handles, and working directories as untrusted input and
+  validate values that affect paths, credentials, or behavior.
+- **Why.** Names that are legal on one platform fail on another, a rename across
+  volumes fails with a cross-device error, an interrupted call is not a real
+  failure, shell string composition invites argument injection, and inherited
+  environment or handles leak state between processes.
+- **Benefit.** Files and processes behave the same on Windows, macOS, and Linux,
+  and untrusted names or arguments cannot escape the intended directory or
+  command.
+- **Recommended decision.** MUST for file-name validation, same-volume atomic
+  replace with a cross-device fallback, argument-vector process spawning, and
+  environment validation.
+Source: lessons from Windows, macOS, and Linux file-system and process APIs.
+Owning documents: Database and operating-system pitfalls checklist, Security
+boundary checklist, and [filesystem-paths.md](filesystem-paths.md).
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its
