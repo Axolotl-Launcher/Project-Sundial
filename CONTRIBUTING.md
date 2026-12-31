@@ -298,8 +298,8 @@ covers:
 - formatting: `pnpm fmt:check` runs `cargo fmt --all --check` and
   `tombi format --check`, and `pnpm toml:check` runs `tombi lint`;
 - spelling and licence headers: `pnpm spell` and `pnpm reuse`;
-- scripts: `pnpm tsc`, `pnpm nojs`, `pnpm version:check`, `pnpm file-length`,
-  `pnpm eslint`, and `pnpm test:scripts`;
+- scripts: `pnpm tsc`, `pnpm nojs`, `pnpm version:check`, `pnpm submodules:check`,
+  `pnpm file-length`, `pnpm eslint`, and `pnpm test:scripts`;
 - hooks and the ratchet: `prek run --all-files` and `pnpm ratchet:check`.
 
 `pnpm architecture` is separate and is not part of `pnpm check`; run it when

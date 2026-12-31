@@ -103,6 +103,8 @@ jobs:
 
       - name: Check launcher versions
         run: pnpm version:check
+      - name: Check submodule licences
+        run: pnpm submodules:check
 
       - name: Lint scripts
         run: pnpm eslint
