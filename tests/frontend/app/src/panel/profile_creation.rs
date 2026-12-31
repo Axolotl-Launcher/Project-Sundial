@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::choices::VersionCategory;
 use super::{AUTOMATIC, LoaderBuild, LoaderCatalog, LoaderKind, loader_choices};
+use axlauncher_core::desktop::launching::MinecraftVersionKind;
 use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_state::profile::Game;
 use axlauncher_ui::{SelectDelegate, SelectItem, SharedString, Task};
@@ -74,4 +76,43 @@ fn vanilla_loader_label_follows_the_launcher_language() {
             .unwrap();
         assert_eq!(choices.item(vanilla).unwrap().title().as_ref(), expected);
     }
+}
+
+#[test]
+fn a_version_category_matches_only_its_own_kind() {
+    use MinecraftVersionKind::*;
+
+    for (category, kind, accepted) in [
+        (VersionCategory::All, Release, true),
+        (VersionCategory::All, AprilFools, true),
+        (VersionCategory::Release, Release, true),
+        (VersionCategory::Release, Snapshot, false),
+        (VersionCategory::Snapshot, Snapshot, true),
+        (VersionCategory::Snapshot, AprilFools, false),
+        (VersionCategory::Snapshot, PreRelease, false),
+        (VersionCategory::Candidates, PreRelease, true),
+        (VersionCategory::Candidates, ReleaseCandidate, true),
+        (VersionCategory::Candidates, Snapshot, false),
+        (VersionCategory::Fools, AprilFools, true),
+        (VersionCategory::Fools, Snapshot, false),
+        (VersionCategory::Ancient, Ancient, true),
+        (VersionCategory::Ancient, Release, false),
+    ] {
+        assert_eq!(category.accepts(kind), accepted, "{category:?} {kind:?}");
+    }
+}
+
+#[test]
+fn a_version_category_round_trips_through_its_choice_id() {
+    for category in [
+        VersionCategory::All,
+        VersionCategory::Release,
+        VersionCategory::Snapshot,
+        VersionCategory::Candidates,
+        VersionCategory::Fools,
+        VersionCategory::Ancient,
+    ] {
+        assert_eq!(VersionCategory::parse(category.id()), Some(category));
+    }
+    assert_eq!(VersionCategory::parse("old_beta"), None);
 }

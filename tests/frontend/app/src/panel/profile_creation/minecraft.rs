@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::choices::VersionCategory;
 use super::super::{CatalogStatus, ProfileRequested};
 use super::{LauncherLanguage, MinecraftCatalog, ProfileCreation, choices, initial_value};
 use axlauncher_core::desktop::{events::DesktopLifecycle, settings::SettingsSnapshot};
@@ -69,6 +70,17 @@ fn click(window: &mut VisualTestContext, name: &'static str) {
     window.run_until_parked();
 }
 
+fn set_release_category(
+    form: &Entity<ProfileCreation>,
+    window: &mut axlauncher_ui::Window,
+    cx: &mut axlauncher_ui::App,
+) {
+    let category = VersionCategory::Release;
+    form.update(cx, |form, cx| {
+        form.set_version_category(category, window, cx)
+    });
+}
+
 fn with_catalog(
     check: impl FnOnce(&TestAppContext, &mut VisualTestContext, Entity<ProfileCreation>),
 ) -> gpui::Result<()> {
@@ -116,7 +128,9 @@ fn browsing_filters_without_changing_the_game_until_the_user_selects() -> gpui::
         assert_eq!(selected(), "26.3");
         click(window, "creation-version-1.20.1");
         assert_eq!(selected(), "1.20.1");
-        click(window, "instances.create.minecraft.type.release");
+        assert!(window.debug_bounds("creation-version-category").is_some());
+        window.update(|win, cx| set_release_category(&form, win, cx));
+        window.run_until_parked();
         assert_eq!(selected(), "1.20.1");
         let search = window.debug_bounds("creation-version-search").unwrap();
         window.simulate_click(search.center(), Modifiers::default());
