@@ -514,6 +514,18 @@ share one checkout. A failed check leaves the other checks running and fails
 The separate `CI result` summary lists required jobs and reports any tolerated
 Desktop Rust failure. At least two of the three desktop platforms must pass.
 
+After CI, PR standard, PR impact, coverage, Canary or Release completes,
+[Task checks](.github/workflows/task-checks.yml) publishes individual results
+under `Task /` on the source commit. Open **Details** to jump to the step log.
+Rerun the original job to repeat a check. Rerun the publisher to resume an
+interrupted publication. Skipped steps remain visible in the run summary.
+
+These checks are advisory. Keep the original jobs as merge gates. Only the
+default branch publisher has `checks: write`. It reads GitHub job metadata,
+including for fork PRs, and never executes the triggering checkout. Keep
+the trusted task names in [the publisher](scripts/publish-task-checks.ts)
+in sync when renaming steps or jobs.
+
 When migrating the `main` ruleset, first verify that `Commit policy` reports
 on the proposed head. In one ruleset update, replace `Commit subjects`,
 `Commit trailer identities` and `DCO sign-off` with `Commit policy`. Keep

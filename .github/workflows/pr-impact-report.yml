@@ -20,7 +20,8 @@ permissions: {}
 
 jobs:
   analyze:
-    name: Analyze impact
+    # The parent runs on main. Carry the validated PR head in trusted job metadata.
+    name: Analyze impact @ ${{ inputs.head }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -121,7 +122,7 @@ jobs:
           SUMMARY
 
   publish:
-    name: Publish impact artifact
+    name: Publish impact artifact @ ${{ inputs.head }}
     needs: analyze
     if: needs.analyze.outputs.report != ''
     runs-on: ubuntu-24.04

@@ -184,7 +184,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
+    # Composite substeps are invisible to the Actions jobs API.
+    steps: &desktop-steps
       - name: Check out workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,8 +197,61 @@ jobs:
         with:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+      - name: Install Nextest
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.150
+
+      - name: Install Node.js for embedded desktop builds
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Lint the Rust workspace
+        id: clippy
+        shell: bash
+        run: node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Run desktop workspace tests
+        id: workspace
+        shell: bash
+        run: node scripts/desktop.ts exec cargo nextest run --workspace --profile ci --locked --no-tests=fail
+
+      - name: Exercise offscreen rendering on Mesa Vulkan
+        id: gpu
+        if: runner.os == 'Linux'
+        shell: bash
+        run: >-
+          node scripts/desktop.ts exec cargo nextest run
+          -p axlauncher_render -p axlauncher_frontend -p axlauncher_lab
+          --features gpu-tests --profile ci --locked --no-tests=fail
+          offscreen_depth retained_player_matches solid_hat_keeps gpu_chunks_preserve
+
+      - name: Run opt-in developer tools tests
+        id: tools
+        shell: bash
+        run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
+
+      - name: Exercise embedded worker libraries
+        id: smoke
+        shell: bash
+        run: node scripts/desktop.ts smoke
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Desktop Rust · ${{ runner.os }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Lint the Rust workspace | ${{ steps.clippy.outcome }} |
+          | Run desktop workspace tests | ${{ steps.workspace.outcome }} |
+          | Exercise offscreen rendering on Mesa Vulkan | ${{ steps.gpu.outcome }} |
+          | Run opt-in developer tools tests | ${{ steps.tools.outcome }} |
+          | Exercise embedded worker libraries | ${{ steps.smoke.outcome }} |
+          SUMMARY
 
   rust-windows:
     name: Desktop Rust (windows-2025)
@@ -207,20 +261,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
-      - name: Check out workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-
-      - name: Prepare desktop Rust
-        uses: ./.github/actions/setup-desktop-rust
-        with:
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+    steps: *desktop-steps
 
   rust-macos:
     name: Desktop Rust (macos-15)
@@ -230,20 +271,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
-    steps:
-      - name: Check out workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-
-      - name: Prepare desktop Rust
-        uses: ./.github/actions/setup-desktop-rust
-        with:
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Run desktop Rust checks
-        uses: ./.github/actions/desktop-rust
+    steps: *desktop-steps
 
   verus:
     name: Verus proof

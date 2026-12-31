@@ -168,6 +168,7 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
           readonly needs?: readonly string[];
           readonly "runs-on"?: string;
           readonly steps?: readonly {
+            readonly id?: string;
             readonly uses?: string;
             readonly with?: Record<string, string | number | boolean>;
             readonly env?: Record<string, string>;
@@ -203,7 +204,8 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
   assert.equal(workflow.jobs["rust-windows"]?.name, "Desktop Rust (windows-2025)");
   assert.equal(workflow.jobs["rust-macos"]?.name, "Desktop Rust (macos-15)");
   for (const id of ["rust-ubuntu", "rust-windows", "rust-macos"]) {
-    assert.ok(workflow.jobs[id]?.steps?.some(({ uses }) => uses === "./.github/actions/desktop-rust"));
+    const checks = workflow.jobs[id]?.steps?.flatMap((step) => step.id ? [step.id] : []);
+    assert.deepEqual(checks, ["clippy", "workspace", "gpu", "tools", "smoke"]);
   }
 });
 
