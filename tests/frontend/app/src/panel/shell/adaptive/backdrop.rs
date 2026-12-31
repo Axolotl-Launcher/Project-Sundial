@@ -97,6 +97,9 @@ fn page_measurements_match_the_cover_inside_client_and_tiled_frames() -> gpui::R
             position(window, top);
             click(window, "navigate-home");
             for_each_decoration(window, |w, _| check_cover_geometry(w, leading));
+            window.simulate_resize(size(px(720.), px(518.)));
+            draw(window);
+            check_cover_geometry(window, leading);
             click(window, "navigate-settings");
         }
     })

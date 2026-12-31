@@ -144,7 +144,11 @@ impl Scroll {
     }
 
     fn progress(&self, geometry: Geometry) -> f32 {
-        (self.offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
+        let distance = geometry.page - sticky::HEIGHT;
+        if distance <= Pixels::ZERO {
+            return 0.;
+        }
+        (self.offset() / distance).clamp(0., 1.)
     }
 
     pub(super) fn navigate(

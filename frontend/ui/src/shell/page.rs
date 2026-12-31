@@ -145,7 +145,7 @@ impl PageLayout {
 
     pub fn height(window: &Window) -> Pixels {
         let height = crate::shell::window_content_size(window).height;
-        (height - crate::TITLE_BAR_HEIGHT - tokens::SHELL_INSET).max(tokens::PAGE_MIN_HEIGHT)
+        (height - crate::TITLE_BAR_HEIGHT - tokens::SHELL_INSET).max(Pixels::ZERO)
     }
 
     pub fn surface(self, content: Div, cx: &App) -> Div {
