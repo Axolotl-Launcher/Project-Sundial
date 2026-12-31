@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-38`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-44`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1214,6 +1214,143 @@ affected settings and surfaces consistent across both modes.
 Source: maintainer direction for Axolotl-2.0.
 Owning documents: Performance and motion modes checklist and UI consistency
 checklist.
+## K. Failure boundary tests, deferred remediation and Yoda conditions
+Every problem met during development, investigation, review, or CI is a boundary
+to pin with a test, a fix that cannot land now is tracked instead of left as a
+silent risk, and comparisons read subject first.
+### P-39 Every problem met becomes a boundary test, not an anecdote
+- **Proposal.** A problem met while developing, investigating, reviewing, or
+  watching CI, including a crash reproduced in a sibling project, dependency, or
+  upstream, is turned into a boundary test in the same change that reproduces
+  the failing boundary, with a negative case that fails before the fix or under
+  mutation verification and a positive case for the allowed path. A recurring
+  failure class gets one shared guard, policy test, or lint covering every call
+  site rather than only the observed one.
+- **Why.** A crash that is fixed without a test, such as a re-entrant update
+  of an entity that is already leased, returns silently with the next refactor.
+- **Benefit.** The boundary stays guarded and the next contributor can see what
+  was broken and how it is prevented.
+- **Recommended decision.** MUST for a boundary test in the same change; SHOULD
+  for covering the whole failure class with one shared guard, policy test, or
+  lint.
+Source: maintainer direction that problems met during development are pinned
+with a boundary test in the same change.
+Owning documents: Failure boundary tests checklist, Tests and reproduction
+checklist, and P-24.
+### P-40 No silent deferral of remediation
+- **Proposal.** A remediation that cannot land in the current change is
+  recorded with its identifier, priority, trigger condition, and owning
+  follow-up in the project backlog, is linked from the PR description, and is
+  not dismissed as unlikely or postponed without a record. A problem that turns
+  out not to exist still leaves its evidence in the PR or the backlog entry.
+- **Why.** An unrecorded risk becomes a latent defect nobody knows about, and a
+  question already investigated is re-investigated from scratch.
+- **Benefit.** Every known risk has an owner and a trigger, and investigation
+  evidence is reused.
+- **Recommended decision.** MUST for recording a deferred remediation and its
+  trigger condition; SHOULD for linking it from the PR description.
+Source: maintainer direction that problems met during development are never left
+as potential risks nobody watches.
+Owning documents: Failure boundary tests checklist, Delivery and review
+checklist.
+### P-41 No Yoda conditions
+- **Proposal.** Write every comparison with the variable or computed expression
+  on the left and the constant, literal, or expected value on the right
+  (`value == 0`, `name == "release"`), never reversed (`0 == value`). Keep
+  range checks in natural order (`value >= min && value <= max` or
+  `range.contains(&value)`). Do not use a constant pattern on the left of a
+  match arm or `if let` when equality expresses it (`if value == Some(2)`, not
+  `if let Some(2) = value`). ESLint enforces the rule for TypeScript and
+  JavaScript through the `yoda` rule at error level; Rust and other sources
+  are enforced by review and tests.
+- **Why.** A constant-first comparison hides the subject of the condition,
+  reads against the order of thought, and the assignment-safety argument that
+  motivated it does not apply here: Rust and TypeScript reject accidental
+  assignment in a condition. A range written around a variable also inverts
+  the natural reading of the bounds.
+- **Benefit.** Conditions read consistently, the changed value is always the
+  first thing a reviewer sees, and the rule is mechanical for scripts instead
+  of a style debate.
+- **Recommended decision.** MUST for comparisons, range checks, and match
+  patterns; SHOULD for citing this rule when a review finding repeats it.
+Source: maintainer direction for Axolotl-2.0.
+Owning documents: Yoda conditions checklist, Code comments and tests checklist,
+and [development-standard.md](development-standard.md).
+## L. Language, runtime, database and operating-system pitfalls
+Mainstream languages, runtimes, frameworks, databases, and operating systems
+repeat the same failures at their edges. Each rule here is a lesson that has
+been learned many times elsewhere; apply it before the code meets the edge.
+### P-42 Language and runtime edges: overflow, text, floats, time, equality and callbacks
+- **Proposal.** Use checked or saturating arithmetic and `TryFrom` for sizes
+  and untrusted numbers, never a narrowing `as` cast or a debug-only overflow
+  check. Slice text on char boundaries or validated byte ranges, never on an
+  arbitrary byte offset. Do not compare floats with equality or order them with
+  a partial comparison that can return NaN; sort with a total order. Measure
+  deadlines and durations with a monotonic clock and use wall-clock time only
+  for persisted or displayed timestamps in UTC. Scripts use strict equality
+  (`eqeqeq` at error level). Bound recursion, nested iteration, and regular
+  expressions over external input. Never call a callback, observer, or listener
+  while holding a lock, lease, or transaction; defer the work until the guard
+  is released.
+- **Why.** Each edge has produced crashes and silent corruption across
+  languages and frameworks: wrapping and truncating arithmetic, slicing a
+  multi-byte character, NaN comparisons that are always false, wall-clock
+  deadlines that jump when the system time changes, loose equality coercion,
+  stack overflow on adversarial nesting, and re-entrant callbacks that
+  deadlock or panic.
+- **Benefit.** The code behaves the same at the edges as in the happy path,
+  and the failure is caught by types, lints, or tests before it reaches a
+  release.
+- **Recommended decision.** MUST for arithmetic, text indexing, float
+  comparison, time measurement, strict equality, bounded recursion, and
+  callback invocation outside a guard.
+Source: lessons from mainstream language and runtime practice.
+Owning documents: Language and runtime pitfalls checklist, Error handling
+checklist, and Unsafe memory checklist.
+### P-43 Database pitfalls: bound SQL, transactions and connection state
+- **Proposal.** Build SQL only from constant statements and bound parameters;
+  never concatenate a variable, path, or remote payload into a statement. Run
+  multi-statement writes in one transaction and keep a read-modify-write inside
+  the same transaction. Set WAL journal mode, a busy timeout, and foreign-key
+  enforcement on every connection and cover the settings with a test. Use
+  `ON CONFLICT ... DO UPDATE` when the identity of an existing row matters, and
+  `INSERT OR REPLACE` only when deleting and reinserting the row, including its
+  triggers and dependent rows, is intended.
+- **Why.** String-built SQL is the classic injection path, partial writes leave
+  the database inconsistent after a crash, per-connection pragmas that were
+  never applied make behavior depend on which connection ran the query, and
+  `INSERT OR REPLACE` silently deletes the old row and fires delete triggers.
+- **Benefit.** Queries stay safe with untrusted input, writes stay atomic, and
+  every connection behaves the same.
+- **Recommended decision.** MUST for bound parameters, transactions around
+  multi-statement writes, connection settings, and the upsert form.
+Source: lessons from SQLite and mainstream database practice.
+Owning documents: Database and operating-system pitfalls checklist, Persistence
+and migration checklist, and Security boundary checklist.
+### P-44 Operating-system pitfalls: file names, volumes, signals and processes
+- **Proposal.** Reject or escape file names derived from user input or remote
+  metadata that match a reserved device name (CON, PRN, AUX, NUL, COM1 to COM9,
+  LPT1 to LPT9), end with a dot or space, collide case-insensitively with an
+  existing entry, or exceed the target platform path-length limit. Keep renames
+  and atomic replaces on one volume; a cross-device move falls back to copy,
+  flush, and replace, and an interrupted system call is retried. Spawn external
+  processes with an argument vector and an explicit environment, never through
+  a shell string, and bound their output and lifetime. Treat environment
+  variables, inherited handles, and working directories as untrusted input and
+  validate values that affect paths, credentials, or behavior.
+- **Why.** Names that are legal on one platform fail on another, a rename across
+  volumes fails with a cross-device error, an interrupted call is not a real
+  failure, shell string composition invites argument injection, and inherited
+  environment or handles leak state between processes.
+- **Benefit.** Files and processes behave the same on Windows, macOS, and Linux,
+  and untrusted names or arguments cannot escape the intended directory or
+  command.
+- **Recommended decision.** MUST for file-name validation, same-volume atomic
+  replace with a cross-device fallback, argument-vector process spawning, and
+  environment validation.
+Source: lessons from Windows, macOS, and Linux file-system and process APIs.
+Owning documents: Database and operating-system pitfalls checklist, Security
+boundary checklist, and [filesystem-paths.md](filesystem-paths.md).
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its
