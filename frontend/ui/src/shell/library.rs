@@ -227,10 +227,10 @@ pub fn settings_version(
             v_flex()
                 .min_w_0()
                 .child(
-                    div()
+                    crate::Label::new(format!("{brand} {version}"))
+                        .id("settings-version")
                         .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{brand} {version}")),
+                        .font_weight(FontWeight::SEMIBOLD),
                 )
                 .child(
                     crate::Label::new(format!("{platform}  {arch}"))

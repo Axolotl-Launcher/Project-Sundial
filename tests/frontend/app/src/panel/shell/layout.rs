@@ -152,6 +152,13 @@ fn assert_settings_platform(window: &mut VisualTestContext) {
     let version = axlauncher_core::desktop::settings::SettingsClient::os_version();
     window.update(|w, _| {
         let snapshots = axlauncher_ui::accessibility_snapshots(w);
+        let version_id = axlauncher_ui::ElementId::from("settings-version");
+        let launcher = snapshots
+            .iter()
+            .find(|node| node.path().last() == Some(&version_id))
+            .and_then(|node| node.value())
+            .unwrap();
+        assert_eq!(launcher, concat!("Axolotl ", env!("CARGO_PKG_VERSION")));
         let id = axlauncher_ui::ElementId::from("settings-platform");
         let platform = snapshots
             .iter()

@@ -296,7 +296,7 @@ impl Render for RootView {
             .is_top()
             .then(|| self.top_navigation(&mut frame, back, window, cx));
         let header = shell_title_bar(
-            crate::DISPLAY_NAME,
+            crate::BRAND_NAME,
             navigation,
             self.title_tools(frame, cx),
             [tr(cx, "window.close"), tr(cx, "window.exit-fullscreen")],

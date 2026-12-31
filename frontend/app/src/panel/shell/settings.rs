@@ -111,7 +111,7 @@ impl RootView {
             .child(div().px_3().pt_3().child(search))
             .child(page_scroll("settings-categories", list))
             .child(library::settings_version(
-                crate::DISPLAY_NAME,
+                crate::BRAND_NAME,
                 env!("CARGO_PKG_VERSION"),
                 nav.os_version.as_deref(),
                 cx,

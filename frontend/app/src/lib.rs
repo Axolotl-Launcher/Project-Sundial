@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 
+use axlauncher_core::BRAND_NAME;
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{
@@ -46,7 +47,6 @@ const WINDOW_HEIGHT: f32 = 840.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
-const DISPLAY_NAME: &str = "Axolotl";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
@@ -235,7 +235,7 @@ fn finish_app_exit(reaper: DesktopShutdown, shutdown_logs: impl FnOnce()) {
 fn main_window_options(cx: &kit::App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
     axlauncher_ui::shell_window_options(
-        DISPLAY_NAME,
+        BRAND_NAME,
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
