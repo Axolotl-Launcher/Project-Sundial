@@ -4,8 +4,21 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseEnv } from "node:util";
 
+import { verifyStartup } from "./desktop-verify.ts";
+
 const root = resolve(import.meta.dirname, "..");
 const NODE_ARGUMENT_OFFSET = 2;
+const DESKTOP_BINARY = "axlauncher";
+const STARTUP_PROBE_FEATURE = "startup-probe";
+const VERIFY_TARGET_DIRECTORY = "target/verify";
+const ISOLATED_DATA_ROOTS: Readonly<Record<string, string>> = {
+  build: "build-data",
+  "build:verify": "build-data",
+  dev: "dev-data",
+  "dev:verify": "dev-data",
+};
+const DESKTOP_ISOLATED_MODES: ReadonlySet<string> = new Set(["build", "build:verify"]);
+const BUILD_MODES: ReadonlySet<string> = new Set(["build", "build:test", "build:verify", "build:release"]);
 const platforms: Partial<Record<NodeJS.Platform, string>> = {
   win32: "windows",
   linux: "linux",
@@ -17,6 +30,54 @@ interface Artifact {
   target?: { name?: string };
   executable?: string;
   message?: { rendered?: string };
+}
+export type BuildBehavior = "interactive" | "verify" | "build-only";
+export interface DesktopBuildPlan {
+  readonly args: string[];
+  readonly behavior: BuildBehavior;
+}
+
+export function isolatedDataDirectory(
+  mode: string | undefined,
+  inherited: NodeJS.ProcessEnv,
+  directory: string,
+): string | undefined {
+  if (mode === undefined) return undefined;
+  const name = ISOLATED_DATA_ROOTS[mode];
+  if (name === undefined) return undefined;
+  const override = inherited.AXLAUNCHER_DATA_DIR;
+  if (override !== undefined && override.length > 0) return undefined;
+  return resolve(directory, "target", name);
+}
+
+export function desktopBuildPlan(
+  mode: string,
+  platform: string,
+  rest: readonly string[],
+): DesktopBuildPlan | undefined {
+  const desktop = `axlauncher_platform_${platform}`;
+  if (BUILD_MODES.has(mode)) {
+    const args = ["build", "--locked", "--release", "-p", desktop];
+    if (mode === "build:verify") args.push("--target-dir", VERIFY_TARGET_DIRECTORY);
+    if (mode === "build:verify") args.push("--features", STARTUP_PROBE_FEATURE);
+    args.push(...rest);
+    let behavior: BuildBehavior = "interactive";
+    if (mode === "build:release") behavior = "build-only";
+    else if (mode === "build:verify") behavior = "verify";
+    return { args, behavior };
+  }
+  if (mode === "dev:verify") {
+    return {
+      args: [
+        "build", "--locked", "-p", desktop,
+        "--target-dir", VERIFY_TARGET_DIRECTORY,
+        "--features", STARTUP_PROBE_FEATURE,
+        ...rest,
+      ],
+      behavior: "verify",
+    };
+  }
+  return undefined;
 }
 
 async function cargoArtifact(
@@ -78,7 +139,7 @@ export function configureBuildMode(
   directory: string,
   inherited: NodeJS.ProcessEnv,
 ): { mode: string | undefined; env: NodeJS.ProcessEnv } {
-  if (mode !== "build" && mode !== "build:release") return { mode, env: inherited };
+  if (mode === undefined || !BUILD_MODES.has(mode)) return { mode, env: inherited };
   const env = { ...inherited };
   if (mode === "build:release") {
     env.CARGO_PROFILE_RELEASE_LTO = "fat";
@@ -97,21 +158,48 @@ export function configureBuildMode(
   return { mode: "build", env };
 }
 
+export function desktopEnvironment(
+  mode: string | undefined,
+  env: NodeJS.ProcessEnv,
+  directory: string,
+): NodeJS.ProcessEnv {
+  if (mode === undefined || !DESKTOP_ISOLATED_MODES.has(mode)) return env;
+  const dataDirectory = isolatedDataDirectory(mode, env, directory);
+  return dataDirectory === undefined ? env : { ...env, AXLAUNCHER_DATA_DIR: dataDirectory };
+}
+
 async function main(args: string[]): Promise<number> {
   const [requestedMode, ...rest] = args;
-  const { mode, env } = configureBuildMode(requestedMode, root, process.env);
+  const configured = configureBuildMode(requestedMode, root, process.env);
+  const mode = configured.mode;
+  const env = desktopEnvironment(requestedMode, configured.env, root);
   const platform = platforms[process.platform];
   if (!platform) throw new Error(`Unsupported desktop host: ${process.platform}`);
   const desktop = `axlauncher_platform_${platform}`;
   const profile = mode === "build" || rest.includes("--release") ? "release" : "dev";
+  const buildPlan = requestedMode === undefined
+    ? undefined
+    : desktopBuildPlan(requestedMode, platform, rest);
+  if (buildPlan !== undefined) {
+    const executable = await cargoArtifact(
+      buildPlan.args,
+      DESKTOP_BINARY,
+      (message) => message.executable,
+      env,
+    );
+    if (buildPlan.behavior === "interactive") return exec(executable, [], env);
+    if (buildPlan.behavior === "verify") return verifyStartup(executable, env, root);
+    return 0;
+  }
   const commands: Record<string, string[]> = {
-    build: ["build", "--locked", "--release", "-p", desktop],
     dev: ["run", "--locked", "-p", desktop],
     lint: ["clippy", "--locked", "-p", desktop, "--all-targets", "--", "-D", "warnings"],
     test: ["test", "--locked", "-p", desktop],
   };
   if (!mode || !(mode in commands || mode === "exec" || mode === "smoke")) {
-    throw new Error("Usage: node scripts/desktop.ts <build|build:release|dev|lint|test|smoke|exec command ...>");
+    throw new Error(
+      "Usage: node scripts/desktop.ts <build|build:test|build:verify|build:release|dev|dev:verify|lint|test|smoke|exec command ...>",
+    );
   }
   if (mode === "exec") {
     const [command, ...parameters] = rest;

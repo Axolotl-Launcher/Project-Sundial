@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/desktop.ts build",
-    "dev": "node ../../scripts/desktop.ts dev"
+    "build": "node ../../scripts/desktop.ts build:release",
+    "dev": "node ../../scripts/desktop.ts dev",
+    "dev:verify": "node ../../scripts/desktop.ts dev:verify"
   },
   "os": [
     "win32"

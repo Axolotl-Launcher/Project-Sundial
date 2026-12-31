@@ -209,7 +209,7 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
   assert.equal(workflow.jobs["rust-macos"]?.name, "Desktop Rust (macos-15)");
   for (const id of ["rust-ubuntu", "rust-windows", "rust-macos"]) {
     const checks = workflow.jobs[id]?.steps?.flatMap((step) => step.id ? [step.id] : []);
-    assert.deepEqual(checks, ["clippy", "workspace", "gpu", "tools", "smoke"]);
+    assert.deepEqual(checks, ["clippy", "workspace", "gpu", "tools", "probe", "smoke"]);
   }
 });
 

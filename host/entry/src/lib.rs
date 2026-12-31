@@ -5,8 +5,14 @@ use axlauncher_core::desktop::composition::DesktopComposition;
 use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 use std::cell::{Cell, RefCell};
+#[cfg(feature = "startup-probe")]
+use std::ffi::OsString;
 use std::io;
+#[cfg(feature = "startup-probe")]
+use std::path::PathBuf;
 use std::rc::Rc;
+#[cfg(feature = "startup-probe")]
+use std::sync::atomic::Ordering;
 
 use axlauncher_worker::Images;
 
@@ -39,6 +45,11 @@ pub fn run() -> std::process::ExitCode {
 }
 
 fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
+    let startup_probe = startup_probe()?;
+    #[cfg(feature = "startup-probe")]
+    let probe_failure = startup_probe
+        .as_ref()
+        .map(axlauncher_frontend::StartupProbe::failure_flag);
     if bootstrap::register_protocol().is_err() {
         tracing::warn!("Could not register the Axolotl URL handler. Manual sign-in is available.");
     }
@@ -48,11 +59,48 @@ fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
         axlauncher_frontend::prepare(move || DesktopComposition::desktop(paths).start())?;
     let lifecycle = Rc::new(RefCell::new(lifecycle));
     let shutdown = Rc::new(Cell::new(None));
-    axlauncher_frontend::run(desktop, Rc::clone(&lifecycle), Rc::clone(&shutdown), || {
-        bootstrap::shutdown_logging();
-    });
+    axlauncher_frontend::run(
+        desktop,
+        Rc::clone(&lifecycle),
+        Rc::clone(&shutdown),
+        || {
+            bootstrap::shutdown_logging();
+        },
+        startup_probe,
+    );
     finish_desktop(&lifecycle, &shutdown);
+    #[cfg(feature = "startup-probe")]
+    if probe_failure.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err(io::Error::other("could not write the startup probe marker"));
+    }
     Ok(())
+}
+
+#[cfg(feature = "startup-probe")]
+fn parse_startup_probe(value: Option<OsString>) -> io::Result<Option<PathBuf>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let marker = PathBuf::from(value);
+    if marker.as_os_str().is_empty() || !marker.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "AXLAUNCHER_STARTUP_PROBE must be an absolute marker file path",
+        ));
+    }
+    Ok(Some(marker))
+}
+
+fn startup_probe() -> io::Result<Option<axlauncher_frontend::StartupProbe>> {
+    #[cfg(feature = "startup-probe")]
+    {
+        let marker = parse_startup_probe(std::env::var_os("AXLAUNCHER_STARTUP_PROBE"))?;
+        Ok(marker.map(axlauncher_frontend::StartupProbe::new))
+    }
+    #[cfg(not(feature = "startup-probe"))]
+    {
+        Ok(None)
+    }
 }
 
 fn finish_desktop(lifecycle: &RefCell<DesktopLifecycle>, shutdown: &Cell<Option<DesktopShutdown>>) {
@@ -79,3 +127,7 @@ fn run_logging_smoke() -> std::process::ExitCode {
         std::process::ExitCode::FAILURE
     }
 }
+
+#[cfg(all(test, feature = "startup-probe"))]
+#[path = "../../../tests/host/entry/src/lib.rs"]
+mod tests;
