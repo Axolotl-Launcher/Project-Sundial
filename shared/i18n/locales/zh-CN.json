@@ -593,6 +593,7 @@
   "instance-settings.java-unavailable": "Java 列表不可用，请前往「设置」中的「Java 与性能」检查 Java 安装。",
   "instance-settings.java-fallback": "自动（已选 Java 不可用）",
   "instance-settings.runtime": "运行环境",
+  "instance-settings.loaders": "已安装的加载器",
   "instance-settings.manage": "实例管理",
   "instance-settings.shared": "使用共享游戏目录",
   "instance-settings.isolate": "使用独立游戏目录",

@@ -593,6 +593,7 @@
   "instance-settings.java-unavailable": "Java list unavailable. Check your Java installations in Settings under Java & performance.",
   "instance-settings.java-fallback": "Automatic (saved Java unavailable)",
   "instance-settings.runtime": "Runtime",
+  "instance-settings.loaders": "Installed loaders",
   "instance-settings.manage": "Manage instance",
   "instance-settings.shared": "Use shared game folder",
   "instance-settings.isolate": "Use instance game folder",
