@@ -4,7 +4,7 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
+use axlauncher_event::{EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
 use axlauncher_install_runtime::session;
 use axlauncher_observability::record_error;
@@ -54,10 +54,7 @@ impl InstallTarget {
         Self(session::Target::new(version.to_owned(), None), None)
     }
 
-    pub fn for_creation(game: &super::data::GameSelection) -> Option<Self> {
-        Self::build(&game.0, true)
-    }
-
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn for_profile(instance: &Instance) -> Option<Self> {
         instance.profile()?.map_game(Self::for_game).flatten()
     }
@@ -174,47 +171,6 @@ impl InstallRequest {
         self.cancellation.cancel();
     }
 
-    fn with_task(mut self, task: TaskStages) -> Self {
-        self.task = Some(task);
-        self
-    }
-
-    pub fn scope(&self) -> EventScope {
-        self.scope
-    }
-
-    pub fn terminal_id(&self) -> EventId {
-        self.terminal
-            .as_ref()
-            .expect("install terminal reservation")
-            .id()
-    }
-
-    pub fn with_instance(mut self, instance: Option<InstanceId>) -> Self {
-        self.instance = instance;
-        self
-    }
-
-    pub(in crate::desktop) fn with_mods_directory(mut self, mods: PathBuf) -> Self {
-        self.mods = Some(mods);
-        self
-    }
-
-    pub fn with_creation_artwork(mut self, artwork: CreationArtwork) -> Self {
-        self.artwork = artwork;
-        self
-    }
-
-    pub fn with_companions(mut self, companions: Vec<CompanionMod>) -> Self {
-        self.companions = companions;
-        self
-    }
-
-    pub fn with_label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
     pub fn install(self, directory: &Path) -> Result<Option<String>, String> {
         if self.events.services_shutdown().is_cancelled() {
             self.shutdown();
@@ -232,6 +188,7 @@ impl InstallRequest {
         )
     }
 
+    // no-trace: delegates to InstallRequest::run, which opens the install operation span.
     pub fn prepare(self, report: impl FnMut(Progress)) -> Result<String, String> {
         self.run(
             InstallPurpose::GamePreparation,
