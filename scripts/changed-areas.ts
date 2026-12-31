@@ -21,6 +21,17 @@ export interface ClassifyOptions {
 
 const WORKFLOW_CHANGE = /^\.github\/(?:workflows|actions)\//u;
 const DOCUMENT_PATH = /\.md$/iu;
+const FULL_MATRIX_FILES = new Set(["scripts/changed-areas.ts"]);
+const RUST_RELEVANT_FILES = new Set([
+  ".agents/docs/crates.md",
+  ".agents/docs/filesystem-paths.md",
+  ".deslop-please.allow",
+  "scripts/architecture.ts",
+  "scripts/desktop-verify.ts",
+  "scripts/desktop.ts",
+  "scripts/deslop-please-0.1.4.patch",
+]);
+const RUST_RELEVANT_DOCUMENT = /^(?:backend|frontend|host|shared|tests|tools)\/.*\.md$/iu;
 const NON_RUST_PREFIXES = [
   ".agents/",
   ".github/ISSUE_TEMPLATE/",
@@ -82,18 +93,18 @@ function isBuildInput(path: string): boolean {
 }
 
 function isRustRelevant(path: string): boolean {
+  if (RUST_RELEVANT_FILES.has(path) || RUST_RELEVANT_DOCUMENT.test(path)) return true;
   return !DOCUMENT_PATH.test(path) &&
     !NON_RUST_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
     !NON_RUST_FILES.has(path);
 }
 
 function isMacosRelevant(path: string): boolean {
-  return path.startsWith("host/macos/") ||
-    path.startsWith("nix/") ||
-    path.startsWith("packaging/") ||
-    path === "flake.nix" ||
-    path === "flake.lock" ||
-    isBuildInput(path);
+  if (path.startsWith("host/windows/") || path.startsWith("host/linux/")) return false;
+  if (path.startsWith("host/macos/") || isNixRelevant(path) || path.startsWith("packaging/") || isBuildInput(path)) {
+    return true;
+  }
+  return isRustRelevant(path);
 }
 
 function isNixRelevant(path: string): boolean {
@@ -122,7 +133,7 @@ export function classifyChangedPaths(
 ): ChangedAreas {
   if (options.draft === true) return NONE;
   const normalized = paths.map(normalizePath);
-  if (normalized.some((path) => WORKFLOW_CHANGE.test(path))) return ALL;
+  if (normalized.some((path) => WORKFLOW_CHANGE.test(path) || FULL_MATRIX_FILES.has(path))) return ALL;
   const rust = normalized.some(isRustRelevant);
   if (!rust && normalized.length === 0) return NONE;
   return {
@@ -143,7 +154,11 @@ function gitChangedPaths(base: string, head: string): readonly string[] | undefi
       { encoding: "utf8" },
     );
     return output.split(/\r?\n/u).filter((line) => line.length > 0);
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(
+      `changed-areas: git diff ${base} ${head} failed; scheduling every area: ${message}\n`,
+    );
     return undefined;
   }
 }

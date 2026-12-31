@@ -313,12 +313,17 @@ covers:
 
 `pnpm architecture` is separate and is not part of `pnpm check`; run it when
 the change touches Rust module structure. CI first classifies the changed
-paths: documentation and script-only pull requests skip the Rust, Verus, Nix
-and architecture jobs, and draft pull requests skip those heavy jobs as well.
-Clippy and Nextest run on Ubuntu and Windows for a Rust change, while macOS
-also runs on `main`, manual dispatch, workflow changes and paths that affect
-the macOS host or build inputs. Clippy, developer-tools tests and the embedded
-smoke run on Linux; the other operating systems run the workspace tests. The
+paths with the trusted classifier from the base revision, falling back to
+every area when that revision has no classifier or git cannot diff it:
+documentation and script-only pull requests skip the Rust, Verus, Nix and
+architecture jobs, except documents embedded by Rust tests and the runner
+scripts that those jobs invoke, and draft pull requests skip those heavy jobs
+as well. Clippy and Nextest run on Ubuntu and Windows for a Rust change, while
+macOS also runs on `main`, manual dispatch and shared Rust or macOS host and
+build-input changes; Windows-only or Linux-only host changes and
+documentation or script-only changes skip it. Clippy, developer-tools tests and
+the embedded smoke run on Linux; the other operating systems run the workspace
+tests. The
 [architecture check](.github/workflows/ci.yml) runs on Ubuntu for Rust changes.
 The [`CI result` job](.github/workflows/ci.yml) reports every stage, accepting
 a skipped result only when the changed-path gate expected that stage to be
@@ -751,8 +756,9 @@ query looks stale. Do not commit `.codegraph/` or `.codegraph-wsl/`.
 
 The [PR impact](.github/workflows/pr-impact-analysis.yml) signal starts the
 [report workflow](.github/workflows/pr-impact-publish.yml) on the default branch
-when a ready pull request is opened or becomes ready for review. It does not run
-again on every push, and a draft pull request skips the signal.
+when a ready pull request is opened or becomes ready for review. A push to a
+ready pull request skips the expensive re-analysis but invalidates the stale
+published artifact, and a draft pull request skips both signals.
 The workflow indexes the PR's snapshot with read access and publishes an advisory
 impact report as a pull request artifact listing changed code files, affected
 tests and touched import cycles. The artifact is associated with the analyzed

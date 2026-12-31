@@ -356,6 +356,13 @@ void test("ci.yml names the Desktop Rust jobs and keeps their step ids", () => {
   }
 });
 
+void test("CI runs the changed-area classifier from the trusted base commit with an all-areas fallback", () => {
+  const step = ciWorkflow().changes?.steps?.find(({ id }) => id === "areas");
+  assert.ok(step?.run);
+  assert.match(step.run, /git show "\$BASE_SHA:scripts\/changed-areas\.ts" > "\$trusted"/u);
+  assert.match(step.run, /Trusted changed-areas classifier unavailable/u);
+});
+
 void test("CI limits fan-out and uses changed-area gates on conditional jobs", () => {
   const jobs = ciWorkflow();
   const repository = parse(readFileSync(new URL("./repo-check.yml", CI_WORKFLOW), "utf8")) as {

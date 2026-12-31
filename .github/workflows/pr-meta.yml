@@ -11,7 +11,7 @@ on:
     types: [submitted, dismissed]
 
 concurrency:
-  group: pr-meta-${{ github.event_name == 'pull_request_review' && 'review' || 'pull' }}-${{ github.event.pull_request.number }}
+  group: pr-meta-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions: {}
@@ -35,7 +35,6 @@ env:
 jobs:
   standard:
     name: Pull request standard
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -45,6 +44,7 @@ jobs:
       - name: Check out the pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
@@ -91,7 +91,6 @@ jobs:
 
   title:
     name: Pull request title
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

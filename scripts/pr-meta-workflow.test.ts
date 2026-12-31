@@ -14,6 +14,7 @@ const PUBLISH = new URL("../.github/workflows/pr-impact-publish.yml", import.met
 interface Job {
   readonly if?: string;
   readonly permissions?: Readonly<Record<string, string>>;
+  readonly outputs?: Readonly<Record<string, string>>;
 }
 
 interface Workflow {
@@ -36,21 +37,29 @@ void test("PR metadata merges the lightweight pull request checks into one workf
   for (const type of ["opened", "edited", "reopened", "synchronize", "ready_for_review"]) {
     assert.ok(parsed.on?.pull_request?.types?.includes(type), type);
   }
-  assert.ok(parsed.jobs.standard);
-  assert.ok(parsed.jobs.title);
-  assert.ok(parsed.jobs.triage);
+  for (const id of ["standard", "title", "triage"]) {
+    const job = parsed.jobs[id];
+    assert.ok(job, id);
+    assert.doesNotMatch(job.if ?? "", /github\.event_name == 'pull_request'/u, id);
+  }
   assert.equal(parsed.jobs.signal, undefined);
 });
 
-void test("PR impact runs only when a ready pull request is opened or becomes ready", () => {
+void test("PR impact analyzes on ready events and invalidates stale reports on pushes", () => {
   const parsed = workflow(PR_IMPACT);
   assert.equal(parsed.name, "PR impact");
-  assert.deepEqual(parsed.on?.pull_request?.types, ["opened", "ready_for_review"]);
+  assert.deepEqual(parsed.on?.pull_request?.types, ["opened", "ready_for_review", "synchronize"]);
   assert.match(parsed.jobs.signal?.if ?? "", /github\.event\.pull_request\.draft == false/u);
+  assert.match(parsed.jobs.signal?.if ?? "", /github\.event\.action != 'synchronize'/u);
+  assert.match(parsed.jobs.invalidate?.if ?? "", /github\.event\.action == 'synchronize'/u);
 });
 
-void test("PR impact publication watches the impact signal with action read access", () => {
+void test("PR impact publication separates analysis from invalidation with action read access", () => {
   const parsed = workflow(PUBLISH);
   assert.deepEqual(parsed.on?.workflow_run?.workflows, ["PR impact"]);
-  assert.equal(parsed.jobs.resolve?.permissions?.actions, "read");
+  const resolve = parsed.jobs.resolve;
+  assert.ok(resolve);
+  assert.equal(resolve.permissions?.actions, "read");
+  assert.match(resolve.outputs?.mode ?? "", /steps\.pr\.outputs\.mode/u);
+  assert.ok(parsed.jobs.invalidate);
 });

@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { classifyChangedPaths, formatAreas, resolveChangedAreas } from "./changed-areas.ts";
+
+const SCRIPT = fileURLToPath(new URL("./changed-areas.ts", import.meta.url));
 
 void test("documentation and script changes skip every heavy area", () => {
   const areas = classifyChangedPaths([
@@ -24,14 +28,51 @@ void test("documentation and script changes skip every heavy area", () => {
   });
 });
 
-void test("a Rust source change runs the Rust, Nix, and architecture areas", () => {
+void test("a shared Rust source change runs Rust, Nix, architecture, and macOS", () => {
   const areas = classifyChangedPaths(["backend/owners/storage/src/lib.rs"]);
   assert.equal(areas.rust, true);
   assert.equal(areas.nix, true);
   assert.equal(areas.nixLegacy, false);
-  assert.equal(areas.macos, false);
+  assert.equal(areas.macos, true);
   assert.equal(areas.verus, false);
   assert.equal(areas.architecture, true);
+});
+
+void test("Windows and Linux host changes do not run the macOS job", () => {
+  for (const path of ["host/windows/src/lib.rs", "host/linux/src/lib.rs"]) {
+    const areas = classifyChangedPaths([path]);
+    assert.equal(areas.rust, true, path);
+    assert.equal(areas.macos, false, path);
+  }
+});
+
+void test("documents embedded by Rust tests and CI runner scripts stay Rust-relevant", () => {
+  for (const path of [
+    ".agents/docs/crates.md",
+    ".agents/docs/filesystem-paths.md",
+    "backend/event/README.md",
+    "tests/backend/event/tests/signatures.md",
+    "scripts/desktop.ts",
+    "scripts/desktop-verify.ts",
+    "scripts/architecture.ts",
+    "scripts/deslop-please-0.1.4.patch",
+    ".deslop-please.allow",
+  ]) {
+    const areas = classifyChangedPaths([path]);
+    assert.equal(areas.rust, true, path);
+  }
+});
+
+void test("a change to the classifier itself runs the full matrix", () => {
+  const areas = classifyChangedPaths(["scripts/changed-areas.ts"]);
+  assert.deepEqual(areas, {
+    rust: true,
+    nix: true,
+    nixLegacy: true,
+    macos: true,
+    verus: true,
+    architecture: true,
+  });
 });
 
 void test("a Verus contract change runs the proof job", () => {
@@ -77,6 +118,21 @@ void test("a manual dispatch and an unavailable base run every area", () => {
   assert.equal(resolveChangedAreas("workflow_dispatch", "", "", false).rust, true);
   assert.equal(resolveChangedAreas("push", "0000000000000000000000000000000000000000", "abc", false).rust, true);
   assert.equal(resolveChangedAreas("push", "", "", true).rust, false);
+});
+
+void test("a failed git diff logs the revision range and falls back to every area", () => {
+  const result = spawnSync(process.execPath, [
+    SCRIPT,
+    "--event", "push",
+    "--base", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "--head", "feedfacefeedfacefeedfacefeedfacefeedface",
+  ], {
+    encoding: "utf8",
+    env: { ...process.env, GITHUB_OUTPUT: "" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /rust=true/u);
+  assert.match(result.stderr, /git diff deadbeefdeadbeefdeadbeefdeadbeefdeadbeef feedfacefeedfacefeedfacefeedfacefeedface failed/u);
 });
 
 void test("the formatted output exposes every workflow output key", () => {

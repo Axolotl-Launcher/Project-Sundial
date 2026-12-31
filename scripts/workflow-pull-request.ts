@@ -50,8 +50,12 @@ export function matchingPullRequests(
       run.pull_requests.some(({ number }) => number === pr.number)));
 }
 
-export function impactSignalSucceeded(jobs: readonly WorkflowJob[]): boolean {
-  return jobs.some(({ name, conclusion }) => name === "signal" && conclusion === "success");
+export type ImpactSignalMode = "analyze" | "invalidate";
+
+export function impactSignalMode(jobs: readonly WorkflowJob[]): ImpactSignalMode | undefined {
+  if (jobs.some(({ name, conclusion }) => name === "signal" && conclusion === "success")) return "analyze";
+  if (jobs.some(({ name, conclusion }) => name === "invalidate" && conclusion === "success")) return "invalidate";
+  return undefined;
 }
 
 function workflowRunJobs(repository: string, runId: number): readonly WorkflowJob[] {
@@ -86,12 +90,14 @@ function resolvePullRequest(): void {
     throw new Error("Expected triage or impact resolution mode");
   }
   const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, "utf8")) as { workflow_run: WorkflowRun };
-  const signalRan = mode !== "impact" || impactSignalSucceeded(workflowRunJobs(GITHUB_REPOSITORY, event.workflow_run.id));
-  const targets = signalRan
-    ? openPullRequests(GITHUB_REPOSITORY, event.workflow_run, mode)
-      .map((pr) => ({ number: pr.number, head: pr.head.sha, base: pr.base.sha }))
-    : [];
-  appendFileSync(GITHUB_OUTPUT, `targets=${JSON.stringify(targets)}\n`);
+  const signalMode = mode === "impact"
+    ? impactSignalMode(workflowRunJobs(GITHUB_REPOSITORY, event.workflow_run.id)) ?? "none"
+    : "analyze";
+  const targets = signalMode === "none"
+    ? []
+    : openPullRequests(GITHUB_REPOSITORY, event.workflow_run, mode)
+      .map((pr) => ({ number: pr.number, head: pr.head.sha, base: pr.base.sha }));
+  appendFileSync(GITHUB_OUTPUT, `mode=${signalMode}\ntargets=${JSON.stringify(targets)}\n`);
 }
 
 if (import.meta.main) {

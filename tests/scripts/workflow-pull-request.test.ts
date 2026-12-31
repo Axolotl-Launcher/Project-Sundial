@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { impactSignalSucceeded, matchingPullRequests } from "../../scripts/workflow-pull-request.ts";
+import { impactSignalMode, matchingPullRequests } from "../../scripts/workflow-pull-request.ts";
 
 const SHA_LENGTH = 40;
 const head = { ref: "topic", sha: "a".repeat(SHA_LENGTH), repo: { id: 123 } };
@@ -39,10 +39,11 @@ void test("corroborates a known PR across a branch rename", () => {
   assert.deepEqual(matchingPullRequests({ ...run, pull_requests: [pullRequest] }, [renamed], "impact"), [renamed]);
 });
 
-void test("impact analysis only resolves when the signal job succeeded", () => {
-  assert.equal(impactSignalSucceeded([{ name: "signal", conclusion: "success" }]), true);
-  assert.equal(impactSignalSucceeded([{ name: "signal", conclusion: "skipped" }]), false);
-  assert.equal(impactSignalSucceeded([{ name: "other", conclusion: "success" }]), false);
+void test("impact resolves only the mode whose signal job succeeded", () => {
+  assert.equal(impactSignalMode([{ name: "signal", conclusion: "success" }]), "analyze");
+  assert.equal(impactSignalMode([{ name: "invalidate", conclusion: "success" }]), "invalidate");
+  assert.equal(impactSignalMode([{ name: "signal", conclusion: "skipped" }]), undefined);
+  assert.equal(impactSignalMode([{ name: "other", conclusion: "success" }]), undefined);
 });
 
 void test("triage refreshes the live PR when a review signal points to an older commit", () => {
