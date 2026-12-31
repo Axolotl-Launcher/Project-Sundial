@@ -28,6 +28,7 @@ impl<D: FileDownloader> Install<'_, D> {
         }
         let mods = mods.ok_or("Additional loaders need the instance's mods directory.")?;
         for adjunct in adjuncts {
+            self.ensure_active()?;
             self.adjunct(target, adjunct, java, mods).await?;
         }
         Ok(())
@@ -56,6 +57,14 @@ impl<D: FileDownloader> Install<'_, D> {
         }
     }
 
+    fn ensure_active(&self) -> Result<(), String> {
+        if self.cancel.is_pending() {
+            Ok(())
+        } else {
+            Err("Installation cancelled.".into())
+        }
+    }
+
     async fn optifine(
         &self,
         game_version: &str,
@@ -66,9 +75,15 @@ impl<D: FileDownloader> Install<'_, D> {
         let releases = axlauncher_loader::optifine::releases(&self.network, game_version)
             .await
             .map_err(|error| error.to_string())?;
+        self.ensure_active()?;
         let release = axlauncher_loader::optifine::select(game_version, &releases, requested)
             .ok_or_else(|| format!("No OptiFine version supports Minecraft {game_version}."))?;
-        let plan = axlauncher_loader::optifine::plan(game_version, &release);
+        let plan = axlauncher_loader::optifine::plan(game_version, &release).ok_or_else(|| {
+            format!(
+                "The OptiFine release {} cannot be installed.",
+                release.version
+            )
+        })?;
         let module = mods.join(&plan.module);
         if installed(&module) {
             return Ok(());
@@ -78,8 +93,10 @@ impl<D: FileDownloader> Install<'_, D> {
         let library = game.libraries().join(&plan.library);
         self.optifine_library(game, &plan, &library, game_version, java)
             .await?;
+        self.ensure_active()?;
         let bytes = std::fs::read(&library)
             .map_err(|error| format!("Cannot read {}: {error}", library.display()))?;
+        self.ensure_active()?;
         publish(&module, &bytes)
     }
 
@@ -94,6 +111,7 @@ impl<D: FileDownloader> Install<'_, D> {
         if installed(library) {
             return Ok(());
         }
+        self.ensure_active()?;
         let installer = loader::installer_bytes(&self.host, game, &plan.installer)
             .await
             .map_err(|error| self.host.loader_error(error))?;
@@ -124,12 +142,20 @@ impl<D: FileDownloader> Install<'_, D> {
         self.host.progress(Progress::Processors);
         let client = game.version_path(game_version, VersionPath::ClientJar);
         let output = installer.with_extension("patched.jar");
-        run_patcher(&executable, installer, &client, &output, self.cancel).await?;
-        let bytes = std::fs::read(&output)
-            .map_err(|error| format!("Cannot read {}: {error}", output.display()))?;
-        std::fs::remove_file(&output)
-            .map_err(|error| format!("Cannot remove {}: {error}", output.display()))?;
-        Ok(bytes)
+        let _ = std::fs::remove_file(&output);
+        let patched = async {
+            run_patcher(&executable, installer, &client, &output, self.cancel).await?;
+            std::fs::read(&output)
+                .map_err(|error| format!("Cannot read {}: {error}", output.display()))
+        }
+        .await;
+        if let Err(error) = std::fs::remove_file(&output)
+            && error.kind() != std::io::ErrorKind::NotFound
+            && patched.is_ok()
+        {
+            return Err(format!("Cannot remove {}: {error}", output.display()));
+        }
+        patched
     }
 
     async fn patch_java(
@@ -172,14 +198,20 @@ async fn run_patcher(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped());
-    let spawn_error = |error| format!("Cannot start the OptiFine patcher: {error}");
-    let mut child = ContainedChild::spawn(command).map_err(spawn_error)?;
+    if !cancel.is_pending() {
+        return Err("Installation cancelled.".into());
+    }
+    let mut child = ContainedChild::spawn(command)
+        .map_err(|error| format!("Cannot start the OptiFine patcher: {error}"))?;
     let diagnostics = child
         .take_stderr()
         .map(|stderr| std::thread::spawn(move || processors::read_diagnostics(stderr)));
     let status = processors::wait(&mut child, cancel).await;
-    child.stop_tree().map_err(spawn_error)?;
-    let status = status.map_err(spawn_error)?;
+    child
+        .stop_tree()
+        .map_err(|error| format!("Cannot stop the OptiFine patcher: {error}"))?;
+    let status =
+        status.map_err(|error| format!("Cannot wait for the OptiFine patcher: {error}"))?;
     let diagnostics = diagnostics
         .and_then(|thread| thread.join().ok())
         .unwrap_or_default();

@@ -134,6 +134,9 @@ async fn run<'a, D: FileDownloader>(
         }
         None => install.vanilla(minecraft, &java).await?,
     };
+    if !cancel.is_pending() {
+        return Err("Installation cancelled.".into());
+    }
     install.adjuncts(&target, &java, mods.as_deref()).await?;
     Ok(version)
 }
