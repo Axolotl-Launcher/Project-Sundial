@@ -3,8 +3,8 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Div, IntoElement, Label, SharedString, Sizable,
-    h_flex, rems, v_flex,
+    ActiveTheme, AnyElement, App, Button, CheckboxState, ClickEvent, Context, Div, IntoElement,
+    Label, SharedString, Sizable, Window, h_flex, rems, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -19,6 +19,17 @@ use super::{CatalogStatus, LoaderCatalog, ProfileCreation};
 enum LoaderNotice<'a> {
     Empty,
     Failed(&'a str),
+}
+
+pub(super) fn checkbox_listener(
+    cx: &Context<'_, ProfileCreation>,
+    apply: impl Fn(&mut ProfileCreation, bool) + 'static,
+) -> impl Fn(CheckboxState, &ClickEvent, &mut Window, &mut App) + 'static {
+    let listener = cx.listener(move |form, state: &CheckboxState, _, cx| {
+        apply(form, *state == CheckboxState::Checked);
+        cx.notify();
+    });
+    move |state, _, window, cx| listener(&state, window, cx)
 }
 
 impl CatalogStatus {

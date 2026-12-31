@@ -187,6 +187,7 @@ impl ProfileCreation {
                 game,
                 root: self.destination.selected(cx),
                 artwork: self.creation_artwork(cx),
+                companions: self.companions(cx),
             });
         }
     }
@@ -237,6 +238,7 @@ impl ProfileCreation {
                     .w_full(),
                 )
             })
+            .children(self.fabric_api_field(disabled, window, cx))
             .children(self.adjunct_section(disabled, window, cx))
             .when(!self.manual, |column| {
                 column.children(Self::loader_feedback(&self.loader_catalog, cx))

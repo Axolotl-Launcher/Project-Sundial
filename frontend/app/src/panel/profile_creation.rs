@@ -3,7 +3,7 @@
 
 use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::DesktopEvents;
-use axlauncher_core::desktop::installation::{CreationArtwork, InstallState};
+use axlauncher_core::desktop::installation::{CompanionMod, CreationArtwork, InstallState};
 use axlauncher_core::desktop::launching::{self, LoaderBuild, LoaderKind, MinecraftCatalog};
 use axlauncher_core::desktop::settings::{DownloadOptions, LauncherLanguage, MinecraftRoot};
 use axlauncher_ui::component::IndexPath;
@@ -20,6 +20,7 @@ mod artwork;
 mod choices;
 mod configuration;
 mod destination;
+mod fabric_api;
 mod layout;
 mod minecraft;
 mod modpack_import;
@@ -29,6 +30,7 @@ mod view;
 use adjuncts::Adjuncts;
 use artwork::ArtworkSelection;
 use choices::{Choice, category_choices, loader_build_choices, loader_choices};
+use fabric_api::FabricApi;
 
 const AUTOMATIC: &str = "";
 
@@ -103,6 +105,7 @@ pub(super) struct ProfileRequested {
     pub(super) game: GameSelection,
     pub(super) root: Option<MinecraftRoot>,
     pub(super) artwork: CreationArtwork,
+    pub(super) companions: Vec<CompanionMod>,
 }
 
 pub(super) struct BrowseCreationDirectory;
@@ -122,6 +125,7 @@ pub(super) struct ProfileCreation {
     destination: Destination,
     adjuncts: Adjuncts,
     artwork: ArtworkSelection,
+    fabric_api: FabricApi,
     directory_editing: bool,
     install_progress: Option<InstallState>,
     enabled: bool,
@@ -175,8 +179,10 @@ impl ProfileCreation {
         });
         let destination = Destination::new(window, cx);
         destination.observe(cx);
-        cx.observe(destination.picker(), |form, _, cx| form.destination_changed(cx))
-            .detach();
+        cx.observe(destination.picker(), |form, _, cx| {
+            form.destination_changed(cx)
+        })
+        .detach();
         for input in [&name, &manual_build] {
             cx.subscribe(input, Self::profile_text_changed).detach();
         }
@@ -203,6 +209,7 @@ impl ProfileCreation {
             destination,
             adjuncts: Adjuncts::default(),
             artwork: ArtworkSelection::default(),
+            fabric_api: FabricApi::default(),
             directory_editing: false,
             install_progress: None,
             enabled,
@@ -221,6 +228,7 @@ impl ProfileCreation {
         self.upgrading = true;
         self.adjuncts.clear();
         self.artwork.clear();
+        self.fabric_api = FabricApi::default();
         self.manual_game.update(cx, |input, cx| {
             input.set_value(game.minecraft().to_owned(), window, cx);
         });
@@ -352,6 +360,7 @@ impl ProfileCreation {
 
     fn load_loader_versions(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.refresh_adjuncts(window, cx);
+        self.refresh_fabric_api(cx);
         let revision = self.loader_catalog.restart();
         self.loader_version.update(cx, |picker, cx| {
             picker.set_items(SearchableVec::new(vec![]), window, cx);

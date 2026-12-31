@@ -6,8 +6,8 @@ use axlauncher_core::desktop::launching::{self, LoaderKind};
 use axlauncher_core::desktop::settings::DownloadOptions;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, AsyncWindowContext, CheckboxState, ClickEvent, Context, Div, Label,
-    SharedString, Task, WeakEntity, Window, h_flex, px, quiet_checkbox, v_flex,
+    ActiveTheme, App, AsyncWindowContext, CheckboxState, Context, Div, Label, SharedString, Task,
+    WeakEntity, Window, h_flex, px, quiet_checkbox, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -295,7 +295,7 @@ impl ProfileCreation {
             window,
             cx,
         )
-        .on_change(Self::adjunct_listener(cx, move |form, checked| {
+        .on_change(super::view::checkbox_listener(cx, move |form, checked| {
             form.set_adjunct(kind, checked)
         }));
         let row = v_flex().min_w(px(160.)).gap_1().child(checkbox);
@@ -307,17 +307,6 @@ impl ProfileCreation {
                     .text_color(cx.theme().muted_foreground),
             )
         })
-    }
-
-    fn adjunct_listener(
-        cx: &Context<'_, Self>,
-        apply: impl Fn(&mut Self, bool) + 'static,
-    ) -> impl Fn(CheckboxState, &ClickEvent, &mut Window, &mut App) + 'static {
-        let listener = cx.listener(move |form, state: &CheckboxState, _, cx| {
-            apply(form, *state == CheckboxState::Checked);
-            cx.notify();
-        });
-        move |state, _, window, cx| listener(&state, window, cx)
     }
 
     fn set_adjunct(&mut self, kind: LoaderKind, checked: bool) {

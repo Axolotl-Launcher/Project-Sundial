@@ -28,6 +28,8 @@ pub(in crate::panel) fn loader_label(kind: &str) -> String {
         "forge" => "Forge",
         "neoforge" => "NeoForge",
         "optifine" => "OptiFine",
+        "optifabric" => "OptiFabric",
+        "fabric-api" => "Fabric API",
         other => other,
     }
     .to_owned()

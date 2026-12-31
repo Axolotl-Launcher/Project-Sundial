@@ -206,7 +206,9 @@ impl RootView {
         };
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let request = match InstallRequest::for_root(data, target, options, &self.events) {
-            Ok(request) => request.with_creation_artwork(profile.artwork.clone()),
+            Ok(request) => request
+                .with_creation_artwork(profile.artwork.clone())
+                .with_companions(profile.companions.clone()),
             Err(error) => {
                 self.show_operation_error(error.to_string());
                 cx.notify();
