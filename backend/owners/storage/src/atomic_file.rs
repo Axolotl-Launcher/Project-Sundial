@@ -29,6 +29,7 @@ impl AtomicFile {
         Ok(file)
     }
 
+    // no-trace: atomic file commit primitive; callers own the operation span.
     pub fn commit(self, destination: &Path) -> io::Result<()> {
         let started = std::time::Instant::now();
         let result = self
@@ -39,6 +40,7 @@ impl AtomicFile {
         report_commit(started, &result);
         result
     }
+    // no-trace: durable atomic file commit primitive; callers own the operation span.
     pub fn commit_durable(self, destination: &Path) -> io::Result<()> {
         retry_interrupted(|| self.0.as_file().sync_all())?;
         #[cfg(windows)]
@@ -75,6 +77,7 @@ fn report_commit(started: std::time::Instant, result: &io::Result<()>) {
     }
 }
 pub(crate) const IO_RETRY_LIMIT: u32 = 8;
+// no-trace: bounded interrupted-call retry helper; callers own the operation span.
 pub(crate) fn retry_interrupted<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut attempts: u32 = 0;
     loop {
@@ -105,6 +108,7 @@ fn persist_retrying(mut staged: tempfile::NamedTempFile, destination: &Path) -> 
         }
     }
 }
+// no-trace: parent directory sync primitive; callers own the operation span.
 pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     retry_interrupted(|| {

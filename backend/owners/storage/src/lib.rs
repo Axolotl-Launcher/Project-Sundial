@@ -126,6 +126,7 @@ pub fn canonical_game_path(path: &Path) -> io::Result<PathBuf> {
 
 pub use axlauncher_storage_layout::{portable::rebase, startup::launcher_executable};
 
+// no-trace: storage write entry already carries its own info span and commit logs.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let started = std::time::Instant::now();
     let _span = tracing::info_span!("storage.write_atomic", bytes = bytes.len()).entered();

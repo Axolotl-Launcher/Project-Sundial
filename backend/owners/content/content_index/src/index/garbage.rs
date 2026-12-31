@@ -8,6 +8,7 @@ use crate::clock::DAY;
 use super::{IndexError, IndexSession, icons};
 
 impl IndexSession<'_> {
+    // no-trace: index-session collection entry; callers own the operation span.
     pub fn collect(&self) -> Result<bool, IndexError> {
         self.write(|transaction, now| {
             let collected = collect(transaction, now)?;

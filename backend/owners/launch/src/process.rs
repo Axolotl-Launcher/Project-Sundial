@@ -197,6 +197,7 @@ fn console_error(error: io::Error) -> LaunchError {
     LaunchError::ConsoleOutput(error.to_string())
 }
 
+// no-trace: pure command builder for the child process environment allowlist
 pub(crate) fn build(command: &LaunchCommand) -> std::process::Command {
     let mut child = std::process::Command::new(&command.program);
     child
