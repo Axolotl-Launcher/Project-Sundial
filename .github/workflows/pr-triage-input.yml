@@ -16,4 +16,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: echo 'Apply labels using the current GitHub pull request.'
+      - run: echo 'Apply labels using the current GitHub pull request.' >> "$GITHUB_STEP_SUMMARY"

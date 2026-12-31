@@ -460,7 +460,7 @@ prek run --stage pre-push
 The hooks deliberately stop at what is cheap to fix while a commit is still
 local. Clippy, the tests, cargo deny, cargo shear, typos, REUSE, tsc and ESLint
 run in CI; `pnpm check` runs most of the same checks locally on demand. CI's
-`Hooks` job runs the pre-commit stage over a full checkout, so a file skipped
+`Guardrails and hooks` job runs the pre-commit stage over a full checkout, so a file skipped
 locally is still checked there.
 
 Install prek from the release installer or with `cargo install prek --locked`.
@@ -476,7 +476,7 @@ tree matches a fresh automatic merge of its parents is exempt, while a merge
 that resolved a conflict, kept one side of it, built a tree of its own or
 combined more than two parents certifies that content like an authored commit.
 
-The `DCO sign-off` CI job checks every commit introduced by a pull request
+The DCO step in `Commit policy` checks every commit introduced by a pull request
 targeting `main` or pushed to `main` that needs a sign-off, meaning authored
 commits and merges that carry content of their own. It exempts pull requests
 with a GitHub bot as the author or event sender, and pushes with a GitHub bot as
@@ -484,8 +484,8 @@ the event sender. Its failure log lists the commits that need a valid sign-off.
 
 `Co-authored-by` is reserved for people. AI agents and AI reviewers belong in
 an `Assisted-by: <tool>` trailer; automation accounts such as Dependabot and
-Renovate must not be co-authors at all. The separate `Commit trailer
-identities` CI job checks every commit in the same pull request and `main`
+Renovate must not be co-authors at all. The independent trailer identity
+step checks every commit in the same pull request and `main`
 push ranges, including merge commits. It does not inherit the DCO bot
 exemptions, so a bot-opened pull request still gets its trailer check.
 
@@ -496,7 +496,7 @@ licence in [`LICENSES/MIT.txt`](LICENSES/MIT.txt). It contains explicit logins,
 exact emails and anchored name patterns only; broad aliases and vendor domains
 are deliberately absent so people with similar names or addresses still pass.
 
-The `Pull request title` and `Commit subjects` CI jobs validate subjects with
+The `Pull request title` and `Commit policy` jobs validate subjects with
 `scripts/check-commit-subject.ts`. A subject is English printable ASCII in
 `type(scope): description` form with one of `feat`, `fix`, `docs`, `refactor`,
 `perf`, `test`, `build`, `ci`, `chore`, `revert` or `style`, an optional
@@ -506,8 +506,31 @@ punctuation. Pull request titles and branch commits must not include GitHub's
 The range checks validate the stored first line of each non-merge commit. The
 local `commit-msg` hook checks the subject before committing and exempts a
 merge in progress. `Pull request title` reruns on `edited` without starting
-the full CI matrix. The GitHub ruleset for `main` requires `Pull request title`,
-`Commit subjects`, `Commit trailer identities` and `DCO sign-off` individually.
+the full CI matrix.
+
+Open the Actions run summary for individual results. The three commit checks
+share one checkout. A failed check leaves the other checks running and fails
+`Commit policy`. Expand the corresponding step to see the offending commits.
+The separate `CI result` summary lists required jobs and reports any tolerated
+Desktop Rust failure. At least two of the three desktop platforms must pass.
+
+After CI, PR standard, PR impact, coverage, Canary or Release completes,
+[Task checks](.github/workflows/task-checks.yml) publishes individual results
+under `Task /` on the source commit. Open **Details** to jump to the step log.
+Rerun the original job to repeat a check. Rerun the publisher to resume an
+interrupted publication. Skipped steps remain visible in the run summary.
+
+These checks are advisory. Keep the original jobs as merge gates. Only the
+default branch publisher has `checks: write`. It reads GitHub job metadata,
+including for fork PRs, and never executes the triggering checkout. Keep
+the trusted task names in [the publisher](scripts/publish-task-checks.ts)
+in sync when renaming steps or jobs.
+
+When migrating the `main` ruleset, first verify that `Commit policy` reports
+on the proposed head. In one ruleset update, replace `Commit subjects`,
+`Commit trailer identities` and `DCO sign-off` with `Commit policy`. Keep
+`Pull request title` required. Other open PRs need the updated workflow on
+their merge ref to report the new check.
 
 Dependabot is configured to use `build(deps):` or `build(deps-dev):` in its
 commits and PR titles. Configure Conventional Commit subjects for any new

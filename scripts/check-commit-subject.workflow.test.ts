@@ -52,7 +52,7 @@ function stepNamed(job: Job | undefined, name: string): Step & { readonly run: s
 }
 
 function eventStep(job: Job | undefined, event: "pull_request" | "push"): Step & { readonly run: string } {
-  const step = job?.steps?.find(({ if: condition }) => condition?.includes(`github.event_name == '${event}'`));
+  const step = job?.steps?.find(({ if: condition, id }) => id?.startsWith("subjects_") && condition?.includes(`github.event_name == '${event}'`));
   assert.ok(step?.run !== undefined, `missing command for ${event}`);
   return { ...step, run: step.run };
 }
@@ -74,10 +74,10 @@ function runStep(cwd: string, run: string, env: Readonly<Record<string, string>>
 void test("ci.yml pins and runs the subject checker for both events", () => {
   const parsed = workflow(CI_WORKFLOW);
   assert.match(parsed.env?.SUBJECT_CHECKER_BLOB ?? "", /^[0-9a-f]{40,64}$/u);
-  const subjects = parsed.jobs.subjects;
+  const subjects = parsed.jobs.commits;
   assert.ok(subjects);
-  assert.equal(subjects.name, "Commit subjects");
-  assert.ok(parsed.jobs["ci-result"]?.needs?.includes("subjects"));
+  assert.equal(subjects.name, "Commit policy");
+  assert.ok(parsed.jobs["ci-result"]?.needs?.includes("commits"));
 
   const prepare = subjects.steps?.find(({ name }) => name === "Prepare the pinned subject checker");
   assert.ok(prepare?.run?.includes('git cat-file blob "$SUBJECT_CHECKER_BLOB"'));
@@ -90,16 +90,16 @@ void test("ci.yml pins and runs the subject checker for both events", () => {
   assert.ok(push.env);
   assert.equal(push.env.BEFORE, "${{ github.event.before }}");
   assert.equal(push.env.AFTER, "${{ github.event.after }}");
-  assert.equal(subjects.steps?.some(({ env }) => env?.BOT_EVENT !== undefined), false);
+  assert.equal([pullRequest, push].some(({ env }) => env?.BOT_EVENT !== undefined), false);
 
   const check = parsed.jobs["ci-result"]?.steps?.find(
     ({ name }) => name === "Require checks and summarize results",
   );
   assert.ok(check);
-  assert.equal(check.env?.SUBJECTS_RESULT, "${{ needs.subjects.result }}");
+  assert.equal(check.env?.COMMITS_RESULT, "${{ needs.commits.result }}");
   assert.equal(check.run, "node scripts/ci-result.ts");
   const script = readFileSync(new URL("./ci-result.ts", import.meta.url), "utf8");
-  assert.match(script, /Commit subjects/);
+  assert.match(script, /Commit policy/);
 });
 
 void test("pr-title.yml checks edited titles from the trusted base history", () => {
@@ -151,14 +151,14 @@ void test("the PR title workflow accepts and rejects titles through its shell st
 void test("ci.yml subject steps run against a temporary repository", () => {
   withRepository((cwd) => {
     commit(cwd, "feat: add a pull request change");
-    const pullRequest = eventStep(workflow(CI_WORKFLOW).jobs.subjects, "pull_request");
+    const pullRequest = eventStep(workflow(CI_WORKFLOW).jobs.commits, "pull_request");
     const checked = runStep(cwd, pullRequest.run, {});
     assert.equal(checked.status, 0, checked.stderr);
   });
 
   withRepository((cwd) => {
     commit(cwd, "feat: add a pushed change (#232)");
-    const push = eventStep(workflow(CI_WORKFLOW).jobs.subjects, "push");
+    const push = eventStep(workflow(CI_WORKFLOW).jobs.commits, "push");
     const checked = runStep(cwd, push.run, {
       BEFORE: git(cwd, "rev-parse", "main"),
       AFTER: git(cwd, "rev-parse", "HEAD"),
