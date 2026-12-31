@@ -15,6 +15,7 @@ use crate::i18n::tr;
 
 use super::{CreationOrigin, RootView};
 
+mod backdrop;
 mod breadcrumbs;
 mod instance_content;
 pub(crate) mod navigation;
@@ -310,7 +311,11 @@ impl Render for RootView {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            .bg(cx.theme().sidebar)
+            .bg(cx.theme().sidebar.opacity(backdrop::chrome_opacity(
+                self.backdrop,
+                cx.theme().is_dark(),
+                window.appearance(),
+            )))
             .when(back, |root| {
                 root.on_mouse_down(
                     MouseButton::Navigate(NavigationDirection::Back),

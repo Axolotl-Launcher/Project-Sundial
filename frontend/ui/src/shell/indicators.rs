@@ -269,11 +269,14 @@ impl NavigationFrame {
             cx,
         );
         let theme = cx.theme();
-        let tint = rgba(Palette::current(cx).colors().icon_button_hover);
-        let fill = theme
-            .sidebar
-            .blend(theme.sidebar_accent.opacity(amount))
-            .blend(Hsla::from(tint).opacity(hover));
+        let tint = Hsla::from(rgba(Palette::current(cx).colors().icon_button_hover)).opacity(hover);
+        let selection = theme.sidebar_accent.opacity(amount);
+        let fill = if selection.a > 0. {
+            let alpha = tint.a + selection.a * (1. - tint.a);
+            selection.blend(tint.alpha(tint.a / alpha)).alpha(alpha)
+        } else {
+            tint
+        };
         let foreground = theme
             .sidebar_foreground
             .blend(theme.sidebar_accent_foreground.opacity(amount));

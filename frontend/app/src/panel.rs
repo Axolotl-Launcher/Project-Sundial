@@ -65,6 +65,7 @@ pub(crate) struct RootView {
     page: shell::Page,
     home: home::HomeState,
     navigation: shell::Navigation,
+    backdrop: axlauncher_ui::WindowBackgroundAppearance,
     events: DesktopEvents,
     ui: FrontendScheduler,
     paths: Option<DataRoot>,

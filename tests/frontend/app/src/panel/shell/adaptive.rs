@@ -68,6 +68,9 @@ fn bounds(window: &mut VisualTestContext, id: &'static str) -> Bounds<Pixels> {
 
 const MENU_ITEMS: usize = super::PRIMARY.len() + super::FOOTER.len();
 
+#[path = "adaptive/backdrop.rs"]
+mod backdrop;
+
 fn captions(window: &mut VisualTestContext) -> Vec<Page> {
     [
         (Page::Home, "navigate-home-caption"),
