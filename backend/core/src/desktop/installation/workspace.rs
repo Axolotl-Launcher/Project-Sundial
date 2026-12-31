@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use axlauncher_download_spi::FileDownloader;
 use axlauncher_state::profile::{Game, Profile, StagedProfile};
 use axlauncher_storage::DataDir;
 
@@ -14,13 +15,18 @@ use crate::desktop::instances::{
 use crate::desktop::settings::DownloadOptions;
 
 use super::{
-    CreationArtwork, DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, TaskStages,
-    begin_publish, optifabric, record_profile_failure,
+    CompanionMod, CreationArtwork, DataPath, InstallPurpose, InstallRequest, Instance, InstanceId,
+    TaskStages, begin_publish, fabric_api, optifabric, record_profile_failure,
 };
 
-struct PendingOptiFabric {
-    file: optifabric::OptiFabricFile,
+struct PendingMod {
+    file: ModFile,
     mods: PathBuf,
+}
+
+enum ModFile {
+    OptiFabric(optifabric::OptiFabricFile),
+    FabricApi(fabric_api::FabricApiFile),
 }
 
 struct NewWorkspace {
@@ -29,7 +35,7 @@ struct NewWorkspace {
     data: DataDir,
     stage: StagedProfile,
     instances: DesktopInstances,
-    pending: Option<PendingOptiFabric>,
+    pending: Vec<PendingMod>,
     artwork: CreationArtwork,
     options: DownloadOptions,
     events: DesktopEvents,
@@ -71,7 +77,12 @@ impl InstallRequest {
             Ok(file) => file,
             Err(error) => return self.reject_new_instance(error),
         };
-        let profile = Profile::new(name.trim(), Some(self.profile_game(&optifabric)));
+        let fabric_api = match self.resolve_fabric_api() {
+            Ok(file) => file,
+            Err(error) => return self.reject_new_instance(error),
+        };
+        let game = self.profile_game(&optifabric, &fabric_api);
+        let profile = Profile::new(name.trim(), Some(game));
         let instance = InstanceId::from_profile(profile.id());
         let data = self.data.clone();
         let instances = DesktopInstances::new(data.clone(), &self.events);
@@ -84,10 +95,7 @@ impl InstallRequest {
             data,
             stage,
             instances,
-            pending: optifabric.map(|file| PendingOptiFabric {
-                file,
-                mods: mods.clone(),
-            }),
+            pending: pending_mods(optifabric, fabric_api, mods.clone()),
             artwork: self.artwork.clone(),
             options: self.options.clone(),
             events: self.events.clone(),
@@ -100,7 +108,11 @@ impl InstallRequest {
         )
     }
 
-    fn profile_game(&self, optifabric: &Option<optifabric::OptiFabricFile>) -> Game {
+    fn profile_game(
+        &self,
+        optifabric: &Option<optifabric::OptiFabricFile>,
+        fabric_api: &Option<fabric_api::FabricApiFile>,
+    ) -> Game {
         let mut game = Game::new(self.target.0.game_version());
         if let Some((loader, build)) = self.target.0.loader() {
             game = game.with_loader(loader.as_str(), build.map(str::to_owned));
@@ -108,8 +120,11 @@ impl InstallRequest {
         for adjunct in self.target.0.adjuncts() {
             game = game.with_adjunct(adjunct.kind.as_str(), adjunct.version.clone());
         }
-        match optifabric {
-            Some(file) => game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string())),
+        if let Some(file) = optifabric {
+            game = game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string()));
+        }
+        match fabric_api {
+            Some(file) => game.with_adjunct(fabric_api::KIND, Some(file.version.clone())),
             None => game,
         }
     }
@@ -131,6 +146,18 @@ impl InstallRequest {
             },
             |file| Ok(Some(file)),
         )
+    }
+
+    fn resolve_fabric_api(&self) -> Result<Option<fabric_api::FabricApiFile>, String> {
+        if !self.companions.contains(&CompanionMod::FabricApi)
+            || !fabric_api::needed(&self.target.0)
+        {
+            return Ok(None);
+        }
+        let game_version = self.target.0.game_version().to_owned();
+        self.events
+            .runtime()
+            .drive_owner_work(fabric_api::resolve(&game_version))
     }
 }
 
@@ -154,8 +181,8 @@ impl NewWorkspace {
             self.stage.directory(),
             &version,
         )?;
-        if let Some(pending) = &self.pending {
-            download_optifabric(pending, stages, &self.options, &self.events)?;
+        for pending in &self.pending {
+            download_mod(pending, stages, &self.options, &self.events)?;
         }
         self.write_artwork()?;
         let commit = self
@@ -175,10 +202,40 @@ impl NewWorkspace {
     }
 }
 
+impl ModFile {
+    async fn install(&self, downloader: &impl FileDownloader, mods: &Path) -> Result<(), String> {
+        match self {
+            Self::OptiFabric(file) => optifabric::install(downloader, file, mods).await,
+            Self::FabricApi(file) => fabric_api::install(downloader, file, mods).await,
+        }
+    }
+}
+
+fn pending_mods(
+    optifabric: Option<optifabric::OptiFabricFile>,
+    fabric_api: Option<fabric_api::FabricApiFile>,
+    mods: PathBuf,
+) -> Vec<PendingMod> {
+    let mut pending = Vec::new();
+    if let Some(file) = optifabric {
+        pending.push(PendingMod {
+            file: ModFile::OptiFabric(file),
+            mods: mods.clone(),
+        });
+    }
+    if let Some(file) = fabric_api {
+        pending.push(PendingMod {
+            file: ModFile::FabricApi(file),
+            mods,
+        });
+    }
+    pending
+}
+
 fn write_art(
     kind: axlauncher_storage::InstanceArt,
-    source: &std::path::Path,
-    directory: &std::path::Path,
+    source: &Path,
+    directory: &Path,
 ) -> Result<(), String> {
     crate::desktop::instance_queries::write_creation(kind, source, directory).map_err(|error| {
         format!(
@@ -195,8 +252,8 @@ fn artwork_name(kind: axlauncher_storage::InstanceArt) -> &'static str {
     }
 }
 
-fn download_optifabric(
-    pending: &PendingOptiFabric,
+fn download_mod(
+    pending: &PendingMod,
     stages: &TaskStages,
     options: &DownloadOptions,
     events: &DesktopEvents,
@@ -205,7 +262,7 @@ fn download_optifabric(
     stage.start();
     let downloaded = events.runtime().drive_owner_work(async {
         let downloader = stage.downloader(options);
-        optifabric::install(&downloader, &pending.file, &pending.mods).await
+        pending.file.install(&downloader, &pending.mods).await
     });
     match downloaded {
         Ok(()) => {

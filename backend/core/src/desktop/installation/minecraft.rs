@@ -267,6 +267,11 @@ impl InstallRequest {
                 "The icon and cover are set only on Axolotl instances.".into(),
             );
         }
+        if !self.companions.is_empty() {
+            return self.reject_new_instance(
+                "Companion mods are installed only into Axolotl instances.".into(),
+            );
+        }
         if !self.target.0.adjuncts().is_empty() {
             return self.reject_new_instance(
                 "Additional loaders are only installed into Axolotl instances.".into(),

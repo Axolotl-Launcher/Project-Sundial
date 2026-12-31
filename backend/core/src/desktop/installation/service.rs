@@ -10,7 +10,7 @@ use axlauncher_install_runtime::session;
 use axlauncher_observability::record_error;
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile::{self, Game};
-use axlauncher_storage::{DataDir, DataPath, InstanceArt};
+use axlauncher_storage::{DataDir, DataPath};
 use uuid::Uuid;
 
 use super::{
@@ -24,6 +24,9 @@ use super::{
 pub use super::downloads::InstallPurpose;
 pub(super) use axlauncher_worker::Cancellation as InstallCancellation;
 
+pub use creation::{CompanionMod, CreationArtwork};
+mod creation;
+mod fabric_api;
 mod minecraft;
 mod observe;
 pub(in crate::desktop) mod optifabric;
@@ -43,27 +46,6 @@ pub(in crate::desktop) use preparation::{Preparation, prepare_shared};
 pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
-
-#[derive(Clone, Debug, Default)]
-pub struct CreationArtwork {
-    pub icon: Option<PathBuf>,
-    pub cover: Option<PathBuf>,
-}
-
-impl CreationArtwork {
-    pub(in crate::desktop) fn is_empty(&self) -> bool {
-        self.icon.is_none() && self.cover.is_none()
-    }
-
-    pub(in crate::desktop) fn entries(&self) -> impl Iterator<Item = (InstanceArt, &Path)> {
-        [
-            (InstanceArt::Icon, self.icon.as_deref()),
-            (InstanceArt::Cover, self.cover.as_deref()),
-        ]
-        .into_iter()
-        .filter_map(|(kind, source)| source.map(|source| (kind, source)))
-    }
-}
 
 pub struct InstallTarget(session::Target, Option<String>);
 
@@ -129,6 +111,7 @@ pub struct InstallRequest {
     instance: Option<InstanceId>,
     mods: Option<PathBuf>,
     artwork: CreationArtwork,
+    companions: Vec<CompanionMod>,
     cancellation: InstallCancellation,
     _shutdown: ShutdownHook,
 }
@@ -167,6 +150,7 @@ impl InstallRequest {
             instance: None,
             mods: None,
             artwork: CreationArtwork::default(),
+            companions: Vec::new(),
             cancellation,
             _shutdown: shutdown,
         })
@@ -216,6 +200,11 @@ impl InstallRequest {
 
     pub fn with_creation_artwork(mut self, artwork: CreationArtwork) -> Self {
         self.artwork = artwork;
+        self
+    }
+
+    pub fn with_companions(mut self, companions: Vec<CompanionMod>) -> Self {
+        self.companions = companions;
         self
     }
 

@@ -331,13 +331,21 @@ fn carries_adjunct(
     primary: Option<axlauncher_spi::LoaderKind>,
 ) -> bool {
     let Some(kind) = axlauncher_spi::LoaderKind::parse(&adjunct.kind) else {
-        return adjunct.kind == super::optifabric::kind_name()
-            && matches!(
-                primary,
-                Some(axlauncher_spi::LoaderKind::Fabric | axlauncher_spi::LoaderKind::LegacyFabric)
-            );
+        return carries_companion(&adjunct.kind, primary);
     };
     kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))
+}
+
+fn carries_companion(kind: &str, primary: Option<axlauncher_spi::LoaderKind>) -> bool {
+    let fabric = primary.is_some_and(|primary| primary == axlauncher_spi::LoaderKind::Fabric);
+    if kind == super::fabric_api::KIND {
+        return fabric;
+    }
+    kind == super::optifabric::kind_name()
+        && matches!(
+            primary,
+            Some(axlauncher_spi::LoaderKind::Fabric | axlauncher_spi::LoaderKind::LegacyFabric)
+        )
 }
 
 fn validate_target(expected: &UpgradeSource, game: &Game) -> Result<InstallTarget, String> {
