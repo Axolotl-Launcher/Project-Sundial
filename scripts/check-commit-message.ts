@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-FileCopyrightText: 2026 Daniel Eremeev and the whowrote contributors
 // SPDX-License-Identifier: GPL-3.0-only AND MIT
 
