@@ -35,14 +35,14 @@ pub struct MinecraftCatalog {
     entries: Vec<(String, MinecraftVersionKind)>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MinecraftVersionKind {
     Release,
     Snapshot,
     PreRelease,
     ReleaseCandidate,
-    OldBeta,
-    OldAlpha,
+    AprilFools,
+    Ancient,
     Other,
 }
 
@@ -72,13 +72,17 @@ impl MinecraftCatalog {
 }
 
 fn display_kind(id: &str, manifest_kind: &str) -> MinecraftVersionKind {
+    if axlauncher_mc_version::april_fools(id) {
+        return MinecraftVersionKind::AprilFools;
+    }
     match classify_java(id, Some(manifest_kind)).map(|version| version.kind()) {
         Some(JavaVersionKind::Release) => MinecraftVersionKind::Release,
         Some(JavaVersionKind::Snapshot) => MinecraftVersionKind::Snapshot,
         Some(JavaVersionKind::PreRelease) => MinecraftVersionKind::PreRelease,
         Some(JavaVersionKind::ReleaseCandidate) => MinecraftVersionKind::ReleaseCandidate,
-        Some(JavaVersionKind::OldBeta) => MinecraftVersionKind::OldBeta,
-        Some(JavaVersionKind::OldAlpha) => MinecraftVersionKind::OldAlpha,
+        Some(JavaVersionKind::OldBeta | JavaVersionKind::OldAlpha) => {
+            MinecraftVersionKind::Ancient
+        }
         None => MinecraftVersionKind::Other,
     }
 }
