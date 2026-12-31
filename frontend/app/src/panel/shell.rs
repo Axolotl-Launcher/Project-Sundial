@@ -335,6 +335,7 @@ impl Render for RootView {
                     ),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
+            .children(Self::external_drop_mask(window, cx))
     }
 }
 
@@ -344,9 +345,6 @@ impl RootView {
             .size_full()
             .id("launcher-external-drop")
             .on_drop(cx.listener(Self::receive_drop))
-            .drag_over::<axlauncher_ui::ExternalPaths>(|style, _, _, cx| {
-                style.border_2().border_color(cx.theme().primary)
-            })
     }
 
     fn render_page_content(

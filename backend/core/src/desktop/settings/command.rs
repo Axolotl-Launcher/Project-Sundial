@@ -148,6 +148,7 @@ pub enum SettingsRequest {
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
     AddMinecraftRoot(PathBuf),
+    ImportMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
     MotionPreference(MotionPreference),
@@ -273,22 +274,11 @@ macro_rules! pref {
 
 fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsCommandError> {
     match request {
-        SettingsRequest::Workspace(path) => Ok(root(
-            SettingsChangeView::Workspace,
-            RootChange::Workspace(path.clone()),
-        )),
-        SettingsRequest::CancelWorkspaceChange => Ok(root(
-            SettingsChangeView::Workspace,
-            RootChange::CancelWorkspace,
-        )),
-        SettingsRequest::AddMinecraftRoot(path) => Ok(root(
-            SettingsChangeView::MinecraftRoots,
-            RootChange::Add(path.clone()),
-        )),
-        SettingsRequest::RemoveMinecraftRoot(id) => Ok(root(
-            SettingsChangeView::MinecraftRoots,
-            RootChange::Remove(*id),
-        )),
+        SettingsRequest::Workspace(path) => Ok(root(RootChange::Workspace(path.clone()))),
+        SettingsRequest::CancelWorkspaceChange => Ok(root(RootChange::CancelWorkspace)),
+        SettingsRequest::AddMinecraftRoot(path) => Ok(root(RootChange::Add(path.clone()))),
+        SettingsRequest::ImportMinecraftRoot(path) => Ok(root(RootChange::Import(path.clone()))),
+        SettingsRequest::RemoveMinecraftRoot(id) => Ok(root(RootChange::Remove(*id))),
         SettingsRequest::Home(value) => Ok(single(
             SettingsChangeView::Home,
             SettingsChange::Home(value.clone()),
@@ -331,7 +321,13 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
     }
 }
 
-fn root(view: SettingsChangeView, change: super::roots::RootChange) -> PreparedSettings {
+fn root(change: RootChange) -> PreparedSettings {
+    let view = match change {
+        RootChange::Workspace(_) | RootChange::CancelWorkspace => SettingsChangeView::Workspace,
+        RootChange::Add(_) | RootChange::Import(_) | RootChange::Remove(_) => {
+            SettingsChangeView::MinecraftRoots
+        }
+    };
     PreparedSettings {
         view,
         mutation: SettingsMutation::Roots(change),

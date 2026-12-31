@@ -16,6 +16,7 @@ use super::MinecraftRoot;
 pub(super) enum RootChange {
     Workspace(Option<PathBuf>),
     Add(PathBuf),
+    Import(PathBuf),
     Remove(Uuid),
     CancelWorkspace,
 }
@@ -32,6 +33,7 @@ impl RootChange {
                 let path = add_root(paths, locations, &candidate)?;
                 locations.add_minecraft_root(MinecraftRoot::new(path));
             }
+            Self::Import(reviewed) => import_root(paths, locations, &reviewed)?,
             Self::Remove(id) => locations.remove_minecraft_root(id),
             Self::CancelWorkspace => {
                 locations.change_workspace(WorkspaceChange::Cancel);
@@ -39,6 +41,22 @@ impl RootChange {
         }
         Ok(())
     }
+}
+
+fn import_root(
+    paths: DataDir,
+    locations: &mut Locations,
+    reviewed: &Path,
+) -> Result<(), LocationsError> {
+    let path = add_root(paths, locations, reviewed)?;
+    if path != reviewed {
+        return Err(invalid_location(
+            "The selected Minecraft directory changed.",
+        ));
+    }
+    axlauncher_minecraft_instances::require_version_tree(reviewed)?;
+    locations.add_minecraft_root(MinecraftRoot::new(path));
+    Ok(())
 }
 
 fn request_workspace(

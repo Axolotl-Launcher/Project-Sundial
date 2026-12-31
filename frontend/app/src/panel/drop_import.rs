@@ -24,9 +24,15 @@ use super::RootView;
 mod append;
 mod feedback;
 mod fields;
+mod launcher;
 mod tray;
 
 const MAX_DROP_FILES: usize = 128;
+
+enum SingleDrop {
+    Login(&'static str),
+    Launcher(Option<std::path::PathBuf>),
+}
 
 #[derive(Default)]
 struct Batch {
@@ -104,7 +110,7 @@ impl RootView {
     fn review_drop(
         &mut self,
         data: DataRoot,
-        result: Result<Batch, &'static str>,
+        result: Result<Batch, SingleDrop>,
         selected: Option<super::InstanceId>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -122,7 +128,8 @@ impl RootView {
         }
         let batch = match result {
             Ok(batch) => batch,
-            Err(server) => return self.offer_login(Some(server), window, cx),
+            Err(SingleDrop::Login(server)) => return self.offer_login(Some(server), window, cx),
+            Err(SingleDrop::Launcher(path)) => return self.review_launcher(data, path, window, cx),
         };
         if batch.resources.is_empty() {
             self.show_skipped(

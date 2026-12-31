@@ -610,7 +610,7 @@ name = "MAX_SHORTCUT_BYTES"
 owner = "backend/core/src/desktop/modpacks/identify.rs"
 kind = "number"
 value = "8192"
-summary = "Maximum bytes read from a dropped browser shortcut."
+summary = "Maximum accepted size of a dropped browser or launcher shortcut in bytes."
 
 [[parameter]]
 name = "HASH_LOOKUP_TIMEOUT"
@@ -3775,6 +3775,27 @@ owner = "frontend/app/src/panel/drop_import.rs"
 kind = "number"
 value = "128"
 summary = "Maximum number of local files inspected in a single drop."
+
+[[parameter]]
+name = "DROP_EXPAND_RATIO"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "0.08"
+summary = "Fraction of the prompt side length added during drop entry."
+
+[[parameter]]
+name = "DROP_MASK_RATIO"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "0.8"
+summary = "Opacity of the window background while hovering with an external drop."
+
+[[parameter]]
+name = "DROP_SQUARE_SIZE"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "10."
+summary = "Side length of the centered drop prompt in rems."
 
 [[parameter]]
 name = "SCAN_INTERVAL"

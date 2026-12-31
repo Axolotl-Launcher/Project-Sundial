@@ -31,6 +31,8 @@ use super::{
 use crate::desktop::{content_catalog::ProjectKind, curseforge::DesktopCurseForge};
 
 pub(super) mod files;
+#[cfg(windows)]
+mod shell_link;
 
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
 
@@ -46,6 +48,48 @@ pub enum DroppedFile {
     Pack(ModpackInspectView),
     Resource(crate::desktop::content::LocalArchive),
     Shortcut(&'static str),
+    Launcher(Option<PathBuf>),
+}
+
+fn launcher_file(path: &Path) -> bool {
+    let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let stem = stem.to_ascii_lowercase();
+    if !path.extension().is_some_and(|ext| {
+        ["exe", "jar", "appimage"]
+            .iter()
+            .any(|kind| ext.eq_ignore_ascii_case(kind))
+    }) {
+        return false;
+    }
+    [
+        "pcl",
+        "plain craft launcher",
+        "plaincraftlauncher",
+        "hmcl",
+        "hello minecraft! launcher",
+        "bakaxl",
+        "minecraftlauncher",
+        "minecraft launcher",
+        "minecraft-launcher",
+    ]
+    .iter()
+    .any(|name| {
+        stem.strip_prefix(name).is_some_and(|suffix| {
+            suffix
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_ascii_alphabetic())
+        })
+    })
+}
+
+fn launcher_root(directory: &Path) -> DroppedFile {
+    let path = axlauncher_storage::GameDir::launcher_root(directory);
+    let root = axlauncher_minecraft_instances::require_version_tree(&path)
+        .and_then(|()| axlauncher_storage::canonical_game_path(&path));
+    DroppedFile::Launcher(root.ok())
 }
 
 const MAX_SHORTCUT_BYTES: u64 = 8192;
@@ -55,7 +99,34 @@ pub(super) fn inspect_drop(
     cancelled: impl Fn() -> bool,
 ) -> Result<DroppedFile, PackError> {
     use std::io::Read;
+    if axlauncher_storage::is_real_directory(&path.symlink_metadata()?) {
+        return Ok(launcher_root(&path));
+    }
     let file = axlauncher_storage::open_selected_file(&path)?;
+    #[cfg(windows)]
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+    {
+        let mut bytes = Vec::new();
+        let count = file.take(MAX_SHORTCUT_BYTES + 1).read_to_end(&mut bytes)?;
+        if count as u64 > MAX_SHORTCUT_BYTES {
+            return Err(PackError::UnknownFormat);
+        }
+        let target = shell_link::local_target(&bytes)
+            .filter(|path| launcher_file(path))
+            .ok_or(PackError::UnknownFormat)?;
+        axlauncher_storage::open_selected_file(&target)?;
+        return target
+            .parent()
+            .map(launcher_root)
+            .ok_or(PackError::UnknownFormat);
+    }
+    if launcher_file(&path)
+        && let Some(directory) = path.parent()
+    {
+        return Ok(launcher_root(directory));
+    }
     if path.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("url") || extension.eq_ignore_ascii_case("desktop")
     }) {

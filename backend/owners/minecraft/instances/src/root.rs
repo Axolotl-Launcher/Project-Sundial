@@ -1,9 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_storage::{DataDir, DataPath, canonical_game_path};
+use axlauncher_storage::{DataDir, DataPath, GameDir, canonical_game_path, is_real_directory};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+
+// no-trace: drop inspection and the settings finalizer trace these directory checks without paths.
+pub fn require_version_tree(root: &Path) -> io::Result<()> {
+    if !is_real_directory(&root.symlink_metadata()?)
+        || !is_real_directory(&GameDir::versions_path(root).symlink_metadata()?)
+    {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    Ok(())
+}
 
 pub fn validate_root<'root>(
     candidate: &Path,

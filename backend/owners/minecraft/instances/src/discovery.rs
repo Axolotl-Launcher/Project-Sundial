@@ -7,7 +7,7 @@ use std::{fs, io};
 
 use axlauncher_domain::pack::PackLock;
 use axlauncher_launch::version::{self, VersionError};
-use axlauncher_storage::{GameDir, GameLayout, is_real_directory};
+use axlauncher_storage::{GameDir, is_real_directory};
 
 use crate::{ContentLocation, Game, Settings, SidecarError, identification, sidecar};
 
@@ -148,7 +148,7 @@ fn read_entry(game: &GameDir, path: &Path) -> io::Result<Option<Instance>> {
 }
 
 fn version_tree(game: &GameDir) -> io::Result<Option<&Path>> {
-    if !matches!(game.layout(), GameLayout::Minecraft { .. }) {
+    if !game.is_minecraft() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "Expected a Minecraft layout.",

@@ -16,6 +16,208 @@ use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 
 use crate::panel::home::home_window;
 
+fn send_drop(window: &mut VisualTestContext, event: gpui::FileDropEvent) {
+    window.update(|w, cx| {
+        w.dispatch_event(gpui::PlatformInput::FileDrop(event), cx);
+        w.draw(cx).clear(cx);
+    });
+    window.run_until_parked();
+}
+
+#[test]
+fn external_drag_centers_the_square_and_clears_it_on_exit() -> gpui::Result<()> {
+    let temp = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, _view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    for (width, language, palette) in [
+        (640., LauncherLanguage::SimplifiedChinese, Palette::Light),
+        (1128., LauncherLanguage::English, Palette::Dark),
+    ] {
+        window.simulate_resize(size(px(width), px(640.)));
+        window.update(|_, cx| {
+            crate::i18n::set_language(language, cx);
+            palette.apply(cx);
+        });
+        window.run_until_parked();
+        assert!(window.debug_bounds("launcher-drop-square").is_none());
+        send_drop(
+            &mut window,
+            gpui::FileDropEvent::Entered {
+                position: gpui::point(px(60.), px(100.)),
+                paths: ExternalPaths::default(),
+            },
+        );
+        let square = window.debug_bounds("launcher-drop-square").unwrap();
+        let label = window.debug_bounds("launcher-drop-label").unwrap();
+        assert_eq!(square.size.width, square.size.height);
+        assert_eq!(square.center(), gpui::point(px(width / 2.), px(320.)));
+        assert!((label.center().x - square.center().x).abs() <= px(1.));
+        assert!((label.center().y - square.center().y).abs() <= px(1.));
+        let (quads, scale, viewport) =
+            window.update(|w, _| (w.painted_quads(), w.scale_factor(), w.viewport_size()));
+        assert!(
+            quads
+                .iter()
+                .any(|quad| { quad.bounds == square.scale(scale) && quad.border_color.a > 0. })
+        );
+        assert!(quads.iter().any(|quad| {
+            quad.bounds.size == viewport.scale(scale)
+                && quad
+                    .background
+                    .as_solid()
+                    .is_some_and(|color| color.a > 0. && color.a < 1.)
+        }));
+        send_drop(&mut window, gpui::FileDropEvent::Exited);
+        assert!(window.debug_bounds("launcher-drop-square").is_none());
+    }
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn external_drag_animates_once_per_entry_and_respects_motion_settings() -> gpui::Result<()> {
+    let temp = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, _view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    let enter = |window: &mut VisualTestContext| {
+        send_drop(
+            window,
+            gpui::FileDropEvent::Entered {
+                position: gpui::point(px(60.), px(100.)),
+                paths: ExternalPaths::default(),
+            },
+        );
+        window.debug_bounds("launcher-drop-square").unwrap()
+    };
+    app.update(crate::enable_standard_balanced_motion);
+    let start = enter(&mut window);
+    app.executor().advance_clock(Duration::from_millis(65));
+    send_drop(
+        &mut window,
+        gpui::FileDropEvent::Pending {
+            position: gpui::point(px(180.), px(150.)),
+        },
+    );
+    let middle = window.debug_bounds("launcher-drop-square").unwrap();
+    let alpha = window.update(|w, _| {
+        w.painted_quads()
+            .iter()
+            .find(|q| q.bounds == middle.scale(w.scale_factor()) && q.border_color.a > 0.)
+            .unwrap()
+            .border_color
+            .a
+    });
+    assert!(alpha > 0. && alpha < 1.);
+    app.executor()
+        .advance_clock(axlauncher_ui::motion::ENTER_DURATION);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let end = window.debug_bounds("launcher-drop-square").unwrap();
+    assert!(start.size.width < middle.size.width && middle.size.width < end.size.width);
+    assert!((middle.center().x - end.center().x).abs() <= px(1.));
+    assert!((middle.center().y - end.center().y).abs() <= px(1.));
+    send_drop(&mut window, gpui::FileDropEvent::Exited);
+    assert_eq!(enter(&mut window), start);
+    send_drop(&mut window, gpui::FileDropEvent::Exited);
+    app.update(crate::enable_reduced_motion);
+    assert_eq!(enter(&mut window), end);
+    send_drop(&mut window, gpui::FileDropEvent::Exited);
+    set_review_motion(&mut window, Mode::Performance, false);
+    assert_eq!(enter(&mut window), end);
+    send_drop(&mut window, gpui::FileDropEvent::Exited);
+    app.quit();
+    Ok(())
+}
+
+fn click_review(window: &mut VisualTestContext, id: &'static str) {
+    let center = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&ElementId::from(id)))
+            .unwrap()
+            .bounds()
+            .center()
+    });
+    window.simulate_click(center, gpui::Modifiers::default());
+    window.run_until_parked();
+}
+
+fn drop_launcher(window: &mut VisualTestContext, source: &std::path::Path) {
+    let position = gpui::point(px(150.), px(200.));
+    send_drop(
+        window,
+        gpui::FileDropEvent::Entered {
+            position,
+            paths: ExternalPaths([source.to_owned()].into_iter().collect()),
+        },
+    );
+    send_drop(window, gpui::FileDropEvent::Submit { position });
+    assert!(window.debug_bounds("launcher-drop-square").is_none());
+    wait_for_review(window);
+}
+
+#[test]
+fn launcher_drop_registers_only_after_confirmation_and_discovers_instances() -> gpui::Result<()> {
+    let temp = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(temp.path().join("data"))?.with_isolated_accounts();
+    let source = temp.path().join("HMCL-3.6.jar");
+    std::fs::write(&source, [])?;
+    let root = temp.path().join(".minecraft");
+    for name in ["Meadow", "Valley"] {
+        let version = root.join("versions").join(name);
+        std::fs::create_dir_all(&version)?;
+        std::fs::write(
+            version.join(format!("{name}.json")),
+            format!(r#"{{"id":"{name}"}}"#),
+        )?;
+    }
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone()))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    drop_launcher(&mut window, &source);
+    click_review(&mut window, "quiet-confirmation-cancel");
+    assert_eq!(
+        axlauncher_state::locations::load_locations(&data)?
+            .minecraft_roots()
+            .len(),
+        0
+    );
+    drop_launcher(&mut window, &source);
+    click_review(&mut window, "quiet-confirmation-action");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        window.run_until_parked();
+        if app.read(|cx| {
+            let view = view.read(cx);
+            view.instances_page_is_open()
+                && ["Meadow", "Valley"]
+                    .iter()
+                    .all(|name| view.instances.entries().any(|entry| entry.name() == *name))
+        }) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "native instances were not discovered"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let saved = axlauncher_state::locations::load_locations(&data)?;
+    assert_eq!(saved.minecraft_roots().len(), 1);
+    assert_eq!(
+        saved.minecraft_roots().next().unwrap().path(),
+        axlauncher_storage::canonical_game_path(&root)?
+    );
+    assert!(root.join("versions/Meadow/Meadow.json").is_file());
+    assert!(source.is_file());
+    app.quit();
+    Ok(())
+}
+
 fn wait_for_review(window: &mut VisualTestContext) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {

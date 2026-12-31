@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Batch, MAX_DROP_FILES, Review, Row};
+use super::{Batch, MAX_DROP_FILES, Review, Row, SingleDrop};
 use crate::ui_scheduler::submit_window_reply;
 use axlauncher_core::desktop::modpacks::{DroppedFile, ModpackClient};
 use axlauncher_ui::{Context, ExternalPaths, Window};
@@ -11,7 +11,7 @@ impl Batch {
     pub(super) async fn inspect(
         paths: Vec<PathBuf>,
         inspector: ModpackClient,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, SingleDrop> {
         let mut batch = Batch::default();
         let single = paths.len() == 1;
         for path in paths {
@@ -25,7 +25,7 @@ impl Batch {
         path: PathBuf,
         inspector: &ModpackClient,
         single: bool,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), SingleDrop> {
         if self.contains(&path) {
             return Ok(());
         }
@@ -42,7 +42,8 @@ impl Batch {
                 kind: archive.unambiguous_kind(),
                 archive,
             }),
-            Ok(DroppedFile::Shortcut(server)) if single => return Err(server),
+            Ok(DroppedFile::Shortcut(server)) if single => return Err(SingleDrop::Login(server)),
+            Ok(DroppedFile::Launcher(root)) if single => return Err(SingleDrop::Launcher(root)),
             _ => self.skipped.push((path, name)),
         }
         Ok(())
@@ -83,7 +84,7 @@ impl Review {
 
     fn finish_append(
         &mut self,
-        result: Result<Batch, &'static str>,
+        result: Result<Batch, SingleDrop>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {

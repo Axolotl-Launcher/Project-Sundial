@@ -7,6 +7,41 @@ use super::*;
 use crate::desktop::settings::WorkspaceAction;
 
 #[test]
+fn launcher_drop_rechecks_the_reviewed_root_and_rejects_duplicates() {
+    let fixture = fixture();
+    let path = fixture._root.path().join(".minecraft");
+    let versions = path.join("versions");
+    std::fs::create_dir_all(&versions).unwrap();
+    let reviewed = canonical_game_path(&path).unwrap();
+    let import = || {
+        reply(
+            fixture
+                .service
+                .submit(SettingsRequest::ImportMinecraftRoot(reviewed.clone())),
+        )
+    };
+    std::fs::rename(&versions, path.join("moved")).unwrap();
+    assert!(import().is_err());
+    assert_eq!(
+        SettingsClient::load(&fixture.data)
+            .unwrap()
+            .minecraft_roots()
+            .len(),
+        0
+    );
+    std::fs::create_dir(&versions).unwrap();
+    assert!(import().unwrap().is_some());
+    assert!(import().is_err());
+    assert_eq!(
+        SettingsClient::load(&fixture.data)
+            .unwrap()
+            .minecraft_roots()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn root_commands_validate_against_the_latest_committed_workspace() {
     let fixture = fixture();
     let workspace = fixture._root.path().join("new workspace");
