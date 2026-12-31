@@ -35,6 +35,10 @@ name = "path_inventory"
 path = "tests/policy/path_inventory.rs"
 
 [[test]]
+name = "sql_statements"
+path = "tests/policy/sql_statements.rs"
+
+[[test]]
 name = "loader_conformance"
 path = "tests/policy/loader_conformance.rs"
 
