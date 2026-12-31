@@ -8,8 +8,8 @@ use super::{
 };
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, AnyElement, App, Decorations, Div, Entity, Pixels, SharedString, Stateful, Window,
-    div, h_flex, tokens, v_flex,
+    ActiveTheme, AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex,
+    tokens, v_flex,
 };
 
 struct Bar {
@@ -174,16 +174,6 @@ fn path_width(detail: bool) -> Pixels {
 
 pub(super) fn menu_start(detail: bool) -> Pixels {
     title_inset() + tokens::NAV_TITLE_MIN_DRAG + path_width(detail)
-}
-
-pub(super) fn title_bar_width(window: &Window) -> Pixels {
-    let width = window.viewport_size().width;
-    let Decorations::Client { tiling } = window.window_decorations() else {
-        return width;
-    };
-    let padding = gpui_kit::component::window_paddings(window);
-    let borders = f32::from(!tiling.left) + f32::from(!tiling.right);
-    width - padding.left - padding.right - tokens::WINDOW_FRAME_BORDER * borders
 }
 
 fn side() -> Div {

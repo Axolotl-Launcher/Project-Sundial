@@ -3,7 +3,7 @@
 
 use super::{
     NavigationFrame,
-    title_bar::{menu_start, title_bar_width, title_tools_width},
+    title_bar::{menu_start, title_tools_width},
 };
 use crate::prelude::*;
 use crate::{
@@ -153,7 +153,7 @@ impl MenuSpace {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let viewport = title_bar_width(window);
+        let viewport = super::window_content_size(window).width;
         let start = menu_start(detail);
         let tools = title_tools_width(window);
         let minimum = required + tokens::NAV_DIVIDER;
