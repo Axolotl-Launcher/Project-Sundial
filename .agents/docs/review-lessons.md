@@ -1141,15 +1141,15 @@ Owning documents: Platform and shared layer checklist, UI consistency checklist,
 and [crates.md](crates.md).
 ## J. Performance and motion modes
 ### P-36 Performance and balanced modes behind one mode-aware API
-The launcher is developed on the performance mode while the balanced mode is
-still being built, so mode differences live behind one mode-aware API.
+The launcher defaults to the balanced mode while the performance mode remains
+available, so mode differences live behind one mode-aware API.
 - **Proposal.** Read the current mode from one shared mode source through a
   typed mode-aware API that tells a feature what the mode allows; no feature
   compares the mode enum directly or keeps its own copy of the mode state. Every
   mode-dependent behavior keeps its balanced mode integration seam: a
   mode-aware branch, capability query, or setting for effects, polling, caching,
   prefetching, decoding, sampling, background work, and UI simplification, even
-  while the performance mode is the development default. A mode switch applies
+  while the balanced mode is the startup default. A mode switch applies
   at runtime where the owning feature supports it, without stale state, leaked
   tasks, or duplicated subscriptions.
 - **Why.** Developing only on the performance mode quietly hard-codes its
