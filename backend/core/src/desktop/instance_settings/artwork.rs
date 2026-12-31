@@ -56,7 +56,7 @@ fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option
     }
 }
 
-// no-trace: lightweight value or path helper owned by the traced caller
+// no-trace: delegates to the traced browser query
 pub fn preview_artwork(
     kind: InstanceArt,
     source: PathBuf,

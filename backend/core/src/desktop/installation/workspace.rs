@@ -69,6 +69,7 @@ impl InstallRequest {
             })
     }
 
+    // no-trace: delegates to InstallRequest::run, which opens the install operation span
     pub fn install_new_workspace(self, name: &str) -> Result<PathBuf, String> {
         if !axlauncher_domain::is_visible_instance_name(name.trim()) {
             return self.reject_new_instance("Instance name must be visible text.".into());

@@ -22,7 +22,7 @@ pub use request::{Command, JavaPaths, MinecraftInstall, Target, Update};
 
 mod adjunct;
 
-// no-trace: lightweight value or path helper owned by the traced caller
+// no-trace: driven by InstallRequest::run, which opens the install operation span
 pub async fn install<D: FileDownloader>(
     data: &DataDir,
     mut command: Command,

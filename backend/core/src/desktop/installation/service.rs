@@ -54,7 +54,7 @@ impl InstallTarget {
         Self(session::Target::new(version.to_owned(), None), None)
     }
 
-    // no-trace: lightweight value or path helper owned by the traced caller
+    // no-trace: pure projection of a profile into an install target
     pub fn for_profile(instance: &Instance) -> Option<Self> {
         instance.profile()?.map_game(Self::for_game).flatten()
     }

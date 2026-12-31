@@ -264,7 +264,7 @@ impl InstallRequest {
         )
     }
 
-    // no-trace: lightweight value or path helper owned by the traced caller
+    // no-trace: delegates to the install span that InstallRequest::run opens
     pub fn install_minecraft(
         self,
         root: &MinecraftRoot,

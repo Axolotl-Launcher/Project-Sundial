@@ -166,7 +166,7 @@ impl GameDir {
         }
     }
 
-    // no-trace: lightweight value or path helper owned by the traced caller
+    // no-trace: blocking helper owned by the traced installer, which stops waiting on cancellation
     pub fn lock_install(&self, cancelled: impl Fn() -> bool) -> Result<File, LockError> {
         while !cancelled() {
             match self.lock(GameAccess::Install) {

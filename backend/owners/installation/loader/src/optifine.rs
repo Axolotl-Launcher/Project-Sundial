@@ -133,7 +133,7 @@ fn installer_path(game_version: &str, version: &str) -> Option<String> {
     )
 }
 
-// no-trace: lightweight value or path helper owned by the traced caller
+// no-trace: listing helper owned by the traced loader install
 pub async fn releases<N: Network>(
     network: &N,
     game_version: &str,

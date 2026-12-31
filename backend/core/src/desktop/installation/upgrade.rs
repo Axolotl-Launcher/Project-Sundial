@@ -124,6 +124,7 @@ impl DesktopInstanceUpgrade {
         (!game.is_runtime_isolated()).then(|| game.clone().into())
     }
 
+    // no-trace: reports its timing to the upgrade flow that traces the operation
     pub fn preview_upgrade(
         &self,
         source: ContentInstance,

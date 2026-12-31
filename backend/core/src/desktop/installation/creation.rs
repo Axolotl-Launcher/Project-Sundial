@@ -47,10 +47,12 @@ impl InstallRequest {
         self
     }
 
+    // no-trace: pure accessor of the install event scope
     pub fn scope(&self) -> EventScope {
         self.scope
     }
 
+    // no-trace: pure accessor of the reserved terminal identity
     pub fn terminal_id(&self) -> EventId {
         self.terminal
             .as_ref()
@@ -58,6 +60,7 @@ impl InstallRequest {
             .id()
     }
 
+    // no-trace: plain field assignment on a request value
     pub fn with_instance(mut self, instance: Option<InstanceId>) -> Self {
         self.instance = instance;
         self
