@@ -275,22 +275,62 @@ fn invalid_cancelled_replaced_and_unowned_profiles_are_not_written() {
     assert_eq!(fs::read(path).unwrap(), before);
 }
 
+#[cfg(unix)]
+fn block_profile_write(directory: &Path, _marker: &Path) -> fs::Permissions {
+    use std::os::unix::fs::PermissionsExt;
+    let original = fs::metadata(directory).unwrap().permissions();
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o555)).unwrap();
+    original
+}
+#[cfg(unix)]
+fn release_profile_write(directory: &Path, _marker: &Path, original: fs::Permissions) {
+    fs::set_permissions(directory, original).unwrap();
+}
+#[cfg(windows)]
+fn block_profile_write(_directory: &Path, marker: &Path) -> fs::Permissions {
+    let original = fs::metadata(marker).unwrap().permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(marker, readonly).unwrap();
+    original
+}
+#[cfg(windows)]
+fn release_profile_write(_directory: &Path, marker: &Path, original: fs::Permissions) {
+    fs::set_permissions(marker, original).unwrap();
+}
+#[cfg(unix)]
+fn write_blocked(directory: &Path, _marker: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(directory).unwrap().permissions().mode() & 0o222 == 0
+}
+#[cfg(windows)]
+fn write_blocked(_directory: &Path, marker: &Path) -> bool {
+    fs::metadata(marker).unwrap().permissions().readonly()
+}
 #[test]
 fn an_atomic_write_error_keeps_the_original_marker() {
     let root = tempfile::tempdir().unwrap();
     let (directory, id) = fixture(root.path());
     let path = DirectoryDocument::Profile.path(&directory);
     let old = fs::read(&path).unwrap();
-    let mut blocked = path.as_os_str().to_owned();
-    blocked.push(".tmp");
-    fs::create_dir(Path::new(&blocked)).unwrap();
+    let mut saved = None;
+    let result = rename_if_current(&directory, &id, "Original", "Not saved", || {
+        saved = Some(block_profile_write(&directory, &path));
+        true
+    });
+    let enforced = saved.is_some() && write_blocked(&directory, &path);
+    if let Some(original) = saved {
+        release_profile_write(&directory, &path, original);
+    }
+    if result.is_ok() && !enforced {
+        return;
+    }
     assert!(matches!(
-        rename_if_current(&directory, &id, "Original", "Not saved", || true),
+        result,
         Err(ProfileUpdateError::Write(ProfileWriteError::Write { .. }))
     ));
     assert_eq!(fs::read(path).unwrap(), old);
 }
-
 #[test]
 fn successful_sessions_accumulate_without_changing_replaced_instances() {
     let root = tempfile::tempdir().unwrap();

@@ -35,6 +35,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/workflow-pull-request.ts impact
 
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Resolve PRs · ${{ steps.pr.outcome }} · ${{ steps.pr.outputs.targets == '[]' && 'no targets' || 'see resolver log' }}" >> "$GITHUB_STEP_SUMMARY"
+
   report:
     needs: resolve
     if: needs.resolve.outputs.targets != '[]'
