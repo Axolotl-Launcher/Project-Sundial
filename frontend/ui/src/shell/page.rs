@@ -11,24 +11,6 @@ const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
-pub fn settings_reveal(
-    key: &'static str,
-    visible: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<impl FnOnce(Div) -> MotionReveal + use<>> {
-    let progress = transition(
-        (key, "visibility"),
-        if visible { 1_f32 } else { 0. },
-        Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
-        window,
-        cx,
-    );
-    (progress > 0.).then_some(move |row: Div| {
-        MotionReveal::new(key, progress, row.opacity(progress).into_any_element())
-    })
-}
-
 pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
     expanded: bool,
@@ -146,6 +128,10 @@ impl PageLayout {
             width: window.viewport_size().width,
             sidebar: crate::NavigationLayout::current(cx).sidebar_width(),
         }
+    }
+
+    pub fn height(window: &Window) -> Pixels {
+        (window.viewport_size().height - crate::TITLE_BAR_HEIGHT).max(tokens::PAGE_MIN_HEIGHT)
     }
 
     pub fn inset(self) -> Pixels {

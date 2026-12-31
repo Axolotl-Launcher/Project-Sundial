@@ -29,7 +29,7 @@ pub(crate) struct SettingsGroupSpec {
 }
 
 pub(crate) struct FeatureModule<View: 'static> {
-    pub(crate) settings_bodies: [fn(&View, &mut Window, &mut Context<'_, View>) -> AnyElement; 5],
+    pub(crate) settings_bodies: [fn(&View, &mut Context<'_, View>) -> AnyElement; 5],
     pub(crate) bind: fn(&View, &mut Window, &mut Context<'_, View>),
     pub(crate) apply_commit:
         fn(&mut View, Option<&EventView<SettingsCommitted>>, &mut Window, &mut Context<'_, View>),
@@ -47,8 +47,6 @@ static GENERAL: SettingsSectionSpec = SettingsSectionSpec {
         "settings.navigation.left",
         "settings.navigation.top",
         "settings.navigation.labels",
-        "settings.navigation.separate",
-        "settings.navigation.separate-description",
         "settings.theme",
         "settings.motion.label",
         "settings.motion.system",

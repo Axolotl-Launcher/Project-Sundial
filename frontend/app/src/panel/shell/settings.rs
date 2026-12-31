@@ -251,10 +251,7 @@ impl RootView {
     ) -> Div {
         let index = section as usize;
         let render = Self::SETTINGS_FEATURE.settings_bodies[index];
-        let content = v_flex()
-            .pr(layout.inset())
-            .pb_4()
-            .child(render(self, window, cx));
+        let content = v_flex().pr(layout.inset()).pb_4().child(render(self, cx));
         let body = v_flex()
             .flex_1()
             .min_h_0()

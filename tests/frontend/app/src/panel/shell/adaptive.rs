@@ -130,7 +130,7 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
         app.read(|cx| {
             let preferences = view.read(cx).navigation_preferences;
             assert_eq!(preferences.position, NavigationPosition::Top);
-            assert!(preferences.show_labels && !preferences.separate_row);
+            assert!(preferences.show_labels);
         });
         for language in [
             LauncherLanguage::English,
@@ -261,7 +261,6 @@ fn horizontal_feedback_has_clearance_while_the_underline_stays_flush() -> gpui::
         for palette in [Palette::Dark, Palette::Light] {
             app.update(|cx| palette.apply(cx));
             check_press(window);
-            check_press(window);
         }
     })
 }
@@ -286,7 +285,6 @@ fn check_press(window: &mut VisualTestContext) {
         click_count: 1,
         ..Default::default()
     });
-    click(window, "navigation-separate");
 }
 
 fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>) {
@@ -312,33 +310,29 @@ fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>
 fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        for (separate, gap) in [(false, 8.), (true, 16.)] {
-            check_account_spacing(window, gap);
-            window.simulate_resize(size(px(720.), px(560.)));
-            click(window, "navigate-home");
-            click(window, "home-empty-primary");
-            let submit = element_bounds(window, "new-profile-create");
-            assert!(
-                submit.bottom() <= px(560.) && submit.right() <= px(720.),
-                "{submit:?}"
-            );
-            assert_underline(window, Page::Home);
-            check_detail_title(window, separate);
-            window.simulate_resize(size(px(720.), px(560.)));
-            draw(window);
-            click(window, "navigate-back");
-            app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
-            assert!(window.debug_bounds("navigate-back").is_none());
-            assert!(window.debug_bounds("page-breadcrumbs").is_none());
-            click(window, "navigate-settings");
-            click(window, "navigation-separate");
-        }
+        check_account_spacing(window, 8.);
+        window.simulate_resize(size(px(720.), px(560.)));
+        click(window, "navigate-home");
+        click(window, "home-empty-primary");
+        let submit = element_bounds(window, "new-profile-create");
+        assert!(
+            submit.bottom() <= px(560.) && submit.right() <= px(720.),
+            "{submit:?}"
+        );
+        assert_underline(window, Page::Home);
+        check_detail_title(window);
+        window.simulate_resize(size(px(720.), px(560.)));
+        draw(window);
+        click(window, "navigate-back");
+        app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
+        assert!(window.debug_bounds("navigate-back").is_none());
+        assert!(window.debug_bounds("page-breadcrumbs").is_none());
     })
 }
 
-fn check_detail_title(window: &mut VisualTestContext, separate: bool) {
+fn check_detail_title(window: &mut VisualTestContext) {
     let logo = bounds(window, "title-brand-logo");
-    assert_eq!(window.debug_bounds("title-brand-name").is_some(), separate);
+    assert!(window.debug_bounds("title-brand-name").is_none());
     check_detail_controls(window);
     for width in [1600., 1800.] {
         window.simulate_resize(size(px(width), px(840.)));
@@ -359,7 +353,7 @@ fn check_detail_controls(window: &mut VisualTestContext) {
     }
     assert!(logo.right() <= back.left() && back.right() <= path.left());
     assert!(back.bottom() <= TITLE_BAR_HEIGHT && path.size.width > px(0.));
-    assert!(path.bottom() <= row.top() || path.right() <= row.left());
+    assert!(path.right() <= row.left());
     window.update(|w, cx| {
         let nodes = accessibility_snapshots(w);
         let current = nodes

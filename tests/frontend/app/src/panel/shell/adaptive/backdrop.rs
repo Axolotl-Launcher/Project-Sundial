@@ -23,9 +23,8 @@ fn backdrop_reaches_the_title_and_all_navigation_layouts_but_not_the_page() -> g
         }
         position(window, true);
         assert_shell_fills(window, !supported, true);
-        click(window, "navigation-separate");
+        click(window, "navigation-labels");
         assert_shell_fills(window, !supported, true);
-        assert_eq!(opaque_at(window, 2., 48.), !supported);
     })
 }
 

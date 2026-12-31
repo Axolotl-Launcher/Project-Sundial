@@ -33,7 +33,6 @@ pub enum NavigationPosition {
 pub struct NavigationPreferences {
     pub position: NavigationPosition,
     pub show_labels: bool,
-    pub separate_row: bool,
 }
 
 impl Default for NavigationPreferences {
@@ -41,7 +40,6 @@ impl Default for NavigationPreferences {
         Self {
             position: NavigationPosition::default(),
             show_labels: true,
-            separate_row: false,
         }
     }
 }

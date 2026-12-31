@@ -13,16 +13,16 @@ impl RootView {
     pub(in crate::panel) const SETTINGS_FEATURE: FeatureModule<Self> = FeatureModule {
         settings_bodies: [
             Self::render_environment,
-            |view, _, cx| view.render_directories(cx),
-            |view, _, cx| view.room_connections(cx),
-            |view, _, cx| {
+            Self::render_directories,
+            Self::room_connections,
+            |view, cx| {
                 v_flex()
                     .gap_3()
                     .child(view.render_memory(cx))
                     .child(view.java.clone())
                     .into_any_element()
             },
-            |view, _, cx| {
+            |view, cx| {
                 v_flex()
                     .gap_3()
                     .child(view.render_download_limits(cx))

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::TITLE_BAR_HEIGHT;
 use crate::{App, Div, Global, Pixels, Styled, Window, h_flex, motion, px, tokens};
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::prelude::FluentBuilder;
@@ -49,7 +48,6 @@ pub enum NavigationLayout {
     CompactSidebar,
     #[default]
     TitleBar,
-    SeparateRow,
 }
 
 impl Global for NavigationLayout {}
@@ -70,25 +68,12 @@ impl NavigationLayout {
         match self {
             Self::Sidebar => tokens::SIDEBAR_WIDTH,
             Self::CompactSidebar => tokens::NAV_COMPACT_SIDE + tokens::SIDEBAR_INSET_X * 2.,
-            Self::TitleBar | Self::SeparateRow => px(0.),
+            Self::TitleBar => px(0.),
         }
-    }
-
-    pub fn row_height(self, window: &Window) -> Pixels {
-        if self != Self::SeparateRow {
-            return px(0.);
-        }
-        (window.viewport_size().height - TITLE_BAR_HEIGHT - tokens::PAGE_MIN_HEIGHT)
-            .clamp(tokens::CONTROL_HEIGHT, tokens::NAV_ROW_HEIGHT)
-    }
-
-    pub fn page_height(self, window: &Window) -> Pixels {
-        (window.viewport_size().height - TITLE_BAR_HEIGHT - self.row_height(window))
-            .max(tokens::PAGE_MIN_HEIGHT)
     }
 
     pub fn is_top(self) -> bool {
-        matches!(self, Self::TitleBar | Self::SeparateRow)
+        self == Self::TitleBar
     }
 
     pub fn page_top_corners(self) -> (Pixels, Pixels) {
@@ -103,20 +88,7 @@ impl NavigationLayout {
         let resize = Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MIN);
         let reveal = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID);
         let compact = self == Self::CompactSidebar;
-        let top = transition(
-            "menu-top",
-            f32::from(self.is_top()),
-            resize.clone(),
-            window,
-            cx,
-        );
-        let separate = transition(
-            "menu-row",
-            f32::from(self == Self::SeparateRow),
-            resize,
-            window,
-            cx,
-        );
+        let top = transition("menu-top", f32::from(self.is_top()), resize, window, cx);
         let labels = transition("rail-labels", f32::from(!compact), reveal, window, cx);
         NavigationFrame {
             menu_width: Pixels::ZERO,
@@ -124,9 +96,7 @@ impl NavigationLayout {
             account: AccountSlot::default(),
             compact,
             top,
-            separate,
             labels,
-            row_height: Self::SeparateRow.row_height(window) * separate,
         }
     }
 }
@@ -138,9 +108,7 @@ pub struct NavigationFrame {
     pub(super) account: AccountSlot,
     pub(super) compact: bool,
     pub(super) top: f32,
-    pub(super) separate: f32,
     pub(super) labels: f32,
-    pub(super) row_height: Pixels,
 }
 
 impl NavigationFrame {

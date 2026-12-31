@@ -24,11 +24,11 @@ fn navigation_labels_filter_the_registered_sections_in_both_languages() -> gpui:
 }
 
 #[test]
-fn separate_row_is_remembered_and_saved_automatically() -> gpui::Result<()> {
+fn top_navigation_always_shares_the_title_bar_and_saves_its_labels() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        click(window, "navigation-separate");
-        assert_eq!(bounds(window, "top-navigation").top(), TITLE_BAR_HEIGHT);
+        assert!(find_element_bounds(window, "navigation-separate").is_none());
+        assert_eq!(bounds(window, "top-navigation").bottom(), TITLE_BAR_HEIGHT);
         position(window, false);
         assert!(find_element_bounds(window, "navigation-separate").is_none());
         assert_eq!(element_bounds(window, "main-sidebar").size.width, px(72.));
@@ -36,7 +36,7 @@ fn separate_row_is_remembered_and_saved_automatically() -> gpui::Result<()> {
         click(window, "navigation-labels");
         let draft = app.read(|cx| view.read(cx).navigation_preferences);
         assert_eq!(draft.position, NavigationPosition::Top);
-        assert!(draft.separate_row && !draft.show_labels);
+        assert!(!draft.show_labels);
         assert!(find_element_bounds(window, "settings-save").is_none());
         wait_for_save(app, view, |snapshot| snapshot.navigation() == draft);
         click(window, "navigate-home");
@@ -44,7 +44,8 @@ fn separate_row_is_remembered_and_saved_automatically() -> gpui::Result<()> {
         draw(window);
         let cover = bounds(window, "home-welcome-cover");
         let row = bounds(window, "top-navigation");
-        assert_eq!(row.top(), TITLE_BAR_HEIGHT);
+        assert_eq!(row.top(), px(0.));
+        assert_eq!(row.bottom(), TITLE_BAR_HEIGHT);
         assert_eq!(cover.top(), row.bottom());
         assert_eq!(cover.bottom(), px(560.));
         window.update(|w, cx| {

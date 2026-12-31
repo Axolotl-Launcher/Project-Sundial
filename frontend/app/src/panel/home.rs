@@ -165,7 +165,7 @@ impl Geometry {
         (section, width)
     }
 
-    fn new(window: &Window, cx: &axlauncher_ui::App) -> Self {
+    fn new(window: &Window) -> Self {
         let size = window.viewport_size();
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
@@ -173,7 +173,7 @@ impl Geometry {
             INSET
         };
         Self {
-            page: axlauncher_ui::NavigationLayout::current(cx).page_height(window),
+            page: axlauncher_ui::PageLayout::height(window),
             inset,
             name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
         }

@@ -28,9 +28,9 @@ pub fn shell_title_bar(
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    let shared = menu.is_some() && frame.separate < 1.;
-    let brand_width =
-        shared.then(|| frame.menu_left - title_inset() - path_width(navigation.is_some()));
+    let brand_width = menu
+        .as_ref()
+        .map(|_| frame.menu_left - title_inset() - path_width(navigation.is_some()));
     let bar = Bar {
         brand: brand_mark(brand.into(), brand_width, window, cx),
         tools,
@@ -38,12 +38,12 @@ pub fn shell_title_bar(
         dragging: window.use_keyed_state("shell-title-bar-drag", cx, |_, _| false),
     };
     let radii = gpui_kit::component::window_corner_radii(window, cx);
-    let mut header = v_flex()
+    let header = v_flex()
         .relative()
         .rounded_tl(radii.top_left)
         .rounded_tr(radii.top_right)
         .w_full()
-        .h(TITLE_BAR_HEIGHT + frame.row_height)
+        .h(TITLE_BAR_HEIGHT)
         .flex_shrink_0()
         .when(!cfg!(any(windows, target_os = "macos")), |header| {
             header.bg(cx.theme().title_bar)
@@ -51,22 +51,19 @@ pub fn shell_title_bar(
     let Some(menu) = menu else {
         return header.child(bar.standard(navigation, window, cx));
     };
-    if frame.separate < 1. {
-        header = header.child(bar.centered(navigation, frame, window, cx));
-    } else {
-        header = header.child(bar.standard(navigation, window, cx));
-    }
-    header.child(
-        h_flex()
-            .absolute()
-            .bottom_0()
-            .left(frame.menu_left)
-            .w(frame.menu_width)
-            .h(TITLE_BAR_HEIGHT * (1. - frame.separate) + frame.row_height)
-            .justify_center()
-            .opacity(frame.top)
-            .child(menu),
-    )
+    header
+        .child(bar.centered(navigation, frame, window, cx))
+        .child(
+            h_flex()
+                .absolute()
+                .bottom_0()
+                .left(frame.menu_left)
+                .w(frame.menu_width)
+                .h_full()
+                .justify_center()
+                .opacity(frame.top)
+                .child(menu),
+        )
 }
 
 impl Bar {
@@ -171,7 +168,8 @@ fn title_inset() -> Pixels {
 }
 
 fn path_width(detail: bool) -> Pixels {
-    (tokens::NAV_TITLE_GUTTER + tokens::CONTROL_HEIGHT + tokens::NAV_ROW_HEIGHT) * f32::from(detail)
+    (tokens::NAV_TITLE_GUTTER + tokens::CONTROL_HEIGHT + tokens::NAV_TITLE_PATH_MIN)
+        * f32::from(detail)
 }
 
 pub(super) fn menu_start(detail: bool) -> Pixels {

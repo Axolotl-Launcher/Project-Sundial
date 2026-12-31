@@ -25,11 +25,7 @@ pub(super) use root_init::RootInit;
 pub(super) use state::EnvironmentFeedback;
 
 impl RootView {
-    pub(super) fn render_environment(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    pub(super) fn render_environment(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let read_only = self.appearance_readonly();
         let themes = Self::appearance_choices(
             self.theme,
@@ -58,7 +54,7 @@ impl RootView {
             .gap_3()
             .w_full()
             .flex_shrink_0()
-            .child(self.navigation_controls(read_only, window, cx))
+            .child(self.navigation_controls(read_only, cx))
             .child(
                 library::settings_group(tr(cx, "settings.theme"), DesignIcon::Palette, cx)
                     .child(themes),

@@ -96,7 +96,7 @@ pub(super) struct Frame {
 
 impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
-        let geometry = Geometry::new(window, cx);
+        let geometry = Geometry::new(window);
         self.advance(window, cx);
         let stops = self.stops(geometry);
         let offset = self.offset();

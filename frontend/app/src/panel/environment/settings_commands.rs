@@ -214,7 +214,6 @@ impl RootView {
         let layout = match preferences.position {
             NavigationPosition::Left if preferences.show_labels => NavigationLayout::Sidebar,
             NavigationPosition::Left => NavigationLayout::CompactSidebar,
-            NavigationPosition::Top if preferences.separate_row => NavigationLayout::SeparateRow,
             NavigationPosition::Top => NavigationLayout::TitleBar,
         };
         layout.apply(cx);

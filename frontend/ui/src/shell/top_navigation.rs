@@ -141,25 +141,11 @@ impl MenuSpace {
         cx: &mut App,
     ) -> Self {
         let viewport = title_bar_width(window);
-        let separate = frame.separate == 1.;
         let start = menu_start(detail);
         let tools = title_tools_width(window);
         let minimum = required + tokens::NAV_DIVIDER;
-        let room = if separate {
-            viewport
-        } else {
-            viewport - start - tools - tokens::NAV_TITLE_TOOL_GAP - minimum
-        };
+        let room = viewport - start - tools - tokens::NAV_TITLE_TOOL_GAP - minimum;
         let account = frame.account.fit(room, window, cx);
-        if separate {
-            let gap = tokens::NAV_TITLE_GUTTER;
-            return Self {
-                viewport,
-                start: gap,
-                end: gap,
-                width: viewport - gap * 2. - tokens::NAV_DIVIDER,
-            };
-        }
         let end = tools + account;
         let centered = viewport - end * 2.;
         let width = centered.max(minimum).min(viewport - start - end);
@@ -199,8 +185,7 @@ impl TopNavigation {
             .into_iter()
             .map(|(id, label)| Tab::measure(id, label, id == selected, window))
             .collect();
-        let icon = tokens::NAV_TITLE_ICON
-            + (tokens::NAV_ICON_SIZE - tokens::NAV_TITLE_ICON) * frame.separate;
+        let icon = tokens::NAV_TITLE_ICON;
         let count = tabs.len() as f32;
         let all = tabs.iter().map(Tab::caption_width).sum::<Pixels>();
         let required = tokens::NAV_COLUMN_MIN * count + if labels { all } else { Pixels::ZERO };

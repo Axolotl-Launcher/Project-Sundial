@@ -1380,8 +1380,6 @@
   "settings.navigation.left": "左侧",
   "settings.navigation.top": "顶部",
   "settings.navigation.labels": "显示标签",
-  "settings.navigation.separate": "独立显示",
-  "settings.navigation.separate-description": "在标题栏下方单独占一行",
   "settings.appearance.save-error": "未能保存“{setting}”，已恢复上次保存的选项。请重试。",
   "settings.save-error": "无法保存设置。请确认数据目录可写后重试。",
   "settings.runtime": "Java 与性能",

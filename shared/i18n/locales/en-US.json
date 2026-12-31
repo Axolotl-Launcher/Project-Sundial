@@ -1380,8 +1380,6 @@
   "settings.navigation.left": "Left",
   "settings.navigation.top": "Top",
   "settings.navigation.labels": "Show labels",
-  "settings.navigation.separate": "Separate row",
-  "settings.navigation.separate-description": "Place navigation below the title bar.",
   "settings.appearance.save-error": "Couldn’t save “{setting}”. Your last saved choice was restored. Try again.",
   "settings.save-error": "Couldn’t save settings. Check that the data folder is writable and try again.",
   "settings.runtime": "Java & performance",
