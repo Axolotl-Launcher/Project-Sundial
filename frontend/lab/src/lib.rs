@@ -1,3 +1,4 @@
+mod banner_designer;
 mod cover;
 mod i18n;
 mod lab_home;

@@ -5,8 +5,8 @@ name: Rust line coverage
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "0 3 * * 0"
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   coverage:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env:
       CARGO_INCREMENTAL: "0"
@@ -43,11 +43,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: rustup component add llvm-tools-preview
       - name: Collect workspace library test coverage
+        id: collect
         run: >-
           node scripts/desktop.ts exec cargo llvm-cov nextest
           --locked --workspace --lib --no-tests=fail
           --lcov --output-path target/coverage.info
       - name: Export the expected sources and lines from the same profiles
+        id: export
         run: >-
           node scripts/desktop.ts exec cargo llvm-cov report
           --locked --lcov --skip-functions --output-path target/coverage.info.expected
@@ -59,4 +61,19 @@ jobs:
             target/coverage.info.expected
           if-no-files-found: error
       - name: Report coverage and check enabled floors
+        id: report
         run: pnpm ratchet:check --lcov=target/coverage.info
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Rust line coverage · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Collect workspace library test coverage | ${{ steps.collect.outcome }} |
+          | Export the expected sources and lines from the same profiles | ${{ steps.export.outcome }} |
+          | Report coverage and check enabled floors | ${{ steps.report.outcome }} |
+          SUMMARY

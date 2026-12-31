@@ -50,24 +50,32 @@ for the preview data and engine update procedure. Windows builds require a
 matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 
 `pnpm build` runs [`scripts/desktop.ts`](scripts/desktop.ts) to build the
-current OS's release launcher. Cargo builds the desktop shell and its dependencies in
-one invocation. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to select
-the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the ignored
-`target/dev-data` root unless the shell already exports it; `pnpm dev:test`
-runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the machine's
-installed roots apply when the shell leaves it unset. `pnpm debug` forwards
-`--features dev-tools` to the development shell through Turbo. To start a
-specific development shell on its matching OS, use a command such as
-`pnpm dev:windows`. The three platform
-packages expose Turbo `build` and `dev` tasks. Cargo owns the Rust package
-dependencies, including the frontend, backend, workers, and tools.
+current OS's release launcher and start it against the isolated `target/build-data`
+root unless the shell already exports `AXLAUNCHER_DATA_DIR`; closing the window
+returns its exit code. `pnpm build:test` builds the same release launcher and
+starts it without a data-root override, so the installed user roots apply.
+`pnpm build:verify` and `pnpm dev:verify` build with the `startup-probe` feature
+and verify without a terminal that the main window opens and the launcher exits
+cleanly; they use `target/build-data` and `target/dev-data` respectively and build
+into `target/verify` so they never replace the `target/release` launcher or
+invalidate its build. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to
+select the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the
+ignored `target/dev-data` root unless the shell already exports it;
+`pnpm dev:test` runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the
+machine's installed roots apply when the shell leaves it unset. `pnpm debug`
+forwards `--features dev-tools` to the development shell through Turbo. To start
+a specific development shell on its matching OS, use a command such as
+`pnpm dev:windows`. The three platform packages expose Turbo `build`, `dev` and
+`dev:verify` tasks; their Turbo `build` task runs the build-only release packaging
+mode. Cargo owns the Rust package dependencies, including the frontend, backend,
+workers, and tools.
 
 Use `pnpm build:release` to match the [Windows release workflow](.github/workflows/windows-release.yml).
 It enables fat LTO and one codegen unit for the release build, which takes
-longer than `pnpm build`. Both commands write to `target/release`. The workflow
-packages the portable ZIP in a separate step. To embed a [CurseForge API
-key](#curseforge-catalog-and-modpack-imports), configure `.env.prod` before
-building.
+longer than `pnpm build`, and only builds the launcher without starting it. Both
+commands write to `target/release`. The workflow packages the portable ZIP in a
+separate step. To embed a [CurseForge API key](#curseforge-catalog-and-modpack-imports),
+configure `.env.prod` before building.
 
 Direct Cargo invocations such as `cargo check --workspace --locked` build
 the Seed Map worker and link the account library directly. The standalone
@@ -85,9 +93,10 @@ files in the platform cache. On Windows, cache files use
 executable selects Portable mode. Its configuration and workspace share that
 directory while rebuildable files stay in the machine cache. Set
 `AXLAUNCHER_DATA_DIR` for an isolated development root that contains configuration,
-instances, cache and scratch; `pnpm dev` and `pnpm debug` set it to
-`target/dev-data` when the shell does not already export it, while
-`pnpm dev:test` never assigns it. The
+instances, cache and scratch; `pnpm dev`, `pnpm debug` and `pnpm dev:verify` set it to
+`target/dev-data`, `pnpm build` and `pnpm build:verify` set it to `target/build-data`,
+and `pnpm dev:test`, `pnpm build:test` and `pnpm build:release` never assign it;
+`--no-isolated-data` on `pnpm dev:verify` also leaves it unset. The
 [filesystem path policy](.agents/docs/filesystem-paths.md) documents directory
 selection and session overrides.
 
@@ -136,7 +145,7 @@ The workflows split by role: [`nix-cache.yml`](.github/workflows/nix-cache.yml)
 builds one binary and owns every cache token, [`linux-release.yml`](.github/workflows/linux-release.yml)
 calls it for both binaries, [`release.yml`](.github/workflows/release.yml) creates
 the GitHub release, and [`canary.yml`](.github/workflows/canary.yml) builds both
-binaries from `main` every eight hours to keep both dependency stages warm. CI
+binaries from `main` daily to keep both dependency stages warm. CI
 calls `nix-cache` without secrets, so it builds and never publishes.
 
 The canary keeps the build cache warm for the next release.
@@ -298,25 +307,40 @@ covers:
 - formatting: `pnpm fmt:check` runs `cargo fmt --all --check` and
   `tombi format --check`, and `pnpm toml:check` runs `tombi lint`;
 - spelling and licence headers: `pnpm spell` and `pnpm reuse`;
-- scripts: `pnpm tsc`, `pnpm nojs`, `pnpm version:check`, `pnpm file-length`,
-  `pnpm eslint`, and `pnpm test:scripts`;
+- scripts: `pnpm tsc`, `pnpm nojs`, `pnpm version:check`, `pnpm submodules:check`,
+  `pnpm file-length`, `pnpm eslint`, and `pnpm test:scripts`;
 - hooks and the ratchet: `prek run --all-files` and `pnpm ratchet:check`.
 
 `pnpm architecture` is separate and is not part of `pnpm check`; run it when
-the change touches Rust module structure. CI runs the repository checks on
-Ubuntu, then runs Clippy and Nextest on Ubuntu, Windows, and macOS, and the
-[architecture check](.github/workflows/ci.yml) on Ubuntu. The
-[`CI result` job](.github/workflows/ci.yml) reports every stage. It tolerates
-one failed or cancelled Desktop Rust OS once the other two pass: the job
-succeeds with a warning and marks Desktop Rust neutral in its summary, while
-every other required check stays strict. The standalone
+the change touches Rust module structure. CI first classifies the changed
+paths with the trusted classifier from the base revision, falling back to
+every area when that revision has no classifier or git cannot diff it:
+documentation and script-only pull requests skip the Rust, Verus, Nix and
+architecture jobs, except documents embedded by Rust tests and the runner
+scripts that those jobs invoke, and draft pull requests skip those heavy jobs
+as well. Clippy and Nextest run on Ubuntu and Windows for a Rust change, while
+macOS also runs on `main`, manual dispatch and shared Rust or macOS host and
+build-input changes; Windows-only or Linux-only host changes and
+documentation or script-only changes skip it. Clippy, developer-tools tests and
+the embedded smoke run on Linux; the other operating systems run the workspace
+tests. The
+[architecture check](.github/workflows/ci.yml) runs on Ubuntu for Rust changes.
+The [`CI result` job](.github/workflows/ci.yml) reports every stage, accepting
+a skipped result only when the changed-path gate expected that stage to be
+skipped. It tolerates one failed or cancelled required Desktop Rust OS once
+the other required platforms pass: the job succeeds with a warning and marks
+Desktop Rust neutral in its summary, while every other required check stays
+strict. The standalone
 [`Actionlint` workflow](.github/workflows/actionlint.yml) runs
-automatically when workflow or action files change.
+automatically when workflow or action files change. To use larger runners
+without changing the workflow, set the repository variables
+`CI_LINUX_RUNNER`, `CI_WINDOWS_RUNNER` and `CI_MACOS_RUNNER` to their runner
+labels; unset variables keep the default hosted labels.
 
 ### Rust line coverage
 
-The [coverage workflow](.github/workflows/coverage.yml) runs on pushes to
-`main` and on manual dispatch. To reproduce it on Linux after the first
+The [coverage workflow](.github/workflows/coverage.yml) runs weekly on Sunday
+at 03:00 UTC and on manual dispatch. To reproduce it on Linux after the first
 build setup, run:
 
 ```bash
@@ -460,7 +484,7 @@ prek run --stage pre-push
 The hooks deliberately stop at what is cheap to fix while a commit is still
 local. Clippy, the tests, cargo deny, cargo shear, typos, REUSE, tsc and ESLint
 run in CI; `pnpm check` runs most of the same checks locally on demand. CI's
-`Hooks` job runs the pre-commit stage over a full checkout, so a file skipped
+`Guardrails and hooks` job runs the pre-commit stage over a full checkout, so a file skipped
 locally is still checked there.
 
 Install prek from the release installer or with `cargo install prek --locked`.
@@ -476,7 +500,7 @@ tree matches a fresh automatic merge of its parents is exempt, while a merge
 that resolved a conflict, kept one side of it, built a tree of its own or
 combined more than two parents certifies that content like an authored commit.
 
-The `DCO sign-off` CI job checks every commit introduced by a pull request
+The DCO step in `Commit policy` checks every commit introduced by a pull request
 targeting `main` or pushed to `main` that needs a sign-off, meaning authored
 commits and merges that carry content of their own. It exempts pull requests
 with a GitHub bot as the author or event sender, and pushes with a GitHub bot as
@@ -484,8 +508,8 @@ the event sender. Its failure log lists the commits that need a valid sign-off.
 
 `Co-authored-by` is reserved for people. AI agents and AI reviewers belong in
 an `Assisted-by: <tool>` trailer; automation accounts such as Dependabot and
-Renovate must not be co-authors at all. The separate `Commit trailer
-identities` CI job checks every commit in the same pull request and `main`
+Renovate must not be co-authors at all. The independent trailer identity
+step checks every commit in the same pull request and `main`
 push ranges, including merge commits. It does not inherit the DCO bot
 exemptions, so a bot-opened pull request still gets its trailer check.
 
@@ -496,7 +520,7 @@ licence in [`LICENSES/MIT.txt`](LICENSES/MIT.txt). It contains explicit logins,
 exact emails and anchored name patterns only; broad aliases and vendor domains
 are deliberately absent so people with similar names or addresses still pass.
 
-The `Pull request title` and `Commit subjects` CI jobs validate subjects with
+The `Pull request title` and `Commit policy` jobs validate subjects with
 `scripts/check-commit-subject.ts`. A subject is English printable ASCII in
 `type(scope): description` form with one of `feat`, `fix`, `docs`, `refactor`,
 `perf`, `test`, `build`, `ci`, `chore`, `revert` or `style`, an optional
@@ -506,8 +530,31 @@ punctuation. Pull request titles and branch commits must not include GitHub's
 The range checks validate the stored first line of each non-merge commit. The
 local `commit-msg` hook checks the subject before committing and exempts a
 merge in progress. `Pull request title` reruns on `edited` without starting
-the full CI matrix. The GitHub ruleset for `main` requires `Pull request title`,
-`Commit subjects`, `Commit trailer identities` and `DCO sign-off` individually.
+the full CI matrix.
+
+Open the Actions run summary for individual results. The three commit checks
+share one checkout. A failed check leaves the other checks running and fails
+`Commit policy`. Expand the corresponding step to see the offending commits.
+The separate `CI result` summary lists required jobs and reports any tolerated
+Desktop Rust failure. At least two of the three desktop platforms must pass.
+
+After CI, PR metadata, PR impact, coverage, Canary or Release completes,
+[Task checks](.github/workflows/task-checks.yml) publishes individual results
+under `Task /` on the source commit. Open **Details** to jump to the step log.
+Rerun the original job to repeat a check. Rerun the publisher to resume an
+interrupted publication. Skipped steps remain visible in the run summary.
+
+These checks are advisory. Keep the original jobs as merge gates. Only the
+default branch publisher has `checks: write`. It reads GitHub job metadata,
+including for fork PRs, and never executes the triggering checkout. Keep
+the trusted task names in [the publisher](scripts/publish-task-checks.ts)
+in sync when renaming steps or jobs.
+
+When migrating the `main` ruleset, first verify that `Commit policy` reports
+on the proposed head. In one ruleset update, replace `Commit subjects`,
+`Commit trailer identities` and `DCO sign-off` with `Commit policy`. Keep
+`Pull request title` required. Other open PRs need the updated workflow on
+their merge ref to report the new check.
 
 Dependabot is configured to use `build(deps):` or `build(deps-dev):` in its
 commits and PR titles. Configure Conventional Commit subjects for any new
@@ -547,7 +594,7 @@ lacks the format: it is only caught by the main push check after the merge.
 The CI jobs run `scripts/check-commit-message.ts` from `CHECKER_BLOB` and
 `scripts/check-commit-subject.ts` from `SUBJECT_CHECKER_BLOB`, not from the pull
 request checkout. `SUBJECT_CHECKER_BLOB` appears in both `ci.yml` and
-`pr-title.yml`; update both together. Never update a pin in the same pull
+`pr-meta.yml`; update both together. Never update a pin in the same pull
 request that changes its checker: doing so would execute pull-request-controlled
 code. Merge the checker change first, then update the pin from `main` in a
 separate trusted commit:
@@ -583,7 +630,8 @@ node scripts/check-pr-standard.ts --body-file /tmp/pr.md
 node scripts/check-dependency-change.ts --base origin/main --body-file /tmp/pr.md
 ```
 
-The [PR standard workflow](.github/workflows/pr-standard.yml) runs trusted
+The [PR metadata workflow](.github/workflows/pr-meta.yml) combines the pull
+request standard, title and triage signal checks. Its standard job runs trusted
 copies of the two PR checkers. When their shared Markdown handling changes,
 update `PR_STANDARD_BLOB` and `DEPENDENCY_CHECKER_BLOB` together in a separate
 trusted commit after both scripts have reached `main`. Compute each value
@@ -638,14 +686,28 @@ builds, Clippy and tests start from the same entry point.
 
 `scripts/desktop.ts` changes the environment only for its own build modes:
 
+- `pnpm build` and `pnpm build:verify` point `AXLAUNCHER_DATA_DIR` at
+  `target/build-data`; Turbo `dev:verify` points it at `target/dev-data`. A
+  non-empty value already exported by the shell wins, and `pnpm build:test`,
+  `pnpm build:release`, `pnpm dev:test` and `pnpm dev:verify --no-isolated-data`
+  never assign it.
+- `pnpm build:verify` and `pnpm dev:verify` pass `--target-dir target/verify`, so
+  probe builds stay separate from the `target/release` launcher used by
+  `pnpm build` and `pnpm build:release`.
 - `pnpm build:release` sets `CARGO_PROFILE_RELEASE_LTO=fat` and
-  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`; `pnpm build` leaves both unset.
-- `pnpm build` and `pnpm build:release` read `CURSEFORGE_API_KEY`, preferring
-  the environment variable over `.env.prod`. They report only which source
-  supplied the key and never print its value.
-- `pnpm build`, `pnpm build:release`, and any other Cargo mode given
-  `--release` use the release profile; the remaining Cargo modes use the dev
-  profile.
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`; `pnpm build`, `pnpm build:test` and
+  `pnpm build:verify` leave both unset.
+- `pnpm build`, `pnpm build:test`, `pnpm build:verify` and `pnpm build:release`
+  read `CURSEFORGE_API_KEY`, preferring the environment variable over `.env.prod`.
+  They report only which source supplied the key and never print its value.
+- `pnpm build:verify` and `pnpm dev:verify` enable the `startup-probe` feature,
+  which starts the main window, writes the marker named by the child's
+  `AXLAUNCHER_STARTUP_PROBE` environment variable after `Stage::Ready`, and exits
+  through the normal shutdown path. A marker write failure makes the process exit
+  unsuccessfully. Other builds omit the probe.
+- `pnpm build`, `pnpm build:test`, `pnpm build:verify`, `pnpm build:release`, and
+  any other Cargo mode given `--release` use the release profile; `pnpm dev:verify`
+  and the remaining Cargo modes use the dev profile.
 - `exec` forwards the command and its arguments without injecting anything.
 
 ## Code graph
@@ -693,7 +755,10 @@ Re-run `codegraph index` after upgrading CodeGraph, and `codegraph sync` if a
 query looks stale. Do not commit `.codegraph/` or `.codegraph-wsl/`.
 
 The [PR impact](.github/workflows/pr-impact-analysis.yml) signal starts the
-[report workflow](.github/workflows/pr-impact-publish.yml) on the default branch.
+[report workflow](.github/workflows/pr-impact-publish.yml) on the default branch
+when a ready pull request is opened or becomes ready for review. A push to a
+ready pull request skips the expensive re-analysis but invalidates the stale
+published artifact, and a draft pull request skips both signals.
 The workflow indexes the PR's snapshot with read access and publishes an advisory
 impact report as a pull request artifact listing changed code files, affected
 tests and touched import cycles. The artifact is associated with the analyzed

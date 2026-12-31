@@ -47,6 +47,8 @@ jobs:
       system: ${{ inputs.system }}
 
   legacy:
+    needs: newest
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/nix-cache.yml
     secrets: inherit
     with:
@@ -102,12 +104,15 @@ jobs:
           key: ${{ steps.runtime-cache.outputs.key }}
 
       - name: Build the deb
+        id: deb
         run: node packaging/linux/package-deb.ts artifacts/axlauncher dist
 
       - name: Build the rpm
+        id: rpm
         run: node packaging/linux/package-rpm.ts artifacts/axlauncher dist
 
       - name: Build the AppImage
+        id: appimage
         env:
           AXLAUNCHER_APPIMAGE_RUNTIME_CACHE: ${{ github.workspace }}/.cache/appimage-runtime
         run: |
@@ -116,11 +121,13 @@ jobs:
           node packaging/linux/package-appimage.ts portable dist
 
       - name: Check the packages
+        id: verify
         # `if-no-files-found` only fires when nothing matched, so name the three
         # formats here: a missing one has to fail rather than shrink the release.
         run: ls dist/*.deb dist/*.rpm dist/*.AppImage
 
       - name: Upload the packages
+        id: upload
         # Named one by one so a stray file in dist/ cannot ride along.
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -130,3 +137,19 @@ jobs:
             dist/*.rpm
             dist/*.AppImage
           if-no-files-found: error
+
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ## Linux packages · ${{ inputs.arch }} · ${{ job.status }}
+
+          | Step | Result |
+          | --- | --- |
+          | Build the deb | ${{ steps.deb.outcome }} |
+          | Build the rpm | ${{ steps.rpm.outcome }} |
+          | Build the AppImage | ${{ steps.appimage.outcome }} |
+          | Check the packages | ${{ steps.verify.outcome }} |
+          | Upload the packages | ${{ steps.upload.outcome }} |
+          SUMMARY

@@ -5,13 +5,25 @@ name: PR impact
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+    types: [opened, ready_for_review, synchronize]
+
+concurrency:
+  group: pr-impact-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   signal:
+    if: ${{ github.event.pull_request.draft == false && github.event.action != 'synchronize' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: echo 'Analyze the current pull request using the default branch workflow.'
+      - run: echo 'Analyze the current pull request using the default branch workflow.' >> "$GITHUB_STEP_SUMMARY"
+
+  invalidate:
+    if: ${{ github.event.pull_request.draft == false && github.event.action == 'synchronize' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo 'Invalidate the stale pull request impact report.' >> "$GITHUB_STEP_SUMMARY"

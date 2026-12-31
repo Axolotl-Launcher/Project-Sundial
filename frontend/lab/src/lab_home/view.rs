@@ -184,10 +184,15 @@ impl LabHome {
             .into_any_element()
     }
 
-    fn tool_page(&self) -> AnyElement {
+    fn tool_page(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         match self.last {
             Tool::SeedMap => self.seed_map.clone().into_any_element(),
             Tool::Workshop => self.workshop.clone().into_any_element(),
+            Tool::BannerDesigner => self.banner_designer.page(
+                cx,
+                |cx| cx.new(|cx| super::BannerDesigner::new(window, cx)),
+                |view, cx| view.open(self.root.clone(), cx),
+            ),
         }
     }
 
@@ -212,8 +217,11 @@ impl Render for LabHome {
         } else {
             *visible.read(cx)
         };
+        if !showing_tool && !detail {
+            self.close_editors(cx);
+        }
         let content = if showing_tool {
-            self.tool_page()
+            self.tool_page(window, cx)
         } else {
             self.tool_list(window, cx)
         };

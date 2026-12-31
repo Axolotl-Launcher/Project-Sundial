@@ -17,9 +17,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
+      mode: ${{ steps.pr.outputs.mode }}
       targets: ${{ steps.pr.outputs.targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,9 +37,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/workflow-pull-request.ts impact
 
+      - name: Summarize checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "## Resolve PRs · ${{ steps.pr.outcome }} · ${{ steps.pr.outputs.targets == '[]' && 'no targets' || 'see resolver log' }}" >> "$GITHUB_STEP_SUMMARY"
+
   report:
     needs: resolve
-    if: needs.resolve.outputs.targets != '[]'
+    if: needs.resolve.outputs.mode == 'analyze' && needs.resolve.outputs.targets != '[]'
     cache-mode: none
     permissions:
       contents: read
@@ -51,3 +59,31 @@ jobs:
       number: ${{ matrix.pr.number }}
       head: ${{ matrix.pr.head }}
       base: ${{ matrix.pr.base }}
+
+  invalidate:
+    needs: resolve
+    if: needs.resolve.outputs.mode == 'invalidate' && needs.resolve.outputs.targets != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.resolve.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Invalidate the stale impact artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pr.number }}
+          EXPECTED_HEAD_SHA: ${{ matrix.pr.head }}
+          EXPECTED_BASE_SHA: ${{ matrix.pr.base }}
+        run: node scripts/post-impact-artifact.ts --invalidate

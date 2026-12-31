@@ -171,8 +171,9 @@ fn store_files(connection: &Connection, version: &VersionRecord) -> Result<(), I
     connection
         .prepare_cached("DELETE FROM version_file WHERE version_ref = ?1")?
         .execute([version.reference.as_str()])?;
-    let mut insert =
-        connection.prepare_cached("INSERT OR REPLACE INTO version_file VALUES (?1, ?2, ?3, ?4)")?;
+    let mut insert = connection.prepare_cached(
+        "INSERT INTO version_file (version_ref, sha1, sha512, url) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(version_ref, sha1) DO UPDATE SET sha512 = excluded.sha512, url = excluded.url",
+    )?;
     for file in &version.files {
         insert.execute(params![
             version.reference.as_str(),

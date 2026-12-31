@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::images::BannerImages;
+use crate::i18n::tr;
+use axlauncher_core::desktop::banner_designer::{
+    BANNER_FACE_HEIGHT, BANNER_FACE_WIDTH, BannerDesign, DyeColor,
+};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{
+    ActiveTheme, AnyElement, App, ClickEvent, DesignIcon, Div, FontWeight, Icon, IntoElement,
+    SurfaceLevels, Window, div, img, px, rgb, v_flex,
+};
+use std::rc::Rc;
+
+pub(super) fn section(label: &'static str, cx: &App) -> Div {
+    v_flex().gap_2().child(
+        div()
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(cx.theme().muted_foreground)
+            .child(tr(cx, label)),
+    )
+}
+
+pub(super) fn banner_preview(
+    images: &BannerImages,
+    design: &BannerDesign,
+    scale: u32,
+    _cx: &App,
+) -> AnyElement {
+    let scale = scale.max(1);
+    let image = images.image(design, scale);
+    let width = BANNER_FACE_WIDTH as f32 * scale as f32;
+    let height = BANNER_FACE_HEIGHT as f32 * scale as f32;
+    img(image)
+        .w(px(width))
+        .h(px(height))
+        .flex_shrink_0()
+        .rounded(px(2.))
+        .into_any_element()
+}
+
+pub(super) fn framed_preview(
+    images: &BannerImages,
+    design: &BannerDesign,
+    scale: u32,
+    cx: &App,
+) -> Div {
+    let surfaces = SurfaceLevels::current(cx);
+    div()
+        .flex_shrink_0()
+        .rounded(px(2.))
+        .border_1()
+        .border_color(surfaces.border)
+        .child(banner_preview(images, design, scale, cx))
+}
+
+pub(super) fn color_swatch(color: DyeColor, size: f32, cx: &App) -> Div {
+    let [red, green, blue] = color.rgb();
+    let radius = if size <= 12. { 3. } else { 4. };
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .size(px(size))
+        .rounded(px(radius))
+        .border_1()
+        .border_color(cx.theme().foreground.opacity(0.2))
+        .bg(rgb(u32::from_be_bytes([0, red, green, blue])))
+}
+
+fn tick_color(color: DyeColor) -> u32 {
+    let linear = |channel: u8| {
+        let value = f64::from(channel) / 255.;
+        if value <= 0.03928 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let [red, green, blue] = color.rgb();
+    let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+    if luminance > 0.25 { 0x000000 } else { 0xffffff }
+}
+
+pub(super) fn color_grid(
+    id_prefix: &'static str,
+    selected: DyeColor,
+    on_select: impl Fn(DyeColor, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let on_select = Rc::new(on_select);
+    let mut grid = div().grid().grid_cols(8).gap_2().w_full();
+    for color in DyeColor::ALL {
+        let pick = Rc::clone(&on_select);
+        let active = color == selected;
+        let mut swatch = color_swatch(color, 20., cx);
+        if active {
+            swatch = swatch.child(
+                Icon::new(DesignIcon::Check)
+                    .size(px(12.))
+                    .text_color(rgb(tick_color(color))),
+            );
+        }
+        grid = grid.child(
+            div()
+                .id((id_prefix, color as usize))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|style| style.opacity(0.85))
+                .aria_label(tr(cx, super::names::color_key(color)))
+                .on_click(move |_: &ClickEvent, window, cx| pick(color, window, cx))
+                .child(swatch),
+        );
+    }
+    grid.into_any_element()
+}

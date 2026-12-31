@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: Task checks
+
+on:
+  # Only the default branch publisher can write checks. Never check out the
+  # triggering ref or consume its artifacts, caches, scripts or step outputs.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI, PR metadata, Publish PR impact, Rust line coverage, Canary, Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: task-checks-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      checks: write
+    steps:
+      - name: Check out trusted publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/publish-task-checks.ts
+            package.json
+          sparse-checkout-cone-mode: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Publish task results from GitHub job metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-task-checks.ts
