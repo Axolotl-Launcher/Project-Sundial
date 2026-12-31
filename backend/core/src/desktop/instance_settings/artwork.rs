@@ -190,3 +190,7 @@ pub(super) fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
         .map_err(io::Error::other)?;
     Ok(output.into_inner())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/instance_settings/artwork.rs"]
+mod tests;

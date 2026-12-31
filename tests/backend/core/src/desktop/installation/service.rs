@@ -318,3 +318,19 @@ async fn install_diagnostics_record_one_bounded_outcome_per_terminal() {
     }
     bus.shutdown().await;
 }
+
+#[test]
+fn creation_artwork_lists_only_chosen_images() {
+    let artwork = CreationArtwork {
+        icon: Some(std::path::PathBuf::from("icon.png")),
+        cover: None,
+    };
+
+    let entries: Vec<_> = artwork.entries().collect();
+
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].0, axlauncher_storage::InstanceArt::Icon);
+    assert!(!artwork.is_empty());
+    assert!(CreationArtwork::default().is_empty());
+    assert_eq!(CreationArtwork::default().entries().count(), 0);
+}
