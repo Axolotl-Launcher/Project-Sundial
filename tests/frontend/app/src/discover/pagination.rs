@@ -256,7 +256,7 @@ fn compact_pager_navigates_cached_pages_and_opens_the_gap_above_the_footer() -> 
     assert_disabled(&mut window, "catalog-previous-page");
     click(&mut window, "catalog-next-page");
     check(2);
-    click(&mut window, ("catalog-pages-gap", 4usize));
+    click(&mut window, ("catalog-pages-gap", 5usize));
     click(&mut window, ("catalog-jump", 7usize));
     check(7);
     window.simulate_resize(size(px(1350.), px(780.)));
