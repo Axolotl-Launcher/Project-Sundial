@@ -11,6 +11,7 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
+axlauncher_expected_discard = { workspace = true }
 cap-fs-ext = { workspace = true }
 cap-std = { workspace = true }
 jiff = { workspace = true }
@@ -21,7 +22,7 @@ tracing-subscriber = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 
-axlauncher_expected_discard = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

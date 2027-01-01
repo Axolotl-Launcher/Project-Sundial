@@ -21,6 +21,7 @@ impl<Reply> Request<Reply> {
         event
     }
 
+    // no-trace: signals cancellation through the existing writer channel
     pub fn cancel(&self) {
         if !self.finished
             && let Ok(frame) = protocol::encode(&Input::<()>::Cancel { id: self.id })

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::{Game, Profile, ProfileWriteError, save};
 
+// no-trace: profile creation runs inside the caller operation span
 pub fn create(instances: &Path, name: &str, mut game: Game) -> Result<PathBuf, ProfileWriteError> {
     game.minecraft = game.minecraft.trim().to_owned();
     let profile = Profile::new(name.trim(), Some(game));

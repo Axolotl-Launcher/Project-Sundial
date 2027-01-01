@@ -178,6 +178,7 @@ impl FileShare<'_> {
         *self.changed.borrow()
     }
 
+    // no-trace: waits on share state owned by the download operation span
     pub(crate) async fn target_above(&self, active: usize) {
         axlauncher_expected_discard::discard_expected(
             self.changed
@@ -188,6 +189,7 @@ impl FileShare<'_> {
         );
     }
 
+    // no-trace: waits on share state owned by the download operation span
     pub(crate) async fn acquire(&self) -> ShareLease<'_> {
         let mut changed = self.changed.subscribe();
         while !self.try_acquire() {

@@ -9,13 +9,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
+axlauncher_expected_discard = { workspace = true }
 futures = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
-axlauncher_expected_discard = { workspace = true }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "test-util"] }
 

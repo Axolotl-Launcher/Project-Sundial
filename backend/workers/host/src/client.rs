@@ -76,6 +76,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         self.request_traced(data, command, None)
     }
 
+    // no-trace: worker request runs inside the caller operation span
     pub fn request_traced(
         &self,
         data: &DataDir,

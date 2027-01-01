@@ -159,6 +159,7 @@ impl Registration {
         self.options
     }
 
+    // no-trace: observer notification inside the dispatch operation span
     pub(crate) fn notify_started(&self, metadata: EventMetadata) {
         let Some(observer) = &self.observer else {
             return;
@@ -172,6 +173,7 @@ impl Registration {
         );
     }
 
+    // no-trace: observer notification inside the dispatch operation span
     pub(crate) fn notify_finished(
         &self,
         metadata: EventMetadata,
