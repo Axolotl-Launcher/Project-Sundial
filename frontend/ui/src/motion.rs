@@ -302,6 +302,13 @@ pub(crate) fn selection_indicator(selected: SelectionBounds, radius: Pixels) -> 
             let visible = bounds.intersect(&track);
             let quad = fill(visible, cx.theme().secondary).corner_radii(radius);
             window.paint_quad(quad);
+            if cx.theme().is_dark() {
+                window.paint_inset_shadows(
+                    visible,
+                    radius.into(),
+                    &crate::surfaces::control_edges(),
+                );
+            }
         },
     )
     .absolute()

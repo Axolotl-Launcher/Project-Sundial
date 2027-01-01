@@ -54,9 +54,16 @@ impl crate::RenderOnce for TextField {
             self.input
                 .text_color(rgb(Palette::current(cx).colors().disabled))
         } else if self.focus.is_focused(window) {
+            let theme = cx.theme();
             self.input
-                .bg(cx.theme().background)
+                .bg(if theme.is_dark() {
+                    theme.secondary
+                } else {
+                    theme.background
+                })
                 .shadow(crate::surfaces::focus_shadows(cx))
+        } else if cx.theme().is_dark() {
+            crate::surfaces::highlight_control(self.input)
         } else {
             self.input
         }

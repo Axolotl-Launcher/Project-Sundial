@@ -46,7 +46,10 @@ pub fn primary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> But
 }
 
 pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    shape_action(Button::new(id).secondary(), disabled, cx)
+    shape_action(Button::new(id).secondary(), disabled, cx).when(
+        cx.theme().is_dark() && !disabled,
+        crate::surfaces::highlight_control,
+    )
 }
 
 pub fn compact_secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
@@ -228,6 +231,10 @@ pub fn square_icon_button(
         cx,
     )
     .toggled(selected)
+    .when(
+        cx.theme().is_dark() && !selected,
+        crate::surfaces::highlight_control,
+    )
 }
 
 pub fn filled_icon_button(
@@ -346,5 +353,9 @@ pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) 
         .pe(tokens::SELECT_START, cx)
         .text_size(tokens::SELECT_TEXT)
         .line_height(tokens::SELECT_LINE)
-        .icon(icon.into().text_color(rgb(colors.icon_button_foreground)))
+        .icon(icon.into().text_color(rgb(if cx.theme().is_dark() {
+            colors.auxiliary_icon
+        } else {
+            colors.icon_button_foreground
+        })))
 }

@@ -66,7 +66,6 @@ pub(crate) struct Colors {
     pub(crate) menu_search_bg: u32,
     pub(crate) menu_picker_well: u32,
     pub(crate) menu_shadow_far: u32,
-    pub(crate) menu_shadow_near: u32,
     pub(crate) progress_track: u32,
     pub(crate) download: TitleDownload,
     pub(crate) danger_fill: u32,
@@ -130,8 +129,7 @@ pub(super) const DARK: Colors = Colors {
     menu_section: 0xC1C1D0,
     menu_search_bg: 0x302E41,
     menu_picker_well: 0x302E41,
-    menu_shadow_far: 0x00000055,
-    menu_shadow_near: 0x00000033,
+    menu_shadow_far: 0x00000080,
     progress_track: 0x3A384E,
     download: TitleDownload {
         ink: 0xF1F3F8,
@@ -204,7 +202,6 @@ pub(super) const LIGHT: Colors = Colors {
     menu_search_bg: 0xF0F3F6,
     menu_picker_well: 0xF0F3F6,
     menu_shadow_far: 0x141C2524,
-    menu_shadow_near: 0x141C2514,
     progress_track: 0xE4E9EE,
     download: TitleDownload {
         ink: 0x17181E,
@@ -235,12 +232,5 @@ impl Colors {
 
     pub(crate) fn glass_elevation(&self) -> Vec<BoxShadow> {
         vec![shadow_offset(self.glass_shadow, px(3.), px(10.), false)]
-    }
-
-    pub(crate) fn menu_elevation(&self) -> Vec<BoxShadow> {
-        vec![
-            shadow_offset(self.menu_shadow_far, px(16.), px(20.), false),
-            shadow_offset(self.menu_shadow_near, px(2.), px(3.), false),
-        ]
     }
 }

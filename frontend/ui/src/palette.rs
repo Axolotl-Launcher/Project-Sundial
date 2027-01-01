@@ -263,7 +263,11 @@ pub(crate) fn overlay_surface(cx: &App) -> Hsla {
 }
 
 pub(crate) fn overlay_border(cx: &App) -> Hsla {
-    cx.theme().border
+    if cx.theme().is_dark() {
+        cx.theme().transparent
+    } else {
+        cx.theme().border
+    }
 }
 
 #[cfg(test)]

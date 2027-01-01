@@ -254,7 +254,7 @@ pub fn quiet_toast(
         .bg(fill)
         .text_color(ink)
         .border_color(fill)
-        .shadow(colors.menu_elevation())
+        .shadow(Palette::current(cx).menu_elevation())
         .rounded(tokens::POPUP_RADIUS)
         .px(px(14.))
         .py(px(14.))

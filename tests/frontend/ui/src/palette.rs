@@ -262,6 +262,28 @@ fn selected_controls_keep_distinct_states_while_plain_icons_share_a_highlight() 
 
 #[cfg(feature = "test-support")]
 #[test]
+fn only_dark_cards_and_controls_replace_drop_shadows_with_highlights() {
+    let app = kit::TestAppContext::single();
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        for (shadows, edge) in [
+            (crate::panel_shadow(cx), 0xFFFFFF12),
+            (crate::control_shadow(cx), 0xFFFFFF0A),
+        ] {
+            assert!(shadows.iter().all(|shadow| shadow.inset));
+            assert_eq!(shadows[0].color, rgba(edge).into());
+            assert_eq!(shadows[0].spread_radius, crate::px(1.));
+            assert_eq!(shadows[1].offset.y, crate::px(1.));
+        }
+        Palette::Light.apply(cx);
+        assert!(crate::panel_shadow(cx).iter().all(|shadow| !shadow.inset));
+        assert!(crate::control_shadow(cx).iter().all(|shadow| !shadow.inset));
+    });
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+#[test]
 fn highlighted_checked_menu_text_has_readable_contrast() {
     use crate::kit::TestAppContext;
     use crate::surfaces::choice_background;

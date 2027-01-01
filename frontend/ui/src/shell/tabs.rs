@@ -270,6 +270,10 @@ fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
         .px(FOLDER_INSET)
         .rounded_full()
         .when(selected, |tab| tab.bg(cx.theme().secondary))
+        .when(
+            selected && cx.theme().is_dark(),
+            crate::surfaces::highlight_control,
+        )
         .when(!selected, |tab| {
             let hover = rgba(colors.icon_button_hover);
             tab.hover(move |style| style.bg(hover))

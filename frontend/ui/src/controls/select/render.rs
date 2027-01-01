@@ -94,6 +94,13 @@ where
             .font_weight(tokens::SELECT_WEIGHT)
             .text_color(fg)
             .bg(if self.open { pressed } else { bg })
+            .when(
+                cx.theme().is_dark()
+                    && !focused
+                    && !self.presentation.disabled
+                    && surface != SelectSurface::Filtered,
+                crate::surfaces::highlight_control,
+            )
             .refine_style(&self.presentation.style)
             .when(focused, |el| el.shadow(crate::surfaces::focus_shadows(cx)))
             .when(self.presentation.disabled, |el| el.cursor_not_allowed())

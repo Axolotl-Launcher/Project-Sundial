@@ -44,7 +44,7 @@ const FOOTER_ACTION_START: crate::Pixels = px(26.);
 const FOOTER_ACTION_END: crate::Pixels = px(28.);
 
 pub(crate) fn float_elevation(cx: &App) -> Vec<BoxShadow> {
-    Palette::current(cx).colors().menu_elevation()
+    Palette::current(cx).menu_elevation()
 }
 
 pub fn preview_drawer(cx: &App) -> Div {
@@ -57,9 +57,9 @@ pub fn preview_drawer(cx: &App) -> Div {
         .max_w_full()
         .overflow_hidden()
         .rounded(DRAWER_RADIUS)
-        .bg(rgb(Palette::current(cx).colors().preview_surface))
+        .bg(cx.theme().popover)
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
 }
 
@@ -82,10 +82,15 @@ pub fn drawer_icon_button(
     let colors = Palette::current(cx).colors();
     Button::new(id)
         .secondary()
+        .when(cx.theme().is_dark(), crate::surfaces::highlight_control)
         .size(HEADER_BUTTON)
         .rounded(HEADER_RADIUS)
         .icon_size(HEADER_ICON)
-        .icon(icon.into().text_color(rgb(colors.icon_button_foreground)))
+        .icon(icon.into().text_color(if cx.theme().is_dark() {
+            cx.theme().foreground
+        } else {
+            rgb(colors.icon_button_foreground).into()
+        }))
         .accessibility_label(label.clone())
         .tooltip(label)
 }
@@ -117,7 +122,6 @@ pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
 }
 
 pub fn drawer_icon(icon: Option<Img>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     h_flex()
         .size(ICON_SIZE)
         .flex_shrink_0()
@@ -128,7 +132,7 @@ pub fn drawer_icon(icon: Option<Img>, cx: &App) -> Div {
         .justify_center()
         .overflow_hidden()
         .rounded(ICON_RADIUS)
-        .bg(rgb(colors.preview_surface))
+        .bg(cx.theme().popover)
         .child(project_icon_image(icon, ICON_RADIUS - ICON_RING, cx))
 }
 

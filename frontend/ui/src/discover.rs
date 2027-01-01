@@ -99,9 +99,17 @@ pub fn search_field(focused: bool, cx: &App) -> Div {
         .p(SEARCH_INSET - px(1.))
         .rounded(SEARCH_RADIUS)
         .bg(theme.secondary)
+        .when(
+            theme.is_dark() && !focused,
+            crate::surfaces::highlight_control,
+        )
         .when(focused, |field| {
             field
-                .bg(theme.background)
+                .bg(if theme.is_dark() {
+                    theme.secondary
+                } else {
+                    theme.background
+                })
                 .shadow(crate::surfaces::focus_shadows(cx))
         })
 }
@@ -194,7 +202,11 @@ pub fn target_selector(
                     Icon::new(IconName::ChevronDown)
                         .size(tokens::SEGMENT_ICON_SIZE)
                         .flex_shrink_0()
-                        .text_color(tone),
+                        .text_color(if cx.theme().is_dark() {
+                            rgb(colors.auxiliary_icon)
+                        } else {
+                            tone
+                        }),
                 ),
         )
 }
@@ -224,7 +236,11 @@ pub fn choice_trigger(
     cx: &App,
 ) -> Button {
     let colors = Palette::current(cx).colors();
-    let tone = rgb(colors.icon_button_foreground);
+    let tone = rgb(if cx.theme().is_dark() {
+        colors.auxiliary_icon
+    } else {
+        colors.icon_button_foreground
+    });
     crate::secondary_button(id, false, cx)
         .w_full()
         .h(CHOICE_HEIGHT)

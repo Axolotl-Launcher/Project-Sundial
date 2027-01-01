@@ -284,6 +284,9 @@ fn render_tooltip_bubble(label: SharedString, cx: &App) -> impl crate::IntoEleme
                 .border_1()
                 .border_color(overlay_border(cx))
                 .shadow_md()
+                .when(cx.theme().is_dark(), |bubble| {
+                    bubble.shadow(crate::Palette::Dark.menu_elevation())
+                })
                 .rounded(px(6.))
                 .px(px(10.))
                 .py(px(6.))
@@ -300,6 +303,9 @@ pub fn quiet_tooltip(label: impl Into<SharedString>, window: &mut Window, cx: &m
         .justify_center()
         .bg(overlay_surface(cx))
         .border_color(overlay_border(cx))
+        .when(cx.theme().is_dark(), |bubble| {
+            bubble.shadow(crate::Palette::Dark.menu_elevation())
+        })
         .px(px(10.))
         .py(px(6.))
         .max_w(px(280.))

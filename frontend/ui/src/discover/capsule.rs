@@ -62,7 +62,7 @@ pub fn selection_capsule(cx: &App) -> Div {
         .rounded(CAPSULE_RADIUS)
         .bg(rgb(colors.floating_toolbar))
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
 }
 
@@ -115,15 +115,14 @@ pub fn capsule_next(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
 }
 
 pub fn selection_sheet(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w(LIST_WIDTH)
         .max_h(LIST_MAX_HEIGHT)
         .overflow_hidden()
         .rounded(LIST_RADIUS)
-        .bg(rgb(colors.preview_surface))
+        .bg(cx.theme().popover)
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
 }
 
