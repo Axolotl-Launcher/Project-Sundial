@@ -16,6 +16,8 @@ use std::sync::atomic::Ordering;
 
 use axlauncher_worker::Images;
 
+pub use axlauncher_host_shell as shell;
+
 pub fn run() -> std::process::ExitCode {
     if let Some(status) = Images.dispatch() {
         return status;

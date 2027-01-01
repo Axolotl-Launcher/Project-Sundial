@@ -4,6 +4,17 @@
 use super::*;
 
 #[test]
+fn callback_rejects_null_and_misaligned_contexts() {
+    assert_eq!(collect(std::ptr::null_mut(), 0), 0);
+    assert_eq!(collect(std::ptr::null_mut(), 1), 0);
+}
+
+#[test]
+fn visible_windows_accepts_an_empty_process_set() {
+    assert!(visible_windows(&[]).unwrap().is_empty());
+}
+
+#[test]
 fn job_buffer_lengths_are_checked() {
     assert!(byte_len(0).is_ok());
     assert!(byte_len(1).is_ok());

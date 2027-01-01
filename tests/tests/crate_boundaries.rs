@@ -107,6 +107,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     match owner {
         "axlauncher_attributes"
         | "axlauncher_expected_discard"
+        | "axlauncher_host_shell"
         | "axlauncher_single_flight"
         | "axlauncher_event"
         | "axlauncher_schematic"
@@ -154,7 +155,10 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
         "axlauncher_host" => matches!(
             dependency,
-            "axlauncher_core" | "axlauncher_frontend" | "axlauncher_worker"
+            "axlauncher_core"
+                | "axlauncher_frontend"
+                | "axlauncher_host_shell"
+                | "axlauncher_worker"
         ),
         _ => implementation_edge(owner, dependency),
     }
@@ -192,6 +196,9 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
         "axlauncher_crash_analysis" | "axlauncher_log_share" => false,
         "axlauncher_mod_metadata" => owner == "axlauncher_crash_analysis",
         "axlauncher_game_window" => owner == "axlauncher_launch",
+        "axlauncher_host_shell" => {
+            matches!(owner, "axlauncher_game_window" | "axlauncher_launch")
+        }
         "axlauncher_launch" => {
             matches!(
                 owner,
@@ -234,6 +241,7 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
         "reqwest" => Some(&["axlauncher_network"]),
         "libloading" => Some(&["axlauncher_worker"]),
         "keyring" | "sysinfo" | "windows-registry" => Some(&["axlauncher_storage"]),
+        "windows-sys" => Some(&["axlauncher_host_shell", "axlauncher_storage"]),
         "wgpu" => Some(&["axlauncher_render"]),
         "gpui-kit" => Some(&["axlauncher_ui"]),
         "rusqlite" => Some(&["axlauncher_content_index", "axlauncher_content_names"]),

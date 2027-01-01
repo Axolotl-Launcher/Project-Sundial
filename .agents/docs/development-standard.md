@@ -431,10 +431,10 @@ it with the cross-process lock discipline below.
 ## Unsafe memory checklist
 
 `unsafe_code` is denied throughout the workspace; the only exceptions are the
-verified image loader, contained processor trees, game process-tree containment
-in launch, and native game-window enumeration and close requests in
-`game_window`, checked by a policy test and described in
-[crates.md](crates.md). Every unsafe memory call must validate its pointers and
+verified image loader and the loaded OS shell leaf (`axlauncher_host_shell`:
+contained processor trees, game process-tree containment, and native
+game-window enumeration and close requests), checked by a policy test and
+described in [crates.md](crates.md). Every unsafe memory call must validate its pointers and
 must not leak, overflow, or corrupt memory.
 
 - [ ] Every `unsafe` block or `unsafe fn` added or changed documents its safety invariant: which pointers are non-null, aligned, initialized, live for the call, and non-aliasing, and which lengths, capacities, and bounds the caller must uphold. No unsafe memory call is added without this contract.
