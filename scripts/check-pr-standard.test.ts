@@ -12,6 +12,7 @@ import {
   stripHtmlComments,
   type PrStandardReport,
 } from "./check-pr-standard.ts";
+import { isAutomatedDependencyAuthor } from "./dependency-bot.ts";
 
 const HEADINGS = ["Lifecycle", "Observability"];
 const CHECKLIST_COUNT = 25;
@@ -25,6 +26,11 @@ const STANDARD = new URL("../.agents/docs/development-standard.md", import.meta.
 const WORKFLOW = new URL("../.github/workflows/pr-meta.yml", import.meta.url);
 const TESTING_OK = "## Testing\n\n`pnpm test:scripts` passed.\n";
 const RELEASE_OK = "Release Notes:\n\n- N/A\n";
+const DEPENDABOT_AUTHOR = "dependabot[bot]";
+const DEPENDABOT_BODY =
+  "Bumps the cargo group with 1 update: [tokio](https://github.com/tokio-rs/tokio).\n\n" +
+  "Updates `tokio` from 1.55.0 to 1.55.1\n" +
+  "- [Release notes](https://github.com/tokio-rs/tokio/releases)\n";
 
 function gate(name: string, state = "x"): string {
   return `- [${state}] Confirmed every item in the ${name} checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR`;
@@ -51,8 +57,12 @@ function body(parts: {
   ].join("\n");
 }
 
-function check(text: string, headings: readonly string[] = HEADINGS): PrStandardReport {
-  return checkPullRequestBody(text, headings);
+function check(
+  text: string,
+  headings: readonly string[] = HEADINGS,
+  author?: string,
+): PrStandardReport {
+  return checkPullRequestBody(text, headings, author);
 }
 
 void test("accepts a complete pull request body", () => {
@@ -60,6 +70,35 @@ void test("accepts a complete pull request body", () => {
   assert.deepEqual(report.problems, []);
   assert.equal(report.gates, TWO);
   assert.equal(report.checked, TWO);
+});
+
+void test("accepts Dependabot's generated update report without the human checklist", () => {
+  const report = check(DEPENDABOT_BODY, [], DEPENDABOT_AUTHOR);
+  assert.deepEqual(report.problems, []);
+  assert.equal(report.gates, 0);
+  assert.equal(report.checked, 0);
+});
+
+void test("rejects a Dependabot body without its update summary or upstream links", () => {
+  assert.match(check("", [], DEPENDABOT_AUTHOR).problems.join("\n"), /pull request body is empty/);
+  const noSummary = check("Updated dependencies.", [], DEPENDABOT_AUTHOR);
+  assert.match(noSummary.problems.join("\n"), /update summary and upstream links/);
+  const noLink = check("Bumps tokio from 1.55.0 to 1.55.1.", [], DEPENDABOT_AUTHOR);
+  assert.match(noLink.problems.join("\n"), /update summary and upstream links/);
+});
+
+void test("keeps the human checklist requirement for non-bot authors", () => {
+  const report = check(DEPENDABOT_BODY, HEADINGS, "octocat");
+  assert.ok(report.problems.length > 0);
+  assert.equal(report.gates, 0);
+});
+
+void test("recognises Dependabot author logins regardless of spacing and case", () => {
+  assert.equal(isAutomatedDependencyAuthor("dependabot[bot]"), true);
+  assert.equal(isAutomatedDependencyAuthor(" Dependabot[bot] "), true);
+  assert.equal(isAutomatedDependencyAuthor("dependabot-preview[bot]"), true);
+  assert.equal(isAutomatedDependencyAuthor("dependabot"), false);
+  assert.equal(isAutomatedDependencyAuthor(undefined), false);
 });
 
 void test("ignores gates inside Markdown code fences", () => {

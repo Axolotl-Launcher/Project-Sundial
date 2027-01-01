@@ -153,12 +153,15 @@ downgrading, replacing, or removing a Cargo crate, npm package, toolchain, or
 external service client. A dependency is not upgraded blindly, and a broken
 upstream refactor must stop at this repository's adapter boundary.
 
-For a manifest or lockfile change, put the evaluation in the PR's
-`## Dependency change` section on a line starting with `Evaluation:`.
-Give reasons for deprecated allowances and patches on their own lines
-starting with `allow(deprecated):` and `patch:` when applicable. Keep these
-entries outside code blocks so reviewers can distinguish decisions from
-examples.
+For a manifest or lockfile change in a human-authored PR, put the evaluation in
+the PR's `## Dependency change` section on a line starting with `Evaluation:`.
+For a PR opened by an automated dependency bot such as Dependabot, the reviewing
+maintainer evaluates the linked upstream release notes and records the
+conclusion in the review; the bot's generated update report is the standard
+body for that PR. Give reasons for deprecated allowances and patches on their
+own lines starting with `allow(deprecated):` and `patch:` when applicable on
+every PR, including bot-authored PRs. Keep these entries outside code blocks so
+reviewers can distinguish decisions from examples.
 
 - [ ] I identified every dependency change in this PR (add, upgrade, downgrade, replace, or remove; Cargo crate, npm package, toolchain, or external service client), or marked this checklist `N/A: <reason>` when the PR has no dependency change.
 - [ ] Before changing a dependency, I evaluated the dependency's own changes by reading its changelog, release notes, upgrade guide, or migration documentation and comparing API and behaviour between versions: renames, moves, deprecations, semantic changes, default feature changes, and MSRV or engine requirements.
