@@ -46,12 +46,12 @@ use crate::{
     WindowOptions, div, h_flex, img, point, px,
 };
 
-pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
-pub const PAGE_RADIUS: crate::Pixels = px(15.);
+pub const TITLE_BAR_HEIGHT: crate::Pixels = px(64.);
+pub const PAGE_RADIUS: crate::Pixels = px(16.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
-const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
+const TRAFFIC_LIGHT_Y: crate::Pixels = px(25.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const TOOLS_GAP: crate::Pixels = px(10.);
@@ -310,6 +310,7 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
     let tone = crate::rgb(crate::Palette::current(cx).colors().icon_button_foreground);
     div()
         .id(control.id())
+        .group(control.id())
         .debug_selector(move || control.id().into())
         .flex()
         .items_center()
@@ -318,7 +319,6 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
         .h_full()
         .flex_shrink_0()
         .text_color(tone)
-        .hover(move |style| style.bg(hover_bg).text_color(hover_fg))
         .when(cfg!(target_os = "windows"), |button| {
             button.window_control_area(control.area())
         })
@@ -337,7 +337,16 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
                     }
                 })
         })
-        .child(Icon::new(control.icon()).size(CONTROL_ICON))
+        .child(
+            h_flex()
+                .size(crate::BUTTON_HEIGHT)
+                .rounded_full()
+                .justify_center()
+                .group_hover(control.id(), move |style| {
+                    style.bg(hover_bg).text_color(hover_fg)
+                })
+                .child(Icon::new(control.icon()).size(CONTROL_ICON)),
+        )
         .into_any_element()
 }
 

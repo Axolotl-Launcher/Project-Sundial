@@ -28,17 +28,14 @@ const PILL_LINE: Pixels = px(20.);
 const COUNT_SIZE: Pixels = px(20.);
 const COUNT_TEXT: Pixels = px(12.);
 const COUNT_LIMIT: usize = 99;
-const CAPSULE_RADIUS: Pixels = px(16.);
-const CAPSULE_START: Pixels = px(5.);
+const CAPSULE_START: Pixels = px(4.);
 const CAPSULE_END: Pixels = px(10.);
-const CAPSULE_AVATAR: Pixels = px(24.);
+const CAPSULE_AVATAR: Pixels = px(28.);
 const CAPSULE_NAME_MAX: Pixels = px(140.);
 const CAPSULE_CHEVRON: Pixels = px(14.);
 
-const CAPSULE_BORDER: Pixels = px(1.);
-
 impl TitleAccount {
-    pub const AVATAR_RADIUS: Pixels = px(11.);
+    pub const AVATAR_RADIUS: Pixels = px(14.);
 
     pub fn player(name: &str, window: &Window) -> Self {
         let text = name_width(name.to_owned().into(), window).min(CAPSULE_NAME_MAX);
@@ -48,8 +45,7 @@ impl TitleAccount {
                 + CAPSULE_END
                 + CAPSULE_AVATAR
                 + CAPSULE_CHEVRON
-                + PILL_GAP * 2.
-                + CAPSULE_BORDER * 2.,
+                + PILL_GAP * 2.,
             requires_label: false,
         }
     }
@@ -82,7 +78,7 @@ fn name_width(name: SharedString, window: &Window) -> Pixels {
 
 impl AccountSlot {
     fn width(self) -> Pixels {
-        TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
+        tokens::CONTROL_HEIGHT + (self.action.width - tokens::CONTROL_HEIGHT) * self.reveal
     }
 
     fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
@@ -298,7 +294,7 @@ impl RenderOnce for AccountCapsule {
             })
             .read(cx)
             .clone();
-        let focused = focus.contains_focused(window, cx);
+        let focused = focus.contains_focused(window, cx) && window.last_input_was_keyboard();
         let over = *hovered.read(cx);
         let hover = title_reveal("title-account-tint", over, window, cx);
         let open = title_reveal("title-account-open", self.open, window, cx);
@@ -311,7 +307,7 @@ impl RenderOnce for AccountCapsule {
         let colors = Palette::current(cx).colors();
         let theme = cx.theme();
         let reveal = self.slot.reveal;
-        let inset = (TOOL_HEIGHT - CAPSULE_AVATAR) / 2. - CAPSULE_BORDER;
+        let inset = (tokens::CONTROL_HEIGHT - CAPSULE_AVATAR) / 2.;
         h_flex()
             .id("account-capsule")
             .debug_selector(|| "account-capsule".into())
@@ -320,20 +316,19 @@ impl RenderOnce for AccountCapsule {
             .track_focus(&focus)
             .cursor_pointer()
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
-            .h(TOOL_HEIGHT)
+            .h(tokens::CONTROL_HEIGHT)
             .w(self.slot.width())
             .pl(inset + (CAPSULE_START - inset) * reveal)
             .pr(inset + (CAPSULE_END - inset) * reveal)
             .gap(PILL_GAP * reveal)
             .flex_shrink_0()
-            .rounded(CAPSULE_RADIUS)
-            .bg(theme.title_bar.blend(theme.secondary_hover.opacity(hover)))
-            .border_1()
-            .border_color(
-                theme
-                    .title_bar_border
-                    .blend(theme.primary.opacity(if focused { 1. } else { active })),
-            )
+            .rounded_full()
+            .bg(theme
+                .secondary
+                .blend(theme.secondary_hover.opacity(hover.max(active))))
+            .when(focused, |row| {
+                row.shadow(crate::surfaces::focus_shadows(cx))
+            })
             .child(
                 h_flex()
                     .size(CAPSULE_AVATAR)

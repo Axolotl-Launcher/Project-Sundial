@@ -237,7 +237,7 @@ fn assert_title_avatar(window: &mut VisualTestContext) {
             .into_iter()
             .find(|quad| {
                 capsule.scale(scale).contains(&quad.bounds.center())
-                    && quad.bounds.size == size(px(24.), px(24.)).scale(scale)
+                    && quad.bounds.size == size(px(28.), px(28.)).scale(scale)
                     && quad.content_mask.bounds.contains(&quad.bounds.origin)
             })
             .expect("title account portrait");
@@ -249,7 +249,7 @@ fn assert_title_avatar(window: &mut VisualTestContext) {
                 radii.bottom_left,
                 radii.bottom_right
             ],
-            [px(11.).scale(scale); 4]
+            [px(14.).scale(scale); 4]
         );
     });
 }
@@ -272,7 +272,7 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         advance(app, window, 48);
         let partial = bounds(window, "account-capsule");
         assert!(
-            partial.size.width > px(34.) && partial.size.width < full,
+            partial.size.width > px(36.) && partial.size.width < full,
             "{partial:?}"
         );
         assert!(
@@ -282,13 +282,13 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         advance(app, window, 300);
         let compact = bounds(window, "account-capsule");
         assert_title_avatar(window);
-        assert_eq!(compact.size.width, px(34.));
+        assert_eq!(compact.size.width, px(36.));
         assert_eq!(partial.right(), compact.right());
         assert!(window.debug_bounds("title-account-name").is_none());
         resize(window, 1800.);
         advance(app, window, 50);
         let opening = bounds(window, "account-capsule");
-        assert!(opening.size.width > px(34.) && opening.size.width < full);
+        assert!(opening.size.width > px(36.) && opening.size.width < full);
         advance(app, window, 300);
         assert_eq!(bounds(window, "account-capsule").size.width, full);
         app.update(crate::enable_reduced_motion);

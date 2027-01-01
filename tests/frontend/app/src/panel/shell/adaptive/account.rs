@@ -28,7 +28,7 @@ fn home_keeps_a_clickable_title_avatar_in_each_navigation_layout() -> gpui::Resu
 fn check_reader_avatar(window: &mut VisualTestContext, view: &Entity<RootView>) {
     click(window, "navigate-home");
     let avatar = bounds(window, "account-capsule");
-    assert_eq!(avatar.size, size(px(34.), px(34.)));
+    assert_eq!(avatar.size, size(px(36.), px(36.)));
     assert!(window.debug_bounds("title-account-name").is_none());
     view.update(window, |root, cx| {
         root.page = Page::Article;
@@ -62,11 +62,11 @@ fn home_avatar_stays_anchored_while_the_name_retracts_and_returns() -> gpui::Res
         motion::advance(app, window, 40);
         let moving = bounds(window, "account-capsule");
         assert_eq!(moving.right(), full.right());
-        assert!(moving.size.width > px(34.) && moving.size.width < full.size.width);
+        assert!(moving.size.width > px(36.) && moving.size.width < full.size.width);
         motion::advance(app, window, 300);
         let avatar = bounds(window, "account-capsule");
         assert_eq!(avatar.right(), full.right());
-        assert_eq!(avatar.size.width, px(34.));
+        assert_eq!(avatar.size.width, px(36.));
         assert!(window.debug_bounds("title-account-name").is_none());
         app.update(crate::enable_reduced_motion);
         open_account_center(window, avatar);

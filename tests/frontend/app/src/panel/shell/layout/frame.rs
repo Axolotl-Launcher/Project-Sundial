@@ -31,7 +31,7 @@ pub(super) fn assert_page_corners(w: &gpui::Window, left: Pixels, page: Page) {
             edges[index] += 1;
             assert_eq!(
                 radius,
-                px(15.).scale(scale),
+                px(16.).scale(scale),
                 "{page:?} corner {index}, {rect:?}"
             );
         }

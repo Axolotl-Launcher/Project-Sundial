@@ -75,8 +75,7 @@ pub fn home_backdrop(
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {
         return home_gradient(cx);
     };
-    let wash: Hsla = rgb(if dark { 0x0F1119 } else { 0xFFFFFF }).into();
-    let fade: Hsla = rgb(if dark { 0x12141D } else { 0xFFFFFF }).into();
+    let paper = cx.theme().background;
     let (horizontal, vertical) = if dark {
         (DARK_WASH, DARK_FADE)
     } else {
@@ -87,19 +86,19 @@ pub fn home_backdrop(
             .w(relative(end - start))
             .h_full()
             .when(start == 0., |strip| strip.rounded_l(crate::PAGE_RADIUS))
-            .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
+            .bg(gradient(90., paper.opacity(a), paper.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
-        let to = if end == 1. {
-            cx.theme().background
-        } else {
-            fade.opacity(b)
-        };
+        let to = paper.opacity(b);
         div()
             .w_full()
             .h(relative(end - start))
-            .when(end == 1., |strip| strip.rounded_b(crate::PAGE_RADIUS))
-            .bg(gradient(180., fade.opacity(a), to))
+            .when(end == 1., |strip| {
+                strip
+                    .min_h(crate::PAGE_RADIUS * 2.)
+                    .rounded_b(crate::PAGE_RADIUS)
+            })
+            .bg(gradient(180., paper.opacity(a), to))
     });
     div()
         .absolute()

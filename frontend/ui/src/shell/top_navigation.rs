@@ -105,15 +105,9 @@ impl Tab {
 
     fn foreground(&self, cx: &App) -> crate::Hsla {
         let theme = cx.theme();
-        let hover = if self.selected {
-            theme.sidebar_accent_foreground
-        } else {
-            theme.foreground
-        };
         theme
-            .sidebar_foreground
-            .blend(theme.foreground.opacity(self.emphasis))
-            .blend(hover.opacity(self.hover))
+            .muted_foreground
+            .blend(theme.foreground.opacity(self.emphasis.max(self.hover)))
     }
 
     fn caption(&self) -> Div {
@@ -132,7 +126,7 @@ impl Tab {
             .font_weight(if self.selected {
                 FontWeight::BOLD
             } else {
-                tokens::SELECT_WEIGHT
+                tokens::INPUT_WEIGHT
             })
             .child(self.label)
     }
@@ -268,8 +262,14 @@ impl TopNavigation {
             .justify_center()
             .gap(tokens::COMPACT_INLINE_GAP * tab.reveal);
         let fill = |row: Div| {
-            row.child(icon.size(self.icon).flex_shrink_0())
-                .when(tab.reveal > 0., |row| row.child(tab.caption()))
+            row.child(
+                icon.size(self.icon)
+                    .flex_shrink_0()
+                    .when(tab.selected && cx.theme().is_dark(), |icon| {
+                        icon.text_color(crate::SurfaceLevels::current(cx).accent_text)
+                    }),
+            )
+            .when(tab.reveal > 0., |row| row.child(tab.caption()))
         };
         if !self.active {
             return fill(content)
@@ -350,7 +350,8 @@ impl TopNavigation {
                     .left(left)
                     .w(right - left)
                     .h(tokens::NAV_UNDERLINE)
-                    .bg(cx.theme().primary),
+                    .rounded_full()
+                    .bg(cx.theme().ring),
             )
         })
     }

@@ -6,31 +6,17 @@ use crate::{
     ActiveTheme, App, Button, ButtonVariants, DesignIcon, Div, ElementId, FontWeight, Hsla, Icon,
     Palette, div, h_flex, linear_color_stop, linear_gradient, px, rgb, rgba, v_flex,
 };
-use gpui_kit::component::{Colorize, button::ButtonCustomVariant};
 
 pub fn surface(cx: &App) -> Hsla {
     cx.theme().group_box
 }
 
-pub fn track(cx: &App) -> Div {
-    h_flex()
-        .rounded(px(11.))
-        .p(px(3.))
-        .gap(px(2.))
-        .bg(cx.theme().tab_bar_segmented)
-        .shadow(crate::surfaces::track_outline(cx))
+pub fn track(_: &App) -> Div {
+    h_flex().gap_1()
 }
 
-pub fn tools(cx: &App) -> Div {
-    h_flex()
-        .w_full()
-        .min_w_0()
-        .flex_shrink_0()
-        .gap_2()
-        .p(px(7.))
-        .rounded(px(17.))
-        .bg(cx.theme().tab_bar_segmented)
-        .shadow(crate::surfaces::track_outline(cx))
+pub fn tools(_: &App) -> Div {
+    h_flex().w_full().min_w_0().flex_shrink_0().gap_2()
 }
 
 #[derive(Clone, Copy)]
@@ -51,29 +37,19 @@ pub fn icon_label_inset() -> crate::Pixels {
 }
 
 pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
-    let theme = cx.theme();
-    let raised = |button: Button, fill: Hsla| {
-        let variant = ButtonCustomVariant::new(cx)
-            .color(fill)
-            .foreground(theme.foreground)
-            .hover(theme.foreground.mix_oklab(fill, 0.07))
-            .active(theme.secondary_active);
-        button
-            .custom(variant)
-            .bg(fill)
-            .shadow(crate::control_shadow(cx))
-    };
-    let button = Button::new(id);
     let button = match tone {
-        Tone::Primary => button.primary(),
-        Tone::Plain => button.ghost().text_color(theme.sidebar_foreground),
-        Tone::Subtle => raised(button, surface(cx)),
-        Tone::Normal => raised(button, theme.secondary),
-        Tone::Strong => raised(button, rgb(Palette::current(cx).colors().toolbar).into()),
+        Tone::Primary => return crate::primary_button(id, false, cx).icon_size(LEADING_ICON),
+        Tone::Plain => Button::new(id)
+            .ghost()
+            .text_color(cx.theme().muted_foreground),
+        Tone::Subtle | Tone::Normal => {
+            crate::secondary_button(id, false, cx).font_weight(FontWeight::MEDIUM)
+        }
+        Tone::Strong => crate::tonal_button(id, false, cx),
     };
     button
-        .h(px(36.))
-        .rounded(px(10.))
+        .h(crate::BUTTON_HEIGHT)
+        .rounded_full()
         .px(BUTTON_INSET)
         .content_gap(LABEL_GAP)
         .icon_size(LEADING_ICON)
@@ -89,19 +65,21 @@ pub fn icon_button(
         button(id, Tone::Subtle, cx).px_0(),
         icon,
         label,
-        (px(38.), px(18.)),
+        (crate::BUTTON_HEIGHT, px(18.)),
         cx,
     )
-    .rounded(px(11.))
     .flex_shrink_0()
     .debug_selector(move || id.into())
 }
 
 pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
-    button(id, if selected { Tone::Strong } else { Tone::Plain }, cx)
+    button(id, if selected { Tone::Normal } else { Tone::Plain }, cx)
         .toggled(selected)
-        .h(px(27.))
-        .rounded(px(8.))
+        .font_weight(if selected {
+            FontWeight::BOLD
+        } else {
+            FontWeight::MEDIUM
+        })
         .px_3()
 }
 
@@ -154,11 +132,9 @@ pub fn settings_group_with_actions(
         .w_full()
         .min_w_0()
         .flex_shrink_0()
-        .gap_4()
-        .rounded(px(15.))
-        .p_4()
-        .bg(surface(cx))
-        .shadow(crate::panel_shadow(cx))
+        .gap_3()
+        .px_4()
+        .py_2()
         .child(heading)
 }
 
@@ -305,6 +281,7 @@ pub fn appearance_choice(
         .px_0()
         .py_0()
         .h_auto()
+        .rounded(px(14.))
         .border_2()
         .border_color(if selected {
             cx.theme().primary

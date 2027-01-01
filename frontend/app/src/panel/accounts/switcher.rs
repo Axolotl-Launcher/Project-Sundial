@@ -198,7 +198,7 @@ fn account_control(
         } else {
             library::button((id, 0usize), library::Tone::Subtle, cx)
                 .debug_selector(|| "account-capsule".into())
-                .h(px(34.))
+                .h(axlauncher_ui::BUTTON_HEIGHT)
                 .icon(DesignIcon::UserPlus)
                 .label(tr(cx, "accounts.offline.add"))
         };

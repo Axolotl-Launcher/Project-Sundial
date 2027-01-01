@@ -67,6 +67,18 @@ impl SurfaceLevels {
         }
     }
 
+    pub fn chrome(cx: &App, opacity: f32) -> crate::Background {
+        let tint = cx.theme().sidebar.opacity(opacity);
+        if !cx.theme().is_dark() {
+            return tint.into();
+        }
+        crate::linear_gradient(
+            90.,
+            crate::linear_color_stop(tint, 0.),
+            crate::linear_color_stop(Hsla::from(rgb(0x513040)).opacity(opacity), 1.),
+        )
+    }
+
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
@@ -128,11 +140,6 @@ pub fn artwork_shadow(cx: &App) -> Vec<BoxShadow> {
             shadow(0x1A102322, 4., 14., -4.),
         ]
     }
-}
-
-pub(crate) fn track_outline(cx: &App) -> Vec<BoxShadow> {
-    let color = Palette::current(cx).colors().menu_separator;
-    vec![shadow(color, 0., 0., 0.6)]
 }
 
 pub(crate) fn menu_surface(cx: &App) -> Div {

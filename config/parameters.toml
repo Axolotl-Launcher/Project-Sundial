@@ -3865,7 +3865,7 @@ name = "CHROME_TINT_RATIO"
 owner = "frontend/app/src/panel/shell/backdrop.rs"
 kind = "number"
 value = "0.7"
-summary = "Opacity of the shell tint over macOS blur or when the app and Windows themes differ."
+summary = "Opacity of the shell tint over macOS blur and Windows Mica Alt."
 
 [[parameter]]
 name = "SAKURA_DOWNLOAD_URL"
