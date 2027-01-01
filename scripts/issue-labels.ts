@@ -7,7 +7,6 @@ export const PREFIX = {
   module: "module: ",
   version: "version: ",
   type: "type: ",
-  status: "status: ",
 } as const;
 
 const PLATFORM_VALUES: ReadonlyMap<string, string> = new Map([

@@ -9,8 +9,10 @@ import { ensureVersionLabel } from "./version-labels.ts";
 
 const REPOSITORY = process.env["GITHUB_REPOSITORY"];
 
-const REVIEWED = "status: reviewed";
-const UNREVIEWED = "status: unreviewed";
+const RETIRED_STATUS_LABELS: ReadonlySet<string> = new Set([
+  "status: reviewed",
+  "status: unreviewed",
+]);
 
 interface PullRequestState {
   readonly state: string;
@@ -25,12 +27,6 @@ function changedPaths(number: string): string[] {
     { encoding: "utf8" },
   );
   return output.split("\n").filter((line) => line.length > 0);
-}
-
-function reviews(number: string): string[] {
-  return execFileSync("gh", [
-    "api", `repos/${REPOSITORY ?? ""}/pulls/${number}/reviews`, "--paginate", "--jq", ".[].state",
-  ], { encoding: "utf8" }).split("\n");
 }
 
 export function workspaceVersion(manifest: string): string | undefined {
@@ -58,22 +54,19 @@ function apply(number: string, add: readonly string[], remove: readonly string[]
 }
 
 export function labelChanges(
-  labels: readonly string[], modules: readonly string[], states: readonly string[], version?: string,
+  labels: readonly string[], modules: readonly string[], version?: string,
 ): {
   add: string[]; remove: string[];
 } {
   const current = new Set(labels);
-  const reviewed = states.some((state) => state === "APPROVED" || state === "CHANGES_REQUESTED");
-  const status = reviewed ? REVIEWED : UNREVIEWED;
-  const obsoleteStatus = reviewed ? UNREVIEWED : REVIEWED;
-  const desired = [...modules.map((module) => `module: ${module}`), status];
+  const desired = modules.map((module) => `module: ${module}`);
   if (version !== undefined) {
     desired.push(version);
   }
   return {
     add: desired.filter((label) => !current.has(label)),
-    remove: labels.filter((label) => (version !== undefined && label.startsWith("version: ") && label !== version) ||
-      label === obsoleteStatus),
+    remove: labels.filter((label) => RETIRED_STATUS_LABELS.has(label) ||
+      (version !== undefined && label.startsWith("version: ") && label !== version)),
   };
 }
 
@@ -92,7 +85,7 @@ function main(): number {
   const modules = modulesForPaths(changedPaths(number));
   const version = workspaceVersion(baseManifest(pr.base.sha));
   const versionLabel = version === undefined ? undefined : `version: ${version}`;
-  const { add, remove } = labelChanges(pr.labels.map(({ name }) => name), modules, reviews(number), versionLabel);
+  const { add, remove } = labelChanges(pr.labels.map(({ name }) => name), modules, versionLabel);
   if (versionLabel !== undefined && add.includes(versionLabel)) {
     ensureVersionLabel(versionLabel);
   }
