@@ -28,4 +28,26 @@ Rebuild the archive and manifest from an unpacked asset tree:
 node scripts/pack-lab-minecraft.ts <path-to-assets>
 ```
 
+The packer compresses the archive with gzip level 9. The committed archive
+is compressed once more with Zopfli at 15 iterations without changing its
+tar stream, so the archive digest in `assets/manifest.json` describes the
+recompressed bytes:
+
+```python
+import gzip, hashlib, json, pathlib, zopfli.gzip
+
+assets = pathlib.Path("shared/lab-minecraft/assets")
+stream = gzip.decompress((assets / "minecraft-data.tar.gz").read_bytes())
+packed = zopfli.gzip.compress(stream, numiterations=15)
+(assets / "minecraft-data.tar.gz").write_bytes(packed)
+manifest = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
+manifest["archive_sha256"] = hashlib.sha256(packed).hexdigest()
+(assets / "manifest.json").write_text(
+    json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+)
+```
+
+`pnpm test:scripts` checks that the committed archive matches the manifest
+digest and still carries every listed file.
+
 `axlauncher_storage::cached_lab_minecraft` extracts the embedded archive into the launcher cache and verifies it before use; `axlauncher_core::desktop::lab_minecraft` exposes the extracted resources to the frontend. Data provenance and licensing are recorded in [sources.json](sources.json) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
