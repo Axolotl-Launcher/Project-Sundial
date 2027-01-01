@@ -19,6 +19,38 @@ pub enum ThemeChoice {
     Light,
 }
 
+const DEFAULT_ACCENT_RGB: [u8; 3] = [218, 37, 118];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccentPreferences {
+    pub rgb: [u8; 3],
+    pub atmosphere: bool,
+}
+
+impl Default for AccentPreferences {
+    fn default() -> Self {
+        Self {
+            rgb: DEFAULT_ACCENT_RGB,
+            atmosphere: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct AccentDocument {
+    #[serde(flatten)]
+    preferences: AccentPreferences,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+impl AccentDocument {
+    fn is_default(&self) -> bool {
+        self.preferences == AccentPreferences::default() && self.extra.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NavigationPosition {
@@ -74,6 +106,7 @@ pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
+    Accent(AccentPreferences),
     Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
@@ -90,6 +123,12 @@ pub struct SettingsData {
     memory: MemoryAllocation,
     #[serde(default)]
     theme: ThemeChoice,
+    #[serde(
+        default,
+        deserialize_with = "document::read_preference",
+        skip_serializing_if = "AccentDocument::is_default"
+    )]
+    accent: AccentDocument,
     #[serde(default, deserialize_with = "document::read_preference")]
     navigation: NavigationDocument,
     #[serde(default, deserialize_with = "document::read_preference")]
@@ -185,6 +224,11 @@ impl SettingsData {
         self.theme
     }
 
+    // no-trace: Reads the parsed accent preference without dispatch or I/O.
+    pub const fn accent(&self) -> AccentPreferences {
+        self.accent.preferences
+    }
+
     // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
         self.navigation.preferences
@@ -227,6 +271,7 @@ impl SettingsData {
             }
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
+            SettingsChange::Accent(accent) => self.accent.preferences = accent,
             SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
             SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
             SettingsChange::LauncherLanguage(language) => {
@@ -273,6 +318,7 @@ impl Default for SettingsData {
         Self {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
+            accent: AccentDocument::default(),
             navigation: NavigationDocument::default(),
             motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),

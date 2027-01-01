@@ -3322,6 +3322,13 @@ value = "30"
 summary = "The history keeps this many seeds; the oldest entry leaves first."
 
 [[parameter]]
+name = "DEFAULT_ACCENT_RGB"
+owner = "backend/owners/state/src/settings_data.rs"
+kind = "array"
+value = "[218, 37, 118]"
+summary = "The original pink accent for existing installations and reset preferences."
+
+[[parameter]]
 name = "DEFAULT_DOWNLOAD_CONNECTIONS"
 owner = "backend/owners/state/src/settings_data.rs"
 kind = "number"
