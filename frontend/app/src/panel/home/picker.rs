@@ -8,9 +8,12 @@ use axlauncher_ui::{
     FontWeight, Icon, Pixels, QuietMenu, QuietMenuItem, WeakEntity, Window, div, h_flex, px,
     quiet_dropdown,
 };
+use std::time::Duration;
 
-use super::{RootView, recent::version_text};
+use super::{RootView, TITLE_ARROW, TITLE_GUTTER, recent::version_text};
 use crate::i18n::tr;
+
+const TITLE_HOVER_DELAY: Duration = Duration::from_millis(100);
 
 pub(super) enum Placement {
     Hero(Pixels, f32),
@@ -20,14 +23,14 @@ pub(super) enum Placement {
 impl Placement {
     fn trigger(&self, instance: &Instance, cx: &App) -> Button {
         let (id, side, glyph) = match self {
-            Self::Hero(..) => ("home-instance-picker", 44., 28.),
-            Self::Pinned => ("home-pinned-picker", 28., 18.),
+            Self::Hero(..) => ("home-instance-picker", TITLE_ARROW, 28.),
+            Self::Pinned => ("home-pinned-picker", px(28.), 18.),
         };
         let hero = matches!(self, Self::Hero(..));
         let fill = axlauncher_ui::SurfaceLevels::current(cx).card;
         let arrow = h_flex()
             .debug_selector(|| "home-instance-arrow".into())
-            .size(px(side))
+            .size(side)
             .flex_shrink_0()
             .justify_center()
             .rounded_full()
@@ -45,12 +48,12 @@ impl Placement {
                 instance.name()
             ))
             .debug_selector(move || id.into())
-            .h(px(side))
+            .h(side)
             .min_w_0()
             .max_w_full()
             .p_0()
             .rounded(px(if hero { 22. } else { 12. }))
-            .when(hero, |button| button.w(px(side)))
+            .when(hero, |button| button.w(side))
             .when(!hero, |button| {
                 button.child(
                     h_flex().min_w_0().gap(px(8.)).child(
@@ -70,7 +73,34 @@ impl Placement {
 }
 
 impl RootView {
+    fn title_hover_changed(&mut self, over: &bool, _: &mut Window, _: &mut Context<'_, Self>) {
+        if !over {
+            self.home.titles.hover = None;
+            self.home.titles.confirmed = false;
+        }
+    }
+
+    fn arm_titles(&mut self, cx: &mut Context<'_, Self>) {
+        let titles = &mut self.home.titles;
+        if titles.open
+            || titles.confirmed
+            || titles.hover.is_some()
+            || self.instances.entries().nth(1).is_none()
+        {
+            return;
+        }
+        let delay = cx.background_executor().timer(TITLE_HOVER_DELAY);
+        titles.hover = Some(cx.spawn(async move |view, cx| {
+            delay.await;
+            view.update(cx, Self::open_titles).ok();
+        }));
+    }
+
     fn open_titles(&mut self, cx: &mut Context<'_, Self>) {
+        self.home.titles.hover = None;
+        if !self.home_page_is_open() {
+            return;
+        }
         let titles = &mut self.home.titles;
         if !titles.open && !titles.confirmed && self.instances.entries().nth(1).is_some() {
             titles.start_name = self
@@ -97,18 +127,14 @@ impl RootView {
         let Placement::Hero(size, reveal) = placement else {
             return h_flex().min_w_0().child(dropdown).into_any_element();
         };
-        let hover = cx.listener(|view, over: &bool, _, _| {
-            view.home.titles.confirmed &= *over;
-        });
         h_flex()
             .min_w_0()
-            .gap(px(16.))
+            .gap(TITLE_GUTTER)
             .child(
                 div()
                     .id("home-title-name")
                     .debug_selector(|| "home-instance-name".into())
                     .min_w_0()
-                    .max_w(size * super::TITLE_WIDTH_EM)
                     .truncate()
                     .text_size(size)
                     .line_height(size * 1.2)
@@ -117,12 +143,12 @@ impl RootView {
                     .cursor_pointer()
                     .opacity(f32::from(!self.home.titles.open))
                     .child(instance.name().to_owned())
-                    .on_hover(hover)
-                    .on_mouse_move(cx.listener(|view, _, _, cx| view.open_titles(cx))),
+                    .on_hover(cx.listener(Self::title_hover_changed))
+                    .on_mouse_move(cx.listener(|view, _, _, cx| view.arm_titles(cx))),
             )
             .child(
                 div()
-                    .size(px(44.))
+                    .size(TITLE_ARROW)
                     .flex_shrink_0()
                     .opacity(1. - reveal)
                     .when(reveal < 1., |slot| slot.child(dropdown)),

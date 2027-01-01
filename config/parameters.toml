@@ -3791,6 +3791,13 @@ value = "\"https://www.minecraft.net/en-us/articles\""
 summary = "Minecraft news site URL."
 
 [[parameter]]
+name = "TITLE_HOVER_DELAY"
+owner = "frontend/app/src/panel/home/picker.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Continuous pointer dwell before opening the Home title selector."
+
+[[parameter]]
 name = "QUICK_LIMIT"
 owner = "frontend/app/src/panel/home/recent.rs"
 kind = "number"
@@ -3922,6 +3929,27 @@ owner = "frontend/content-render/src/image_cache.rs"
 kind = "duration"
 value = "Duration::from_secs(30)"
 summary = "Time to keep compressed images after leaving a page."
+
+[[parameter]]
+name = "COVER_RETRY_BACKOFF"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Minimum delay before retrying a transient Discover cover failure."
+
+[[parameter]]
+name = "COVER_RETRY_LIMIT"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "1"
+summary = "Automatic retries per Discover showcase image in the result cache."
+
+[[parameter]]
+name = "MAX_COVER_RETRY_WAIT"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Maximum automatic wait for a cover retry; longer server delays defer to a later render."
 
 [[parameter]]
 name = "MAX_ENCODED_IMAGE_BYTES"

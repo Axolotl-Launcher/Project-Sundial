@@ -167,7 +167,7 @@ impl RootView {
             let title = (!group.is_empty()).then(|| Label::new(group).id(id).text_sm());
             body = body
                 .children(title)
-                .child(self.library_group(entries, width, cx));
+                .child(self.library_group(entries, width, window, cx));
         }
         let empty = if self.instances.entries().next().is_none() {
             "instances.empty"
@@ -223,6 +223,7 @@ impl RootView {
         &self,
         entries: Vec<&Instance>,
         width: f32,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         if self.library.filters.list {
@@ -246,7 +247,7 @@ impl RootView {
             .gap_3()
             .flex_shrink_0();
         for entry in entries {
-            grid = grid.child(self.instance_tile(entry, cx));
+            grid = grid.child(self.instance_tile(entry, window, cx));
         }
         grid
     }

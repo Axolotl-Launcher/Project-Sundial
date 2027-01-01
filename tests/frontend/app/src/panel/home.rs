@@ -135,6 +135,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     view.update(&mut test, |root, cx| {
         root.home.widgets.calendar_day = Some(day);
         root.refresh_home(false, cx);
+        news::tests::long_feed(root);
     });
     test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
     test.update(|w, cx| w.draw(cx).clear(cx));
@@ -243,10 +244,6 @@ fn check_feed_scroll(
     view: &axlauncher_ui::Entity<RootView>,
 ) {
     use std::time::Duration;
-    view.update(test, |root, cx| {
-        news::tests::long_feed(root);
-        cx.notify();
-    });
     let frame = |test: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
         test.update(|w, cx| {

@@ -21,7 +21,9 @@ mod view;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axlauncher_core::desktop::{data::DataRoot, lab_minecraft};
+use axlauncher_core::desktop::{
+    data::DataRoot, lab_minecraft, recipe_generator::RecipeGeneratorError,
+};
 use axlauncher_lab_minecraft::{ItemInfo, JavaVersionId, LoadedVersionResources, PotionItem};
 use axlauncher_recipe::{
     BrewingState, CustomTag, NameMode, ProjectHistory, RecipeIssue, RecipeProject, RecipeSlot,
@@ -191,8 +193,8 @@ impl RecipeGenerator {
                 self.persistence = Persistence::ReadOnly;
                 self.can_reset = matches!(
                     error,
-                    axlauncher_core::desktop::recipe_generator::RecipeGeneratorError::Parse { .. }
-                        | axlauncher_core::desktop::recipe_generator::RecipeGeneratorError::InvalidProject { .. }
+                    RecipeGeneratorError::Parse { .. }
+                        | RecipeGeneratorError::InvalidProject { .. }
                 );
             }
         }

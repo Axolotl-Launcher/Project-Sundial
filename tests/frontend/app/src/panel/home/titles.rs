@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::super::tests::home_window;
+use super::super::tests::{home_window, wait_for_accounts};
 use super::*;
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
@@ -34,7 +34,7 @@ fn first_profile_and_last_removal_swap_the_home_surface_in_place() -> gpui::Resu
     let second = profile::create(profiles, "Second", Game::new("1.21.1"))?;
     view.update(&mut test, |root, cx| root.check_instance_directories(cx));
     wait_for_count(&view, &mut test, 2);
-    move_to(&mut test, name + point(px(1.), px(0.)));
+    dwell(&app, &mut test, name + point(px(1.), px(0.)));
     wheel(&mut test, name, -3.);
     assert!(view.read_with(&test, |root, _| root.instances.is_selected(&second)));
     for (directory, count) in [(&second, 1), (&first, 0)] {
@@ -71,6 +71,52 @@ fn wait_for_count(view: &gpui::Entity<RootView>, test: &mut VisualTestContext, c
 }
 
 #[test]
+fn switching_from_short_to_long_uses_the_full_heading_width() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    for name in ["Alpha", "Better MC [FABRIC] - BMC2 Edition"] {
+        profile::create(data.path(DataPath::Profiles), name, Game::new("1.21.1"))?;
+    }
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    wait_for_accounts(&app, &view);
+    app.update(crate::enable_standard_balanced_motion);
+    test.simulate_resize(size(px(1920.), px(940.)));
+    draw(&mut test);
+    let short = test.debug_bounds("home-instance-name").unwrap();
+    move_to(&mut test, short.center());
+    advance_frame(&app, &mut test, 99);
+    assert!(!view.read_with(&test, |root, _| root.home.titles.open));
+    move_to(&mut test, point(px(10.), px(10.)));
+    advance_frame(&app, &mut test, 101);
+    assert!(!view.read_with(&test, |root, _| root.home.titles.open));
+    dwell(&app, &mut test, short.center());
+    assert!(view.read_with(&test, |root, _| root.home.titles.open));
+    advance_frame(&app, &mut test, 600);
+    wheel(&mut test, short.center(), -3.);
+    for ms in [60, 100, 440] {
+        advance_frame(&app, &mut test, ms);
+        let column = test.debug_bounds("home-title-column").unwrap();
+        let selected = test.debug_bounds("home-title-row-0").unwrap();
+        let heading = test.debug_bounds("home-instance-name").unwrap();
+        assert!(column.right() >= heading.right() - px(2.));
+        assert!(selected.right() >= heading.right() - px(2.));
+    }
+    move_to(&mut test, point(px(10.), px(10.)));
+    advance_frame(&app, &mut test, 600);
+    let long = test.debug_bounds("home-instance-name").unwrap();
+    assert!(long.size.width > px(56. * 12.));
+    test.simulate_resize(size(px(720.), px(740.)));
+    draw(&mut test);
+    let narrow = test.debug_bounds("home-instance-name").unwrap();
+    let arrow = test.debug_bounds("home-instance-arrow").unwrap();
+    assert!(narrow.right() < arrow.left() && arrow.right() <= px(720.));
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?.with_isolated_accounts();
@@ -81,17 +127,14 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
     test.simulate_resize(size(px(1080.), px(940.)));
     draw(&mut test);
     let name = test.debug_bounds("home-instance-name").unwrap();
-    move_to(&mut test, name.center());
+    dwell(&app, &mut test, name.center());
     let area = test.debug_bounds("home-title-column").unwrap();
     let row = test.debug_bounds("home-title-row-1").unwrap();
     assert!(
         (area.left() - name.left() + px(16.)).abs() < px(2.),
         "{area:?} {name:?}"
     );
-    assert!(
-        (area.right() - name.left() - px(480.)).abs() < px(3.),
-        "{area:?}"
-    );
+    assert!(area.right() > name.right() && area.right() < px(1080.));
     let x = name.center().x;
     let y = row.center().y;
     wheel(&mut test, name.center(), -3.);
@@ -107,20 +150,20 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
         assert_eq!(root.instances.selected().unwrap().name(), "Alpha");
     });
     assert!(test.debug_bounds("home-title-row-0").is_none());
-    confirm_title(&mut test, name.center());
+    confirm_title(&app, &mut test, name.center());
     for outside in [
         point(area.right() + px(4.), y),
         point(area.left() - px(4.), y),
         point(x, area.top() - px(4.)),
         point(x, area.bottom() + px(4.)),
     ] {
-        move_to(&mut test, name.center());
+        dwell(&app, &mut test, name.center());
         move_to(&mut test, area.bottom_right() - point(px(4.), px(4.)));
         assert!(test.debug_bounds("home-title-row-1").is_some());
         move_to(&mut test, outside);
         assert!(test.debug_bounds("home-title-row-1").is_none());
     }
-    move_to(&mut test, name.center());
+    dwell(&app, &mut test, name.center());
     let outside = point(area.right() + px(4.), y);
     wheel(&mut test, outside, -3.);
     view.read_with(&test, |root, _| {
@@ -151,7 +194,7 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
         draw(&mut test);
         assert!(test.debug_bounds("home-title-row-0").is_none());
         let name = test.debug_bounds("home-instance-name").unwrap();
-        move_to(&mut test, name.center());
+        dwell(&app, &mut test, name.center());
         assert!(test.debug_bounds("home-quick-content").is_none());
         let row = test.debug_bounds("home-title-row-1").unwrap();
         assert!(row.top() >= name.bottom() && row.right() < px(width));
@@ -170,7 +213,7 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
         assert!(test.debug_bounds("home-title-row-1").is_none());
         assert!(test.debug_bounds("home-title-row-0").is_none());
         assert_eq!(selected(), "Delta");
-        move_to(&mut test, name.center());
+        dwell(&app, &mut test, name.center());
         wheel(&mut test, name.center(), -3.);
         assert_eq!(selected(), "Delta");
         assert!(test.debug_bounds("home-title-row-1").is_none());
@@ -178,7 +221,7 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
         test.simulate_click(previous.center(), Modifiers::default());
         draw(&mut test);
         assert_eq!(selected(), "Charlie");
-        move_to(&mut test, name.center());
+        dwell(&app, &mut test, name.center());
         wheel(&mut test, name.center(), 3.);
         assert!(selected().starts_with("Bravo"));
         wheel(&mut test, name.center(), 3.);
@@ -190,12 +233,17 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
     Ok(())
 }
 
-fn confirm_title(test: &mut VisualTestContext, name: gpui::Point<Pixels>) {
+fn dwell(app: &TestAppContext, test: &mut VisualTestContext, name: gpui::Point<Pixels>) {
     move_to(test, name);
+    advance_frame(app, test, 100);
+}
+
+fn confirm_title(app: &TestAppContext, test: &mut VisualTestContext, name: gpui::Point<Pixels>) {
+    dwell(app, test, name);
     assert!(test.debug_bounds("home-title-row-0").is_some());
     test.simulate_click(name, Modifiers::default());
     draw(test);
-    move_to(test, name + point(px(1.), px(0.)));
+    dwell(app, test, name + point(px(1.), px(0.)));
     assert!(test.debug_bounds("home-title-row-0").is_none());
     move_to(test, point(px(10.), px(10.)));
 }
@@ -231,17 +279,19 @@ fn create_instances(data: &DataDir) -> gpui::Result<()> {
     Ok(())
 }
 
+fn advance_frame(app: &TestAppContext, test: &mut VisualTestContext, ms: u64) {
+    app.executor().advance_clock(Duration::from_millis(ms));
+    test.update(|window, cx| {
+        window.simulate_next_frame(cx);
+        window.draw(cx).clear(cx);
+    });
+}
+
 fn check_motion(app: &TestAppContext, test: &mut VisualTestContext, view: &gpui::Entity<RootView>) {
     app.update(crate::enable_standard_balanced_motion);
     let name = test.debug_bounds("home-instance-name").unwrap().center();
-    move_to(test, name);
-    let frame = |test: &mut VisualTestContext, ms| {
-        app.executor().advance_clock(Duration::from_millis(ms));
-        test.update(|window, cx| {
-            window.simulate_next_frame(cx);
-            window.draw(cx).clear(cx);
-        });
-    };
+    dwell(app, test, name);
+    let frame = |test: &mut VisualTestContext, ms| advance_frame(app, test, ms);
     frame(test, 60);
     assert!(test.debug_bounds("home-title-sharp-Alpha").is_some());
     assert!(test.debug_bounds("home-title-row-2").is_some());

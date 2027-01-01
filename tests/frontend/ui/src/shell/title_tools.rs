@@ -13,6 +13,58 @@ fn title_tools_share_one_height_inside_the_44px_bar() {
 }
 
 #[cfg(feature = "test-support")]
+struct CompactDownload(Option<f32>);
+
+#[cfg(feature = "test-support")]
+impl Render for CompactDownload {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        match self.0 {
+            Some(shrink) => title_download_active("Pack", None, 1, Some(42.), Some(shrink), cx),
+            None => title_download_idle(false, 0., cx),
+        }
+        .debug_selector(|| "download-hit-area".into())
+    }
+}
+
+#[cfg(feature = "test-support")]
+fn compact_bounds(shrink: Option<f32>) -> kit::Result<(Pixels, Pixels)> {
+    let app = kit::TestAppContext::single();
+    let (handle, _) = crate::test_window!(&app, |cx| {
+        Palette::Light.install(cx);
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| CompactDownload(shrink))
+        })
+    })?;
+    let mut window = kit::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let glyph = window.debug_bounds("download-glyph").unwrap();
+    let hit = window.debug_bounds("download-hit-area").unwrap();
+    assert!(hit.contains(&glyph.center()));
+    app.quit();
+    Ok((glyph.size.width, hit.size.width))
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn compact_download_shrinks_only_the_arrow() -> kit::Result<()> {
+    let (middle, hit) = compact_bounds(Some(0.5))?;
+    let (active, target) = compact_bounds(Some(1.))?;
+    assert!(middle > active && middle < px(18.));
+    assert!((active - px(14.)).abs() < px(0.1));
+    assert!((hit - target).abs() < px(0.1) && target >= px(34.));
+    Ok(())
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn idle_download_does_not_keep_the_ring_size() -> kit::Result<()> {
+    let (idle, hit) = compact_bounds(None)?;
+    assert!((idle - px(18.)).abs() < px(0.1));
+    assert!(hit >= px(34.));
+    Ok(())
+}
+
+#[cfg(feature = "test-support")]
 struct Downloads;
 
 #[cfg(feature = "test-support")]
@@ -28,7 +80,7 @@ impl Render for Downloads {
             Some(100.),
         ];
         v_flex().children(samples.map(|progress| {
-            title_download_active("Modpack", None, 1, progress, false, cx).w(px(200.))
+            title_download_active("Modpack", None, 1, progress, None, cx).w(px(200.))
         }))
     }
 }

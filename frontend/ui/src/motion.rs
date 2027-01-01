@@ -131,6 +131,45 @@ pub fn exit_page(
     (exiting, leaving && progress >= 1.)
 }
 
+pub fn swap_progress(
+    id: impl Into<ElementId>,
+    active: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let duration = if crate::mode::reduced_motion(cx) {
+        Duration::ZERO
+    } else {
+        SWAP_DURATION
+    };
+    transition(
+        id.into(),
+        f32::from(active),
+        Transition::new(duration).easing(DECELERATE_MIN),
+        window,
+        cx,
+    )
+}
+
+pub fn image_reveal(
+    id: impl Into<ElementId>,
+    ready: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    if crate::mode::reduced_motion(cx) {
+        return f32::from(ready);
+    }
+    let duration = if ready { SWAP_DURATION } else { Duration::ZERO };
+    transition(
+        id.into(),
+        f32::from(ready),
+        Transition::new(duration).easing(EASY_EASE),
+        window,
+        cx,
+    )
+}
+
 pub fn loading_swap(
     id: impl Into<ElementId>,
     content: Option<AnyElement>,
@@ -138,15 +177,7 @@ pub fn loading_swap(
     cx: &mut App,
     placeholder: impl FnOnce(&App) -> AnyElement,
 ) -> AnyElement {
-    let ready = content.is_some();
-    let duration = if ready { SWAP_DURATION } else { Duration::ZERO };
-    let opacity = transition(
-        id.into(),
-        if ready { 1_f32 } else { 0. },
-        Transition::new(duration).easing(EASY_EASE),
-        window,
-        cx,
-    );
+    let opacity = image_reveal(id, content.is_some(), window, cx);
     let Some(content) = content else {
         return placeholder(cx);
     };

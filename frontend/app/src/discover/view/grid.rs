@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use axlauncher_content_render::{ContentImages, ImageState};
+use axlauncher_content_render::{
+    BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
+    BLURRED_BACKDROP_SCALE_Y, ContentImages, ImageState,
+};
 use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -65,19 +68,19 @@ impl Discover {
         let name = primary_name(project, cx).to_owned();
         let action = self.instance_action(project);
         let picked = matches!(action, Some(InstanceAction::Available { selected: true }));
-        let card = project_card(
-            result_id("catalog-project-card", project),
-            picked,
-            self.is_previewed(project),
-            window,
-            cx,
-        );
+        let id = result_id("catalog-project-card", project);
+        let card = project_card(id.clone(), picked, self.is_previewed(project), window, cx);
         let icon = project
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
-        let cover = images.load_state(project.cover_url.as_deref(), window, cx);
-        let cover = card_cover(&name, cover, icon.as_ref(), images, window, cx)
+        let cover = images.load_cover(
+            project.cover_url.as_deref(),
+            &self.project_images,
+            window,
+            cx,
+        );
+        let cover = card_cover(id, &name, cover, icon.as_ref(), images, window, cx)
             .h(project_cover_height(compact))
             .child(self.card_markers(project, action, cx))
             .children(
@@ -134,6 +137,7 @@ impl Discover {
 }
 
 fn card_cover(
+    id: axlauncher_ui::ElementId,
     name: &str,
     cover: ImageState,
     icon: Option<&Arc<RenderImage>>,
@@ -141,16 +145,39 @@ fn card_cover(
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    let backdrop = match cover {
-        ImageState::Ready(image) => return project_cover(Some(img(image)), cx),
-        ImageState::Loading => None,
-        ImageState::Unavailable => icon
-            .and_then(|image| {
-                images.blurred_backdrop(image, cover_fallback_background(cx), window, cx)
-            })
-            .map(img),
-    };
-    project_cover(None, cx).child(cover_fallback(name, icon.cloned().map(img), backdrop, cx))
+    use axlauncher_ui::motion::image_reveal;
+    let shown = image_reveal(
+        (id.clone(), "showcase"),
+        matches!(cover, ImageState::Ready(_)),
+        window,
+        cx,
+    );
+    if let ImageState::Ready(image) = &cover
+        && shown >= 1.
+    {
+        return project_cover(Some(img(image.clone())), cx);
+    }
+    let backdrop = icon.and_then(|icon| {
+        let image = images.blurred_backdrop(icon, cover_fallback_background(cx), window, cx)?;
+        let bounds = axlauncher_ui::Bounds::new(
+            axlauncher_ui::point(BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y),
+            axlauncher_ui::size(BLURRED_BACKDROP_SCALE_X, BLURRED_BACKDROP_SCALE_Y),
+        );
+        Some((img(icon.clone()), image, bounds))
+    });
+    let blur = image_reveal((id, "blur"), backdrop.is_some(), window, cx);
+    let fallback = cover_fallback(name, backdrop, blur, cx);
+    if let ImageState::Ready(image) = cover {
+        fallback.child(
+            project_cover(Some(img(image)), cx)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .opacity(shown),
+        )
+    } else {
+        fallback
+    }
 }
 
 fn record_width(
