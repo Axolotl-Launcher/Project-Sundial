@@ -9,6 +9,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+axlauncher_expected_discard = { workspace = true }
 futures = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }

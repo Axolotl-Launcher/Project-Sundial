@@ -85,6 +85,7 @@ pub(crate) struct WorkerSlot {
     pub(crate) worker: u64,
 }
 
+// no-trace: forwards lifecycle through the existing observer channel
 pub(crate) fn publish_lifecycle(kind: WorkerKind, worker: u64, state: WorkerState) {
     let observers: Vec<_> = {
         let observers = OBSERVERS.lock().expect("worker lifecycle observers");
@@ -99,7 +100,10 @@ pub(crate) fn publish_lifecycle(kind: WorkerKind, worker: u64, state: WorkerStat
         state,
     };
     for observer in observers {
-        let _ = catch_unwind(AssertUnwindSafe(|| observer.observe(lifecycle)));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| observer.observe(lifecycle))),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 }
 

@@ -203,6 +203,7 @@ result.
 - [ ] Error mapping happens at the boundary (worker, IPC, or command layer), and upstream error types do not leak into the UI or business layer.
 - [ ] Errors are recorded with `record_error` and a bounded `error_kind` through `axlauncher_observability`, without payloads, credentials, or URLs; failed operations still release locks, reservations, and subscriptions.
 - [ ] Error classification and the cause chain survive every layer: parse errors are not all folded into one input error, non-HTTP errors are not all reported as network errors, an install or rollback failure keeps its category, a poller does not treat a permanent error as retryable, and one corrupt row or value does not block startup or a whole read; panic logs have a size limit and rotate.
+- [ ] An intentionally unhandled error uses the one sanctioned form, `axlauncher_expected_discard::discard_expected(result, DiscardReason::…)`, counted under a typed reason code registered in P-08; no `let _ =` on a `Result`, no statement `.ok();`, and no empty `is_err()` branch silently drops an error, and a new reason variant records its cause and deciding condition in P-08 in the same change.
 
 ## Removal checklist
 
@@ -341,6 +342,7 @@ this checklist and P-22 in [review-lessons.md](review-lessons.md).
 - [ ] The comment-policy allowlist matches by complete syntax and applicable language, never by prefix alone: an SPDX header matches the standard syntax as a whole line, tool directives such as `// rustfmt::` count only in their real directive syntax, `// no-trace:` is allowed only in a language where a checker consumes it, no free text follows an allowed prefix, and a multi-line licence block contains only pure SPDX lines. Lexing covers each language's real syntax (template strings, here-docs, JSX text, comments after redirection), and an undecidable case fails instead of being silently skipped. Policy tests cover directive lookalikes, prose after an allowed prefix, a directive in a language that does not consume it, and comment-like text inside syntax.
 - [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and the old mechanical-verb doc-comment policy in `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); `tests/tests/policy/comment_policy.rs` now enforces the allowed-comment rule.
 - [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
+- [ ] Removing an explanatory comment never leaves an empty `if result.is_err() {}` branch or a silent `let _ =` / `.ok();` drop: an intentionally unhandled error goes through `discard_expected` with a registered `DiscardReason` (P-08), so the reason lives in the type and the count, not in a comment.
 
 ## Feature flag and compatibility branch checklist
 

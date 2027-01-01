@@ -105,8 +105,10 @@ impl RoomsPanel {
     ) {
         self.helper_choice = Some(cx.spawn(async move |view, cx| {
             let result = pick.await;
-            view.update(cx, |v, cx| v.accept_helper(provider, result, cx))
-                .ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |v, cx| v.accept_helper(provider, result, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
     fn accept_helper(

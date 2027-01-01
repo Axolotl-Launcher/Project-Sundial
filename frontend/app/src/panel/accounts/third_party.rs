@@ -428,9 +428,12 @@ impl AccountsPanel {
         task: Task<ResultState>,
     ) {
         let result = task.await;
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.finish_third_party(&service, result, window, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.finish_third_party(&service, result, window, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 

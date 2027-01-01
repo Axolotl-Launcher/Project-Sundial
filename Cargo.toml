@@ -50,6 +50,7 @@ members = [
   "host/macos",
   "host/windows",
   "shared/attributes",
+  "shared/expected-discard",
   "shared/i18n",
   "shared/lab-minecraft",
   "shared/mode",
@@ -188,6 +189,7 @@ axlauncher_domain = { path = "backend/contracts/domain" }
 axlauncher_download_engine = { path = "backend/owners/download_engine" }
 axlauncher_download_spi = { path = "backend/contracts/download_spi" }
 axlauncher_event = { path = "backend/event" }
+axlauncher_expected_discard = { path = "shared/expected-discard" }
 axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
 axlauncher_i18n = { path = "shared/i18n" }

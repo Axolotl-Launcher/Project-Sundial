@@ -165,7 +165,7 @@ fn layer_with_metrics(
         .name("axlauncher-log-writer".to_owned())
         .spawn(move || writer::run(receiver, task))
         .map_err(|error| {
-            let _ = cleaner.shutdown(DEFAULT_SHUTDOWN_TIMEOUT);
+            let _completed = cleaner.shutdown(DEFAULT_SHUTDOWN_TIMEOUT);
             FileSinkError::new(format!("could not start log writer: {error}"))
         })?;
     let level = Arc::new(AtomicU8::new(layer::encode_level(config.level)));

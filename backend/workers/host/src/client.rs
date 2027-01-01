@@ -76,6 +76,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         self.request_traced(data, command, None)
     }
 
+    // no-trace: worker request runs inside the caller operation span
     pub fn request_traced(
         &self,
         data: &DataDir,
@@ -111,7 +112,10 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         slot.running = Some(Arc::clone(&running));
         if let Err(error) = wait_for_ready(handshake) {
             running.stop();
-            let _ = running.wait_for_exit();
+            axlauncher_expected_discard::discard_expected(
+                running.wait_for_exit(),
+                axlauncher_expected_discard::DiscardReason::BestEffortCleanup,
+            );
             return Err(slot.remember_start_failure(error));
         }
         if self.closed.load(Ordering::Acquire) {

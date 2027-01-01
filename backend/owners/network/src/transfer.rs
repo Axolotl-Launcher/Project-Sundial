@@ -257,7 +257,10 @@ fn is_transient_status(status: StatusCode) -> bool {
 
 async fn rejection_excerpt(response: &mut Response) -> Vec<u8> {
     let mut excerpt = Vec::new();
-    let _ = tokio::time::timeout(REJECTION_TIMEOUT, read_excerpt(response, &mut excerpt)).await;
+    axlauncher_expected_discard::discard_expected(
+        tokio::time::timeout(REJECTION_TIMEOUT, read_excerpt(response, &mut excerpt)).await,
+        axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+    );
     excerpt
 }
 
