@@ -2915,6 +2915,8 @@
   "recipe-generator.drag.move": "Release to move here",
   "recipe-generator.drag.swap": "Release to swap",
   "recipe-generator.drag.copy": "Release to copy here",
+  "recipe-generator.drag.place": "Release to place here",
+  "recipe-generator.slot-hint": "Selected slot: pick a palette item to fill it.",
   "recipe-generator.drag.delete": "Release outside the stage to delete",
   "recipe-generator.drag.blocked": "This slot cannot accept the item",
   "recipe-generator.copyright.title": "Copyright and attribution",

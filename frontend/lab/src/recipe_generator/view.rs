@@ -314,6 +314,7 @@ impl RecipeGenerator {
         if let Some(recipe) = self.recipe_mut() {
             recipe.slots.clear();
         }
+        self.stage.selected = None;
         self.recipe_edited(cx);
     }
 

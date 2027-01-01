@@ -10,6 +10,7 @@ impl RecipeGenerator {
         let recipe = RecipeState::new(recipe_type);
         self.project.selected_recipe_id = recipe.id.clone();
         self.project.recipes.push(recipe);
+        self.stage.selected = None;
         self.pending_sync = true;
         self.recipe_edited(cx);
     }
@@ -24,6 +25,7 @@ impl RecipeGenerator {
         copy.name.clear();
         self.project.selected_recipe_id = copy.id.clone();
         self.project.recipes.push(copy);
+        self.stage.selected = None;
         self.pending_sync = true;
         self.recipe_edited(cx);
     }
@@ -47,6 +49,7 @@ impl RecipeGenerator {
             let next_index = index.saturating_sub(1).min(self.project.recipes.len() - 1);
             self.project.selected_recipe_id = self.project.recipes[next_index].id.clone();
         }
+        self.stage.selected = None;
         self.pending_sync = true;
         self.recipe_edited(cx);
     }
@@ -57,6 +60,7 @@ impl RecipeGenerator {
         }
         self.project.selected_recipe_id = id.to_string();
         self.keep_selection_in_history();
+        self.stage.selected = None;
         self.pending_sync = true;
         cx.notify();
     }
@@ -199,12 +203,39 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
+    fn palette_slot_accepts(&self, slot: RecipeSlot, value: &SlotValue) -> bool {
+        let Some(recipe) = self.recipe() else {
+            return false;
+        };
+        drag::is_editable(recipe, slot)
+            || (!value.is_tag() && drag::is_result(recipe.recipe_type, slot))
+    }
+
+    fn place_in_slot(&mut self, slot: RecipeSlot, value: SlotValue, cx: &mut Context<'_, Self>) {
+        if let Some(recipe) = self.recipe_mut() {
+            recipe.slots.insert(slot, value);
+        }
+        self.stage.selected = None;
+        self.recipe_edited(cx);
+    }
+
     pub(super) fn place_from_palette(
         &mut self,
         value: SlotValue,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.stage.take_suppressed_click() {
+            return;
+        }
+        let selected = self
+            .stage
+            .selected
+            .filter(|slot| self.palette_slot_accepts(*slot, &value));
+        if let Some(slot) = selected {
+            self.place_in_slot(slot, value, cx);
+            return;
+        }
         let Some(recipe) = self.recipe_mut() else {
             return;
         };

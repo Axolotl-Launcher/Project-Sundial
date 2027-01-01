@@ -4,8 +4,8 @@
 use super::*;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, ElementId, FontWeight, IntoElement, Label, RenderImage, SurfaceLevels,
-    div, h_flex, img, px, search_input, v_flex,
+    ActiveTheme, AnyElement, ElementId, FontWeight, IntoElement, Label, MouseButton, RenderImage,
+    SurfaceLevels, div, h_flex, img, px, search_input, v_flex,
 };
 
 const PALETTE_RENDER_LIMIT: usize = 400;
@@ -125,6 +125,7 @@ impl RecipeGenerator {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let levels = SurfaceLevels::current(cx);
+        let dragged = value.clone();
         let icon: AnyElement = match image {
             Some(image) => img(image)
                 .w(px(PALETTE_ICON))
@@ -148,8 +149,14 @@ impl RecipeGenerator {
             .rounded_md()
             .cursor_pointer()
             .hover(|row| row.bg(levels.raised))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event, _, cx| {
+                    this.palette_down(value.clone(), event, cx);
+                }),
+            )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.place_from_palette(value.clone(), window, cx);
+                this.place_from_palette(dragged.clone(), window, cx);
             }))
             .child(icon)
             .child(Label::new(label).text_xs().truncate())

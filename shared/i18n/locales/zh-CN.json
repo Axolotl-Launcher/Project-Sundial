@@ -2915,6 +2915,8 @@
   "recipe-generator.drag.move": "松开以移动到这里",
   "recipe-generator.drag.swap": "松开以交换位置",
   "recipe-generator.drag.copy": "松开以复制到这里",
+  "recipe-generator.drag.place": "松开以放入到这里",
+  "recipe-generator.slot-hint": "已选中槽位：点击右侧条目放入，再次点击槽位取消。",
   "recipe-generator.drag.delete": "拖出预览区域并松开以删除",
   "recipe-generator.drag.blocked": "该槽位不能放入此物品",
   "recipe-generator.copyright.title": "版权与归属",

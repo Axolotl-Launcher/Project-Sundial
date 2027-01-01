@@ -3,6 +3,7 @@
 
 use super::super::drag::DropEffect;
 use super::*;
+use gpui::{MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
 
 #[test]
 fn committing_a_drag_swap_updates_the_recipe_slots() -> gpui::Result<()> {
@@ -85,6 +86,145 @@ fn result_wheel_bounds_an_oversized_saved_count_and_still_allows_edits() -> gpui
             );
         });
     }
+    app.quit();
+    Ok(())
+}
+
+fn palette_item(id: &str) -> SlotValue {
+    SlotValue::Item {
+        extra: std::collections::BTreeMap::new(),
+        id: id.to_string(),
+        count: None,
+    }
+}
+
+fn slot_position(
+    app: &TestAppContext,
+    view: &Entity<RecipeGenerator>,
+    slot: RecipeSlot,
+) -> gpui::Point<axlauncher_ui::Pixels> {
+    use axlauncher_ui::{point, px};
+    let area = app.read(|cx| view.read(cx).stage.bounds);
+    let scale = f32::from(area.size.width) / axlauncher_recipe::RECIPE_IMAGE_WIDTH as f32;
+    let layout = axlauncher_recipe::get_recipe_layout(RecipeType::Crafting);
+    let slot_box = layout
+        .slots
+        .iter()
+        .find(|(layout_slot, _)| {
+            axlauncher_recipe::layout_target_slot(RecipeType::Crafting, *layout_slot) == slot
+        })
+        .map(|(_, slot_box)| *slot_box)
+        .expect("crafting layout has a box for every slot");
+    area.origin
+        + point(
+            px((slot_box.x1 + slot_box.x2) / 2. * scale),
+            px((slot_box.y1 + slot_box.y2) / 2. * scale),
+        )
+}
+
+#[test]
+fn clicking_the_empty_result_slot_selects_it_and_a_palette_click_fills_it() -> gpui::Result<()> {
+    use axlauncher_ui::{point, px, size};
+    let (app, mut window, view) = open_tool()?;
+    window.simulate_resize(size(px(1128.), px(720.)));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    window.run_until_parked();
+    let target = slot_position(&app, &view, RecipeSlot::CraftingResult);
+    window.simulate_event(MouseDownEvent {
+        position: target,
+        button: MouseButton::Left,
+        click_count: 1,
+        ..Default::default()
+    });
+    window.simulate_event(MouseUpEvent {
+        position: target,
+        button: MouseButton::Left,
+        click_count: 1,
+        ..Default::default()
+    });
+    window.run_until_parked();
+    app.read(|cx| {
+        assert_eq!(
+            view.read(cx).stage.selected,
+            Some(RecipeSlot::CraftingResult)
+        );
+    });
+    let start = point(px(2.), px(2.));
+    window.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.palette_down(
+                palette_item("minecraft:ice"),
+                &MouseDownEvent {
+                    position: start,
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    ..Default::default()
+                },
+                cx,
+            );
+            this.place_from_palette(palette_item("minecraft:ice"), window, cx);
+        });
+    });
+    app.read(|cx| {
+        let tool = view.read(cx);
+        assert_eq!(
+            tool.recipe()
+                .unwrap()
+                .slots
+                .get(&RecipeSlot::CraftingResult),
+            Some(&palette_item("minecraft:ice"))
+        );
+        assert!(tool.stage.selected.is_none());
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn dropping_a_palette_item_on_the_result_slot_sets_the_result() -> gpui::Result<()> {
+    use axlauncher_ui::{point, px, size};
+    let (app, mut window, view) = open_tool()?;
+    window.simulate_resize(size(px(1128.), px(720.)));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    window.run_until_parked();
+    let target = slot_position(&app, &view, RecipeSlot::CraftingResult);
+    window.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.palette_down(
+                palette_item("minecraft:ice"),
+                &MouseDownEvent {
+                    position: point(px(2.), px(2.)),
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    ..Default::default()
+                },
+                cx,
+            );
+        });
+        window.draw(cx).clear(cx);
+    });
+    window.simulate_event(MouseMoveEvent {
+        position: target,
+        ..Default::default()
+    });
+    window.simulate_event(MouseUpEvent {
+        position: target,
+        button: MouseButton::Left,
+        click_count: 1,
+        ..Default::default()
+    });
+    window.run_until_parked();
+    app.read(|cx| {
+        let tool = view.read(cx);
+        assert_eq!(
+            tool.recipe()
+                .unwrap()
+                .slots
+                .get(&RecipeSlot::CraftingResult),
+            Some(&palette_item("minecraft:ice"))
+        );
+        assert!(tool.stage.drag.is_none());
+    });
     app.quit();
     Ok(())
 }

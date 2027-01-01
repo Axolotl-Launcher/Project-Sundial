@@ -265,3 +265,97 @@ fn counts_travel_with_swapped_values() {
         }
     );
 }
+
+#[test]
+fn palette_items_place_into_occupied_empty_and_result_slots() {
+    let recipe = filled(
+        crafting(),
+        &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
+    );
+    let source = DragSource::Palette(item("minecraft:oak_planks"));
+    for slot in [RecipeSlot::Crafting1, RecipeSlot::Crafting2] {
+        let target = hover_target(&recipe, true, Some(slot));
+        assert_eq!(
+            effect_for(&recipe, &source, target),
+            DropEffect::Copy {
+                value: item("minecraft:oak_planks"),
+                to: slot
+            }
+        );
+    }
+    let target = hover_target(&recipe, true, Some(RecipeSlot::CraftingResult));
+    let effect = effect_for(&recipe, &source, target);
+    assert_eq!(
+        effect,
+        DropEffect::Copy {
+            value: item("minecraft:oak_planks"),
+            to: RecipeSlot::CraftingResult
+        }
+    );
+    let mut placed = recipe;
+    apply_effect(&mut placed, &effect);
+    assert_eq!(
+        placed.slots[&RecipeSlot::CraftingResult],
+        item("minecraft:oak_planks")
+    );
+    assert_eq!(
+        placed.slots[&RecipeSlot::Crafting1],
+        item("minecraft:stick")
+    );
+}
+
+#[test]
+fn palette_drops_never_delete_and_tags_never_become_results() {
+    let recipe = crafting();
+    let tag = DragSource::Palette(SlotValue::VanillaTag {
+        extra: std::collections::BTreeMap::new(),
+        id: "minecraft:planks".to_string(),
+    });
+    let result = hover_target(&recipe, true, Some(RecipeSlot::CraftingResult));
+    assert_eq!(effect_for(&recipe, &tag, result), DropEffect::None);
+    let outside = hover_target(&recipe, false, None);
+    assert_eq!(effect_for(&recipe, &tag, outside), DropEffect::None);
+    let gap = hover_target(&recipe, true, None);
+    assert_eq!(effect_for(&recipe, &tag, gap), DropEffect::None);
+    let item_source = DragSource::Palette(item("minecraft:stick"));
+    assert_eq!(effect_for(&recipe, &item_source, outside), DropEffect::None);
+}
+
+#[test]
+fn result_slots_move_into_empty_slots_and_delete_outside_the_stage() {
+    let base = filled(
+        crafting(),
+        &[
+            (RecipeSlot::Crafting1, item("minecraft:stick")),
+            (RecipeSlot::CraftingResult, item("minecraft:oak_planks")),
+        ],
+    );
+    let source = DragSource::Slot(RecipeSlot::CraftingResult);
+    let empty = hover_target(&base, true, Some(RecipeSlot::Crafting2));
+    let effect = effect_for(&base, &source, empty);
+    assert_eq!(
+        effect,
+        DropEffect::Move {
+            from: RecipeSlot::CraftingResult,
+            to: RecipeSlot::Crafting2
+        }
+    );
+    let mut moved = base.clone();
+    apply_effect(&mut moved, &effect);
+    assert!(!moved.slots.contains_key(&RecipeSlot::CraftingResult));
+    assert_eq!(
+        moved.slots[&RecipeSlot::Crafting2],
+        item("minecraft:oak_planks")
+    );
+    let occupied = hover_target(&base, true, Some(RecipeSlot::Crafting1));
+    assert_eq!(effect_for(&base, &source, occupied), DropEffect::None);
+    let result = hover_target(&base, true, Some(RecipeSlot::CraftingResult));
+    assert_eq!(effect_for(&base, &source, result), DropEffect::None);
+    let outside = hover_target(&base, false, None);
+    assert_eq!(
+        effect_for(&base, &source, outside),
+        DropEffect::Delete {
+            from: RecipeSlot::CraftingResult
+        }
+    );
+}

@@ -19,8 +19,13 @@ use axlauncher_ui::{
 pub(super) const GHOST_SIDE: f32 = 40.;
 pub(super) const ICON_SCALE: f32 = 0.9;
 
+pub(super) enum PressSource {
+    Slot(RecipeSlot),
+    Palette(SlotValue),
+}
+
 pub(super) struct Press {
-    pub(super) slot: RecipeSlot,
+    pub(super) source: PressSource,
     pub(super) start: Point<Pixels>,
 }
 
@@ -30,6 +35,8 @@ pub(super) struct Stage {
     pub(super) press: Option<Press>,
     pub(super) drag: Option<DragSource>,
     pub(super) pointer: Option<Point<Pixels>>,
+    pub(super) selected: Option<RecipeSlot>,
+    suppress_click: bool,
 }
 
 impl Stage {
@@ -47,6 +54,12 @@ impl Stage {
 
     pub(super) fn is_active(&self) -> bool {
         self.press.is_some() || self.drag.is_some()
+    }
+
+    pub(super) fn take_suppressed_click(&mut self) -> bool {
+        let suppressed = self.suppress_click;
+        self.suppress_click = false;
+        suppressed
     }
 }
 
@@ -100,11 +113,27 @@ impl RecipeGenerator {
         let Some(recipe) = self.recipe() else {
             return;
         };
-        if !drag::is_editable(recipe, slot) || !recipe.slots.contains_key(&slot) {
+        if drag::is_disabled(recipe, slot) {
             return;
         }
+        self.stage.suppress_click = false;
         self.stage.press = Some(Press {
-            slot,
+            source: PressSource::Slot(slot),
+            start: event.position,
+        });
+        self.stage.pointer = Some(event.position);
+        cx.notify();
+    }
+
+    pub(super) fn palette_down(
+        &mut self,
+        value: SlotValue,
+        event: &MouseDownEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.stage.suppress_click = false;
+        self.stage.press = Some(Press {
+            source: PressSource::Palette(value),
             start: event.position,
         });
         self.stage.pointer = Some(event.position);
@@ -126,7 +155,17 @@ impl RecipeGenerator {
         let Some(press) = self.stage.press.as_ref() else {
             return;
         };
-        self.stage.drag = Some(DragSource::Slot(press.slot));
+        self.stage.drag = self.drag_source_for(&press.source);
+    }
+
+    fn drag_source_for(&self, source: &PressSource) -> Option<DragSource> {
+        match source {
+            PressSource::Slot(slot) => {
+                let recipe = self.recipe()?;
+                drag::can_start_drag(recipe, *slot).then_some(DragSource::Slot(*slot))
+            }
+            PressSource::Palette(value) => Some(DragSource::Palette(value.clone())),
+        }
     }
 
     fn moved_past_threshold(&self, position: Point<Pixels>) -> bool {
@@ -142,12 +181,31 @@ impl RecipeGenerator {
         let Some(press) = self.stage.press.take() else {
             return;
         };
-        let effect = match self.stage.drag.take() {
-            Some(active) => self.drop_effect(&active, event.position),
-            None => DropEffect::Delete { from: press.slot },
-        };
         self.stage.pointer = None;
+        let Some(active) = self.stage.drag.take() else {
+            self.click_press(press.source, cx);
+            return;
+        };
+        if matches!(active, DragSource::Palette(_)) {
+            self.stage.suppress_click = true;
+        }
+        let effect = self.drop_effect(&active, event.position);
         self.commit_effect(effect, cx);
+    }
+
+    fn click_press(&mut self, source: PressSource, cx: &mut Context<'_, Self>) {
+        let PressSource::Slot(slot) = source else {
+            return;
+        };
+        let Some(recipe) = self.recipe() else {
+            return;
+        };
+        if drag::is_editable(recipe, slot) && recipe.slots.contains_key(&slot) {
+            self.commit_effect(DropEffect::Delete { from: slot }, cx);
+            return;
+        }
+        self.stage.selected = (self.stage.selected != Some(slot)).then_some(slot);
+        cx.notify();
     }
 
     fn drop_effect(&self, active: &DragSource, position: Point<Pixels>) -> DropEffect {
@@ -191,10 +249,10 @@ impl RecipeGenerator {
         if effect == DropEffect::None {
             return;
         }
-        let Some(recipe) = self.recipe_mut() else {
-            return;
-        };
-        drag::apply_effect(recipe, &effect);
+        if let Some(recipe) = self.recipe_mut() {
+            drag::apply_effect(recipe, &effect);
+        }
+        self.stage.selected = None;
         self.recipe_edited(cx);
     }
 
@@ -230,8 +288,10 @@ impl RecipeGenerator {
             textures.push(barrier);
         }
         if let Some(drag) = &self.stage.drag {
-            let DragSource::Slot(slot) = drag;
-            textures.extend(self.slot_texture(*slot));
+            match drag {
+                DragSource::Slot(slot) => textures.extend(self.slot_texture(*slot)),
+                DragSource::Palette(value) => textures.extend(self.value_texture(value)),
+            }
         }
         for texture in textures {
             self.icons.icon(&texture);

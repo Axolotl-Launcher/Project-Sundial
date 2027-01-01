@@ -97,6 +97,7 @@ impl RecipeGenerator {
         recipe.recipe_type = recipe_type;
         recipe.slots.clear();
         recipe.category.clear();
+        self.stage.selected = None;
         self.pending_sync = true;
         self.recipe_edited(cx);
     }

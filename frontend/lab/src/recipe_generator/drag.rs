@@ -18,6 +18,7 @@ const TWO_BY_TWO_DISABLED: [RecipeSlot; 5] = [
 #[derive(Clone, Debug, PartialEq)]
 pub enum DragSource {
     Slot(RecipeSlot),
+    Palette(SlotValue),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,12 @@ pub fn is_editable(recipe: &RecipeState, slot: RecipeSlot) -> bool {
     !is_result(recipe.recipe_type, slot) && !is_disabled(recipe, slot)
 }
 
+pub fn can_start_drag(recipe: &RecipeState, slot: RecipeSlot) -> bool {
+    recipe.slots.contains_key(&slot)
+        && !is_disabled(recipe, slot)
+        && (is_editable(recipe, slot) || is_result(recipe.recipe_type, slot))
+}
+
 pub fn hover_target(
     recipe: &RecipeState,
     in_stage: bool,
@@ -74,6 +81,15 @@ pub fn hover_target(
 }
 
 fn effect_for_slot(recipe: &RecipeState, from: RecipeSlot, target: DropTarget) -> DropEffect {
+    if is_result(recipe.recipe_type, from) {
+        return match target {
+            DropTarget::Slot(to) if is_editable(recipe, to) && !recipe.slots.contains_key(&to) => {
+                DropEffect::Move { from, to }
+            }
+            DropTarget::Delete => DropEffect::Delete { from },
+            _ => DropEffect::None,
+        };
+    }
     match target {
         DropTarget::Slot(to) => {
             if from == to || !is_editable(recipe, from) || !is_editable(recipe, to) {
@@ -96,9 +112,25 @@ fn effect_for_slot(recipe: &RecipeState, from: RecipeSlot, target: DropTarget) -
     }
 }
 
+fn effect_for_palette(recipe: &RecipeState, value: &SlotValue, target: DropTarget) -> DropEffect {
+    match target {
+        DropTarget::Slot(to) if is_editable(recipe, to) => DropEffect::Copy {
+            value: value.clone(),
+            to,
+        },
+        DropTarget::Result(to) if !value.is_tag() => DropEffect::Copy {
+            value: value.clone(),
+            to,
+        },
+        _ => DropEffect::None,
+    }
+}
+
 pub fn effect_for(recipe: &RecipeState, source: &DragSource, target: DropTarget) -> DropEffect {
-    let DragSource::Slot(from) = source;
-    effect_for_slot(recipe, *from, target)
+    match source {
+        DragSource::Slot(from) => effect_for_slot(recipe, *from, target),
+        DragSource::Palette(value) => effect_for_palette(recipe, value, target),
+    }
 }
 
 pub fn apply_effect(recipe: &mut RecipeState, effect: &DropEffect) {
