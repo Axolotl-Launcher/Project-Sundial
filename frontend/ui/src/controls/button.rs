@@ -159,6 +159,11 @@ impl Button {
         self
     }
 
+    pub(crate) fn active(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.inner = self.inner.active(style);
+        self
+    }
+
     pub fn on_hover(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.inner = self.inner.on_hover(handler);
         self

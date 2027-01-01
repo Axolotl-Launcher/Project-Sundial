@@ -119,6 +119,19 @@ fn title_tools(tools: Vec<AnyElement>) -> Div {
         .when(has_tools, |row| row.pr(TOOLS_END))
 }
 
+fn navigation_button(
+    id: impl Into<crate::ElementId>,
+    selected: bool,
+    style: gpui_kit::component::button::ButtonCustomVariant,
+) -> Button {
+    Button::new(id)
+        .custom(style)
+        .toggled(selected)
+        .p_0()
+        .rounded(crate::tokens::NAV_RADIUS)
+        .active(|style| style.opacity(crate::tokens::NAV_PRESS_OPACITY))
+}
+
 fn macos_fullscreen_controls(
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
