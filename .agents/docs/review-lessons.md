@@ -1484,6 +1484,49 @@ Source: maintainer direction for Axolotl-2.0 after a vendored submodule
 without SPDX headers failed local `reuse lint`.
 Owning documents: Submodule and vendored licences checklist, Dependency change
 checklist, and [development-standard.md](development-standard.md).
+
+## N. Expensive initialization
+Concurrent callers that need the same expensive result either repeat the work
+per caller or serialize behind an unbounded wait. Both failure shapes appeared
+around cache initialization: duplicate extraction under contention, and a
+single try-lock that pushed every contender into a scratch rebuild.
+### P-46 Coalesce expensive keyed initialization with bounded single-flight
+- **MUST**. Expensive keyed initialization that concurrent callers can trigger
+  goes through the shared `axlauncher_single_flight` primitive: one leader
+  initializes per key, waiters share the leader's `Arc` result, and the wait
+  is bounded by a `duration` parameter registered in
+  `config/parameters.toml`. On timeout the waiter takes a typed busy fallback
+  (independent temporary directory, deferred retry, or bounded busy error);
+  it never waits without a deadline and never blocks a hot path or the
+  shutdown broadcast.
+- **MUST**. A leader failure or panic wakes every waiter, removes the
+  in-flight entry, and lets one waiter retry as the next leader. Failures are
+  never cached, a completed entry holds only a `Weak` reference, and entries
+  are pruned when the last strong reference drops, so the registry holds no
+  zombie entry and cannot grow without bound.
+- **MUST**. A cache shared across processes keeps the exclusive lock scope
+  minimal: hot-path existence checks, digest verification, and lease reads
+  run under a shared lock, the exclusive lock covers only rebuild, publish,
+  repair, and eviction writes, and generation and digest are re-verified
+  inside the exclusive lock before replacing or deleting. Shared and
+  exclusive acquisition share one total registered deadline; on timeout the
+  caller falls back instead of blocking or force-deleting.
+- **MUST**. Outcomes are counted with bounded counters (hit, miss, coalesced
+  wait, busy fallback, init failed, leader panicked) mirrored as
+  `single_flight.*` metrics, without keys, paths, URLs, or raw error text.
+  Acceptance tests prove one initialization per key under concurrency
+  (`Arc::ptr_eq`), failure and panic wake-up with successful retry, timeout
+  busy fallback, re-initialization after release, and at most one extraction
+  under cross-process contention.
+- **Why.** "Waits must be bounded" and "caches must not block the hot path"
+  state constraints without a standard solution, so each implementation
+  chose between unbounded waiting and duplicated work. The standard mode
+  gives bounded waiting plus a shared result as the default shape.
+Source: maintainer direction for Axolotl-2.0 after the single-flight
+primitive and bounded cross-process cache lock waits landed.
+Owning documents: Cache and disk I/O checklist, Lifecycle checklist, and
+[development-standard.md](development-standard.md).
+
 ## Adjudicated review rulings
 
 These decisions have already been made in review. Cite the ruling and its
