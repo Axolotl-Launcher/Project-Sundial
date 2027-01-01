@@ -90,10 +90,13 @@ async fn cache_icon(
     let (project, url) = project;
     if let Ok(icon) = fetch(source, url, stop).await {
         let (project, url) = (project.clone(), url.clone());
-        let _ = database(index.clone(), move |session| {
-            session.store_icon(&project, &url, icon)
-        })
-        .await;
+        axlauncher_expected_discard::discard_expected(
+            database(index.clone(), move |session| {
+                session.store_icon(&project, &url, icon)
+            })
+            .await,
+            axlauncher_expected_discard::DiscardReason::CacheWriteBestEffort,
+        );
     }
 }
 

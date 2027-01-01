@@ -78,7 +78,10 @@ impl RootView {
         let reply = preflight(job, &self.events, session);
         self.debug.inspection.track(cx.spawn(async move |view, cx| {
             let output = reply.await.map_err(|error| error.to_string());
-            let _ = view.update(cx, |view, cx| view.finish_inspection(output, cx));
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |view, cx| view.finish_inspection(output, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
         cx.notify();
     }

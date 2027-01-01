@@ -99,11 +99,14 @@ impl RootView {
         directory: PathBuf,
         result: Result<(), InstanceCommandError>,
     ) {
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.instance_operations
-                .finish(&directory, InstanceOperation::Isolation);
-            Self::report_isolation(result, window, cx);
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.instance_operations
+                    .finish(&directory, InstanceOperation::Isolation);
+                Self::report_isolation(result, window, cx);
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn report_isolation(
@@ -309,9 +312,12 @@ impl RootView {
         result: Result<InstanceRemoval, String>,
         cx: &mut AsyncWindowContext,
     ) {
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.finish_deletion(folder, result, window, cx);
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.finish_deletion(folder, result, window, cx);
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn finish_deletion(

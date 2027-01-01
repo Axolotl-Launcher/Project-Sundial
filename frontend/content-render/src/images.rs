@@ -95,8 +95,14 @@ fn log_target(uri: &str) -> String {
     }
     url.set_query(None);
     url.set_fragment(None);
-    let _ = url.set_password(None);
-    let _ = url.set_username("");
+    axlauncher_expected_discard::discard_expected(
+        url.set_password(None),
+        axlauncher_expected_discard::DiscardReason::CredentialStripUnsupported,
+    );
+    axlauncher_expected_discard::discard_expected(
+        url.set_username(""),
+        axlauncher_expected_discard::DiscardReason::CredentialStripUnsupported,
+    );
     url.into()
 }
 

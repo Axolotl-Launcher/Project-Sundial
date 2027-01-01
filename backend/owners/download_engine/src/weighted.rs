@@ -178,18 +178,25 @@ impl FileShare<'_> {
         *self.changed.borrow()
     }
 
+    // no-trace: waits on share state owned by the download operation span
     pub(crate) async fn target_above(&self, active: usize) {
-        let _ = self
-            .changed
-            .subscribe()
-            .wait_for(|&target| target > active)
-            .await;
+        axlauncher_expected_discard::discard_expected(
+            self.changed
+                .subscribe()
+                .wait_for(|&target| target > active)
+                .await,
+            axlauncher_expected_discard::DiscardReason::WatchSenderGone,
+        );
     }
 
+    // no-trace: waits on share state owned by the download operation span
     pub(crate) async fn acquire(&self) -> ShareLease<'_> {
         let mut changed = self.changed.subscribe();
         while !self.try_acquire() {
-            let _ = changed.changed().await;
+            axlauncher_expected_discard::discard_expected(
+                changed.changed().await,
+                axlauncher_expected_discard::DiscardReason::WatchSenderGone,
+            );
         }
         ShareLease(self)
     }

@@ -81,7 +81,16 @@ async fn serve(
                 )))
             }),
         );
-    let _ = timeout(CONNECTION_TIMEOUT, connection).await;
+    match timeout(CONNECTION_TIMEOUT, connection).await {
+        Ok(connection) => axlauncher_expected_discard::discard_expected(
+            connection,
+            axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+        ),
+        Err(elapsed) => axlauncher_expected_discard::discard_expected(
+            Err::<(), _>(elapsed),
+            axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+        ),
+    }
 }
 
 fn reply_to(
