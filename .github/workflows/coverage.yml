@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
           submodules: true
       - uses: ./.github/actions/setup-desktop-rust
-      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908
         with:
           tool: cargo-llvm-cov@0.9.4,cargo-nextest@0.9.150
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
