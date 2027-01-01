@@ -3763,6 +3763,13 @@ value = "\"https://www.minecraft.net/en-us/articles\""
 summary = "Minecraft news site URL."
 
 [[parameter]]
+name = "TITLE_HOVER_DELAY"
+owner = "frontend/app/src/panel/home/picker.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Continuous pointer dwell before opening the Home title selector."
+
+[[parameter]]
 name = "QUICK_LIMIT"
 owner = "frontend/app/src/panel/home/recent.rs"
 kind = "number"

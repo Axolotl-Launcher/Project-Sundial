@@ -3,6 +3,8 @@
 
 use super::*;
 #[cfg(feature = "test-support")]
+use crate::instance_cover;
+#[cfg(feature = "test-support")]
 use crate::{
     Context, Hsla, Modifiers, Render,
     kit::{TestAppContext, VisualTestContext},

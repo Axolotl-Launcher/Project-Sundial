@@ -39,7 +39,9 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
     let mut art = super::Artwork::default();
     let app = TestAppContext::single();
     for (index, entry) in entries.iter().rev().enumerate() {
+        assert!(!art.cover_ready(entry));
         let request = art.begin_edit(entry, cover).unwrap();
+        assert!(!art.cover_ready(entry));
         let image =
             futures::executor::block_on(load_artwork(cover, &lifecycle.events(), entry)).unwrap();
         app.update(|cx| {
@@ -47,6 +49,7 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
                 image.map(|image| super::CachedImage::decode(image, cx.svg_renderer()).unwrap());
             assert_eq!(art.complete(request, Some(Ok(decoded)), cx), index == 0);
         });
+        assert!(art.cover_ready(entry));
     }
     for entry in &entries {
         let expected = if entry.location().directory() == first {
@@ -65,10 +68,12 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
     assert!(!art.state(&entries[1], cover).unwrap().busy());
     app.update(|cx| assert!(art.complete(edit, Some(Ok(None)), cx)));
     assert!(art.image(&entries[0], cover).is_none());
+    assert!(art.cover_ready(&entries[0]));
     assert!(art.image(&entries[1], cover).is_some());
     art.require(&entries[1], cover);
     app.update(|cx| assert!(art.reconcile(cx).is_empty()));
     assert!(art.state(&entries[0], cover).is_none());
+    assert!(!art.cover_ready(&entries[0]));
     Ok(())
 }
 
@@ -287,7 +292,7 @@ fn verify_default(app: &TestAppContext, view: &gpui::Entity<RootView>) {
 
 fn verify_cover_fade(window: &mut VisualTestContext) {
     for (palette, color, opacity) in [
-        (Palette::Light, 0xFFFFFF, 0.98),
+        (Palette::Light, 0xFFFFFF, 0.97),
         (Palette::Dark, 0x12141D, 0.97),
     ] {
         let (quads, scale, background) = window.update(|w, cx| {

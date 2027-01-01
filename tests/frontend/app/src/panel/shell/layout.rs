@@ -116,8 +116,16 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
             continue;
         }
-        let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();
+        assert_eq!(row.left() - sidebar.right(), px(width) - row.right());
+        if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
+            frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
+        }
+        if page == Page::Discover {
+            assert!(window.debug_bounds("page-title").is_none());
+            continue;
+        }
+        let label = window.debug_bounds("page-title").unwrap();
         let geometry = (label.origin, label.size.height, row.right());
         assert_eq!(
             geometry,
@@ -125,10 +133,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             "{page:?} at {width}"
         );
         assert_eq!(label.left(), row.left());
-        assert_eq!(row.left() - sidebar.right(), px(width) - row.right());
-        if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
-            frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
-        }
     }
 }
 

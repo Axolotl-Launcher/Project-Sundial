@@ -21,6 +21,7 @@ const PILL_END: Pixels = px(8.);
 const PILL_GAP: Pixels = px(8.);
 const PILL_NAME_MAX: Pixels = px(190.);
 const PILL_ICON: Pixels = px(18.);
+const DOWNLOAD_RING_ICON: Pixels = px(14.);
 const PILL_NAME_TEXT: Pixels = px(13.);
 const PILL_SPEED_TEXT: Pixels = px(12.);
 const PILL_LINE: Pixels = px(20.);
@@ -134,7 +135,12 @@ impl NavigationFrame {
     }
 }
 
-pub fn title_download_idle(open: bool, cx: &App) -> Div {
+fn download_glyph(shrink: f32) -> Icon {
+    let side = PILL_ICON + (DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
+    Icon::new(DesignIcon::ArrowDownToLine).size(side)
+}
+
+pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {
     let highlight = cx.theme().primary;
     h_flex()
         .size(TOOL_HEIGHT)
@@ -146,10 +152,10 @@ pub fn title_download_idle(open: bool, cx: &App) -> Div {
             cx.theme().foreground
         })
         .hover(move |style| style.text_color(highlight))
-        .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
+        .child(download_glyph(shrink))
 }
 
-fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div {
+fn compact_download(name: SharedString, progress: Option<f32>, shrink: f32, cx: &App) -> Div {
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
@@ -161,7 +167,7 @@ fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div 
                 .accessibility_label(name)
                 .loading(progress.is_none())
                 .value(progress.unwrap_or_default())
-                .child(Icon::new(DesignIcon::ArrowDownToLine).size(tokens::MENU_ICON_SIZE)),
+                .child(download_glyph(shrink)),
         )
 }
 
@@ -170,10 +176,11 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
+    shrink: f32,
     cx: &App,
 ) -> Div {
     if crate::NavigationLayout::current(cx).is_top() {
-        return compact_download(name.into(), progress, cx);
+        return compact_download(name.into(), progress, shrink, cx);
     }
     let colors = Palette::current(cx).colors();
     let indicator = progress.map(|percent| {

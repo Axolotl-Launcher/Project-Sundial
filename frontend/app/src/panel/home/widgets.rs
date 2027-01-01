@@ -37,7 +37,7 @@ impl RootView {
                 Kind::Calendar => self.calendar(today, cx),
                 Kind::Insights => self.insights(today, cx),
                 Kind::Challenge => self.challenge(today, prefs.challenge, cx),
-                Kind::Instances => self.pinned_instances(size, cx),
+                Kind::Instances => self.pinned_instances(size, window, cx),
                 Kind::Servers => self.server_card(cx),
             };
             let tools = self

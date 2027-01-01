@@ -27,11 +27,9 @@ impl Render for Downloads {
             Some(99.),
             Some(100.),
         ];
-        v_flex().children(
-            samples.map(|progress| {
-                title_download_active("Modpack", None, 1, progress, cx).w(px(200.))
-            }),
-        )
+        v_flex().children(samples.map(|progress| {
+            title_download_active("Modpack", None, 1, progress, 1., cx).w(px(200.))
+        }))
     }
 }
 

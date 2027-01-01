@@ -170,19 +170,27 @@ impl Discover {
         if supports_loaders(kind) {
             row = row.child(self.loader_filter(&mut space, cx));
         }
-        if available_tags(kind).next().is_none() {
-            return row.into_any_element();
+        if let Some((summary, active)) = self.instance_filter_summary(cx) {
+            space.reserve(summary.clone().into(), MENU_EXTRA);
+            row = row.child(self.render_instance_filter(summary, active, cx));
         }
-        let menu = self.tag_menu(kind, &mut space, cx);
-        space.remaining -= DIVIDER_WIDTH;
+        let menu = available_tags(kind).next().map(|_| {
+            space.remaining -= DIVIDER_WIDTH;
+            self.tag_menu(kind, &mut space, cx)
+        });
+        let compact = space.reserve_actions(self.sort_label(cx));
         let chips = available_tags(kind).map_while(|(index, (slug, key))| {
             let label = tr(cx, key);
             space.reserve(label.into(), TAG_EXTRA);
             (space.remaining >= px(0.)).then(|| self.tag_chip(index, slug, label, cx))
         });
-        row.child(div().mx_1().w_px().h_5().bg(cx.theme().border))
-            .children(chips)
-            .child(menu)
+        if let Some(menu) = menu {
+            row = row
+                .child(div().mx_1().w_px().h_5().bg(cx.theme().border))
+                .children(chips)
+                .child(menu);
+        }
+        row.child(self.render_trailing(compact, cx))
             .into_any_element()
     }
 
@@ -301,6 +309,17 @@ struct FilterSpace<'a> {
 }
 
 impl FilterSpace<'_> {
+    fn reserve_actions(&mut self, sort: &'static str) -> bool {
+        self.remaining -= px(78.) + CONTROL_HEIGHT + px(24.);
+        let available = self.remaining;
+        self.reserve(sort.into(), TRIGGER_EXTRA);
+        if self.remaining >= px(0.) {
+            return false;
+        }
+        self.remaining = available - CONTROL_HEIGHT;
+        true
+    }
+
     fn reserve(&mut self, label: SharedString, extra: Pixels) {
         let mut style = self.window.text_style();
         style.font_weight = FontWeight::SEMIBOLD;

@@ -8,46 +8,31 @@ use crate::{
     launches::Launch,
 };
 use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    Div, ElementId, FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
+    FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
 
-fn cover_play_button(id: ElementId, cx: &App) -> Button {
-    let tint = axlauncher_ui::Hsla::from(axlauncher_ui::rgb(0xFF8AB4));
-    let style = axlauncher_ui::kit::component::button::ButtonCustomVariant::new(cx)
-        .color(tint)
-        .foreground(tint)
-        .hover(tint.opacity(0.34))
-        .active(tint.opacity(0.46));
-    Button::new(id)
-        .custom(style)
-        .border_1()
-        .border_color(tint.opacity(0.58))
-        .icon_color(tint)
-}
-
 impl RootView {
-    pub(super) fn instance_tile(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
+    pub(super) fn instance_tile(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
         let path = entry.location().directory().to_owned();
-        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
+        let id = ElementId::Name(format!("instance-card:{}", path.display()).into());
+        let image = self.resolved_cover(entry, id.clone(), window, cx);
+        let art = &self.library.art;
+        let frame = axlauncher_ui::instance_cover(image, cx);
+        let cover = art.track(frame, entry, InstanceArt::Cover);
+        let badge = art.instance_badge(entry, false, cx);
         let launch = self.library_play(entry, false, cx);
-        let title = h_flex()
-            .w_full()
-            .gap_1()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(entry.name().to_owned()),
-            )
-            .child(self.tile_actions(entry, cx));
+        let title = self.tile_title(entry, cx);
         let foot = v_flex()
             .w_full()
             .min_w_0()
@@ -57,9 +42,7 @@ impl RootView {
             .child(Self::version_line(entry, cx))
             .child(Self::time_line(entry, cx));
         v_flex()
-            .id(ElementId::Name(
-                format!("instance-card:{}", path.display()).into(),
-            ))
+            .id(id)
             .debug_selector(|| format!("instance-tile:{}", entry.name()))
             .relative()
             .w_full()
@@ -91,6 +74,22 @@ impl RootView {
             )
             .child(foot)
             .into_any_element()
+    }
+
+    fn tile_title(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {
+        h_flex()
+            .w_full()
+            .gap_1()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(entry.name().to_owned()),
+            )
+            .child(self.tile_actions(entry, cx))
     }
 
     fn tile_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> AnyElement {
@@ -166,7 +165,9 @@ impl RootView {
         } else {
             ElementId::Name(format!("card-launch:{}", directory.display()).into())
         };
-        let tone = if large {
+        let tone = if large && !stopping && !disabled {
+            Tone::Primary
+        } else if large {
             Tone::Strong
         } else if stopping || disabled {
             Tone::Normal
@@ -174,13 +175,15 @@ impl RootView {
             tone
         };
         let accent_icon = !stopping && !disabled && !matches!(tone, Tone::Primary);
-        let play = if matches!(tone, Tone::Plain) {
-            cover_play_button(id, cx)
+        let glyph = if !large && matches!(tone, Tone::Primary) {
+            library::solid_play_icon()
         } else {
-            button(id, tone, cx).when(accent_icon, |b| b.icon_color(cx.theme().link))
+            icon.into()
         };
-        play.disabled(disabled)
-            .icon(icon)
+        button(id, tone, cx)
+            .when(accent_icon, |b| b.icon_color(cx.theme().link))
+            .disabled(disabled)
+            .icon(glyph)
             .accessibility_label(format!("{} · {}", tr(cx, label), entry.name()))
             .label(tr(cx, label))
             .rounded_full()

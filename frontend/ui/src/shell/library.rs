@@ -105,6 +105,10 @@ pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
         .px_3()
 }
 
+pub fn solid_play_icon() -> Icon {
+    Icon::default().data(include_bytes!("../../assets/play-solid.svg"))
+}
+
 pub fn banner_shade() -> Div {
     div().absolute().inset_0().bg(linear_gradient(
         180.,

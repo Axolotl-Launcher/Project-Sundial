@@ -14,6 +14,8 @@ mod discover;
 mod discover_capsule;
 #[path = "discover/card.rs"]
 mod discover_card;
+#[path = "discover/cover.rs"]
+mod discover_cover;
 #[path = "discover/markers.rs"]
 mod discover_markers;
 #[path = "discover/overlay.rs"]
@@ -98,9 +100,12 @@ pub use discover_capsule::{
     expand_from_capsule, selection_capsule, selection_sheet,
 };
 pub use discover_card::{
-    card_action, card_action_shape, card_facts, card_summary, card_text, card_title,
-    cover_fallback, instance_cover, project_badge, project_card, project_card_height,
-    project_card_skeleton, project_cover, project_cover_height, project_icon_image, result_icon,
+    card_action, card_action_shape, card_facts, card_summary, card_text, card_title, project_badge,
+    project_card, project_card_height, project_card_skeleton,
+};
+pub use discover_cover::{
+    cover_fallback, instance_cover, project_cover, project_cover_height, project_icon_image,
+    result_icon,
 };
 pub use discover_markers::{
     card_info, card_info_item, card_info_separator, card_loader_mark, card_source_mark, card_stat,

@@ -176,7 +176,15 @@ struct Cover {
 impl Render for Cover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let state = self.images.load_state(self.url, window, cx);
-        let cover = card_cover("Example", state, Some(&self.icon), &self.images, window, cx);
+        let cover = card_cover(
+            "example-cover".into(),
+            "Example",
+            state,
+            Some(&self.icon),
+            &self.images,
+            window,
+            cx,
+        );
         if std::mem::take(&mut self.inspect) {
             self.backdrop =
                 self.images
