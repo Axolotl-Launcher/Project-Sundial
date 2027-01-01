@@ -1,32 +1,23 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::settings::{wait_for_save, with_settings_data};
 use super::{Page, click_point, element_bounds, find_element_bounds, hover_point, tile_checked};
-use crate::panel::{RootView, home::home_window};
+use crate::panel::RootView;
 use axlauncher_core::desktop::settings::{LauncherLanguage, NavigationPosition};
-use axlauncher_storage::DataDir;
 use axlauncher_ui::{
-    ActiveTheme, Entity, NavigationLayout, PageLayout, Palette, Role, TITLE_BAR_HEIGHT,
+    ActiveTheme, Entity, NavigationLayout, PageLayout, Palette, TITLE_BAR_HEIGHT,
     accessibility_snapshots, point, px, size,
 };
 use gpui::{
     Bounds, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, TestAppContext, VisualTestContext,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn with_shell(
     run: impl FnOnce(&TestAppContext, &mut VisualTestContext, &Entity<RootView>),
 ) -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
-    window.simulate_resize(size(px(1128.), px(760.)));
-    click(&mut window, "navigate-settings");
-    run(&app, &mut window, &view);
-    app.quit();
-    Ok(())
+    with_settings_data(|app, window, view, _| run(app, window, view))
 }
 
 fn draw(window: &mut VisualTestContext) {
@@ -40,24 +31,14 @@ fn click(window: &mut VisualTestContext, id: &'static str) {
 }
 
 fn position(window: &mut VisualTestContext, top: bool) {
-    let tab = window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let label = crate::i18n::tr(
-            cx,
-            if top {
-                "settings.navigation.top"
-            } else {
-                "settings.navigation.left"
-            },
-        );
-        accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
-            .unwrap_or_else(|| panic!("missing position tab {label}"))
-            .bounds()
-    });
-    click_point(window, tab.center());
-    draw(window);
+    click(
+        window,
+        if top {
+            "settings.navigation.top"
+        } else {
+            "settings.navigation.left"
+        },
+    );
 }
 
 fn bounds(window: &mut VisualTestContext, id: &'static str) -> Bounds<Pixels> {
@@ -149,7 +130,7 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
         app.read(|cx| {
             let preferences = view.read(cx).navigation_preferences;
             assert_eq!(preferences.position, NavigationPosition::Top);
-            assert!(preferences.show_labels && !preferences.separate_row);
+            assert!(preferences.show_labels);
         });
         for language in [
             LauncherLanguage::English,
@@ -158,12 +139,15 @@ fn top_menu_keeps_its_center_and_current_page_when_the_caption_follows_hover() -
             app.update(|cx| crate::i18n::set_language(language, cx));
             check_language(window, language);
         }
-        check_decoration_changes(window);
+        for_each_decoration(window, check_title_decoration);
         app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     })
 }
 
-fn check_decoration_changes(window: &mut VisualTestContext) {
+fn for_each_decoration(
+    window: &mut VisualTestContext,
+    check: impl Fn(&mut VisualTestContext, gpui::Decorations),
+) {
     let handle = window.update(|w, _| w.window_handle());
     let client = gpui::Decorations::Client {
         tiling: gpui::Tiling::default(),
@@ -171,6 +155,7 @@ fn check_decoration_changes(window: &mut VisualTestContext) {
     let tiled = gpui::Decorations::Client {
         tiling: gpui::Tiling {
             left: true,
+            bottom: true,
             ..Default::default()
         },
     };
@@ -178,13 +163,17 @@ fn check_decoration_changes(window: &mut VisualTestContext) {
     for decorations in [client, tiled, gpui::Decorations::Server] {
         window.simulate_window_decorations_change(handle, decorations);
         draw(window);
-        check_title_fit(window, 800.);
-        if cfg!(target_os = "linux") {
-            assert_eq!(
-                window.debug_bounds("shell-close").is_some(),
-                decorations != gpui::Decorations::Server
-            );
-        }
+        check(window, decorations);
+    }
+}
+
+fn check_title_decoration(window: &mut VisualTestContext, decorations: gpui::Decorations) {
+    check_title_fit(window, 800.);
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            window.debug_bounds("shell-close").is_some(),
+            decorations != gpui::Decorations::Server
+        );
     }
 }
 
@@ -280,7 +269,6 @@ fn horizontal_feedback_has_clearance_while_the_underline_stays_flush() -> gpui::
         for palette in [Palette::Dark, Palette::Light] {
             app.update(|cx| palette.apply(cx));
             check_press(window);
-            check_press(window);
         }
     })
 }
@@ -305,7 +293,6 @@ fn check_press(window: &mut VisualTestContext) {
         click_count: 1,
         ..Default::default()
     });
-    click(window, "navigation-separate");
 }
 
 fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>) {
@@ -331,33 +318,29 @@ fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>
 fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        for (separate, gap) in [(false, 8.), (true, 16.)] {
-            check_account_spacing(window, gap);
-            window.simulate_resize(size(px(720.), px(560.)));
-            click(window, "navigate-home");
-            click(window, "home-empty-primary");
-            let submit = element_bounds(window, "new-profile-create");
-            assert!(
-                submit.bottom() <= px(560.) && submit.right() <= px(720.),
-                "{submit:?}"
-            );
-            assert_underline(window, Page::Home);
-            check_detail_title(window, separate);
-            window.simulate_resize(size(px(720.), px(560.)));
-            draw(window);
-            click(window, "navigate-back");
-            app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
-            assert!(window.debug_bounds("navigate-back").is_none());
-            assert!(window.debug_bounds("page-breadcrumbs").is_none());
-            click(window, "navigate-settings");
-            click(window, "navigation-separate");
-        }
+        check_account_spacing(window, 8.);
+        window.simulate_resize(size(px(720.), px(560.)));
+        click(window, "navigate-home");
+        click(window, "home-empty-primary");
+        let submit = element_bounds(window, "new-profile-create");
+        assert!(
+            submit.bottom() <= px(560.) && submit.right() <= px(720.),
+            "{submit:?}"
+        );
+        assert_underline(window, Page::Home);
+        check_detail_title(window);
+        window.simulate_resize(size(px(720.), px(560.)));
+        draw(window);
+        click(window, "navigate-back");
+        app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
+        assert!(window.debug_bounds("navigate-back").is_none());
+        assert!(window.debug_bounds("page-breadcrumbs").is_none());
     })
 }
 
-fn check_detail_title(window: &mut VisualTestContext, separate: bool) {
+fn check_detail_title(window: &mut VisualTestContext) {
     let logo = bounds(window, "title-brand-logo");
-    assert_eq!(window.debug_bounds("title-brand-name").is_some(), separate);
+    assert!(window.debug_bounds("title-brand-name").is_none());
     check_detail_controls(window);
     for width in [1600., 1800.] {
         window.simulate_resize(size(px(width), px(840.)));
@@ -378,7 +361,7 @@ fn check_detail_controls(window: &mut VisualTestContext) {
     }
     assert!(logo.right() <= back.left() && back.right() <= path.left());
     assert!(back.bottom() <= TITLE_BAR_HEIGHT && path.size.width > px(0.));
-    assert!(path.bottom() <= row.top() || path.right() <= row.left());
+    assert!(path.right() <= row.left());
     window.update(|w, cx| {
         let nodes = accessibility_snapshots(w);
         let current = nodes
@@ -395,3 +378,6 @@ fn check_detail_controls(window: &mut VisualTestContext) {
 
 #[path = "adaptive/motion.rs"]
 mod motion;
+
+#[path = "adaptive/rail.rs"]
+mod rail;

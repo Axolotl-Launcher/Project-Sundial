@@ -1,9 +1,9 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [Desktop Entry]
 Type=Application
-Name=Axolotl-2.0
+Name=Axolotl
 Exec=axlauncher %u
 MimeType=x-scheme-handler/axolotl;
 Icon=axolotl-launcher

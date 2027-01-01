@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod asset_source;
@@ -134,7 +134,7 @@ pub use overlays::{
     ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
     open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
-pub use page::{PageLayout, settings_disclosure, settings_reveal, settings_transition};
+pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
 pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
 pub use shell::{
@@ -145,7 +145,7 @@ pub use shell::{
     navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
     title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
     title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
-    title_popup_row, title_popup_row_name,
+    title_popup_row, title_popup_row_name, window_content_size,
 };
 pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 
@@ -204,6 +204,6 @@ pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .expect("decode the embedded Axolotl-2.0 icon");
+        .expect("decode the embedded Axolotl icon");
     std::sync::Arc::new(image.into_rgba8())
 }

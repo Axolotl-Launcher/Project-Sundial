@@ -1,12 +1,12 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Page, RootView};
 use crate::i18n::{language, text, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, Context, Icon, IntoElement, NavigationFrame, NavigationLayout, Pixels,
-    TopNavigation, Window, div, navigation_rail,
+    AnyElement, App, Button, Context, Icon, IntoElement, NavigationFrame, Pixels, TopNavigation,
+    Window, div, navigation_rail,
 };
 
 pub(super) const PRIMARY: [Page; 6] = [
@@ -37,9 +37,7 @@ impl RootView {
             return div().w_0().into_any_element();
         }
         let selected = self.selected_page();
-        let closing = NavigationLayout::current(cx).is_top();
-        let mut tile =
-            |page: Page| Self::rail_tile(page, frame, selected == page, closing, window, cx);
+        let mut tile = |page: Page| Self::rail_tile(page, frame, selected == page, window, cx);
         navigation_rail(
             "main-sidebar",
             frame,
@@ -63,14 +61,18 @@ impl RootView {
                 .map(|page| (page.navigation_id(), text(locale, page.top_caption_key()))),
             self.selected_page().navigation_id(),
             frame,
-            self.navigation_preferences.show_labels,
             detail,
             window,
             cx,
         );
         let buttons = pages.enumerate().map(|(index, page)| {
-            let button = menu.button(index, page.sidebar_icon(), page.label(cx), cx);
-            Self::destination(page, button, cx)
+            menu.item(
+                index,
+                page.sidebar_icon(),
+                page.label(cx),
+                |button| Self::destination(page, button, cx),
+                cx,
+            )
         });
         menu.row(buttons, PRIMARY.len(), cx).into_any_element()
     }
@@ -85,12 +87,11 @@ impl RootView {
         page: Page,
         frame: NavigationFrame,
         selected: bool,
-        closing: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let caption = page.rail_caption(cx);
-        if closing {
+        if frame.top_is_active() {
             return frame
                 .departing_tile(page.sidebar_icon(), caption, selected, cx)
                 .into_any_element();

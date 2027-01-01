@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Page, RootView};
@@ -77,8 +77,12 @@ impl RootView {
         }
     }
 
-    pub(super) fn settings_page(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
-        let layout = PageLayout::new(window, cx);
+    pub(super) fn settings_page(
+        &self,
+        layout: PageLayout,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
         let gap = px(14.);
         let width = (layout.content_width() - gap) * 0.3;
         let nav = &self.navigation.settings;
@@ -111,7 +115,7 @@ impl RootView {
             .child(div().px_3().pt_3().child(search))
             .child(page_scroll("settings-categories", list))
             .child(library::settings_version(
-                crate::DISPLAY_NAME,
+                crate::BRAND_NAME,
                 env!("CARGO_PKG_VERSION"),
                 nav.os_version.as_deref(),
                 cx,
@@ -251,10 +255,7 @@ impl RootView {
     ) -> Div {
         let index = section as usize;
         let render = Self::SETTINGS_FEATURE.settings_bodies[index];
-        let content = v_flex()
-            .pr(layout.inset())
-            .pb_4()
-            .child(render(self, window, cx));
+        let content = v_flex().pr(layout.inset()).pb_4().child(render(self, cx));
         let body = v_flex()
             .flex_1()
             .min_h_0()
@@ -271,10 +272,7 @@ impl RootView {
             .debug_selector(|| "settings-heading".into())
             .flex_shrink_0()
             .mr(layout.inset())
-            .child(title)
-            .when(section == Section::General, |row| {
-                row.child(self.environment_save(cx))
-            });
+            .child(title);
         v_flex()
             .flex_1()
             .min_w_0()
@@ -282,9 +280,6 @@ impl RootView {
             .pt_4()
             .gap_3()
             .child(heading)
-            .when(section == Section::General, |body| {
-                body.children(self.environment_feedback.render(cx))
-            })
             .child(v_flex().flex_1().min_h_0().overflow_hidden().child(body))
     }
 }

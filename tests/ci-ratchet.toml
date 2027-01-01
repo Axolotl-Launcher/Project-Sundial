@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "c1b2382214bbf03aab86484c6ea6ae65368a328c"
+measured_at = "e635ffe0a02299cd72d85651778a29663d81593b"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -33,8 +33,8 @@ panic_family_total = 164
 prod_unreachable = 4
 ignored_tests = 5
 todo_markers = 0
-files_at_or_above_400 = 38
-files_at_or_above_450 = 14
+files_at_or_above_400 = 37
+files_at_or_above_450 = 13
 files_at_or_above_480 = 2
 files_over_500 = 0
 duplicate_crate_names = 110
@@ -51,11 +51,11 @@ shutdown_owners_missing_deadlines = 0
 desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 3175
-node_test_count = 390
+rust_test_count = 3210
+node_test_count = 438
 policy_test_count = 136
-frontend_test_count = 582
-ui_component_test_count = 63
+frontend_test_count = 600
+ui_component_test_count = 71
 
 # --- coverage: disabled until the first measured run ---
 coverage_measured = false

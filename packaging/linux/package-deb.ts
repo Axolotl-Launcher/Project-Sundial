@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 
@@ -16,12 +16,12 @@ import {
   binaryArchitecture,
   copyInto,
   repoRoot,
-  workspaceVersion,
+  distributionVersion,
 } from "./package.ts";
 
 const binary = argument(process.argv[2], "axlauncher binary");
 const outDir = argument(process.argv[3], "output directory");
-const version = workspaceVersion();
+const version = distributionVersion();
 const DEBIAN_ARCHITECTURES: Record<Architecture, string> = {
   x86_64: "amd64",
   aarch64: "arm64",
@@ -67,7 +67,7 @@ Depends: libc6 (>= 2.35), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0,
 Maintainer: Axolotl Team <xastronot233@gmail.com>
 Homepage: https://github.com/Axolotl-Launcher/Axolotl-2.0
 Description: Minecraft launcher
- Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
+ Axolotl installs, launches and manages Minecraft instances. It reads
  the upstream manifests, bundles no Mojang code, and keeps its own data under
  AXLauncher in the system data directory.
 `,

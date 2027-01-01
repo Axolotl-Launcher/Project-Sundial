@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Review lessons
 
@@ -110,13 +110,40 @@ Security boundary and Observability checklists in
 ### P-03 Cache and verification
 
 A cache hit must be provable from content, not from a file existing or a size
-matching. A half-written entry is recognizable as incomplete, and an entry that
-fails verification is removed and fetched again.
+matching. A half-written entry is recognizable as incomplete. An entry proven
+invalid is removed and fetched again; an entry that merely cannot be read is
+kept and reported unavailable, because a transient failure is not proof of
+corruption.
 
 - **MUST** (hook and review). Every cache entry carries a verifiable integrity
   credential: a digest, a length and a completion marker, none of them omitted.
-  The entry is reused only after that credential verifies. A failed verification
-  removes the entry and fetches it again; no trust-then-repair.
+  The entry is reused only after that credential verifies. Content proven
+  invalid (malformed format, digest mismatch, wrong length) is removed and
+  fetched again; no trust-then-repair. A verification that cannot complete
+  (permission denied, file in use, transient I/O error) keeps the entry, marks
+  it unavailable for this attempt, and retries later instead of deleting it as
+  corrupt. A negative test proves a permission error does not delete the entry.
+- **MUST**. Verification strength matches the path. List, count, and
+  startup-index hot paths perform only bounded checks (a fixed-length magic or
+  signature prefix, or the digest and generation recorded with the write
+  transaction) and never read a whole file into memory only to validate it;
+  the full digest check runs when the file is actually loaded or used. Both
+  tiers share one rule implementation, and the recorded digest or generation
+  is read and updated inside the same lock or transaction.
+- **MUST**. A disk cache shared across processes or launcher versions
+  coordinates repair and eviction across processes: lock per cache entry,
+  re-verify inside the lock before deleting or replacing, protect entries in
+  use by another process with a lease or equivalent, and fall back to an
+  independent temporary directory when the lock is busy instead of blocking or
+  force-deleting. This bounds adjudicated ruling 1: single-instance
+  concurrency guarantees cover launcher-owned state, not a cache other
+  processes or versions also read.
+- **MUST**. A lazily initialized in-memory cache (`OnceLock`, `OnceCell`,
+  `LazyLock`, or equivalent) stores only successful results. A failure is not
+  written into the cache and the next call retries; suppressing
+  repeated-failure cost uses an expiring or explicitly invalidated failure
+  state, never an immutable permanent cell. A test covers a first failure
+  followed by a successful retry.
 - **MUST**. Writes go temporary file, flush to disk, atomic rename (for
   documents, `storage::write_atomic`), completion marker. A directory left by
   an interrupted write is recognized as incomplete on the next start.
@@ -135,9 +162,9 @@ fails verification is removed and fetched again.
 
 Axolotl 1 evidence: #664, #694, #948, #909, #447.
 
-Seen in #121, #14, #13, #128, #131. Owning documents:
+Seen in #121, #14, #13, #128, #131, #221, #264. Owning documents:
 [filesystem-paths.md](filesystem-paths.md) (Partial downloads) and the
-Cache and disk I/O checklist proposed in #258.
+Cache and disk I/O checklist in [development-standard.md](development-standard.md).
 
 ### P-04 Compatibility and migration
 
@@ -396,6 +423,14 @@ with both a case that passes and a case that must fail.
 - **SHOULD**. A test exemption lists its reason and scope case by case; no
   blanket exemption by directory or depth. Assertions on behavior come before
   assertions on strings.
+- **SHOULD** (review). A change to platform-conditional code
+  (`#[cfg(windows)]`, `#[cfg(target_os = "macos")]`, a platform-specific module,
+  or FFI) carries compile or test evidence for that target platform, from the
+  matching CI job or a cross-compilation check; a Linux-only pass never counts
+  as verification of platform-specific code. Because CI prunes jobs by path and
+  platform, the PR Testing section names the target-platform job that ran or
+  lists the unrun target check as `unverified` with its impact, and review
+  checks a new platform-specific file against its matching CI result.
 
 - **MUST** (tests). A test for a new or changed behavior includes an assertion
   that fails on the old implementation (revert or mutation verification);
@@ -409,7 +444,8 @@ with both a case that passes and a case that must fail.
 
 Axolotl 1 evidence: #1252, #1186, #1052, #1072, #824, #851, #971, #1038, #1152, #1192, #947, #1026, #1079, #1031, #1013.
 
-Seen in #75, #123, #68, #190. Owning documents: [tests/AGENTS.md](../../tests/AGENTS.md)
+Seen in #75, #123, #68, #190; platform-target evidence in #263. Owning
+documents: [tests/AGENTS.md](../../tests/AGENTS.md)
 and the Tests and reproduction checklist in
 [development-standard.md](development-standard.md).
 
@@ -439,10 +475,18 @@ runs.
   fail when a required field is missing, and a release job type-checks the
   packaged artifact before packaging. Skipping a required check counts as a CI
   defect.
+- **MUST** (hook). A gate workflow runs only a pinned checker: the checker
+  code is taken from a fixed blob or commit on the base branch (for example
+  with `git cat-file blob`), never from a script or package alias the pull
+  request itself can modify. A gate that depends on the pull-request body runs
+  in a workflow that also triggers on `edited`, so editing the description
+  refreshes the verdict instead of leaving a stale one. A negative test proves
+  that modifying the checker script inside a pull request does not change the
+  gate outcome.
 
 Axolotl 1 evidence: #381, #549, #672, #737, #741, #906, #1092, #1094, #1066, #934, #1378, #1252.
 
-Seen in #37, #92, #39, #244. Owning documents: the
+Seen in #37, #92, #39, #244, #255. Owning documents: the
 [before-opening-a-pull-request section](../../CONTRIBUTING.md#before-opening-a-pull-request)
 and `.github/workflows`.
 
@@ -548,6 +592,17 @@ started it, and the UI thread never waits on disk or CPU work.
 - **SHOULD**. Previews and image rendering have size and pixel limits and load
   on demand.
 
+- **SHOULD** (review and tests). During a transition, measurement, layout, hit
+  testing, and painting read the same frame's animation sample: when the shell
+  paints an animated navigation width, page layout and hit regions use that
+  animated value, never the target layout, so content width and hit areas do
+  not jump to the final geometry mid-animation. Tests cover an intermediate
+  transition frame.
+- **MUST** (review and tests). A control whose visible text collapses or hides
+  in a compact, avatar-only, icon-only, or narrow-window state keeps a
+  persistent accessible name taken from the selected object or the action
+  itself; the name never depends on the visible text node existing. Positive
+  and negative tests cover the expanded and collapsed states.
 - **MUST** (review). A confirmation or danger dialog renders its title,
   buttons, and warning from the snapshot of one selection, not live props;
   optimistic selection, navigation highlight, and filter state share the real
@@ -561,7 +616,8 @@ started it, and the UI thread never waits on disk or CPU work.
 
 Axolotl 1 evidence: #823, #694, #848, #851, #1173, #1186, #690, #1069, #1013, #1172.
 
-Seen in #33, #66, #74, #87, #42, #147, #152. Owning documents:
+Seen in #33, #66, #74, #87, #42, #147, #152; same-frame sampling in #261 and
+collapsed-control accessible names in #273. Owning documents:
 [skills.md](skills.md) and the UI consistency checklist in
 [development-standard.md](development-standard.md).
 
@@ -669,6 +725,14 @@ phase.
 - **MUST** (hook). A business module does not write raw SQL and reads or writes
   only through its store; dependencies point from the outside toward the domain
   and never back.
+- **SHOULD**. A capability declaration and query are side-effect free: asking
+  whether a loader adapter or service supports a capability reads only the
+  declared capability set and never triggers a network request, download,
+  install, or file write. The capability set is declared once at the adapter's
+  single SPI implementation, and the desktop `supports` query and the UI reuse
+  that one query entry point instead of keeping a second capability table.
+  Tests prove probing performs no network access and a duplicate declaration
+  is rejected.
 
 Axolotl 1 evidence: #1001, #923, #876, #988.
 
@@ -718,6 +782,27 @@ the code is supposed to do.
 - **SHOULD**. A changed program file removes explanatory comments it touches
   instead of updating them, and moves any requirement carried by a comment into
   a type, a test, or the owning document.
+- **MUST** (review). Before a comment is deleted, its non-explanatory
+  information is migrated in the same change: copyright and licence attribution
+  for third-party code that actually carries an attribution obligation moves to
+  `REUSE.toml`, `NOTICE`, or the third-party component documentation with the
+  upstream link and version; formal-verification trust assumptions move to the
+  owning document or an executable test or contract; thread ownership, lock
+  ordering, and lifetime constraints move to the owning document or a test. The
+  PR description lists every migration destination. Inspiration from another
+  project and a clean-room reimplementation containing no upstream code create
+  no attribution obligation; recording an attribution entry for them, or
+  reporting its absence as a compliance loss, is itself an error.
+- **MUST** (tests). The comment-policy allowlist matches by complete syntax
+  and applicable language, never by prefix alone: an SPDX header matches the
+  standard syntax as a whole line, a tool directive counts only in its real
+  directive syntax, `// no-trace:` is allowed only where a checker consumes
+  it, no free text follows an allowed prefix, and a multi-line licence block
+  contains only pure SPDX lines. Lexing covers each language's real syntax
+  (template strings, here-docs, JSX text, comments after redirection), and an
+  undecidable case fails instead of being silently skipped. Policy tests cover
+  directive lookalikes, prose after an allowed prefix, a directive in a
+  language that does not consume it, and comment-like text inside syntax.
 
 This rule supersedes the earlier guidance that comments explain only non-obvious
 reasons in [AGENTS.md](../../AGENTS.md) and the comment guidance in
@@ -725,7 +810,8 @@ reasons in [AGENTS.md](../../AGENTS.md) and the comment guidance in
 enforces this rule and the Code comments and tests checklist in
 [development-standard.md](development-standard.md).
 
-Recorded in #258. Owning documents: the Code comments and tests checklist in
+Recorded in #258; migration-before-deletion seen in #266 and #268. Owning
+documents: the Code comments and tests checklist in
 [development-standard.md](development-standard.md) and [AGENTS.md](../../AGENTS.md).
 
 ## F. Evidence, verification and review
@@ -1391,7 +1477,7 @@ documentation change with its own PR.
 
 | # | Ruling | Evidence | Recorded in |
 | --- | --- | --- | --- |
-| 1 | The launcher runs as a single instance. It does not guard against two launcher processes, so concurrency guarantees are in-process only. | #45 | P-06 |
+| 1 | The launcher runs as a single instance. It does not guard against two launcher processes, so concurrency guarantees are in-process only. A disk cache shared with other processes or launcher versions is the exception and follows the cross-process locking rule in P-03. | #45, #221 | P-06, P-03 |
 | 2 | GPUI `set_items()` keeps the selection by value. Do not save and restore selection by hand after a list rebuild. | #45 | P-16 |
 | 3 | Rust tests live under `tests/`; Node tests live beside their script in `scripts/` or under `tests/scripts/`. | #120, #123 | [tests/AGENTS.md](../../tests/AGENTS.md) |
 | 4 | `shared/i18n` keeps its tests in `src/tests.rs` so the crate can be copied and tested independently. This is the documented exception to rule 3. | maintainer reply | [tests/AGENTS.md](../../tests/AGENTS.md) |

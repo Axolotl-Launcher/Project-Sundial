@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::kit::base::ElementExt as _;
@@ -233,10 +233,8 @@ impl Discover {
             .min_w_0()
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
-                let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
                 page.bg(colors.background)
-                    .rounded_tl(left)
-                    .rounded_tr(right)
+                    .rounded(axlauncher_ui::PAGE_RADIUS)
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))
             })

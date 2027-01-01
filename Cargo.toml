@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [workspace]
@@ -61,7 +61,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0-beta.0"
 edition = "2024"
 # The minimum supported Rust, kept equal to rust-toolchain.toml's channel and
 # clippy.toml's msrv. 1.100.0 is the oldest version this workspace has actually
@@ -84,13 +84,13 @@ cc = "1.11.3"
 dirs = "7"
 embed-resource = "3.0.12"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-# gpui-kit 1.1.0 pins the whole GPUI family together (the official gpui 0.3.0
+# gpui-kit 1.2.0 pins the whole GPUI family together (the official gpui 0.3.0
 # runtime, gpui-base, gpui-component and the Lucide assets). Upgrade gpui-kit
 # with its matching official gpui version; do not depend on gpui-pre directly
 # in product crates.
 gpui = "=0.3.0"
-gpui-component = "=1.1.0"
-gpui-kit = "=1.1.0"
+gpui-component = "=1.2.0"
+gpui-kit = "=1.2.0"
 html5ever = "0.40.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 markdown = "1.0.0"

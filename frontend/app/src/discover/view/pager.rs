@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::kit::base::{Pagination, PaginationItem, PaginationState};
@@ -73,6 +73,7 @@ impl Discover {
                 .h(px(54.))
                 .px(PageLayout::new(window, cx).inset())
                 .bg(cx.theme().background)
+                .rounded_b(axlauncher_ui::PAGE_RADIUS)
                 .border_t_1()
                 .border_color(cx.theme().border)
                 .child(controls)

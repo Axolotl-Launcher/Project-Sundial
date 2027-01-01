@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::super::tests::home_window;
@@ -56,13 +56,15 @@ fn first_profile_and_last_removal_swap_the_home_surface_in_place() -> gpui::Resu
 fn wait_for_count(view: &gpui::Entity<RootView>, test: &mut VisualTestContext, count: usize) {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        draw(test);
-        if view.read_with(test, |root, _| root.instances.entries().count() == count) {
+        test.run_until_parked();
+        let actual = view.read_with(test, |root, _| root.instances.entries().count());
+        if actual == count {
+            test.update(|window, cx| window.draw(cx).clear(cx));
             return;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "Expected {count} profiles"
+            "Expected {count} profiles, found {actual}"
         );
         std::thread::sleep(Duration::from_millis(10));
     }

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
@@ -7,7 +7,6 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use axlauncher_domain::memory::MemoryAllocation;
-use axlauncher_domain::normalize_game_language;
 use axlauncher_event::{
     CallbackOptions, EventCategory, EventEnvelope, EventPayload, LifecyclePhase,
 };
@@ -84,7 +83,6 @@ impl EventPayload for SettingsRequestSettled {
 pub enum SettingsCommandError {
     Scheduler(SchedulerError),
     Settings(axlauncher_state::SettingsError),
-    InvalidGameLanguage,
     HeapEdit(EditError),
 }
 
@@ -93,9 +91,6 @@ impl std::fmt::Display for SettingsCommandError {
         match self {
             Self::Scheduler(error) => write!(formatter, "The settings change failed: {error}"),
             Self::Settings(error) => error.fmt(formatter),
-            Self::InvalidGameLanguage => {
-                formatter.write_str("The game language is not a valid locale code.")
-            }
             Self::HeapEdit(error) => error.fmt(formatter),
         }
     }
@@ -122,9 +117,9 @@ pub enum SettingsChangeView {
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
+    Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadLimits {
         connections: NonZeroU32,
         bytes_per_second: Option<NonZeroU64>,
@@ -133,12 +128,6 @@ pub enum SettingsChangeView {
     FallenProxy(bool),
     Doh(bool),
     GlobalHeap(MemoryAllocation),
-    Environment {
-        theme: Option<ThemeChoice>,
-        navigation: Option<NavigationPreferences>,
-        motion_preference: Option<MotionPreference>,
-        default_game_language: Option<String>,
-    },
 }
 
 #[derive(Debug, Clone)]
@@ -150,9 +139,9 @@ pub enum SettingsRequest {
     AddMinecraftRoot(PathBuf),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
+    Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadLimits {
         connections: NonZeroU32,
         bytes_per_second: Option<NonZeroU64>,
@@ -160,12 +149,6 @@ pub enum SettingsRequest {
     DownloadSource(DownloadSource, SourcePreference),
     FallenProxy(bool),
     Doh(bool),
-    Environment {
-        theme: Option<ThemeChoice>,
-        navigation: Option<NavigationPreferences>,
-        motion_preference: Option<MotionPreference>,
-        default_game_language: Option<String>,
-    },
 }
 
 pub type SettingsReply =
@@ -298,9 +281,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
         SettingsRequest::Theme(theme) => pref!(Theme, theme),
+        SettingsRequest::Navigation(navigation) => pref!(Navigation, navigation),
         SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
         SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
-        SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
             bytes_per_second,
@@ -317,17 +300,6 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::Doh(*enabled),
             SettingsChange::Doh(*enabled),
         )),
-        SettingsRequest::Environment {
-            theme,
-            navigation,
-            motion_preference,
-            default_game_language,
-        } => environment(
-            *theme,
-            *navigation,
-            *motion_preference,
-            default_game_language.as_deref(),
-        ),
     }
 }
 
@@ -359,39 +331,4 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
         view,
         mutation: SettingsMutation::Changes(vec![change]),
     }
-}
-
-fn environment(
-    theme: Option<ThemeChoice>,
-    navigation: Option<NavigationPreferences>,
-    motion_preference: Option<MotionPreference>,
-    default_game_language: Option<&str>,
-) -> Result<PreparedSettings, SettingsCommandError> {
-    let language = default_game_language
-        .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
-        .transpose()?;
-    let changes = [
-        theme.map(SettingsChange::Theme),
-        navigation.map(SettingsChange::Navigation),
-        motion_preference.map(SettingsChange::MotionPreference),
-        language.clone().map(SettingsChange::DefaultGameLanguage),
-    ];
-    let changes = changes.into_iter().flatten().collect();
-    Ok(PreparedSettings {
-        view: SettingsChangeView::Environment {
-            theme,
-            navigation,
-            motion_preference,
-            default_game_language: language,
-        },
-        mutation: SettingsMutation::Changes(changes),
-    })
-}
-
-fn game_language(raw: &str) -> Result<PreparedSettings, SettingsCommandError> {
-    let language = normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage)?;
-    Ok(single(
-        SettingsChangeView::DefaultGameLanguage(language.clone()),
-        SettingsChange::DefaultGameLanguage(language),
-    ))
 }

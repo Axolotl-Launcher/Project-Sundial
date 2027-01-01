@@ -5,22 +5,26 @@ version: 2
 
 # Keep Rust, npm and GitHub Actions dependencies current. All three ecosystems
 # are covered, including the two that are easy to forget.
+# Dependabot's cooldown must not be shorter than pnpm's minimumReleaseAge in
+# pnpm-workspace.yaml. Groups carry only minor and patch updates; major updates
+# open separate pull requests.
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: build
       include: scope
     groups:
       cargo:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     # The Verus toolchain in CI is pinned to a matching vstd snapshot;
     # update VERUS_VERSION and VERUS_SHA256 before accepting a vstd bump.
     ignore:
-      # The Verus toolchain in CI is pinned to a matching vstd snapshot;
-      # update VERUS_VERSION and VERUS_SHA256 before accepting a vstd bump.
       - dependency-name: "vstd"
       # The renderer shares wgpu with the GPUI runtime; major bumps need
       # coordinated API updates and GPU test runs.
@@ -31,12 +35,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: build
       include: scope
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     # Defer TypeScript 7 and re-evaluate it in a focused PR.
     ignore:
       - dependency-name: "typescript"
@@ -46,9 +53,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: build
       include: scope
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]

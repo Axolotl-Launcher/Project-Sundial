@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -15,10 +15,8 @@ fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
     let mut navigation = saved.navigation();
     assert_eq!(navigation.position, NavigationPosition::Top);
     assert!(navigation.show_labels);
-    assert!(!navigation.separate_row);
     navigation.position = NavigationPosition::Left;
     navigation.show_labels = false;
-    navigation.separate_row = true;
     update_settings(&paths, |data| {
         data.apply_change(SettingsChange::Navigation(navigation));
     })
@@ -29,37 +27,34 @@ fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(document["data"]["future"], 123);
     assert_eq!(document["data"]["navigation"]["position"], "left");
+    assert!(document["data"]["navigation"].get("separate_row").is_none());
 }
 
 #[test]
-fn navigation_defaults_missing_fields_and_keeps_other_builds_preferences() {
+fn navigation_ignores_the_retired_row_preference_and_keeps_unknown_data() {
     let root = TempRoot::new();
     let paths = DataDir::isolated(root.path()).unwrap();
     let path = seed(
         &paths,
-        r#"{"schema_version":1,"data":{"navigation":{"position":"top","future":"keep"}}}"#,
+        r#"{"schema_version":1,"data":{"navigation":{"position":"top","separate_row":true,"future":"keep"}}}"#,
     );
     update_settings(&paths, |data| {
         let mut navigation = data.navigation();
-        assert_eq!(navigation.position, NavigationPosition::Top);
-        assert!(navigation.show_labels);
-        navigation.separate_row = true;
+        assert_eq!(navigation, NavigationPreferences::default());
+        navigation.show_labels = false;
         data.apply_change(SettingsChange::Navigation(navigation));
     })
     .unwrap();
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(document["data"]["navigation"]["future"], "keep");
-    assert!(
-        load_settings(&paths)
-            .unwrap()
-            .data
-            .navigation()
-            .separate_row
-    );
+    assert_eq!(document["data"]["navigation"]["separate_row"], true);
+    let saved = load_settings(&paths).unwrap().data.navigation();
+    assert_eq!(saved.position, NavigationPosition::Top);
+    assert!(!saved.show_labels);
 }
 
 #[test]
-fn the_launcher_language_defaults_and_persists_independently_of_minecraft() {
+fn launcher_language_edits_preserve_the_retired_game_language_as_unknown_data() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
     let root = &paths;
@@ -84,7 +79,7 @@ fn the_launcher_language_defaults_and_persists_independently_of_minecraft() {
         data.launcher_language(),
         LauncherLanguage::SimplifiedChinese
     );
-    assert_eq!(data.default_game_language(), "ja_jp");
+    assert_eq!(data.extra["default_game_language"], "ja_jp");
     let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(document["data"]["launcher_language"], "zh-CN");
 }
@@ -106,14 +101,14 @@ fn an_unrecognized_launcher_language_survives_unrelated_updates() {
         assert_eq!(loaded.origin, SettingsOrigin::Stored);
         assert_eq!(loaded.data.launcher_language(), LauncherLanguage::English);
         assert_eq!(loaded.data.theme(), ThemeChoice::Light);
-        assert_eq!(loaded.data.default_game_language(), "ja_jp");
+        assert_eq!(loaded.data.extra["default_game_language"], "ja_jp");
 
         let saved = update_settings(root, |data| {
             data.apply_change(SettingsChange::Theme(ThemeChoice::Dark));
         })
         .unwrap();
         assert_eq!(saved.data.theme(), ThemeChoice::Dark);
-        assert_eq!(saved.data.default_game_language(), "ja_jp");
+        assert_eq!(saved.data.extra["default_game_language"], "ja_jp");
         let document: Value = serde_json::from_slice(
             &fs::read(root.document(Document::Settings)).expect("read settings"),
         )

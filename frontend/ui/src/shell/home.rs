@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::{Arc, LazyLock};
@@ -71,7 +71,6 @@ pub fn home_backdrop(
     empty_library: bool,
     cx: &App,
 ) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let dark = cx.theme().is_dark();
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {
         return home_gradient(cx);
@@ -87,7 +86,7 @@ pub fn home_backdrop(
         div()
             .w(relative(end - start))
             .h_full()
-            .when(start == 0., |strip| strip.rounded_tl(left))
+            .when(start == 0., |strip| strip.rounded_l(crate::PAGE_RADIUS))
             .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
@@ -99,6 +98,7 @@ pub fn home_backdrop(
         div()
             .w_full()
             .h(relative(end - start))
+            .when(end == 1., |strip| strip.rounded_b(crate::PAGE_RADIUS))
             .bg(gradient(180., fade.opacity(a), to))
     });
     div()
@@ -109,31 +109,24 @@ pub fn home_backdrop(
                 .absolute()
                 .inset_0()
                 .debug_selector(move || selector.into())
-                .child(image.rounded_tl(left).rounded_tr(right)),
+                .child(image.rounded(crate::PAGE_RADIUS)),
         )
         .when_some(previous, |layer, (old, opacity)| {
             let overlay = div().absolute().inset_0().opacity(opacity);
-            layer.child(overlay.child(old.rounded_tl(left).rounded_tr(right)))
+            layer.child(overlay.child(old.rounded(crate::PAGE_RADIUS)))
         })
         .child(h_flex().absolute().inset_0().children(side))
         .child(v_flex().absolute().inset_0().justify_end().children(bottom))
 }
 
 fn home_gradient(cx: &App) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let top = if cx.theme().is_dark() {
         0x151923
     } else {
         0xFFFFFF
     };
     let middle = SurfaceLevels::current(cx).plate;
-    let surface = || {
-        div()
-            .absolute()
-            .inset_0()
-            .rounded_tl(left)
-            .rounded_tr(right)
-    };
+    let surface = || div().absolute().inset_0().rounded(crate::PAGE_RADIUS);
     surface()
         .bg(gradient(180., rgb(top).into(), middle))
         .child(surface().bg(linear_gradient(

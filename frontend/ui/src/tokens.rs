@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
@@ -37,12 +37,11 @@ pub(super) const TAG_COUNT_FONT_FAMILY: &str = "JetBrains Mono";
 pub(super) const NAV_WIDTH: Pixels = px(60.);
 pub(super) const NAV_HEIGHT: Pixels = px(50.);
 pub(super) const NAV_RADIUS: Pixels = px(12.);
-pub(super) const TOP_NAV_PAGE_RADIUS: Pixels = px(28.);
 pub(super) const EDGE_TABS_RADIUS: Pixels = px(14.);
 pub(super) const NAV_ICON_SIZE: Pixels = px(20.);
 pub(super) const NAV_GAP: Pixels = px(2.);
 pub(super) const NAV_COMPACT_SIDE: Pixels = px(44.);
-pub(super) const NAV_ROW_HEIGHT: Pixels = px(48.);
+pub(super) const NAV_TITLE_PATH_MIN: Pixels = px(48.);
 pub(super) const NAV_TITLE_ICON: Pixels = px(18.);
 pub(super) const NAV_UNDERLINE: Pixels = px(3.);
 pub(super) const NAV_PRESS_INSET_Y: Pixels = px(5.);
@@ -57,9 +56,7 @@ pub(super) const NAV_TITLE_MIN_DRAG: Pixels = px(54.);
 pub(super) const NAV_COLUMN_MIN: Pixels = px(32.);
 pub(super) const NAV_CAPTION_SMALL: Pixels = px(12.);
 pub(super) const SETTINGS_ICON_MIN_WIDTH: Pixels = px(600.);
-pub(super) const PAGE_MIN_HEIGHT: Pixels = px(480.);
-pub(super) const SIDEBAR_WIDTH: Pixels = px(72.);
-pub(super) const SIDEBAR_INSET_X: Pixels = px(6.);
+pub(super) const SHELL_INSET: Pixels = px(6.);
 pub(super) const SIDEBAR_TOP: Pixels = px(10.);
 pub(super) const SIDEBAR_BOTTOM: Pixels = px(12.);
 pub(super) const SIDEBAR_GROUP_GAP: Pixels = px(6.);

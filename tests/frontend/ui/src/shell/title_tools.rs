@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -27,11 +27,9 @@ impl Render for Downloads {
             Some(99.),
             Some(100.),
         ];
-        v_flex().children(
-            samples.map(|progress| {
-                title_download_active("Modpack", None, 1, progress, cx).w(px(200.))
-            }),
-        )
+        v_flex().children(samples.map(|progress| {
+            title_download_active("Modpack", None, 1, progress, false, cx).w(px(200.))
+        }))
     }
 }
 
@@ -41,7 +39,6 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
     let app = kit::TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        crate::NavigationLayout::Sidebar.apply(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Downloads))
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);
@@ -127,4 +124,92 @@ fn clip_covers(piece: &crate::Quad, x: f32, y: f32) -> bool {
         && x <= clip.origin.x.0 + clip.size.width.0
         && y >= clip.origin.y.0
         && y <= clip.origin.y.0 + clip.size.height.0
+}
+
+#[cfg(feature = "test-support")]
+struct Capsule {
+    reveal: f32,
+    name: &'static str,
+    confirmed: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+#[cfg(feature = "test-support")]
+impl Render for Capsule {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        let confirmed = self.confirmed.clone();
+        div()
+            .key_context("Popover")
+            .on_action(move |_: &kit::base::actions::Confirm, _, _| {
+                confirmed.set(true);
+            })
+            .child(AccountCapsule {
+                avatar: div().into_any_element(),
+                name: self.name.to_owned(),
+                current: true,
+                open: false,
+                slot: AccountSlot {
+                    action: TitleAccount {
+                        width: px(160.),
+                        requires_label: false,
+                    },
+                    visible: true,
+                    avatar_only: self.reveal == 0.,
+                    presence: 1.,
+                    reveal: self.reveal,
+                },
+            })
+    }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn account_capsule_keeps_accessible_name_when_name_collapses() -> kit::Result<()> {
+    for (reveal, expected, other) in [
+        (0., "Collapsed Player", "Expanded Player"),
+        (1., "Expanded Player", "Collapsed Player"),
+    ] {
+        let confirmed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let probe = confirmed.clone();
+        let app = kit::TestAppContext::single();
+        let (handle, _) = crate::test_window!(&app, move |cx| {
+            kit::init(cx);
+            Palette::Dark.install(cx);
+            cx.set_reduce_motion(true);
+            kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(move |_| Capsule {
+                    reveal,
+                    name: expected,
+                    confirmed: confirmed.clone(),
+                })
+            })
+        })?;
+        let mut window = kit::VisualTestContext::from_window(handle, &app);
+        window.simulate_accessibility_activation();
+        window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let tree = window
+                .debug_a11y_tree_json()
+                .expect("accessibility tree for the drawn frame");
+            assert!(
+                tree.contains(expected),
+                "capsule at reveal {reveal} must report its own name {expected}, got {tree}"
+            );
+            assert!(
+                !tree.contains(other),
+                "capsule at reveal {reveal} must not report the other state's name {other}, got {tree}"
+            );
+            assert!(
+                !tree.contains("Missing Player"),
+                "capsule at reveal {reveal} must not report another name, got {tree}"
+            );
+        });
+        window.simulate_keystrokes("tab");
+        window.simulate_keystrokes("enter");
+        assert!(
+            probe.get(),
+            "capsule at reveal {reveal} must be keyboard focusable and Confirm must reach the popover wrapper"
+        );
+        app.quit();
+    }
+    Ok(())
 }

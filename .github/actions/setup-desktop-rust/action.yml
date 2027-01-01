@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 name: Prepare desktop Rust
@@ -32,8 +32,3 @@ runs:
         save-if: ${{ inputs.save-cache }}
         cache-on-failure: true
         cache-bin: false
-
-    # rust-cache overrides the workspace default with CARGO_INCREMENTAL=0.
-    - name: Enable incremental compilation
-      shell: bash
-      run: echo 'CARGO_INCREMENTAL=1' >> "$GITHUB_ENV"

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::{BackdropRequest, IconBackdrop, ImageState};
+use super::images::{BackdropRequest, IconBackdrop, ImageState, ImageUse};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -49,7 +49,11 @@ impl ContentRenderer {
     }
 
     pub fn images(&self, cx: &mut App) -> ContentImages {
-        ContentImages(ImageCache::new(self.fetch.clone(), cx))
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Page, cx))
+    }
+
+    pub fn cover_images(&self, cx: &mut App) -> ContentImages {
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Cover, cx))
     }
 
     pub fn document(
@@ -62,7 +66,7 @@ impl ContentRenderer {
         let resources = DocumentResources {
             video_label: (self.video_label)(cx),
             base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
-            images: ImageCache::new(self.fetch.clone(), cx),
+            images: ImageCache::new(self.fetch.clone(), ImageUse::Document, cx),
         };
         let html = (content_type == ContentType::Html)
             .then(|| ImageLinks::prepare(source, resources.video_label))
@@ -87,6 +91,10 @@ impl ContentRenderer {
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
+    pub fn suspend(&self, cx: &mut App) {
+        self.0.update(cx, ImageCache::suspend);
+    }
+
     pub fn clear(&self, cx: &mut App) {
         self.0.update(cx, |cache, cx| cache.clear(cx));
     }

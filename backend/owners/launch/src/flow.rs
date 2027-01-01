@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use crate::rules::Target;
 use crate::version::{self, Version, VersionError};
 mod skin_pack;
 
-const LAUNCHER_NAME: &str = "Axolotl-2.0";
+const LAUNCHER_NAME: &str = "Axolotl";
 
 const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[axlauncher_attributes::compat(

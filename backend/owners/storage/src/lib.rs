@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 #[cfg(test)]
@@ -17,7 +17,7 @@ pub use atomic_file::AtomicFile;
 pub use atomic_file::partial::{
     PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
 };
-pub use fonts::cached_fonts;
+pub use fonts::{FontFaces, cached_fonts};
 #[path = "atomic_file/lab_minecraft.rs"]
 mod lab_minecraft;
 pub use lab_minecraft::{LabMinecraft, cached_lab_minecraft};

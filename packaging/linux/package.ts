@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 
@@ -17,6 +17,10 @@ export function workspaceVersion(): string {
     throw new Error("Cargo.toml declares no workspace version");
   }
   return version;
+}
+
+export function distributionVersion(version = workspaceVersion()): string {
+  return version.replace(/^(\d+\.\d+\.\d+)-/u, "$1~").replaceAll("-", ".");
 }
 
 export function copyInto(source: string, target: string, mode: number): void {

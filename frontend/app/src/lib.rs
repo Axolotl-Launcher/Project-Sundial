@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 
+use axlauncher_core::BRAND_NAME;
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{
@@ -31,10 +32,12 @@ mod launches;
 mod modpacks;
 mod panel;
 mod project_content;
+mod startup_probe;
 mod ui_scheduler;
 mod workspace_relocation;
 
 use panel::RootView;
+pub use startup_probe::StartupProbe;
 
 #[cfg(test)]
 use tempfile as test_tempfile;
@@ -46,7 +49,6 @@ const WINDOW_HEIGHT: f32 = 840.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
-const DISPLAY_NAME: &str = "Axolotl 2";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
@@ -87,7 +89,7 @@ impl Startup {
     }
 }
 
-type FontFaces = std::io::Result<Vec<Vec<u8>>>;
+type FontFaces = io::Result<axlauncher_core::desktop::bootstrap::FontFaces<'static>>;
 
 pub struct PreparedDesktop {
     app: kit::Application,
@@ -120,7 +122,9 @@ fn load_desktop(
     startup: Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError>,
 ) -> io::Result<(StartupSnapshot, DesktopLifecycle, FontFaces)> {
     let (snapshot, lifecycle) = startup.map_err(io::Error::other)?;
-    let faces = snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode);
+    let faces = snapshot
+        .state
+        .load_fonts(fonts::DIGESTS, fonts::decode_into);
     Ok((snapshot, lifecycle, faces))
 }
 
@@ -152,6 +156,7 @@ pub fn run(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     shutdown: Rc<Cell<Option<DesktopShutdown>>>,
     flush_logs: impl Fn() + 'static,
+    startup_probe: Option<StartupProbe>,
 ) {
     let PreparedDesktop {
         app,
@@ -161,17 +166,10 @@ pub fn run(
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
-    let running = Rc::clone(&lifecycle);
-    let on_quit = Rc::clone(&shutdown);
-    let window_flush = Rc::clone(&flush_logs);
-
-    app.on_open_urls(open_links);
-    app.run(move |cx| {
-        let stopping = Rc::clone(&running);
-        let quit_flush = Rc::clone(&flush_logs);
-        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
-            .detach();
-        startup.palette.install_with_fonts(cx, faces);
+    let stopping = Rc::clone(&lifecycle);
+    let quit_flush = Rc::clone(&flush_logs);
+    let palette = startup.palette;
+    let open = move |cx: &mut kit::App| {
         i18n::set_language(
             startup
                 .loaded
@@ -186,12 +184,25 @@ pub fn run(
                 cx,
                 relocation,
                 &startup.events,
-                Rc::clone(&running),
-                Rc::clone(&window_flush),
+                lifecycle,
+                flush_logs,
+                startup_probe,
             );
         } else {
-            open_main_window(cx, startup, running, window_flush, None);
+            open_main_window(cx, startup, lifecycle, flush_logs, None, startup_probe);
         }
+    };
+
+    app.on_open_urls(open_links);
+    app.run(move |cx| {
+        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &shutdown, &quit_flush))
+            .detach();
+        let ready = palette.install_with_fonts(cx, faces);
+        cx.spawn(async move |cx| {
+            ready.await;
+            cx.update(open);
+        })
+        .detach();
     });
 }
 
@@ -235,7 +246,7 @@ fn finish_app_exit(reaper: DesktopShutdown, shutdown_logs: impl FnOnce()) {
 fn main_window_options(cx: &kit::App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
     axlauncher_ui::shell_window_options(
-        DISPLAY_NAME,
+        BRAND_NAME,
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
@@ -253,11 +264,19 @@ fn open_main_window(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
     previous_window: Option<kit::AnyWindowHandle>,
+    startup_probe: Option<StartupProbe>,
 ) {
     let options = main_window_options(cx);
     cx.spawn(async move |cx| {
         let opened = cx.update(|cx| start_main_window(options, cx, startup));
-        finish_main_window_opening(cx, opened.await, lifecycle, flush_logs, previous_window);
+        finish_main_window_opening(
+            cx,
+            opened.await,
+            lifecycle,
+            flush_logs,
+            previous_window,
+            startup_probe,
+        );
     })
     .detach();
 }
@@ -278,6 +297,7 @@ fn finish_main_window_opening(
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     flush_logs: Rc<dyn Fn()>,
     previous_window: Option<kit::AnyWindowHandle>,
+    _startup_probe: Option<StartupProbe>,
 ) {
     let error = match opened {
         Ok(_) => {
@@ -287,11 +307,15 @@ fn finish_main_window_opening(
             if let Some(previous) = previous_window {
                 close_previous_window(cx, previous);
             }
+            #[cfg(feature = "startup-probe")]
+            if let Some(probe) = _startup_probe {
+                probe.complete(cx);
+            }
             return;
         }
         Err(error) => error,
     };
-    tracing::error!(%error, "failed to open the Axolotl-2.0 window");
+    tracing::error!(%error, "failed to open the Axolotl window");
     let reaper = {
         let mut lifecycle = lifecycle.borrow_mut();
         lifecycle.observe(Stage::Ready, StageStatus::Failed);

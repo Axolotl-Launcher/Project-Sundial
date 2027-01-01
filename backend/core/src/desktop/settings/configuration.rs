@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
@@ -112,10 +112,6 @@ impl SettingsSnapshot {
 
     pub fn launcher_language(&self) -> LauncherLanguage {
         self.data.launcher_language()
-    }
-
-    pub fn default_game_language(&self) -> &str {
-        self.data.default_game_language()
     }
 
     pub fn workspace(&self) -> Option<&Path> {

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -64,8 +64,13 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
         (Palette::Light, Palette::Dark),
     ] {
         let app = kit::TestAppContext::single();
+        let executor = app.executor();
+        let faces = fonts::decode()?.into_iter().map(move |face| {
+            assert!(!executor.is_main_thread());
+            Ok(face)
+        });
+        crate::test_window!(&app, |cx| initial.install_with_fonts(cx, Ok(faces)));
         let (_, probe) = crate::test_window!(&app, |cx| {
-            initial.install_with_fonts(cx, fonts::decode());
             let options = crate::WindowOptions::default();
             kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
         })?;

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{borrow::Cow, io, rc::Rc};
@@ -28,12 +28,19 @@ impl Palette {
         self.apply(cx);
     }
 
-    pub fn install_with_fonts(self, cx: &mut App, faces: io::Result<Vec<Vec<u8>>>) {
+    pub fn install_with_fonts(
+        self,
+        cx: &mut App,
+        faces: io::Result<impl Iterator<Item = io::Result<Vec<u8>>> + Send + 'static>,
+    ) -> kit::Task<()> {
         kit::init(cx);
-        let registered = faces.map_err(Into::into).and_then(|fonts| {
-            cx.text_system()
-                .add_fonts(fonts.into_iter().map(Cow::Owned).collect())
-        });
+        cx.spawn(async move |cx| {
+            let registered = register_fonts(cx, faces).await;
+            cx.update(|cx| self.finish_install(cx, registered));
+        })
+    }
+
+    fn finish_install(self, cx: &mut App, registered: kit::Result<()>) {
         let family = match registered {
             Ok(()) => fonts::FAMILY.into(),
             Err(error) => {
@@ -97,8 +104,8 @@ impl Palette {
     fn configure(self, base: &ThemeConfig) -> ThemeConfig {
         let mut config = base.clone();
         config.name = match self {
-            Self::Dark => "Axolotl-2.0 Dark",
-            Self::Light => "Axolotl-2.0 Light",
+            Self::Dark => "Axolotl Dark",
+            Self::Light => "Axolotl Light",
         }
         .into();
         config.radius = Some(8);
@@ -179,6 +186,28 @@ impl Palette {
         theme.table_head = theme.list_head.clone();
         theme.table_active_border = theme.list_active_border.clone();
         theme.table_row_border = Some(colors.border.into());
+    }
+}
+
+async fn register_fonts(
+    cx: &kit::AsyncApp,
+    faces: io::Result<impl Iterator<Item = io::Result<Vec<u8>>> + Send + 'static>,
+) -> kit::Result<()> {
+    let mut faces = faces?;
+    loop {
+        let (remaining, face) = cx
+            .background_executor()
+            .spawn(async move {
+                let face = faces.next();
+                (faces, face)
+            })
+            .await;
+        let Some(face) = face else {
+            return Ok(());
+        };
+        let bytes = face?;
+        cx.update(|cx| cx.text_system().add_fonts(vec![Cow::Owned(bytes)]))?;
+        faces = remaining;
     }
 }
 

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::content_catalog::{
@@ -107,7 +107,7 @@ impl Discover {
             kind,
             order,
             pages: Box::new(pages),
-            images: self.renderer.images(cx),
+            images: self.renderer.cover_images(cx),
         });
         self.search_page_changed(cx);
     }
@@ -133,7 +133,7 @@ impl Discover {
         if page == pages.number() {
             return;
         }
-        *images = self.renderer.images(cx);
+        *images = self.renderer.cover_images(cx);
         self.search_page_changed(cx);
     }
 

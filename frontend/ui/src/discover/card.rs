@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::{
@@ -154,6 +154,7 @@ fn cover(image: Option<Img>, height: Pixels, top: Pixels, bottom: Pixels, cx: &A
         .bg(rgb(Palette::current(cx).colors().project_cover))
         .children(image.map(|image| {
             image
+                .id("project-cover-image")
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .rounded_t(top)
@@ -215,6 +216,7 @@ pub fn cover_fallback(name: &str, icon: Option<Img>, backdrop: Option<Img>, cx: 
         }))
         .child(
             result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx)
+                .id("cover-fallback-icon")
                 .shadow(crate::panel_shadow(cx)),
         )
 }
@@ -291,6 +293,7 @@ pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<D
 pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {
     match image {
         Some(image) => image
+            .id("project-icon-image")
             .size_full()
             .object_fit(ObjectFit::Contain)
             .rounded(radius)

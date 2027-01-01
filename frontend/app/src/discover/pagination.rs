@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::BTreeMap;
@@ -313,7 +313,7 @@ impl Discover {
         self.page_turn = PageTurn::Idle;
         self.error = None;
         if let Some(Output::Search { images, .. }) = &mut self.output {
-            *images = self.renderer.images(cx);
+            *images = self.renderer.cover_images(cx);
             self.search_page_changed(cx);
         } else {
             self.presentation.versions_anchor.scroll_to(window, cx);
