@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+// SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 
@@ -19,7 +19,7 @@ const RATCHET = fileURLToPath(new URL("./ratchet.ts", import.meta.url));
 const FIXTURE_PREFIX = "ratchet-";
 const SUMMARY_ENV = "GITHUB_STEP_SUMMARY";
 const BASELINE_PATH = "tests/ci-ratchet.toml";
-const COPYRIGHT_HEADER = "# SPDX" + "-FileCopyrightText: 2026-2027 Axolotl Team";
+const COPYRIGHT_HEADER = "# SPDX" + "-FileCopyrightText: 2026 Axolotl Team";
 const LICENSE_HEADER = "# SPDX" + "-License-Identifier: GPL-3.0-only";
 const COMMIT_IDENTITY = [
   "-c",

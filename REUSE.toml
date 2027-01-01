@@ -27,7 +27,7 @@ path = [
   "tests/frontend/app/src/discover/toolbar/filters/versions.rs",
   "tests/frontend/app/src/discover/view/results.rs",
 ]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -51,12 +51,12 @@ SPDX-License-Identifier = "OFL-1.1-RFN AND OFL-1.1"
 # The root README contains only the project title.
 [[annotations]]
 path = "README.md"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = "Cargo.lock"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # Crash-analysis excerpts are adapted from codex-minecraft, licensed under MIT.
@@ -67,12 +67,12 @@ SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = "tests/backend/owners/crash_analysis/corpus/normal/*.txt"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = "tests/backend/owners/content/content_names/names.sqlite3"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -82,12 +82,12 @@ SPDX-License-Identifier = "LicenseRef-MCMod-Data"
 
 [[annotations]]
 path = "flake.lock"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = "pnpm-lock.yaml"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -130,12 +130,12 @@ path = [
   "tests/tests/event_paths/dependency_graph.rs",
   "tests/shared/scheduler-backend/src/pipeline/cancellation.rs",
 ]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = ["backend/event/**", "tests/backend/event/**"]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -184,7 +184,7 @@ path = [
   "tests/tests/embedded_workers/**",
   "tests/tests/unsafe_boundaries.rs",
 ]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -199,20 +199,20 @@ path = [
   "tests/tests/filesystem_paths.rs",
   "tests/tests/filesystem_paths/rules.rs",
 ]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # JSON cannot carry comments.
 [[annotations]]
 path = [".vscode/settings.json", "package.json", "host/*/package.json", "shared/i18n/locales/*.json", "shared/lab-minecraft/sources.json", "tsconfig.json"]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # Dotfiles whose tooling rejects leading comments (npm reads .npmrc strictly as
 # key=value) or that are matched by exact name in several places.
 [[annotations]]
 path = [".npmrc", ".editorconfig", ".gitattributes", ".gitignore"]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -229,21 +229,21 @@ path = [
   "tests/backend/core/src/secrets.rs",
   "tests/tests/curseforge_secret_boundary.rs",
 ]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # deslop-please rewrites this file from scratch on --update-allow, so a header
 # inside it would be lost.
 [[annotations]]
 path = ".deslop-please.allow"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # XML: a comment before the XML declaration is illegal, so the bundle metadata
 # carries its licensing here.
 [[annotations]]
 path = "packaging/macos/Info.plist"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # The original Axolotl-2.0 application icons are imported unchanged.
@@ -272,7 +272,7 @@ SPDX-License-Identifier = "LicenseRef-Catalog-Marks"
 
 [[annotations]]
 path = ["frontend/ui/assets/home-cubes.webp", "frontend/app/assets/cube-covers/*.webp"]
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # Provider artwork from Axolotl's multiplayer assets and https://www.natfrp.com/favicon.ico.
@@ -313,7 +313,7 @@ path = [
   "frontend/lab/src/seed_map/icons/items/music-disc-flurry.webp",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
@@ -323,7 +323,7 @@ SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"
 
 [[annotations]]
 path = "shared/lab-minecraft/assets/manifest.json"
-SPDX-FileCopyrightText = "2026-2027 Axolotl Team"
+SPDX-FileCopyrightText = "2026 Axolotl Team"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]

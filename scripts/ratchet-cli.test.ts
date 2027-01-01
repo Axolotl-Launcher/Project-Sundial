@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+// SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
@@ -157,7 +157,7 @@ void test("update rewrites numbers and preserves the manifest shape", () => {
     assert.equal(result.status, 0, result.stderr);
     const after = readFixture(root, BASELINE);
     assert.ok(
-      after.startsWith("# SPDX" + "-FileCopyrightText: 2026-2027 Axolotl Team"),
+      after.startsWith("# SPDX" + "-FileCopyrightText: 2026 Axolotl Team"),
     );
     assert.ok(after.includes("# Keep this comment: update must preserve comments and key order."));
     assert.ok(after.includes("prod_unwrap = 1"));

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+// SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 const MURMUR_MULTIPLIER: u32 = 0x5bd1_e995;

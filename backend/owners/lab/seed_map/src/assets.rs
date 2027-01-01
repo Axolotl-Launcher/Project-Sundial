@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+// SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 pub(super) fn templates(version: i32) -> Option<&'static [u8]> {

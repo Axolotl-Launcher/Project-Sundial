@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+// SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 #[path = "comment_policy/lexer.rs"]
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use lexer::{Comment, Language};
 
 const WORKSPACE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-const SPDX_COPYRIGHT: &str = concat!("SPDX-", "FileCopyrightText: 2026-2027 Axolotl Team");
+const SPDX_COPYRIGHT: &str = concat!("SPDX-", "FileCopyrightText: 2026 Axolotl Team");
 const SPDX_LICENSE: &str = concat!("SPDX-", "License-Identifier: GPL-3.0-only");
 const IGNORED_DIRECTORIES: [&str; 6] =
     ["target", "node_modules", "vendor", ".git", "dist", "plans"];
