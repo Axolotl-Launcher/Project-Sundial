@@ -51,8 +51,7 @@ impl Styled for TextField {
 impl crate::RenderOnce for TextField {
     fn render(self, window: &mut crate::Window, cx: &mut App) -> impl IntoElement {
         if self.disabled {
-            self.input
-                .text_color(rgb(Palette::current(cx).colors().disabled))
+            self.input.text_color(rgb(Palette::active(cx).disabled))
         } else if self.focus.is_focused(window) {
             let theme = cx.theme();
             self.input
@@ -83,7 +82,7 @@ pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> TextF
     .text_size(tokens::CONTROL_TEXT)
     .line_height(tokens::CONTROL_LINE)
     .font_weight(tokens::INPUT_WEIGHT)
-    .bg(Palette::current(cx).colors().recessed());
+    .bg(Palette::active(cx).recessed());
     TextField {
         input,
         focus: state.read(cx).focus_handle(cx),
@@ -115,7 +114,7 @@ pub fn search_input(
         .prefix(
             Icon::new(IconName::Search)
                 .size(icon)
-                .text_color(rgb(Palette::current(cx).colors().auxiliary_icon)),
+                .text_color(rgb(Palette::active(cx).auxiliary_icon)),
         )
 }
 

@@ -10,7 +10,6 @@ use crate::{
     gpui::fill, linear_color_stop, linear_gradient, point, px, rgb, size,
 };
 
-const PAGE_LIGHT: u32 = 0x1D1B2D;
 const LIGHT_DEPTH: Pixels = px(360.);
 const GRAIN_SIDE: u32 = 256;
 const GRAIN_ALPHA: u8 = 20;
@@ -42,7 +41,7 @@ pub(crate) fn page_light() -> impl IntoElement {
             }
             let background = linear_gradient(
                 180.,
-                linear_color_stop(rgb(PAGE_LIGHT), 0.),
+                linear_color_stop(rgb(crate::Palette::active(cx).page_light), 0.),
                 linear_color_stop(cx.theme().background, (LIGHT_DEPTH / height).min(1.)),
             );
             window.paint_quad(fill(bounds, background).corner_radii(crate::PAGE_RADIUS));

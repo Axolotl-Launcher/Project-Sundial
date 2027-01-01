@@ -357,7 +357,7 @@ impl RenderOnce for Button {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut content = std::mem::take(&mut self.content);
         if content.disabled && !content.status {
-            let ink = crate::rgb(crate::Palette::current(cx).colors().disabled);
+            let ink = crate::rgb(crate::Palette::active(cx).disabled);
             content.icon_color = Some(ink.into());
             self.inner = self.inner.bg(cx.theme().secondary).text_color(ink);
         } else if !content.disabled && self.inner.is_focus_ring_enabled() {

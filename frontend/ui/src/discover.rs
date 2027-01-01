@@ -123,12 +123,12 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
         .prefix(
             Icon::new(IconName::Search)
                 .size(SEARCH_ICON)
-                .text_color(rgb(Palette::current(cx).colors().auxiliary_icon)),
+                .text_color(rgb(Palette::active(cx).auxiliary_icon)),
         )
 }
 
 pub fn shortcut_hint(key: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .flex_shrink_0()
         .min_w(SHORTCUT_SIZE)
@@ -151,7 +151,7 @@ pub fn target_selector(
     bound: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let tone = rgb(colors.icon_button_foreground);
     let well = h_flex()
         .size(TARGET_ART)
@@ -208,7 +208,7 @@ pub fn target_selector(
 }
 
 pub fn captioned_rule(caption: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let line = || div().flex_1().h_px().bg(cx.theme().border);
     h_flex()
         .w_full()

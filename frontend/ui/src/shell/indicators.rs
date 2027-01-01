@@ -31,7 +31,7 @@ pub fn tag(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let muted = cx.theme().muted_foreground;
     let (fill, text): (Hsla, Hsla) = match kind {
         TagKind::Primary => (
@@ -91,7 +91,7 @@ pub fn category_chip(
     warning: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let label = label.into();
     let (button, label_color, count_color, weight) = if selected {
         let accent = rgb(colors.accent_text).into();
@@ -149,7 +149,7 @@ pub fn category_chip(
 }
 
 fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
@@ -169,7 +169,7 @@ pub fn navigation_tile(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let color = if selected {
         colors.accent_text
     } else {
@@ -190,7 +190,7 @@ pub fn navigation_tile_with_art(
     cx: &App,
 ) -> Button {
     let label = label.into();
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let selected_bg = rgb(colors.nav_selected).into();
     let foreground = if selected {
         cx.theme().sidebar_accent_foreground
@@ -271,7 +271,7 @@ impl NavigationFrame {
             cx,
         );
         let theme = cx.theme();
-        let tint = Hsla::from(rgba(Palette::current(cx).colors().icon_button_hover)).opacity(hover);
+        let tint = Hsla::from(rgba(Palette::active(cx).icon_button_hover)).opacity(hover);
         let selection = theme.sidebar_accent.opacity(amount);
         let fill = if selection.a > 0. {
             let alpha = tint.a + selection.a * (1. - tint.a);

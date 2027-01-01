@@ -80,7 +80,7 @@ pub fn drawer_icon_button(
     cx: &App,
 ) -> Button {
     let label = label.into();
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     Button::new(id)
         .secondary()
         .when(cx.theme().is_dark(), crate::surfaces::highlight_control)
@@ -112,7 +112,7 @@ pub fn drawer_cover(image: Option<crate::ImageSource>, cx: &App) -> Div {
         .flex_shrink_0()
         .overflow_hidden()
         .rounded(COVER_RADIUS)
-        .bg(rgb(Palette::current(cx).colors().project_cover))
+        .bg(rgb(Palette::active(cx).project_cover))
         .children(image.map(|image| {
             crate::discover_cover::drawer_art(image, COVER_RADIUS, cx).id("drawer-cover-image")
         }))
@@ -148,7 +148,7 @@ pub fn drawer_summary(text: impl Into<SharedString>, cx: &App) -> Div {
         .w_full()
         .text_size(SUMMARY_TEXT)
         .line_height(SUMMARY_LINE)
-        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .text_color(rgb(Palette::active(cx).icon_button_foreground))
         .child(text.into())
 }
 
@@ -188,7 +188,7 @@ pub fn drawer_release(
     facts: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .w_full()
         .gap_3()
@@ -240,7 +240,7 @@ pub fn drawer_release(
 }
 
 pub fn drawer_footer(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .w_full()
         .flex_shrink_0()

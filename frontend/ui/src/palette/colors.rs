@@ -3,6 +3,7 @@
 
 use crate::{BoxShadow, Hsla, px, rgb, tokens::shadow_offset};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TitleDownload {
     pub(crate) ink: u32,
     pub(crate) speed: u32,
@@ -13,19 +14,20 @@ pub(crate) struct TitleDownload {
     pub(crate) count: u32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Colors {
     pub(crate) foreground: &'static str,
     pub(crate) muted_text: &'static str,
-    pub(crate) primary: &'static str,
+    pub(crate) primary: u32,
     pub(crate) on_primary: &'static str,
-    pub(crate) primary_hover: &'static str,
-    pub(crate) primary_active: &'static str,
-    pub(crate) secondary: &'static str,
-    pub(crate) secondary_hover: &'static str,
-    pub(crate) secondary_active: &'static str,
+    pub(crate) primary_hover: u32,
+    pub(crate) primary_active: u32,
+    pub(crate) secondary: u32,
+    pub(crate) secondary_hover: u32,
+    pub(crate) secondary_active: u32,
     pub(crate) border: &'static str,
     pub(crate) control_border: &'static str,
-    pub(crate) focus: &'static str,
+    pub(crate) focus: u32,
     pub(crate) workspace: u32,
     pub(crate) panel_edge: u32,
     pub(crate) sidebar: u32,
@@ -72,24 +74,25 @@ pub(crate) struct Colors {
     pub(crate) disabled: u32,
     pub(crate) auxiliary_icon: u32,
     pub(crate) on_teal: u32,
-    chrome: &'static str,
-    field: u32,
+    pub(crate) chrome_start: u32,
+    pub(crate) chrome_end: u32,
+    pub(crate) page_light: u32,
     glass_shadow: u32,
 }
 
 pub(super) const DARK: Colors = Colors {
     foreground: "#ECECF3",
     muted_text: "#C1C1D0",
-    primary: "#DA2576",
+    primary: 0xDA2576,
     on_primary: "#FFFFFF",
-    primary_hover: "#C9226D",
-    primary_active: "#B71F63",
-    secondary: "#302E41",
-    secondary_hover: "#3A384E",
-    secondary_active: "#3A384E",
+    primary_hover: 0xC9226D,
+    primary_active: 0xB71F63,
+    secondary: 0x302E41,
+    secondary_hover: 0x3A384E,
+    secondary_active: 0x3A384E,
     border: "#383747",
     control_border: "#444253",
-    focus: "#F06AA6",
+    focus: 0xF06AA6,
     workspace: 0x11101D,
     panel_edge: 0x39384C,
     sidebar: 0x3A3550,
@@ -144,24 +147,25 @@ pub(super) const DARK: Colors = Colors {
     disabled: 0x686774,
     auxiliary_icon: 0x8F8EA1,
     on_teal: 0x173523,
-    chrome: "#3A3550",
-    field: 0x302E41,
+    chrome_start: 0x2C304F,
+    chrome_end: 0x4A304F,
+    page_light: 0x1D1B2D,
     glass_shadow: 0x00000040,
 };
 
 pub(super) const LIGHT: Colors = Colors {
     foreground: "#141C25",
     muted_text: "#414C57",
-    primary: "#DA2576",
+    primary: 0xDA2576,
     on_primary: "#FFFFFF",
-    primary_hover: "#C9226D",
-    primary_active: "#B71F63",
-    secondary: "#F0F3F6",
-    secondary_hover: "#E4E9EE",
-    secondary_active: "#E4E9EE",
+    primary_hover: 0xC9226D,
+    primary_active: 0xB71F63,
+    secondary: 0xF0F3F6,
+    secondary_hover: 0xE4E9EE,
+    secondary_active: 0xE4E9EE,
     border: "#E4E9EE",
     control_border: "#D5DDE5",
-    focus: "#E8418C",
+    focus: 0xE8418C,
     workspace: 0xFFFFFF,
     panel_edge: 0xE8EDF2,
     sidebar: 0xE8EDF2,
@@ -216,18 +220,15 @@ pub(super) const LIGHT: Colors = Colors {
     disabled: 0xA3AEB8,
     auxiliary_icon: 0x788591,
     on_teal: 0xFFFFFF,
-    chrome: "#E8EDF2",
-    field: 0xF0F3F6,
+    chrome_start: 0xE8EDF2,
+    chrome_end: 0xE8EDF2,
+    page_light: 0xFFFFFF,
     glass_shadow: 0x1A102322,
 };
 
 impl Colors {
-    pub(crate) fn chrome(&self) -> &'static str {
-        self.chrome
-    }
-
     pub(crate) fn recessed(&self) -> Hsla {
-        rgb(self.field).into()
+        rgb(self.secondary).into()
     }
 
     pub(crate) fn glass_elevation(&self) -> Vec<BoxShadow> {

@@ -54,7 +54,7 @@ pub struct SurfaceLevels {
 
 impl SurfaceLevels {
     pub fn current(cx: &App) -> Self {
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         Self {
             floor: cx.theme().background,
             plate: rgb(colors.plate).into(),
@@ -72,15 +72,16 @@ impl SurfaceLevels {
         if !cx.theme().is_dark() {
             return tint.into();
         }
+        let colors = Palette::active(cx);
         crate::linear_gradient(
             90.,
-            crate::linear_color_stop(Hsla::from(rgb(0x2C304F)).opacity(opacity), 0.),
-            crate::linear_color_stop(Hsla::from(rgb(0x4A304F)).opacity(opacity), 1.),
+            crate::linear_color_stop(Hsla::from(rgb(colors.chrome_start)).opacity(opacity), 0.),
+            crate::linear_color_stop(Hsla::from(rgb(colors.chrome_end)).opacity(opacity), 1.),
         )
     }
 
     pub fn menu_hover(checked: bool, cx: &App) -> Hsla {
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         if checked {
             rgb(colors.menu_selected_hover).into()
         } else {
@@ -212,5 +213,5 @@ pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> O
     if highlighted {
         return Some(SurfaceLevels::menu_hover(checked, cx));
     }
-    checked.then(|| rgb(Palette::current(cx).colors().menu_selected_bg).into())
+    checked.then(|| rgb(Palette::active(cx).menu_selected_bg).into())
 }

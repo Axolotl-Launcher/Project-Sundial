@@ -138,7 +138,7 @@ pub fn checkout_row(
     detail: impl IntoElement,
     cx: &App,
 ) -> crate::Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .id(id)
         .w_full()
@@ -191,7 +191,7 @@ pub fn checkout_value(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn checkout_state(satisfied: bool, cx: &App) -> Icon {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     if satisfied {
         Icon::new(IconName::CircleCheck).text_color(rgb(colors.teal))
     } else {
@@ -212,7 +212,7 @@ pub fn checkout_summary_line(
         .w_full()
         .justify_between()
         .text_size(tokens::CONTROL_TEXT)
-        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .text_color(rgb(Palette::active(cx).icon_button_foreground))
         .child(label.into())
         .child(div().text_color(cx.theme().foreground).child(value.into()))
 }
@@ -222,7 +222,7 @@ pub fn checkout_total(
     size: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .w_full()
         .justify_between()

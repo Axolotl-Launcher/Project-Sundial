@@ -304,7 +304,7 @@ impl RenderOnce for AccountCapsule {
             window,
             cx,
         );
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         let theme = cx.theme();
         let reveal = self.slot.reveal;
         let inset = (tokens::CONTROL_HEIGHT - CAPSULE_AVATAR) / 2.;

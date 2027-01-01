@@ -133,7 +133,7 @@ fn badge_surface(compact: bool, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded(BADGE_RADIUS + BADGE_RING)
-        .bg(rgb(Palette::current(cx).colors().card))
+        .bg(rgb(Palette::active(cx).card))
 }
 
 pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<Div> {

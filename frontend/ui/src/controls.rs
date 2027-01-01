@@ -174,7 +174,7 @@ pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
 }
 
 fn soft_variant(cx: &App) -> ButtonCustomVariant {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let fill: crate::Hsla = rgb(colors.accent_soft).into();
     let hover: crate::Hsla = rgb(colors.accent_soft_hover).into();
     let active: crate::Hsla = rgb(colors.accent_soft_active).into();
@@ -186,7 +186,7 @@ fn soft_variant(cx: &App) -> ButtonCustomVariant {
 }
 
 pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let fill = rgba(colors.glass).into();
     let style = ButtonCustomVariant::new(cx)
         .color(fill)
@@ -211,7 +211,7 @@ pub fn square_icon_button(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = if selected {
@@ -330,7 +330,7 @@ where
 }
 
 pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     Button::new(id)
         .custom(soft_variant(cx))
         .small()

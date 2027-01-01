@@ -56,7 +56,7 @@ fn backdrop_layer((image, region): (Arc<RenderImage>, Bounds<f32>)) -> impl Into
 }
 
 fn cover_fill(cx: &App) -> crate::Hsla {
-    rgb(Palette::current(cx).colors().project_cover).into()
+    rgb(Palette::active(cx).project_cover).into()
 }
 
 const COVER_BRIGHTNESS: f32 = 0.88;
@@ -109,7 +109,7 @@ fn cover_fade(color: crate::Hsla, top: Pixels, bottom: Pixels) -> Div {
 }
 
 pub fn card_cover_art(image: ImageSource, top: Pixels, bottom: Pixels, cx: &App) -> Div {
-    let color = rgb(Palette::current(cx).colors().preview_surface).into();
+    let color = rgb(Palette::active(cx).preview_surface).into();
     cover_art(image, top, bottom, cx).when(cx.theme().is_dark(), |art| {
         art.child(cover_fade(color, top, bottom))
     })
@@ -209,7 +209,7 @@ pub fn cover_fallback(
     };
     let frame = frame.when(cx.theme().is_dark(), |frame| {
         frame.child(cover_fade(
-            rgb(Palette::Dark.colors().preview_surface).into(),
+            rgb(Palette::active(cx).preview_surface).into(),
             COVER_RADIUS,
             COVER_BOTTOM_RADIUS,
         ))

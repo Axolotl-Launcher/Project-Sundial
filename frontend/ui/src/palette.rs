@@ -61,7 +61,7 @@ impl Palette {
             Self::Dark => registry.default_dark_theme(),
             Self::Light => registry.default_light_theme(),
         };
-        let mut config = self.configure(base);
+        let mut config = self.configure(base, self.resolved(cx), self.rows(cx));
         config.font_family = Some(family);
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
@@ -110,7 +110,12 @@ impl Palette {
         }
     }
 
-    fn configure(self, base: &ThemeConfig) -> ThemeConfig {
+    fn configure(
+        self,
+        base: &ThemeConfig,
+        colors: &palette_colors::Colors,
+        list: &tokens::list::ListColors,
+    ) -> ThemeConfig {
         let mut config = base.clone();
         config.name = match self {
             Self::Dark => "Axolotl Dark",
@@ -120,8 +125,6 @@ impl Palette {
         config.shadow = Some(false);
         config.radius = Some(8);
         config.radius_lg = Some(14);
-        let colors = self.colors();
-        let list = self.list_colors();
         let theme = &mut config.colors;
         theme.background = solid(colors.workspace);
         theme.title_bar = solid(colors.sidebar);
@@ -139,40 +142,44 @@ impl Palette {
         theme.group_box_title_foreground = Some(colors.foreground.into());
         theme.border = Some(colors.border.into());
         theme.input = Some(colors.control_border.into());
-        theme.ring = Some(colors.focus.into());
+        theme.ring = solid(colors.focus);
         theme.selection = Some(format!("#{:06x}55", colors.accent_text).into());
         theme.link = solid(colors.accent_text);
         theme.link_hover = theme.link.clone();
         theme.link_active = theme.link.clone();
         theme.progress_bar = theme.ring.clone();
-        theme.primary = Some(colors.primary.into());
+        theme.primary = solid(colors.primary);
         theme.primary_foreground = Some(colors.on_primary.into());
-        theme.primary_hover = Some(colors.primary_hover.into());
-        theme.primary_active = Some(colors.primary_active.into());
+        theme.primary_hover = solid(colors.primary_hover);
+        theme.primary_active = solid(colors.primary_active);
         theme.button_primary = None;
         theme.button_primary_foreground = None;
         theme.button_primary_hover = None;
         theme.button_primary_active = None;
-        theme.button = Some(colors.secondary.into());
+        theme.button = solid(colors.secondary);
         theme.button_foreground = Some(colors.foreground.into());
-        theme.button_hover = Some(colors.secondary_hover.into());
-        theme.button_active = Some(colors.secondary_active.into());
-        theme.secondary = Some(colors.secondary.into());
+        theme.button_hover = solid(colors.secondary_hover);
+        theme.button_active = solid(colors.secondary_active);
+        theme.secondary = solid(colors.secondary);
         theme.secondary_foreground = Some(colors.foreground.into());
-        theme.secondary_hover = Some(colors.secondary_hover.into());
-        theme.secondary_active = Some(colors.secondary_active.into());
+        theme.secondary_hover = solid(colors.secondary_hover);
+        theme.secondary_active = solid(colors.secondary_active);
         theme.button_secondary = None;
         theme.button_secondary_foreground = None;
         theme.button_secondary_hover = None;
         theme.button_secondary_active = None;
-        self.configure_surfaces(&mut config, list);
+        self.configure_surfaces(&mut config, colors, list);
         config
     }
 
-    fn configure_surfaces(&self, config: &mut ThemeConfig, list: &tokens::list::ListColors) {
-        let colors = self.colors();
+    fn configure_surfaces(
+        &self,
+        config: &mut ThemeConfig,
+        colors: &palette_colors::Colors,
+        list: &tokens::list::ListColors,
+    ) {
         let theme = &mut config.colors;
-        theme.tab_bar = Some(colors.chrome().into());
+        theme.tab_bar = solid(colors.sidebar);
         theme.tab_active = theme.background.clone();
         theme.tab_active_foreground = Some(colors.foreground.into());
         theme.tab_foreground = Some(colors.muted_text.into());
@@ -204,7 +211,7 @@ impl Palette {
         theme.list_even = solid(list.even);
         theme.list_active = solid(list.selected);
         theme.list_head = solid(colors.pane);
-        theme.list_hover = Some(colors.secondary_hover.into());
+        theme.list_hover = solid(colors.secondary_hover);
         theme.list_active_border = Some(colors.border.into());
         theme.table = theme.list.clone();
         theme.table_even = theme.list_even.clone();
@@ -243,7 +250,7 @@ fn solid(color: u32) -> Option<crate::SharedString> {
 }
 
 pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
-    let color = Palette::current(cx).colors().project_cover;
+    let color = Palette::active(cx).project_cover;
     [
         ((color >> 16) & 0xff) as u8,
         ((color >> 8) & 0xff) as u8,
@@ -259,7 +266,7 @@ pub struct NoticeColors {
 }
 
 pub fn warning_notice_colors(cx: &App) -> NoticeColors {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     NoticeColors {
         foreground: rgb(colors.amber).into(),
         border: rgb(colors.amber).into(),
@@ -268,7 +275,7 @@ pub fn warning_notice_colors(cx: &App) -> NoticeColors {
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {
-    rgb(Palette::current(cx).colors().surface).into()
+    rgb(Palette::active(cx).surface).into()
 }
 
 pub(crate) fn overlay_border(cx: &App) -> Hsla {

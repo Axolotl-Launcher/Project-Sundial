@@ -140,7 +140,7 @@ where
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let colors = crate::Palette::current(cx).colors();
+        let colors = crate::Palette::active(cx);
         if section > 0 {
             children.push(
                 div()
@@ -163,8 +163,8 @@ where
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
         let item = self.delegate.item(ix)?;
-        let colors = crate::Palette::current(cx).colors();
         let disabled = !self.delegate.is_item_enabled(ix, item, cx);
+        let colors = crate::Palette::active(cx);
         let checked = self
             .selection
             .as_ref()
@@ -244,7 +244,7 @@ fn row_palette(
     checked: bool,
     highlighted: bool,
     disabled: bool,
-    colors: &'static crate::palette_colors::Colors,
+    colors: &crate::palette_colors::Colors,
     cx: &App,
 ) -> (Option<Hsla>, Hsla, FontWeight) {
     if disabled {

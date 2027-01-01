@@ -72,6 +72,7 @@ pub(crate) const INSTANCE_ACTION_SIZE: Pixels = super::CONTROL_HEIGHT;
 pub(crate) const INSTANCE_ACTION_ICON: Pixels = px(16.);
 pub(crate) const ACTION_RADIUS: Pixels = super::CONTROL_RADIUS;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListColors {
     pub(crate) odd: u32,
     pub(crate) even: u32,

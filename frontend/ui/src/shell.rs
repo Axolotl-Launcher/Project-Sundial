@@ -307,7 +307,7 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
     } else {
         (theme.secondary_hover, theme.secondary_foreground)
     };
-    let tone = crate::rgb(crate::Palette::current(cx).colors().icon_button_foreground);
+    let tone = crate::rgb(crate::Palette::active(cx).icon_button_foreground);
     div()
         .id(control.id())
         .group(control.id())

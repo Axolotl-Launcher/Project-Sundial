@@ -109,7 +109,7 @@ impl RenderOnce for QuietSwitch {
 impl QuietSwitch {
     fn track_colors(&self, cx: &App) -> (Hsla, Hsla) {
         let theme = cx.theme();
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         if self.checked && self.neutral {
             (theme.foreground.opacity(0.82), theme.background)
         } else if self.checked {
@@ -181,7 +181,7 @@ impl QuietSwitch {
 
 fn caption(label: SharedString, disabled: bool, cx: &App) -> Label {
     Label::new(label).when(disabled, |label| {
-        label.text_color(rgb(Palette::current(cx).colors().disabled))
+        label.text_color(rgb(Palette::active(cx).disabled))
     })
 }
 
@@ -199,7 +199,7 @@ pub fn quiet_checkbox(
 ) -> Checkbox {
     let label = label.into();
     let caption = Label::new(label.clone()).when(disabled, |caption| {
-        caption.text_color(rgb(Palette::current(cx).colors().disabled))
+        caption.text_color(rgb(Palette::active(cx).disabled))
     });
     checkbox_control(id.into(), label, state, disabled, window, cx).child(caption)
 }
@@ -227,7 +227,7 @@ fn checkbox_control(
         .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let theme = cx.theme();
     let checked = state != CheckboxState::Unchecked;
     let fill = if checked {

@@ -30,7 +30,7 @@ pub enum CatalogMark {
 
 impl CatalogMark {
     pub fn render(self, cx: &App) -> AnyElement {
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         let modern = || {
             Icon::default()
                 .data(include_bytes!("../../assets/catalog/modrinth.svg"))

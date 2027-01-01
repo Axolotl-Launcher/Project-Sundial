@@ -15,7 +15,7 @@ const HOVER_DELAY: Duration = Duration::from_millis(140);
 const MARK_WIDTH: Pixels = px(24.);
 
 pub fn card_status(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let accent = rgb(colors.teal);
     h_flex()
         .h(MARKER_HEIGHT)
@@ -40,7 +40,7 @@ pub fn installed_content_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let tone = rgb(colors.teal);
     crate::secondary_button(id, false, cx)
         .status()

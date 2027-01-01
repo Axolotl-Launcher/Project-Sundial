@@ -221,7 +221,7 @@ pub fn home_account(
     provider: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .gap_3()
         .child(
@@ -255,7 +255,7 @@ pub fn home_stat(
     caption: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .gap_0p5()
         .child(

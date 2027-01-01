@@ -84,7 +84,7 @@ pub fn list_stat(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let muted = cx.theme().muted_foreground;
     h_flex()
         .flex_shrink_0()
@@ -131,7 +131,7 @@ pub fn list_version(
 }
 
 pub fn list_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let mark = match crate::LoaderMark::for_kind(kind) {
         Some(mark) => crate::loader_mark(mark, list::LABEL_ICON, cx).into_any_element(),
         None => Icon::new(crate::DesignIcon::Layers)
@@ -172,7 +172,7 @@ pub fn list_game_version(version: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn list_badge(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .flex_shrink_0()
         .h(list::BADGE_HEIGHT)

@@ -89,7 +89,7 @@ pub fn title_popup_row_name(dot: crate::Hsla, name: impl Into<SharedString>, cx:
 }
 
 pub fn title_popup_footer(label: impl Into<SharedString>, cx: &App) -> Div {
-    let raised = crate::rgba(Palette::current(cx).colors().menu_hover);
+    let raised = crate::rgba(Palette::active(cx).menu_hover);
     h_flex()
         .w_full()
         .h(FOOTER_HEIGHT)

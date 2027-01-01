@@ -130,7 +130,7 @@ where
                 {
                     fg
                 } else {
-                    rgb(Palette::current(cx).colors().auxiliary_icon).into()
+                    rgb(Palette::active(cx).auxiliary_icon).into()
                 },
             )
     }
@@ -170,7 +170,7 @@ where
 }
 
 fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, Hsla) {
-    let colors = crate::Palette::current(cx).colors();
+    let colors = crate::Palette::active(cx);
     let theme = cx.theme();
     let (fill, text) = match surface {
         SelectSurface::Field => (colors.recessed(), theme.foreground),
@@ -188,7 +188,7 @@ fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, H
 }
 
 fn trigger_states(surface: SelectSurface, cx: &App) -> (Hsla, Hsla) {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let theme = cx.theme();
     match surface {
         SelectSurface::Filtered => (

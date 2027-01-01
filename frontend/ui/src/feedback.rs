@@ -208,7 +208,7 @@ pub fn quiet_progress(
     state: ProgressState,
     cx: &App,
 ) -> QuietProgress {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let (value, color) = match state {
         ProgressState::Determinate(value) => (value, cx.theme().progress_bar),
         ProgressState::Indeterminate => (0., cx.theme().progress_bar),
@@ -239,7 +239,7 @@ pub fn quiet_toast(
 ) -> Notification {
     let message = message.into();
     let theme = cx.theme();
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let (fill, ink) = match kind {
         NotificationType::Info => (theme.popover, theme.foreground),
         NotificationType::Success => (crate::rgba(colors.teal_fill).into(), theme.success),

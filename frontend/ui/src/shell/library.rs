@@ -137,7 +137,7 @@ pub fn tile_hover(cx: &App) -> crate::Background {
 
 pub(crate) fn tile_background(selected: bool, hover: f32, cx: &App) -> crate::Background {
     use gpui_kit::component::Colorize as _;
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let tint = |color| {
         let fill = Hsla::from(rgb(color));
         if hover > 0. {
@@ -322,7 +322,7 @@ pub fn appearance_choice(
     cx: &App,
 ) -> Button {
     let current = Palette::current(cx);
-    let colors = current.colors();
+    let colors = current.resolved(cx);
     let (palette, top, icon) = preview.parts(current);
     let accent = rgb(colors.accent_text);
     let muted = rgb(colors.icon_button_foreground);
@@ -374,13 +374,13 @@ pub fn appearance_choice(
                 .w_full()
                 .gap_1()
                 .p_2()
-                .child(window_sample(palette, top))
+                .child(window_sample(palette, top, cx))
                 .child(caption),
         )
 }
 
-fn window_sample(palette: Palette, top: bool) -> Div {
-    let colors = palette.colors();
+fn window_sample(palette: Palette, top: bool, cx: &App) -> Div {
+    let colors = palette.resolved(cx);
     let accent = rgb(colors.accent_text);
     let muted = rgb(colors.icon_button_foreground);
     let marks = [accent, muted, muted, muted].map(|color| div().size_3().rounded_sm().bg(color));

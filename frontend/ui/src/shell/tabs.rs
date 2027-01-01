@@ -190,7 +190,7 @@ fn segment(
     cx: &App,
 ) -> AnyElement {
     let capsule = shape == Shape::Capsule;
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let selected = spec.selected;
     let foreground = if selected {
         cx.theme().foreground
@@ -235,7 +235,7 @@ fn segment(
 }
 
 fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let selected = spec.selected;
     let muted = cx.theme().muted_foreground;
     let (foreground, weight) = if selected {

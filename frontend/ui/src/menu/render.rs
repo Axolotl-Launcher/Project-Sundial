@@ -98,13 +98,13 @@ impl QuietMenu {
         entry: &MenuEntry,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let colors = crate::Palette::current(cx).colors();
+        let colors = crate::Palette::active(cx);
         match entry {
             MenuEntry::Section(label) => render_section(label.clone(), colors),
             MenuEntry::Separator => render_separator(colors),
             MenuEntry::Item(item) => {
                 let highlighted = self.highlighted_index == Some(index);
-                Self::render_item(index, item, highlighted, colors, cx)
+                Self::render_item(index, item, highlighted, cx)
             }
         }
     }
@@ -113,12 +113,18 @@ impl QuietMenu {
         index: usize,
         item: &QuietMenuItem,
         highlighted: bool,
-        colors: &'static crate::palette_colors::Colors,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let checked = item.checked == Some(true);
         let (rich, height, inset) = item.row_metrics();
-        let appearance = item_appearance(item, checked, highlighted, rich, colors, cx);
+        let appearance = item_appearance(
+            item,
+            checked,
+            highlighted,
+            rich,
+            crate::Palette::active(cx),
+            cx,
+        );
         let item_id = item.id.clone().unwrap_or(ElementId::Integer(index as u64));
 
         let row = h_flex()
@@ -163,7 +169,7 @@ fn item_appearance(
     checked: bool,
     highlighted: bool,
     rich: bool,
-    colors: &'static crate::palette_colors::Colors,
+    colors: &crate::palette_colors::Colors,
     cx: &App,
 ) -> ItemAppearance {
     if item.disabled {
@@ -255,7 +261,7 @@ impl QuietMenuItem {
     }
 
     fn render_content(&self, appearance: &ItemAppearance, cx: &App) -> AnyElement {
-        let colors = crate::Palette::current(cx).colors();
+        let colors = crate::Palette::active(cx);
         let rich = self.subtitle.is_some();
         let leading = self.leading.as_ref().map(|item| match item {
             Leading::Icon(icon) => {
@@ -310,7 +316,7 @@ fn item_leading_icon(
     icon: Icon,
     rich: bool,
     color: Hsla,
-    colors: &'static crate::palette_colors::Colors,
+    colors: &crate::palette_colors::Colors,
 ) -> AnyElement {
     if !rich {
         return icon
@@ -330,10 +336,7 @@ fn item_leading_icon(
         .into_any_element()
 }
 
-fn render_section(
-    label: SharedString,
-    colors: &'static crate::palette_colors::Colors,
-) -> AnyElement {
+fn render_section(label: SharedString, colors: &crate::palette_colors::Colors) -> AnyElement {
     h_flex()
         .h(tokens::MENU_SECTION_HEIGHT)
         .px(tokens::MENU_ITEM_INSET)
@@ -347,7 +350,7 @@ fn render_section(
         .into_any_element()
 }
 
-fn render_separator(colors: &'static crate::palette_colors::Colors) -> AnyElement {
+fn render_separator(colors: &crate::palette_colors::Colors) -> AnyElement {
     div()
         .h(px(1.))
         .mx(tokens::MENU_SEPARATOR_X)

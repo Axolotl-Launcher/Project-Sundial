@@ -99,7 +99,11 @@ fn config_applies_the_palette_in_both_modes() {
         let mut base = ThemeConfig::default();
         base.mode = palette.mode();
         let mut theme = Theme::default();
-        theme.apply_config(&Rc::new(palette.configure(&base)));
+        theme.apply_config(&Rc::new(palette.configure(
+            &base,
+            palette.colors(),
+            palette.list_colors(),
+        )));
         assert_eq!(theme.is_dark(), palette == Palette::Dark);
         assert_eq!(theme.tokens.background.color, rgb(workspace).into());
         assert_eq!(theme.overlay.a, 0.);
@@ -161,9 +165,9 @@ fn dark_status_labels_pair_light_ink_with_their_own_tinted_backgrounds() {
 #[test]
 fn dark_control_states_keep_the_download_pill_independent() {
     let colors = Palette::Dark.colors();
-    assert_eq!(colors.secondary_hover, "#3A384E");
+    assert_eq!(colors.secondary_hover, 0x3A384E);
     assert_eq!(colors.secondary_active, colors.secondary_hover);
-    assert_eq!(colors.focus, "#F06AA6");
+    assert_eq!(colors.focus, 0xF06AA6);
     assert_eq!(colors.auxiliary_icon, 0x8F8EA1);
     assert_eq!(colors.disabled, 0x686774);
     assert_eq!(Palette::Dark.supporting_icon(), rgb(0x8F8EA1).into());
@@ -195,7 +199,7 @@ fn light_labels_meet_aaa_on_their_surfaces() {
                 try_parse_color(colors.muted_text).unwrap().into()
             ) >= 7.
         );
-        assert!(contrast(rgb(fill), try_parse_color(colors.focus).unwrap().into()) >= 3.);
+        assert!(contrast(rgb(fill), rgb(colors.focus)) >= 3.);
     }
 }
 
@@ -206,18 +210,13 @@ fn normal_control_text_has_readable_contrast() {
         let color = |value| try_parse_color(value).expect("valid design color");
         for primary in [colors.primary, colors.primary_hover, colors.primary_active] {
             assert!(
-                contrast(color(primary).into(), color(colors.on_primary).into()) >= 4.5,
+                contrast(rgb(primary), color(colors.on_primary).into()) >= 4.5,
                 "{} on {primary}",
                 colors.on_primary,
             );
         }
         assert!(contrast(colors.recessed().into(), color(colors.muted_text).into()) >= 4.5);
-        assert!(
-            contrast(
-                color(colors.secondary).into(),
-                color(colors.foreground).into()
-            ) >= 4.5
-        );
+        assert!(contrast(rgb(colors.secondary), color(colors.foreground).into()) >= 4.5);
         assert!(
             contrast(
                 color(colors.switch_track).into(),
@@ -330,7 +329,11 @@ fn luminance(color: Rgba) -> f32 {
 #[test]
 fn secondary_controls_use_a_separate_hairline_in_both_palettes() {
     for palette in [Palette::Dark, Palette::Light] {
-        let config = palette.configure(&ThemeConfig::default());
+        let config = palette.configure(
+            &ThemeConfig::default(),
+            palette.colors(),
+            palette.list_colors(),
+        );
         let colors = palette.colors();
         assert_eq!(config.colors.input.as_deref(), Some(colors.control_border));
         assert_ne!(config.colors.input, config.colors.border);

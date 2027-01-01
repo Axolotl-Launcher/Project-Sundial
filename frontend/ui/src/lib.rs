@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+#[path = "palette/accent.rs"]
+mod accent;
+pub use accent::{Accent, AccentPreview};
 mod asset_source;
 mod card;
 mod cart;

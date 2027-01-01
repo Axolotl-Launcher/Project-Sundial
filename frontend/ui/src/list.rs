@@ -66,7 +66,7 @@ pub fn list_row(
     selected: bool,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let row = h_flex()
         .id(id)
         .w_full()
@@ -106,7 +106,7 @@ pub fn list_cell(kind: ListRowKind, column: ListColumn) -> Div {
 }
 
 pub fn list_art(kind: ListRowKind, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let radius = match kind {
         ListRowKind::Resource => list::ART_LARGE_RADIUS,
         ListRowKind::Instance => px(12.),
@@ -153,7 +153,7 @@ pub fn list_icon_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let (side, glyph) = match kind {
@@ -200,7 +200,7 @@ pub fn list_update_icon(icon: impl Into<Icon>, cx: &App) -> Div {
         .child(
             icon.into()
                 .size(list::ACTION_ICON)
-                .text_color(rgb(Palette::current(cx).list_colors().update)),
+                .text_color(rgb(Palette::current(cx).rows(cx).update)),
         )
 }
 
@@ -231,7 +231,7 @@ pub fn list_group_toggle(
     expanded: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let label = label.into();
@@ -273,7 +273,7 @@ pub fn list_group_toggle(
 }
 
 pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     h_flex()
         .w_full()
         .flex_shrink_0()
@@ -296,7 +296,7 @@ pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn list_header(kind: ListRowKind, cx: &App) -> Div {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let header = h_flex()
         .w_full()
         .flex_shrink_0()
@@ -320,7 +320,7 @@ pub fn list_header_cell(
     sort: Option<ListSort>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let color = if sort.is_some() {
         rgb(colors.accent_text).into()
     } else {

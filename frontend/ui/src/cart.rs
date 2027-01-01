@@ -55,7 +55,7 @@ fn hairline(color: u32, x: crate::Pixels, y: crate::Pixels) -> BoxShadow {
 }
 
 pub fn cart_panel(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .w(PANEL_WIDTH)
         .flex_shrink_0()
@@ -95,7 +95,7 @@ pub fn cart_instance_meta(
         .text_size(list::META_TEXT)
         .line_height(list::META_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
-        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .text_color(rgb(Palette::active(cx).icon_button_foreground))
         .children(mark)
         .child(div().flex_shrink_0().child(loader.into()))
         .child(div().min_w_0().truncate().child(version.into()))
@@ -157,7 +157,7 @@ pub(super) fn selector_body(
 }
 
 pub fn cart_list(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .w_full()
         .flex_1()
@@ -189,7 +189,7 @@ pub fn cart_header_action(
     disabled: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
@@ -225,7 +225,7 @@ pub fn cart_install_button(
 }
 
 pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Div> {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let fill = if index.is_multiple_of(2) {
         colors.odd
     } else {
@@ -285,7 +285,7 @@ pub fn cart_remove_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)

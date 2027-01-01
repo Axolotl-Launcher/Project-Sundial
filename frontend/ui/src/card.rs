@@ -62,8 +62,8 @@ fn card_colors(palette: Palette) -> &'static CardColors {
 
 pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
     let palette = Palette::current(cx);
-    let rows = palette.list_colors();
-    let colors = palette.colors();
+    let rows = palette.rows(cx);
+    let colors = palette.resolved(cx);
     let (fill, border) = if selected {
         (rows.selected, cx.theme().primary.opacity(0.45))
     } else {
@@ -98,7 +98,7 @@ pub fn card_body() -> Div {
 }
 
 pub fn card_art(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .size(ART_SIZE)
         .flex_shrink_0()
@@ -130,7 +130,7 @@ pub fn gallery_cover(cx: &App) -> Div {
         .h(COVER_HEIGHT)
         .flex_shrink_0()
         .overflow_hidden()
-        .bg(rgb(Palette::current(cx).colors().menu_picker_well))
+        .bg(rgb(Palette::active(cx).menu_picker_well))
 }
 
 pub fn gallery_badge(cx: &App) -> Div {
@@ -191,7 +191,7 @@ pub fn card_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
                 .text_size(list::META_TEXT)
                 .line_height(list::META_LINE)
                 .font_weight(tokens::INPUT_WEIGHT)
-                .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+                .text_color(rgb(Palette::active(cx).icon_button_foreground))
                 .child(name.into()),
         )
 }
@@ -201,7 +201,7 @@ pub fn new_instance_card(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let tone = rgb(colors.icon_button_foreground);
     let well = h_flex()
         .size(ART_SIZE)
@@ -219,7 +219,7 @@ pub fn new_instance_card(
         .justify_center()
         .gap(BODY_GAP)
         .rounded(CARD_RADIUS)
-        .bg(rgb(Palette::current(cx).list_colors().even))
+        .bg(rgb(Palette::current(cx).rows(cx).even))
         .when(cx.theme().is_dark(), |tile| {
             crate::library::tile_surface(tile, CARD_RADIUS, cx)
         })

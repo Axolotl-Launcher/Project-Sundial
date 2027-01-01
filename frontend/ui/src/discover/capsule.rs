@@ -17,7 +17,7 @@ const CAPSULE_TOP: f32 = 0.88;
 
 pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
     let rest = 1. - progress;
-    let capsule = rgb(Palette::current(cx).colors().floating_toolbar);
+    let capsule = rgb(Palette::active(cx).floating_toolbar);
     element
         .top(crate::relative(CAPSULE_TOP * rest))
         .left(crate::relative(CAPSULE_SIDE * rest))
@@ -53,7 +53,7 @@ const LIST_MAX_HEIGHT: crate::Pixels = px(420.);
 const LIST_RADIUS: crate::Pixels = px(20.);
 
 pub fn selection_capsule(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .h(CAPSULE_HEIGHT)
         .gap_3()
@@ -68,7 +68,7 @@ pub fn selection_capsule(cx: &App) -> Div {
 }
 
 pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     Button::new(id)
         .ghost()
         .h(COUNT_HEIGHT)
@@ -91,7 +91,7 @@ pub fn capsule_rule(cx: &App) -> Div {
 }
 
 pub fn capsule_art(first: bool, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .size(CAPSULE_ART)
         .flex_shrink_0()

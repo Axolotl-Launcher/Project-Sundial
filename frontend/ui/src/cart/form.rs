@@ -117,8 +117,8 @@ impl NoteTone {
     fn color(self, cx: &App) -> Hsla {
         match self {
             Self::Muted => cx.theme().muted_foreground,
-            Self::Accent => rgb(Palette::current(cx).colors().accent_text).into(),
-            Self::Danger => rgb(Palette::current(cx).colors().danger_text).into(),
+            Self::Accent => rgb(Palette::active(cx).accent_text).into(),
+            Self::Danger => rgb(Palette::active(cx).danger_text).into(),
             Self::Success => cx.theme().success,
         }
     }

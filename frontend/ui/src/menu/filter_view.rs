@@ -78,7 +78,7 @@ impl Focusable for QuietFilterView {
 
 impl Render for QuietFilterView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let colors = crate::Palette::current(cx).colors();
+        let colors = crate::Palette::active(cx);
         let selected_count = self.draft.iter().filter(|checked| **checked).count();
         menu_surface(cx)
             .id("quiet-filter-menu")
@@ -111,8 +111,8 @@ impl Render for QuietFilterView {
 
 fn render_header(
     config: &QuietFilterMenu,
-    colors: &'static crate::palette_colors::Colors,
-    cx: &mut Context<'_, QuietFilterView>,
+    colors: &crate::palette_colors::Colors,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
     h_flex()
         .h(tokens::MENU_ITEM_HEIGHT)
@@ -145,7 +145,7 @@ fn render_header(
 
 fn render_filter_checkbox(
     checked: bool,
-    colors: &'static crate::palette_colors::Colors,
+    colors: &crate::palette_colors::Colors,
     cx: &App,
 ) -> AnyElement {
     if checked && cx.theme().is_dark() {
@@ -180,8 +180,8 @@ fn render_filter_row(
     index: usize,
     item: &QuietFilterItem,
     checked: bool,
-    colors: &'static crate::palette_colors::Colors,
-    cx: &mut Context<'_, QuietFilterView>,
+    colors: &crate::palette_colors::Colors,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
     let selected = checked && cx.theme().is_dark();
     let foreground = if selected {
@@ -261,7 +261,7 @@ fn render_filter_row(
 fn render_footer(
     config: &QuietFilterMenu,
     selected_count: usize,
-    cx: &mut Context<'_, QuietFilterView>,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
     let apply_text = (config.apply_label)(selected_count);
     let reset = secondary_button("quiet-filter-reset", false, cx)
