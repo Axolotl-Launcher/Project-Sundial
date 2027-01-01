@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-45`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-46`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -1498,16 +1498,23 @@ single try-lock that pushed every contender into a scratch rebuild.
   `config/parameters.toml`. On timeout the waiter takes a typed busy fallback
   (independent temporary directory, deferred retry, or bounded busy error);
   it never waits without a deadline and never blocks a hot path or the
-  shutdown broadcast.
+  shutdown broadcast. The primitive is synchronous and the leader runs the
+  initializer on its own thread, so callers invoke it only from a bounded
+  worker or blocking context. Where a fallback would repeat the expensive
+  work once per timed-out waiter, prefer the bounded busy error or a
+  deferred retry, or coalesce and cap concurrent fallbacks.
 - **MUST**. A leader failure or panic wakes every waiter, removes the
   in-flight entry, and lets one waiter retry as the next leader. Failures are
-  never cached, a completed entry holds only a `Weak` reference, and entries
-  are pruned when the last strong reference drops, so the registry holds no
-  zombie entry and cannot grow without bound.
+  never cached, a completed entry holds only a `Weak` reference so it never
+  keeps a result alive past its callers, and dead entries are pruned on the
+  next registry access, so the registry holds no zombie entry and retains
+  at most dead keys between calls.
 - **MUST**. A cache shared across processes keeps the exclusive lock scope
   minimal: hot-path existence checks, digest verification, and lease reads
-  run under a shared lock, the exclusive lock covers only rebuild, publish,
-  repair, and eviction writes, and generation and digest are re-verified
+  run under a shared lock, the exclusive lock covers rebuild, publish,
+  repair, and eviction writes plus the cold-path re-verification and lease
+  read needed to reuse an entry safely, and generation and digest are
+  re-verified
   inside the exclusive lock before replacing or deleting. Shared and
   exclusive acquisition share one total registered deadline; on timeout the
   caller falls back instead of blocking or force-deleting.
