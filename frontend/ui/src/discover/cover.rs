@@ -120,7 +120,13 @@ pub fn result_icon(name: &str, icon: Option<Img>, size: Pixels, radius: Pixels, 
 }
 
 fn fallback_fill(name: &str, glyph: f32, cx: &App) -> crate::Hsla {
+    if glyph >= 1. {
+        return cover_fill(cx);
+    }
     let tint = name_color(name).mix_oklab(cx.theme().background, 0.8);
+    if glyph <= 0. {
+        return tint;
+    }
     cover_fill(cx).mix_oklab(tint, glyph)
 }
 
@@ -182,3 +188,7 @@ pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyEl
             .into_any_element(),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/ui/src/discover/cover.rs"]
+mod tests;

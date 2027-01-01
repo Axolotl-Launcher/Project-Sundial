@@ -19,6 +19,42 @@ impl super::Artwork {
 }
 
 #[test]
+fn cached_cover_stays_visible_during_edit_and_after_cancel() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    profile::create(data.path(DataPath::Profiles), "Alpha", Game::new("1.21.11"))?;
+    let entries = discover_root(&data, &InstanceRoot::Workspace).instances;
+    let entry = &entries[0];
+    let mut art = super::Artwork::default();
+    let cover = InstanceArt::Cover;
+    let mut pending = None;
+    art.read(entry, cover, |request| {
+        pending = Some(request);
+        gpui::Task::ready(())
+    });
+    assert!(!art.cover_ready(entry));
+    let app = TestAppContext::single();
+    app.update(|cx| {
+        let png = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+        let source = super::ArtworkImage::Pack(png.to_vec());
+        let image = super::CachedImage::decode(source, cx.svg_renderer()).unwrap();
+        assert!(art.complete(pending.unwrap(), Some(Ok(Some(image))), cx));
+        let original = art.image(entry, cover).unwrap();
+        art.begin_frame();
+        let edit = art.begin_edit(entry, cover).unwrap();
+        assert!(art.cover_ready(entry));
+        assert!(art.begin_edit(entry, cover).is_none());
+        assert!(art.complete(edit, None, cx));
+        assert!(art.cover_ready(entry));
+        assert!(std::sync::Arc::ptr_eq(
+            &original,
+            &art.image(entry, cover).unwrap()
+        ));
+    });
+    Ok(())
+}
+
+#[test]
 fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;

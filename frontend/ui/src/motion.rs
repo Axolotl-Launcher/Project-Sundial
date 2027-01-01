@@ -131,6 +131,26 @@ pub fn exit_page(
     (exiting, leaving && progress >= 1.)
 }
 
+pub fn swap_progress(
+    id: impl Into<ElementId>,
+    active: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let duration = if crate::mode::reduced_motion(cx) {
+        Duration::ZERO
+    } else {
+        SWAP_DURATION
+    };
+    transition(
+        id.into(),
+        f32::from(active),
+        Transition::new(duration).easing(DECELERATE_MIN),
+        window,
+        cx,
+    )
+}
+
 pub fn image_reveal(
     id: impl Into<ElementId>,
     ready: bool,

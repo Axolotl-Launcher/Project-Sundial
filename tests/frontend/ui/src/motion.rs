@@ -12,6 +12,71 @@ use axlauncher_mode::{Mode, ModeSource, MotionPreference};
 
 struct PreviewBody(usize);
 
+struct DownloadGlyph {
+    active: bool,
+    shrink: f32,
+}
+
+impl Render for DownloadGlyph {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.shrink = swap_progress("download-glyph", self.active, window, cx);
+        div()
+    }
+}
+
+fn glyph_frames(mode: Mode, preference: MotionPreference) -> kit::Result<Vec<f32>> {
+    let app = kit::TestAppContext::single();
+    let (handle, view) = crate::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        install_mode_runtime(cx, ModeSource::new(mode), preference);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| DownloadGlyph {
+                active: false,
+                shrink: 0.,
+            })
+        })
+    })?;
+    let mut window = kit::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let mut frames = Vec::new();
+    for active in [true, false] {
+        view.update(&mut window, |glyph, cx| {
+            glyph.active = active;
+            cx.notify();
+        });
+        for elapsed in [Duration::ZERO, SWAP_DURATION / 2, SWAP_DURATION / 2] {
+            app.executor().advance_clock(elapsed);
+            window.update(|w, cx| w.draw(cx).clear(cx));
+            frames.push(app.read(|cx| view.read(cx).shrink));
+        }
+    }
+    app.quit();
+    Ok(frames)
+}
+
+#[test]
+fn balanced_download_glyph_animates_in_both_directions() -> kit::Result<()> {
+    let frames = glyph_frames(Mode::Balanced, MotionPreference::Standard)?;
+    assert!(frames[0] < frames[1] && frames[1] < frames[2]);
+    assert!(frames[3] > frames[4] && frames[4] > frames[5]);
+    assert!(frames[2] > 0.999 && frames[5] < 0.001);
+    Ok(())
+}
+
+#[test]
+fn reduced_and_performance_download_glyphs_snap_on_the_first_frame() -> kit::Result<()> {
+    for (mode, preference) in [
+        (Mode::Balanced, MotionPreference::Reduced),
+        (Mode::Performance, MotionPreference::Standard),
+    ] {
+        let frames = glyph_frames(mode, preference)?;
+        assert!(frames[..3].iter().all(|value| *value > 0.999));
+        assert!(frames[3..].iter().all(|value| *value < 0.001));
+    }
+    Ok(())
+}
+
 struct Artwork(bool);
 
 impl Render for Artwork {

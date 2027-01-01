@@ -58,18 +58,8 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, shrink: f32, cx: &App) ->
 
 impl Render for DownloadIndicator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        use axlauncher_ui::{
-            kit::base::{Transition, transition},
-            motion,
-        };
         let active = self.panel.read(cx).featured_task().is_some();
-        let shrink = transition(
-            "download-glyph",
-            f32::from(active),
-            Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
-            window,
-            cx,
-        );
+        let shrink = axlauncher_ui::motion::swap_progress("download-glyph", active, window, cx);
         let (shown, opened) = (self.panel.clone(), self.panel.clone());
         quiet_view_popover(
             "download-center",

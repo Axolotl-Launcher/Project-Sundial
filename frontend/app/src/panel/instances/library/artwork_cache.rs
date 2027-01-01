@@ -301,7 +301,7 @@ impl Artwork {
 
     pub(super) fn cover_ready(&self, entry: &Instance) -> bool {
         self.state(entry, InstanceArt::Cover)
-            .is_some_and(|state| !state.busy())
+            .is_some_and(|state| state.image.is_some() || !state.busy())
     }
 
     pub(super) fn cover(&self, entry: &Instance) -> Img {
