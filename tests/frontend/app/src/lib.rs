@@ -210,8 +210,8 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
     assert!(snapshot.state.paths.is_none());
     assert_eq!(faces.as_ref().unwrap().len(), fonts::DIGESTS.len());
     let lifecycle = Rc::new(RefCell::new(lifecycle));
+    axlauncher_ui::test_window!(&app, |cx| Palette::Dark.install_with_fonts(cx, faces));
     app.update(|cx| {
-        Palette::Dark.install_with_fonts(cx, faces);
         workspace_relocation::open(
             cx,
             client,

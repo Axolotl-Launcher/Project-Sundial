@@ -16,6 +16,7 @@ use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
     SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
 };
+use axlauncher_core::desktop::workspace_relocation::WorkspaceRelocationClient;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
 
@@ -85,6 +86,36 @@ impl Startup {
             modpacks: snapshot.modpacks,
             content: snapshot.content,
             mode: snapshot.mode,
+        }
+    }
+
+    fn open(
+        self,
+        cx: &mut kit::App,
+        relocation: Option<WorkspaceRelocationClient>,
+        lifecycle: Rc<RefCell<DesktopLifecycle>>,
+        flush_logs: Rc<dyn Fn()>,
+        startup_probe: Option<StartupProbe>,
+    ) {
+        i18n::set_language(
+            self.loaded
+                .settings
+                .as_ref()
+                .map(|settings| settings.launcher_language())
+                .unwrap_or_default(),
+            cx,
+        );
+        if let Some(relocation) = relocation {
+            workspace_relocation::open(
+                cx,
+                relocation,
+                &self.events,
+                lifecycle,
+                flush_logs,
+                startup_probe,
+            );
+        } else {
+            open_main_window(cx, self, lifecycle, flush_logs, None, startup_probe);
         }
     }
 }
@@ -176,28 +207,12 @@ pub fn run(
         let quit_flush = Rc::clone(&flush_logs);
         cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
             .detach();
-        startup.palette.install_with_fonts(cx, faces);
-        i18n::set_language(
-            startup
-                .loaded
-                .settings
-                .as_ref()
-                .map(|settings| settings.launcher_language())
-                .unwrap_or_default(),
-            cx,
-        );
-        if let Some(relocation) = relocation {
-            workspace_relocation::open(
-                cx,
-                relocation,
-                &startup.events,
-                Rc::clone(&running),
-                Rc::clone(&window_flush),
-                startup_probe,
-            );
-        } else {
-            open_main_window(cx, startup, running, window_flush, None, startup_probe);
-        }
+        let ready = startup.palette.install_with_fonts(cx, faces);
+        cx.spawn(async move |cx| {
+            ready.await;
+            cx.update(|cx| startup.open(cx, relocation, running, window_flush, startup_probe));
+        })
+        .detach();
     });
 }
 

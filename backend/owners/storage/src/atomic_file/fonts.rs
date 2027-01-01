@@ -29,29 +29,25 @@ pub fn cached_fonts<'a>(
             None
         }
     });
-    let mut source = match &cache {
+    let mut files = match &cache {
         Some(dir) => match open_set(dir, digests.len()) {
-            Ok(files) => files,
-            Err(error) => restore(cache.take(), digests, &unpack, error)?,
+            Ok(files) => Some(files),
+            Err(error) => restore(cache.take(), digests, &unpack, error),
         },
-        None => in_memory(digests, &unpack)?,
+        None => None,
     };
     let mut faces = digests
         .iter()
         .enumerate()
-        .map(move |(slot, digest)| match source.read(slot, digest) {
-            Ok(bytes) => Ok(bytes),
-            Err(error) => {
-                source = restore(cache.take(), digests, &unpack, error)?;
-                match source.read(slot, digest) {
+        .map(move |(slot, digest)| {
+            while let Some(active) = &mut files {
+                let error = match read_face(&mut active[slot], digest) {
                     Ok(bytes) => return Ok(bytes),
-                    Err(error) => {
-                        tracing::warn!(kind = ?error.kind(), "UI font changed during publication")
-                    }
-                }
-                source = in_memory(digests, &unpack)?;
-                source.read(slot, digest)
+                    Err(error) => error,
+                };
+                files = restore(cache.take(), digests, &unpack, error);
             }
+            bundled_face(slot, digests, &unpack)
         })
         .peekable();
     faces.peek();
@@ -85,25 +81,10 @@ fn directory(parent: &Dir, name: &Path) -> io::Result<Dir> {
     Ok(dir)
 }
 
-enum Source {
-    Cached(Vec<fs::File>),
-    Memory(Vec<Vec<u8>>),
-}
-
-impl Source {
-    fn read(&mut self, slot: usize, digest: &[u8; 32]) -> io::Result<Vec<u8>> {
-        match self {
-            Self::Cached(files) => read_face(&mut files[slot], digest),
-            Self::Memory(faces) => Ok(std::mem::take(&mut faces[slot])),
-        }
-    }
-}
-
-fn open_set(dir: &Dir, count: usize) -> io::Result<Source> {
-    let files = (0..count)
+fn open_set(dir: &Dir, count: usize) -> io::Result<Vec<fs::File>> {
+    (0..count)
         .map(|slot| open_face(dir, &format!("{slot}.ttf")))
-        .collect::<io::Result<Vec<_>>>()?;
-    Ok(Source::Cached(files))
+        .collect()
 }
 
 fn open_face(dir: &Dir, name: &str) -> io::Result<fs::File> {
@@ -149,34 +130,44 @@ fn restore(
     digests: &[[u8; 32]],
     unpack: &impl Fn(&mut [&mut dyn Write]) -> io::Result<()>,
     error: io::Error,
-) -> io::Result<Source> {
+) -> Option<Vec<fs::File>> {
+    let Some(dir) = dir else {
+        tracing::warn!(kind = ?error.kind(), "UI font changed during publication");
+        return None;
+    };
     if matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
-    ) && let Some(dir) = dir
-    {
+    ) {
         match publish(&dir, digests, unpack) {
-            Ok(files) => return Ok(files),
+            Ok(files) => return Some(files),
             Err(error) => tracing::warn!(kind = ?error.kind(), "UI font cache rebuild failed"),
         }
     }
-    in_memory(digests, unpack)
+    None
 }
 
-fn in_memory(
+fn bundled_face(
+    slot: usize,
     digests: &[[u8; 32]],
     unpack: &impl Fn(&mut [&mut dyn Write]) -> io::Result<()>,
-) -> io::Result<Source> {
-    let mut faces = vec![Vec::new(); digests.len()];
-    write_faces(&mut faces, digests, unpack)?;
-    Ok(Source::Memory(faces))
+) -> io::Result<Vec<u8>> {
+    let mut face = Vec::new();
+    let mut sinks = vec![io::sink(); digests.len()];
+    let mut outputs: Vec<&mut dyn Write> = sinks
+        .iter_mut()
+        .map(|sink| sink as &mut dyn Write)
+        .collect();
+    outputs[slot] = &mut face;
+    write_faces(&mut outputs, digests, unpack)?;
+    Ok(face)
 }
 
 fn publish(
     dir: &Dir,
     digests: &[[u8; 32]],
     unpack: &impl Fn(&mut [&mut dyn Write]) -> io::Result<()>,
-) -> io::Result<Source> {
+) -> io::Result<Vec<fs::File>> {
     for slot in 0..digests.len() {
         match open_face(dir, &format!("{slot}.ttf")) {
             Ok(_) => {}

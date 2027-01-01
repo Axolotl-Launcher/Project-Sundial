@@ -117,10 +117,28 @@ fn incomplete_or_invalid_bundles_never_publish_a_prefix() -> io::Result<()> {
     };
     assert!(publish(&dir, &hashes, &interrupted).is_err());
     assert!(publish(&dir, &hashes, &unpack(&[b"new", b"wrong"])).is_err());
-    assert!(in_memory(&hashes, &unpack(&[b"new", b"wrong"])).is_err());
+    assert!(bundled_face(0, &hashes, &unpack(&[b"new", b"wrong"])).is_err());
     assert_eq!(dir.read("0.ttf")?, b"old");
     assert_eq!(dir.read("1.ttf")?, b"other");
     assert_eq!(dir.entries()?.count(), 2);
+    Ok(())
+}
+
+#[test]
+fn fallback_decodes_only_on_demand_and_drops_unrequested_weights() -> io::Result<()> {
+    let faces: [&[u8]; 3] = [b"light", b"regular", b"bold"];
+    let hashes = faces.map(digest);
+    let calls = AtomicUsize::new(0);
+    let mut weights = cached_fonts(None, &hashes, |writers| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        unpack(&faces)(writers)
+    })?;
+    assert_eq!(weights.next().unwrap()?, faces[0]);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(weights.next().unwrap()?, faces[1]);
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    drop(weights);
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
     Ok(())
 }
 
