@@ -92,7 +92,10 @@ impl RootView {
         let delay = cx.background_executor().timer(TITLE_HOVER_DELAY);
         titles.hover = Some(cx.spawn(async move |view, cx| {
             delay.await;
-            view.update(cx, Self::open_titles).ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, Self::open_titles),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
 

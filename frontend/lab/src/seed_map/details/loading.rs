@@ -35,7 +35,10 @@ impl Inspector {
         });
         self.loading = Some(cx.spawn(async move |view, cx| {
             let result = job.await;
-            let _ = view.update(cx, |panel, cx| panel.loaded(result, cx));
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |panel, cx| panel.loaded(result, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
 

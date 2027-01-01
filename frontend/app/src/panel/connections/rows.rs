@@ -230,8 +230,10 @@ impl Connections {
         cx: &App,
     ) -> QuietMenuItem {
         QuietMenuItem::new(tr(cx, key)).on_click(move |window, cx| {
-            view.update(cx, |view, cx| view.choose(key, id, window, cx))
-                .ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |view, cx| view.choose(key, id, window, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         })
     }
 }

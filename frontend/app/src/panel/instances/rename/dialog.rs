@@ -136,14 +136,17 @@ impl RenameEditor {
     }
 
     fn complete(view: WeakEntity<Self>, result: Result<(), String>, cx: &mut AsyncWindowContext) {
-        let _ = view.update_in(cx, |editor, window, cx| {
-            editor.saving = false;
-            match result {
-                Ok(()) => window.close_dialog(cx),
-                Err(error) => editor.error = Some(error),
-            }
-            cx.notify();
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |editor, window, cx| {
+                editor.saving = false;
+                match result {
+                    Ok(()) => window.close_dialog(cx),
+                    Err(error) => editor.error = Some(error),
+                }
+                cx.notify();
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn toggle_folder(&mut self, checked: &bool, _: &mut Window, cx: &mut Context<'_, Self>) {

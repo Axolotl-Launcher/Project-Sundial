@@ -201,7 +201,10 @@ impl RootView {
                     Some(root) => request.install_minecraft(&root, &input, drop),
                     None => request.install_new_workspace(&input),
                 };
-                let _ = settled.send(result);
+                axlauncher_expected_discard::discard_expected(
+                    settled.send(result),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
             });
         let task = cx.background_spawn(async move {
             worker.map_err(|error| error.to_string())?;

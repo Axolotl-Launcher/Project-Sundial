@@ -122,9 +122,12 @@ impl ProfileCreation {
         revision: u64,
         picked: PickedArtwork,
     ) {
-        let _ = view.update(cx, |form, cx| {
-            form.apply_picked_artwork(kind, revision, picked, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update(cx, |form, cx| {
+                form.apply_picked_artwork(kind, revision, picked, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn artwork_locked(&self, cx: &App) -> bool {

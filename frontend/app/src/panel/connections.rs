@@ -174,8 +174,10 @@ impl Connections {
         };
         let task = cx.spawn_in(window, async move |view, cx| {
             let result = task.await.unwrap_or(Outcome::Failed(Failure::Storage));
-            view.update_in(cx, |view, window, cx| view.finish(result, window, cx))
-                .ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update_in(cx, |view, window, cx| view.finish(result, window, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         });
         self.pending = Some(Pending {
             cancel,

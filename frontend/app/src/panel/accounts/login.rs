@@ -151,10 +151,16 @@ impl AccountsPanel {
         task: Task<LoginResult>,
     ) {
         while let Some(stage) = events.recv().await {
-            let _ = view.update(cx, |view, cx| view.show_sign_in(&service, stage, cx));
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |view, cx| view.show_sign_in(&service, stage, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }
         let result = task.await;
-        let _ = view.update(cx, |view, cx| view.finish_sign_in(&service, result, cx));
+        axlauncher_expected_discard::discard_expected(
+            view.update(cx, |view, cx| view.finish_sign_in(&service, result, cx)),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 
@@ -167,10 +173,16 @@ async fn run(
     match service
         .sign_in(request, commit, |reply| match reply {
             SignInStage::Browser { url } => {
-                let _ = sender.send(Stage::Browser { url });
+                axlauncher_expected_discard::discard_expected(
+                    sender.send(Stage::Browser { url }),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
             }
             SignInStage::Device { url, code } => {
-                let _ = sender.send(Stage::Device { url, code });
+                axlauncher_expected_discard::discard_expected(
+                    sender.send(Stage::Device { url, code }),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
             }
         })
         .await

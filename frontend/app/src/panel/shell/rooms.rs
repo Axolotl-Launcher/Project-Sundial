@@ -206,7 +206,10 @@ impl RoomsPanel {
         apply: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> impl Fn(&mut Window, &mut App) {
         move |window, cx| {
-            owner.update(cx, |view, cx| apply(view, window, cx)).ok();
+            axlauncher_expected_discard::discard_expected(
+                owner.update(cx, |view, cx| apply(view, window, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }
     }
 

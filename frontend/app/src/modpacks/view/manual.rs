@@ -246,5 +246,8 @@ fn complete_selection(
     target: String,
     result: Result<Option<PathBuf>, String>,
 ) {
-    let _ = view.update_in(cx, |view, _, cx| view.finish_local_file(target, result, cx));
+    axlauncher_expected_discard::discard_expected(
+        view.update_in(cx, |view, _, cx| view.finish_local_file(target, result, cx)),
+        axlauncher_expected_discard::DiscardReason::EntityGone,
+    );
 }

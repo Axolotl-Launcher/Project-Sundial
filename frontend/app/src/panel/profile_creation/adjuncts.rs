@@ -168,9 +168,12 @@ impl ProfileCreation {
         checks: Vec<(LoaderKind, Compatibility)>,
         optifabric: Compatibility,
     ) {
-        let _ = view.update_in(cx, |view, _, cx| {
-            view.apply_adjuncts(revision, checks, optifabric, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, _, cx| {
+                view.apply_adjuncts(revision, checks, optifabric, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn apply_adjuncts(

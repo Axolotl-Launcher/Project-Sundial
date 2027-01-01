@@ -128,10 +128,16 @@ pub(super) fn text_line(record: &LogRecord, process: &str) -> String {
         escape_text(&record.message)
     );
     for (key, value) in &record.fields {
-        let _ = write!(line, " {}={}", escape_text(key), escape_text(value));
+        axlauncher_expected_discard::discard_expected(
+            write!(line, " {}={}", escape_text(key), escape_text(value)),
+            axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+        );
     }
     if let Some(span) = &record.span {
-        let _ = write!(line, " span={}", escape_text(&span.name));
+        axlauncher_expected_discard::discard_expected(
+            write!(line, " span={}", escape_text(&span.name)),
+            axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+        );
         append_text_trace_fields(&mut line, span);
         append_text_span_fields(&mut line, span);
     }
@@ -203,7 +209,10 @@ fn escape_text(value: &str) -> String {
                 if control.is_control()
                     || matches!(control, '\u{0085}' | '\u{2028}' | '\u{2029}') =>
             {
-                let _ = write!(escaped, "\\u{{{:04X}}}", control as u32);
+                axlauncher_expected_discard::discard_expected(
+                    write!(escaped, "\\u{{{:04X}}}", control as u32),
+                    axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+                );
             }
             other => escaped.push(other),
         }
@@ -214,7 +223,10 @@ fn escape_text(value: &str) -> String {
 fn append_text_trace_fields(line: &mut String, span: &SpanDetails) {
     for key in ["trace_id", "span_id", "parent_span_id"] {
         if let Some(value) = span.fields.get(key) {
-            let _ = write!(line, " {key}={}", escape_text(value));
+            axlauncher_expected_discard::discard_expected(
+                write!(line, " {key}={}", escape_text(value)),
+                axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+            );
         }
     }
 }
@@ -224,7 +236,10 @@ fn append_text_span_fields(line: &mut String, span: &SpanDetails) {
         if ["trace_id", "span_id", "parent_span_id"].contains(&key.as_str()) {
             continue;
         }
-        let _ = write!(line, " span.{key}={}", escape_text(value));
+        axlauncher_expected_discard::discard_expected(
+            write!(line, " span.{key}={}", escape_text(value)),
+            axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+        );
     }
 }
 
