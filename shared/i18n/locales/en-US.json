@@ -629,6 +629,7 @@
   "library.recent": "Last played",
   "library.playtime": "Play time",
   "library.name": "Name",
+  "drop.busy": "Finish this import before dropping more files.",
   "drop.title": "Import files",
   "drop.release": "Drop to import",
   "drop.launcher-title": "Choose instances to import",

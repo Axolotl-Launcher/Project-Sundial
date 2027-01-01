@@ -28,6 +28,7 @@ mod discover;
 mod event_subscriptions;
 mod features;
 mod i18n;
+mod import_dialog;
 mod installation_progress;
 mod launches;
 mod modpacks;

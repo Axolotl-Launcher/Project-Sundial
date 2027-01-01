@@ -114,6 +114,11 @@ impl QuietDialog {
         self
     }
 
+    pub fn offset_x(mut self, offset: Pixels) -> Self {
+        self.inner = self.inner.relative().left(offset);
+        self
+    }
+
     pub fn centered(mut self) -> Self {
         self.inner = self.inner.centered();
         self

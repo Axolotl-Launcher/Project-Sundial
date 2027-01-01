@@ -629,6 +629,7 @@
   "library.recent": "最近游玩",
   "library.playtime": "游玩时长",
   "library.name": "名称",
+  "drop.busy": "请处理完本导入任务后再拖入其他文件",
   "drop.title": "导入文件",
   "drop.release": "松手导入",
   "drop.launcher-title": "选择要导入的实例",

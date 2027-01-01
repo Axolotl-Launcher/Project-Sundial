@@ -12,7 +12,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_scheduler::FrontendScheduler;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, ExternalPaths, Window, WindowExt, open_quiet_dialog, px};
+use axlauncher_ui::{Context, ExternalPaths, Window, WindowExt, px};
 
 use crate::{
     i18n::{interpolate, tr},
@@ -21,9 +21,9 @@ use crate::{
 };
 
 use super::RootView;
-mod append;
 mod feedback;
 mod fields;
+mod inspect;
 mod launcher;
 mod tray;
 
@@ -183,17 +183,17 @@ impl RootView {
         let service = self.content_client.bind(data.clone());
         let root = cx.entity().downgrade();
         let form = cx.new(|cx| {
-            let mut form = Review::new(data, batch, targets, service, self.modpacks.clone(), cx);
+            let mut form = Review::new(data, batch, targets, service, cx);
             form.load_worlds(window, cx);
             form
         });
-        open_quiet_dialog(window, cx, move |dialog, window, cx| {
+        crate::import_dialog::open("drop.title", window, cx, move |dialog, window, cx| {
             let viewport = window.viewport_size();
             let confirm = Self::confirmation(root.clone());
-            let (body, footer) = form.update(cx, |form, cx| form.dialog_parts(cx, confirm));
+            let (body, footer) =
+                form.update(cx, |form, cx| (form.body(cx), form.footer(cx, confirm)));
             dialog
                 .width(px(600.).min(viewport.width - px(48.)))
-                .title(tr(cx, "drop.title"))
                 .child(body)
                 .footer(footer)
         });
@@ -243,18 +243,6 @@ impl RootView {
             .update(cx, |panel, cx| panel.offer_server(server, window, cx))
         {
             self.show_operation_error(tr(cx, "drop.account-busy"));
-        }
-    }
-
-    fn review_packs(
-        &self,
-        data: &DataRoot,
-        packs: Vec<ModpackInspectView>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        for pack in packs.into_iter().rev() {
-            self.show_local_pack(data, Ok(Some(pack)), window, cx);
         }
     }
 
@@ -322,13 +310,11 @@ struct Selection<'a> {
     target: Option<&'a Target>,
     service: &'a DesktopContent,
     items: Vec<LocalInstall>,
-    packs: Vec<ModpackInspectView>,
+    packs: std::collections::VecDeque<ModpackInspectView>,
 }
 
 struct Review {
     data: DataRoot,
-    inspector: axlauncher_core::desktop::modpacks::ModpackClient,
-    inspecting: bool,
     service: DesktopContent,
     ui: FrontendScheduler,
     batch: Batch,
@@ -372,23 +358,6 @@ impl Review {
             window,
             cx,
         );
-    }
-}
-
-impl Review {
-    fn dialog_parts(
-        &self,
-        cx: &Context<'_, Self>,
-        confirm: impl Fn(Selection<'_>, &mut Window, &mut axlauncher_ui::App) + 'static,
-    ) -> (
-        axlauncher_ui::Stateful<axlauncher_ui::Div>,
-        axlauncher_ui::Div,
-    ) {
-        let body = self
-            .body(cx)
-            .id("import-drop")
-            .on_drop(cx.listener(Self::append_drop));
-        (body, self.footer(cx, confirm))
     }
 }
 

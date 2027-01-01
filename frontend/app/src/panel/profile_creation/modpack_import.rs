@@ -66,7 +66,7 @@ impl RootView {
         );
     }
 
-    pub(in crate::panel) fn show_local_pack(
+    fn show_local_pack(
         &self,
         data: &DataRoot,
         outcome: Result<Option<ModpackInspectView>, String>,
@@ -92,13 +92,42 @@ impl RootView {
                 return;
             }
         };
+        self.review_packs(data, [pack].into(), window, cx);
+    }
+
+    pub(in crate::panel) fn review_packs(
+        &self,
+        data: &DataRoot,
+        mut packs: std::collections::VecDeque<ModpackInspectView>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(pack) = packs.pop_front() else {
+            return;
+        };
+        if self
+            .paths
+            .as_ref()
+            .is_none_or(|current| !current.same_content_scope(data))
+        {
+            return;
+        }
+        tracing::debug!(remaining = packs.len(), "Reviewing local modpack");
         let (roots, folders) = self.pack_destinations();
         let view = cx.entity().downgrade();
-        let data = data.clone();
+        let scope = data.clone();
         let submit = Rc::new(move |request, window: &mut Window, cx: &mut App| {
-            Self::submit_local(&view, &data, request, window, cx)
+            Self::submit_local(&view, &scope, request, window, cx)
         });
-        open_import(pack, roots, folders, submit, window, cx);
+        let form = open_import(pack, roots, folders, submit, window, cx);
+        if packs.is_empty() {
+            return;
+        }
+        let data = data.clone();
+        cx.observe_release_in(&form, window, move |view, _, window, cx| {
+            view.review_packs(&data, std::mem::take(&mut packs), window, cx);
+        })
+        .detach();
     }
 
     fn install_local_pack(
