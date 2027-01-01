@@ -216,7 +216,8 @@ pub fn open_quiet_dialog(
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
             .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
-            .rounded(tokens::DIALOG_RADIUS);
+            .rounded(tokens::DIALOG_RADIUS)
+            .children(crate::material::grain(tokens::DIALOG_RADIUS, cx));
         build(QuietDialog::new(dialog), window, cx).finish()
     });
 }
@@ -282,6 +283,7 @@ pub fn open_quiet_confirmation(
             .border_color(overlay_border(cx))
             .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
             .rounded(tokens::DIALOG_RADIUS)
+            .children(crate::material::grain(tokens::DIALOG_RADIUS, cx))
             .when(destructive, |dialog| dialog.icon(danger_icon(cx)))
             .title(title.clone())
             .description(description.clone())

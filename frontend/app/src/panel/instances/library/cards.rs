@@ -47,13 +47,11 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(20.))
             .p(px(6.))
             .pb(px(15.))
-            .bg(library::tile_background(cx))
-            .shadow(axlauncher_ui::panel_shadow(cx))
+            .map(|tile| library::tile_surface(tile, px(20.), cx))
             .cursor_pointer()
-            .hover(|s| s.bg(cx.theme().secondary_hover))
+            .hover(|s| s.bg(library::tile_hover(cx)))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )

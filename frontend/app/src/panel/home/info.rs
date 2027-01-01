@@ -263,13 +263,7 @@ fn current_badge(cx: &App) -> Div {
 }
 
 pub(super) fn card(cx: &App) -> Div {
-    let surfaces = SurfaceLevels::current(cx);
-    v_flex()
-        .p_4()
-        .gap_3()
-        .rounded(CARD_RADIUS)
-        .bg(surfaces.card)
-        .shadow(axlauncher_ui::panel_shadow(cx))
+    library::tile_surface(v_flex().p_4().gap_3(), CARD_RADIUS, cx)
 }
 
 const FOOTER_HEIGHT: Pixels = px(66.);

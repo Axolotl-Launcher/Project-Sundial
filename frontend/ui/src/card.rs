@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::component::button::ButtonCustomVariant;
+use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
@@ -77,6 +78,14 @@ pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stat
         .border_1()
         .border_color(border)
         .bg(rgb(fill))
+        .when(palette == Palette::Dark, |tile| {
+            let tile = crate::library::tile_surface(tile, CARD_RADIUS, cx);
+            if selected {
+                tile.bg(rgb(fill)).border_color(cx.theme().ring)
+            } else {
+                tile.border_color(cx.theme().transparent)
+            }
+        })
 }
 
 pub fn card_body() -> Div {
@@ -211,6 +220,9 @@ pub fn new_instance_card(
         .gap(BODY_GAP)
         .rounded(CARD_RADIUS)
         .bg(rgb(Palette::current(cx).list_colors().even))
+        .when(cx.theme().is_dark(), |tile| {
+            crate::library::tile_surface(tile, CARD_RADIUS, cx)
+        })
         .cursor_pointer()
         .child(well)
         .child(

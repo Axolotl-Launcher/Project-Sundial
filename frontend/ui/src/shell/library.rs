@@ -114,15 +114,46 @@ pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
         .px_3()
 }
 
-pub fn tile_background(cx: &App) -> crate::Background {
+pub fn tile_surface<T: Styled + crate::ParentElement>(
+    tile: T,
+    radius: crate::Pixels,
+    cx: &App,
+) -> T {
+    tile.rounded(radius)
+        .bg(tile_background(false, 0., cx))
+        .shadow(crate::panel_shadow(cx))
+        .children(crate::material::grain(radius, cx))
+}
+
+pub fn tile_hover(cx: &App) -> crate::Background {
+    if cx.theme().is_dark() {
+        tile_background(false, 1., cx)
+    } else {
+        cx.theme().secondary_hover.into()
+    }
+}
+
+pub(crate) fn tile_background(selected: bool, hover: f32, cx: &App) -> crate::Background {
+    use gpui_kit::component::Colorize as _;
     let colors = Palette::current(cx).colors();
+    let tint = |color| {
+        let fill = Hsla::from(rgb(color));
+        if hover > 0. {
+            cx.theme().foreground.mix_oklab(fill, 0.045 * hover)
+        } else {
+            fill
+        }
+    };
+    if selected {
+        return tint(colors.project_selected).into();
+    }
     if !cx.theme().is_dark() {
-        return rgb(colors.card).into();
+        return tint(colors.card).into();
     }
     linear_gradient(
         180.,
-        linear_color_stop(rgb(colors.card), 0.),
-        linear_color_stop(rgb(colors.preview_surface), 1.),
+        linear_color_stop(tint(colors.card), 0.),
+        linear_color_stop(tint(colors.preview_surface), 1.),
     )
 }
 

@@ -178,6 +178,7 @@ pub(crate) fn menu_surface(cx: &App) -> Div {
         .bg(cx.theme().popover)
         .text_color(cx.theme().popover_foreground)
         .shadow(Palette::current(cx).menu_elevation())
+        .children(crate::material::grain(tokens::POPUP_RADIUS, cx))
 }
 
 pub(crate) fn anchored_menu(

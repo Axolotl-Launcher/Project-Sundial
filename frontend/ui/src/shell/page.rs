@@ -167,6 +167,10 @@ impl PageLayout {
             .bg(cx.theme().background)
             .rounded(crate::PAGE_RADIUS)
             .overflow_hidden()
+            .when(cx.theme().is_dark(), |page| {
+                page.child(crate::material::page_light())
+            })
+            .children(crate::material::grain(crate::PAGE_RADIUS, cx))
             .child(content)
             .child(edge)
     }

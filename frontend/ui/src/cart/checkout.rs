@@ -126,6 +126,9 @@ pub fn checkout_card(cx: &App) -> Div {
         .bg(cx.theme().background)
         .border_1()
         .border_color(cx.theme().border)
+        .when(cx.theme().is_dark(), |tile| {
+            crate::library::tile_surface(tile, CARD_RADIUS, cx).border_color(cx.theme().transparent)
+        })
 }
 
 pub fn checkout_row(

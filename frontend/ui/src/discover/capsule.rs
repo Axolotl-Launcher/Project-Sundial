@@ -6,7 +6,7 @@ use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 use crate::discover_overlay::float_elevation;
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Palette,
-    SharedString, Styled, div, h_flex, px, rgb, v_flex,
+    ParentElement, SharedString, Styled, div, h_flex, px, rgb, v_flex,
 };
 
 pub const CAPSULE_HEIGHT: crate::Pixels = px(64.);
@@ -64,6 +64,7 @@ pub fn selection_capsule(cx: &App) -> Div {
         .border_1()
         .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
+        .children(crate::material::grain(CAPSULE_RADIUS, cx))
 }
 
 pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
@@ -124,6 +125,7 @@ pub fn selection_sheet(cx: &App) -> Div {
         .border_1()
         .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
+        .children(crate::material::grain(LIST_RADIUS, cx))
 }
 
 #[cfg(test)]

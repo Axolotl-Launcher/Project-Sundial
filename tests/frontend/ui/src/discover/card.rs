@@ -86,6 +86,7 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
     });
+    use gpui_kit::component::Colorize as _;
     let dark = Palette::Dark;
     let light = Palette::Light;
     for (palette, selected, expected) in [
@@ -102,18 +103,34 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
             palette.apply(cx);
             window.simulate_mouse_move(point(px(320.), px(40.)), cx);
             let rest = painted_card_fill(window, cx);
-            assert_eq!(rest, Hsla::from(rgb(expected)));
+            let expected_fill = |hover: bool| {
+                let tint = |color| {
+                    let base = Hsla::from(rgb(color));
+                    if hover {
+                        cx.theme().foreground.mix_oklab(base, 0.045)
+                    } else {
+                        base
+                    }
+                };
+                if palette == Palette::Dark && !selected {
+                    crate::linear_gradient(
+                        180.,
+                        crate::linear_color_stop(tint(0x292838), 0.),
+                        crate::linear_color_stop(tint(0x21202F), 1.),
+                    )
+                } else {
+                    tint(expected).into()
+                }
+            };
+            let highlight = expected_fill(true);
+            assert!(rest == expected_fill(false));
             assert_eq!(action_opacity(window), 0.);
 
             window.simulate_mouse_move(point(px(40.), px(40.)), cx);
             let hovered = painted_card_fill(window, cx);
             assert_eq!(action_opacity(window), 1.);
-            let tint = (hovered.l - rest.l) / (cx.theme().foreground.l - rest.l);
-            assert!(
-                (0.01..0.10).contains(&tint),
-                "{palette:?}, selected={selected}: hover moved {:.1}% toward the text color",
-                tint * 100.,
-            );
+            assert!(hovered != rest);
+            assert!(hovered == highlight, "{palette:?}, selected={selected}");
         });
     }
     app.quit();
@@ -130,14 +147,14 @@ fn action_opacity(window: &Window) -> f32 {
 }
 
 #[cfg(feature = "test-support")]
-fn painted_card_fill(window: &mut Window, cx: &mut App) -> Hsla {
+fn painted_card_fill(window: &mut Window, cx: &mut App) -> crate::Background {
     window.draw(cx).clear(cx);
     window
         .painted_quads()
         .into_iter()
-        .filter_map(|quad| quad.background.as_solid())
-        .find(|fill| fill.a == 1.)
-        .expect("the result card paints an opaque fill")
+        .find(|quad| quad.bounds.size.width.as_f32() == 280. * window.scale_factor())
+        .expect("the result card paints its surface")
+        .background
 }
 
 #[cfg(feature = "test-support")]

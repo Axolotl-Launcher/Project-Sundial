@@ -61,6 +61,7 @@ pub fn preview_drawer(cx: &App) -> Div {
         .border_1()
         .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
+        .children(crate::material::grain(DRAWER_RADIUS, cx))
 }
 
 pub fn drawer_header() -> Div {

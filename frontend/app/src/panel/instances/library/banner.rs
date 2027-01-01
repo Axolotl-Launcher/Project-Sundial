@@ -6,7 +6,8 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library,
+    px, v_flex,
 };
 
 impl RootView {
@@ -125,7 +126,10 @@ impl RootView {
             .w_full()
             .p(px(6.))
             .rounded(px(20.))
-            .bg(library::tile_background(cx))
+            .bg(cx.theme().background)
+            .when(cx.theme().is_dark(), |tile| {
+                library::tile_surface(tile, px(20.), cx)
+            })
             .child(cover.h(px(if short { 82. } else { 126. })).child(title))
             .child(
                 h_flex()

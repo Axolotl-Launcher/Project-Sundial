@@ -29,6 +29,8 @@ mod list;
 mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
+#[path = "palette/material.rs"]
+mod material;
 mod menu;
 #[path = "motion/mode.rs"]
 pub mod mode;
