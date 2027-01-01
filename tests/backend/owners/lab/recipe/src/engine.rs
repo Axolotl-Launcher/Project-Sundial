@@ -173,7 +173,9 @@ fn formats_smelting_across_version_boundaries() {
     assert_eq!(legacy["type"], json!("minecraft:smelting"));
     assert_eq!(legacy["cookingtime"], json!(200));
     assert_eq!(legacy["result"], json!("minecraft:cooked_beef"));
-    let modern = generate_java_recipe(&state, version("1.20"), &context()).unwrap();
+    let stable = generate_java_recipe(&state, version("1.20"), &context()).unwrap();
+    assert_eq!(stable["result"], json!("minecraft:cooked_beef"));
+    let modern = generate_java_recipe(&state, version("1.21"), &context()).unwrap();
     assert_eq!(modern["result"], json!({"id": "minecraft:cooked_beef"}));
 }
 
@@ -193,10 +195,64 @@ fn formats_stonecutting_result_and_count() {
     let legacy = generate_java_recipe(&state, version("1.14"), &context()).unwrap();
     assert_eq!(legacy["result"], json!("minecraft:stone_bricks"));
     assert_eq!(legacy["count"], json!(2));
-    let modern = generate_java_recipe(&state, version("1.20"), &context()).unwrap();
+    let stable = generate_java_recipe(&state, version("1.20"), &context()).unwrap();
+    assert_eq!(stable["result"], json!("minecraft:stone_bricks"));
+    assert_eq!(stable["count"], json!(2));
+    let modern = generate_java_recipe(&state, version("1.21"), &context()).unwrap();
     assert_eq!(
         modern["result"],
         json!({"id": "minecraft:stone_bricks", "count": 2})
+    );
+}
+
+#[test]
+fn gates_legacy_and_modern_smithing_recipe_types_at_java_1_20() {
+    let legacy = RecipeType::Smithing;
+    let trim = RecipeType::SmithingTrim;
+    let transform = RecipeType::SmithingTransform;
+    assert!(is_recipe_type_available(version("1.19"), legacy));
+    assert!(!is_recipe_type_available(version("1.20"), legacy));
+    assert!(!is_recipe_type_available(version("1.19"), trim));
+    assert!(is_recipe_type_available(version("1.20"), trim));
+    assert!(!is_recipe_type_available(version("1.19"), transform));
+    assert!(is_recipe_type_available(version("1.20"), transform));
+
+    let mut legacy_recipe = recipe(RecipeType::Smithing);
+    for (slot, id) in [
+        (RecipeSlot::SmithingBase, "minecraft:iron_bars"),
+        (RecipeSlot::SmithingAddition, "minecraft:diamond"),
+        (RecipeSlot::SmithingResult, "minecraft:diamond_sword"),
+    ] {
+        put(&mut legacy_recipe, slot, slot_item(id));
+    }
+    assert_eq!(
+        generate_java_recipe(&legacy_recipe, version("1.19"), &context()).unwrap()["type"],
+        json!("minecraft:smithing")
+    );
+    assert!(matches!(
+        generate_java_recipe(&legacy_recipe, version("1.20"), &context()),
+        Err(RecipeError::UnsupportedType)
+    ));
+}
+
+#[test]
+fn generates_modern_smithing_transform_only_from_java_1_20() {
+    let mut transform_recipe = recipe(RecipeType::SmithingTransform);
+    for (slot, id) in [
+        (RecipeSlot::SmithingTemplate, "minecraft:iron_bars"),
+        (RecipeSlot::SmithingBase, "minecraft:diamond_sword"),
+        (RecipeSlot::SmithingAddition, "minecraft:diamond"),
+        (RecipeSlot::SmithingResult, "minecraft:diamond_sword"),
+    ] {
+        put(&mut transform_recipe, slot, slot_item(id));
+    }
+    assert!(matches!(
+        generate_java_recipe(&transform_recipe, version("1.19"), &context()),
+        Err(RecipeError::UnsupportedType)
+    ));
+    assert_eq!(
+        generate_java_recipe(&transform_recipe, version("1.20"), &context()).unwrap()["type"],
+        json!("minecraft:smithing_transform")
     );
 }
 
@@ -268,7 +324,7 @@ fn formats_trim_and_transform_smithing_recipes() {
         RecipeSlot::SmithingResult,
         slot_item("minecraft:diamond_sword"),
     );
-    let transform_output = generate_java_recipe(&transform, version("1.19"), &context()).unwrap();
+    let transform_output = generate_java_recipe(&transform, version("1.20"), &context()).unwrap();
     assert_eq!(
         transform_output["type"],
         json!("minecraft:smithing_transform")

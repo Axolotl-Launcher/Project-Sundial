@@ -59,8 +59,10 @@ impl RecipeGenerator {
             return;
         };
         let scale = f32::from(area.size.width) / RECIPE_IMAGE_WIDTH as f32;
-        if let Some(image) = self.icons.background(recipe.recipe_type) {
-            let _ = window.paint_image(area, area, Corners::default(), image, 0, false);
+        if let Some(image) = self.icons.background(recipe.recipe_type)
+            && let Err(error) = window.paint_image(area, area, Corners::default(), image, 0, false)
+        {
+            tracing::warn!(%error, "Could not paint the recipe stage background");
         }
         let layout = get_recipe_layout(recipe.recipe_type);
         for (layout_slot, slot_box) in layout.slots {
@@ -126,7 +128,9 @@ impl RecipeGenerator {
         };
         let side = f32::from(rect.size.width).min(f32::from(rect.size.height)) * ICON_SCALE;
         let icon = Bounds::centered_at(rect.center(), size(px(side), px(side)));
-        let _ = window.paint_image(icon, icon, Corners::default(), image, 0, false);
+        if let Err(error) = window.paint_image(icon, icon, Corners::default(), image, 0, false) {
+            tracing::warn!(%error, "Could not paint a recipe slot icon");
+        }
     }
 
     fn paint_drag(
@@ -194,11 +198,15 @@ impl RecipeGenerator {
                 .border_widths(px(1.))
                 .border_color(accent),
         );
-        if let Some(texture) = texture
-            && let Some(image) = self.icons.cached(&texture)
-        {
-            let inner = ghost.inset(px(4.));
-            let _ = window.paint_image(inner, inner, Corners::default(), image, 0, false);
+        let Some(texture) = texture else {
+            return;
+        };
+        let Some(image) = self.icons.cached(&texture) else {
+            return;
+        };
+        let inner = ghost.inset(px(4.));
+        if let Err(error) = window.paint_image(inner, inner, Corners::default(), image, 0, false) {
+            tracing::warn!(%error, "Could not paint the recipe drag ghost");
         }
     }
 

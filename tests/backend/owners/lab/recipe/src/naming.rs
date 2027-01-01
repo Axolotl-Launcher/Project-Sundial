@@ -117,6 +117,32 @@ fn manual_names_are_preserved_and_empty_manual_names_fall_back_to_auto() {
 }
 
 #[test]
+fn duplicate_manual_names_receive_distinct_suffixes() {
+    let ctx = context();
+    let mut first = recipe(RecipeType::Crafting);
+    first.name_mode = NameMode::Manual;
+    first.name = "same".to_string();
+    let mut second = recipe(RecipeType::Crafting);
+    second.name_mode = NameMode::Manual;
+    second.name = "same".to_string();
+    let mut third = recipe(RecipeType::Crafting);
+    third
+        .slots
+        .insert(RecipeSlot::CraftingResult, item("minecraft:iron_ingot"));
+    let mut fourth = recipe(RecipeType::Crafting);
+    fourth.name_mode = NameMode::Manual;
+    fourth.name = "iron_ingot".to_string();
+    let names = resolve_recipe_names(
+        &[first.clone(), second.clone(), third.clone(), fourth.clone()],
+        &ctx,
+    );
+    assert_eq!(names[&first.id].resolved_name, "same");
+    assert_eq!(names[&second.id].resolved_name, "same_2");
+    assert_eq!(names[&fourth.id].resolved_name, "iron_ingot");
+    assert_eq!(names[&third.id].resolved_name, "iron_ingot_2");
+}
+
+#[test]
 fn naming_keeps_legacy_data_suffix_and_strips_minecraft_namespace() {
     let ctx = context();
     let mut state = recipe(RecipeType::Crafting);

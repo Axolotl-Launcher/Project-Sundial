@@ -11,7 +11,7 @@ enum Shape {
     V112,
     V113,
     V114,
-    V120,
+    V1205,
     V1212,
 }
 
@@ -29,8 +29,8 @@ impl JavaRecipeFormatter {
             Shape::V113
         } else if is_version_at_least(version, "1.21.2") {
             Shape::V1212
-        } else if is_version_at_least(version, "1.20") {
-            Shape::V120
+        } else if is_version_at_least(version, "1.21") {
+            Shape::V1205
         } else {
             Shape::V114
         };
@@ -51,7 +51,7 @@ impl JavaRecipeFormatter {
         let raw = reference.raw_id();
         match self.shape {
             Shape::V112 => Value::Object(item_map(reference, true)),
-            Shape::V113 | Shape::V114 | Shape::V120 => Value::Object(item_or_tag_map(is_tag, raw)),
+            Shape::V113 | Shape::V114 | Shape::V1205 => Value::Object(item_or_tag_map(is_tag, raw)),
             Shape::V1212 => Value::String(if is_tag { format!("#{raw}") } else { raw }),
         }
     }
@@ -61,7 +61,7 @@ impl JavaRecipeFormatter {
         let mut map = match self.shape {
             Shape::V112 => item_map(reference, true),
             Shape::V113 | Shape::V114 => item_map(reference, false),
-            Shape::V120 | Shape::V1212 => id_map(reference),
+            Shape::V1205 | Shape::V1212 => id_map(reference),
         };
         add_count(&mut map, count);
         Value::Object(map)
@@ -71,7 +71,7 @@ impl JavaRecipeFormatter {
     pub fn cooking_result(&self, reference: &ItemRef, count: Option<u32>) -> Value {
         match self.shape {
             Shape::V112 | Shape::V113 | Shape::V114 => Value::String(reference.raw_id()),
-            Shape::V120 | Shape::V1212 => self.result(reference, count),
+            Shape::V1205 | Shape::V1212 => self.result(reference, count),
         }
     }
 
@@ -87,7 +87,7 @@ impl JavaRecipeFormatter {
                 map.insert("result".to_string(), Value::String(reference.raw_id()));
                 map.insert("count".to_string(), Value::from(count.unwrap_or(1)));
             }
-            Shape::V120 | Shape::V1212 => {
+            Shape::V1205 | Shape::V1212 => {
                 map.insert("result".to_string(), self.result(reference, count));
             }
         }

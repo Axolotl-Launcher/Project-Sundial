@@ -46,7 +46,7 @@ pub use preview::{
     PREVIEW_EXPORT_SCALE, PreviewError, PreviewSlot, encode_preview_png, render_preview,
 };
 pub use project::switch_project_version;
-pub use validation::{RecipeIssue, RecipeIssueCode, validate_recipe};
+pub use validation::{RecipeIssue, RecipeIssueCode, canonical_resource_id, validate_recipe};
 pub use versions::{
     ALL_RECIPE_TYPES, CookingAppliance, DEFAULT_COOKING_TIME, TRIM_PATTERNS,
     coerce_recipe_type_for_version, convert_cooking_time, default_cooking_time,

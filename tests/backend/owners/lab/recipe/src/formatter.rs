@@ -53,8 +53,27 @@ fn namespaces_recipe_types_from_java_1_14_onwards() {
 }
 
 #[test]
-fn switches_results_to_id_objects_from_java_1_20() {
+fn keeps_item_results_through_java_1_20() {
     let formatter = JavaRecipeFormatter::for_version(version("1.20"));
+    let iron = ItemRef::parse("minecraft:iron_ingot");
+    assert_eq!(
+        formatter.result(&iron, Some(3)),
+        serde_json::json!({"item": "minecraft:iron_ingot", "count": 3})
+    );
+    assert_eq!(
+        formatter.cooking_result(&iron, Some(2)),
+        serde_json::json!("minecraft:iron_ingot")
+    );
+    let stonecutter = formatter.stonecutter_result(&iron, Some(4));
+    assert_eq!(
+        serde_json::Value::Object(stonecutter),
+        serde_json::json!({"result": "minecraft:iron_ingot", "count": 4})
+    );
+}
+
+#[test]
+fn switches_results_to_id_objects_from_java_1_21() {
+    let formatter = JavaRecipeFormatter::for_version(version("1.21"));
     let iron = ItemRef::parse("minecraft:iron_ingot");
     assert_eq!(
         formatter.result(&iron, Some(3)),

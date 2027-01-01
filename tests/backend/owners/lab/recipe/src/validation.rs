@@ -32,6 +32,33 @@ fn codes(issues: &[RecipeIssue]) -> Vec<RecipeIssueCode> {
 }
 
 #[test]
+fn canonical_resource_ids_accept_namespaced_paths_and_reject_bad_segments() {
+    assert_eq!(
+        canonical_resource_id("minecraft:iron_ingot").as_deref(),
+        Some("minecraft:iron_ingot")
+    );
+    assert_eq!(
+        canonical_resource_id("stick").as_deref(),
+        Some("minecraft:stick")
+    );
+    assert_eq!(
+        canonical_resource_id("axolotl:logs/oak").as_deref(),
+        Some("axolotl:logs/oak")
+    );
+    for bad in [
+        "",
+        "not a valid id",
+        "#../invalid",
+        "Minecraft:Stick",
+        "minecraft:",
+        "minecraft:stone:1",
+        "minecraft:../oak",
+    ] {
+        assert_eq!(canonical_resource_id(bad), None, "{bad}");
+    }
+}
+
+#[test]
 fn reports_missing_ingredients_and_results_per_type() {
     let ctx = context(&[], &[]);
     let crafting = RecipeState::new(RecipeType::Crafting);

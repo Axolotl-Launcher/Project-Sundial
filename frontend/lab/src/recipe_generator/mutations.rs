@@ -90,6 +90,11 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
+    fn fail_custom_tag(&mut self, key: &'static str, cx: &mut Context<'_, Self>) {
+        self.error = Some(tr(cx, key).to_string());
+        cx.notify();
+    }
+
     pub(super) fn parse_tag_values(source: &str) -> Vec<TagValue> {
         source
             .lines()
@@ -175,12 +180,28 @@ impl RecipeGenerator {
             .value()
             .trim()
             .to_string();
-        if id.is_empty() {
-            self.error = Some(tr(cx, "recipe-generator.custom.invalid-tag").to_string());
-            cx.notify();
+        let Some(canonical) = axlauncher_recipe::canonical_resource_id(&id) else {
+            self.fail_custom_tag("recipe-generator.custom.invalid-tag", cx);
+            return;
+        };
+        let values = Self::parse_tag_values(&self.inputs.custom_tag_values.read(cx).value());
+        let valid_entries = values
+            .iter()
+            .all(|entry| axlauncher_recipe::canonical_resource_id(&entry.id).is_some());
+        if !valid_entries {
+            self.fail_custom_tag("recipe-generator.custom.invalid-entry", cx);
             return;
         }
-        let values = Self::parse_tag_values(&self.inputs.custom_tag_values.read(cx).value());
+        let editing_uid = self.editing_tag.clone().flatten();
+        let taken = self.project.custom_tags.iter().any(|tag| {
+            editing_uid.as_deref() != Some(tag.uid.as_str())
+                && axlauncher_recipe::canonical_resource_id(&tag.id).as_deref()
+                    == Some(canonical.as_str())
+        });
+        if taken {
+            self.fail_custom_tag("recipe-generator.custom.duplicate-tag", cx);
+            return;
+        }
         let editing = self.editing_tag.take().flatten();
         match editing.and_then(|uid| {
             self.project

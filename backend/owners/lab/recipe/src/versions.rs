@@ -50,8 +50,8 @@ fn type_range(recipe_type: RecipeType) -> (&'static str, Option<&'static str>) {
         | RecipeType::Smoking
         | RecipeType::CampfireCooking
         | RecipeType::Stonecutter => ("1.14", None),
-        RecipeType::Smithing => ("1.16", Some("1.18")),
-        RecipeType::SmithingTrim | RecipeType::SmithingTransform => ("1.19", None),
+        RecipeType::Smithing => ("1.16", Some("1.19")),
+        RecipeType::SmithingTrim | RecipeType::SmithingTransform => ("1.20", None),
     }
 }
 

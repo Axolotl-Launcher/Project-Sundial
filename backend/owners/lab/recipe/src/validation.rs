@@ -63,6 +63,18 @@ pub(super) fn valid_identifier_part(value: &str, allow_slash: bool) -> bool {
     })
 }
 
+// no-trace: pure resource identifier validation.
+pub fn canonical_resource_id(value: &str) -> Option<String> {
+    let reference = ItemRef::parse(value);
+    if reference.data.is_some()
+        || !valid_identifier_part(&reference.namespace, false)
+        || !valid_identifier_part(&reference.id, true)
+    {
+        return None;
+    }
+    Some(reference.raw_id())
+}
+
 fn resolved_id(value: &SlotValue, context: &SlotContext) -> Option<String> {
     match value {
         SlotValue::CustomItem { uid, .. } => context.custom_item(uid).map(|item| item.id.clone()),

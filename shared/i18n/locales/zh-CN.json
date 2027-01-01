@@ -2912,6 +2912,8 @@
   "recipe-generator.custom.tag-values": "每行一个物品或 #标签",
   "recipe-generator.custom.invalid": "请输入物品 ID。",
   "recipe-generator.custom.invalid-tag": "请输入标签 ID。",
+  "recipe-generator.custom.invalid-entry": "每个标签成员都必须是合法的 命名空间:路径 标识符。",
+  "recipe-generator.custom.duplicate-tag": "已有其他自定义标签使用该 ID。",
   "recipe-generator.drag.move": "松开以移动到这里",
   "recipe-generator.drag.swap": "松开以交换位置",
   "recipe-generator.drag.copy": "松开以复制到这里",

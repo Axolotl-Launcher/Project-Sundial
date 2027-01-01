@@ -212,13 +212,29 @@ struct NameEntry {
     possible_names: Vec<String>,
 }
 
+fn reserve_name(base: &str, used: &mut HashSet<String>) -> String {
+    if !used.contains(base) {
+        used.insert(base.to_string());
+        return base.to_string();
+    }
+    let mut index = 2;
+    loop {
+        let candidate = format!("{base}_{index}");
+        if !used.contains(&candidate) {
+            used.insert(candidate.clone());
+            return candidate;
+        }
+        index += 1;
+    }
+}
+
 fn assign_unique_names(entries: &[NameEntry]) -> HashMap<String, String> {
     let mut used: HashSet<String> = HashSet::new();
     let mut names: HashMap<String, String> = HashMap::new();
     for entry in entries {
         if let Some(fixed) = &entry.fixed_name {
-            names.insert(entry.id.clone(), fixed.clone());
-            used.insert(fixed.clone());
+            let selected = reserve_name(fixed, &mut used);
+            names.insert(entry.id.clone(), selected);
         }
     }
     for entry in entries {
@@ -246,14 +262,8 @@ fn assign_unique_names(entries: &[NameEntry]) -> HashMap<String, String> {
             .last()
             .cloned()
             .unwrap_or_else(|| FALLBACK_NAME.to_string());
-        let mut index = 2;
-        let mut selected = format!("{base}_{index}");
-        while used.contains(&selected) {
-            index += 1;
-            selected = format!("{base}_{index}");
-        }
-        names.insert(entry.id.clone(), selected.clone());
-        used.insert(selected);
+        let selected = reserve_name(&base, &mut used);
+        names.insert(entry.id.clone(), selected);
     }
     names
 }

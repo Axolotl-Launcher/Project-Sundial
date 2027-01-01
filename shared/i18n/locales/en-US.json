@@ -2912,6 +2912,8 @@
   "recipe-generator.custom.tag-values": "One item or #tag per line",
   "recipe-generator.custom.invalid": "Enter an item ID.",
   "recipe-generator.custom.invalid-tag": "Enter a tag ID.",
+  "recipe-generator.custom.invalid-entry": "Each tag entry must be a valid namespace:path identifier.",
+  "recipe-generator.custom.duplicate-tag": "Another custom tag already uses this ID.",
   "recipe-generator.drag.move": "Release to move here",
   "recipe-generator.drag.swap": "Release to swap",
   "recipe-generator.drag.copy": "Release to copy here",
