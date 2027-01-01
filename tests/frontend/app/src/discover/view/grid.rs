@@ -257,79 +257,80 @@ fn pending_or_missing_showcase_uses_a_backdrop() {
     }
 }
 
-fn cover_bytes() -> Vec<u8> {
-    br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>"#.to_vec()
+async fn cover_response(ready: bool) -> Result<Vec<u8>, ImageFetchError> {
+    if !ready {
+        return Err(ImageFetchError::retryable("timeout", Duration::ZERO));
+    }
+    Ok(br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>"#.to_vec())
 }
 
 #[test]
 fn showcase_recovers_once_after_transport_failure_and_replaces_the_blur() {
+    assert_cover_recovery(true);
+    assert_cover_recovery(false);
+}
+
+fn assert_cover_recovery(recover: bool) {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    for recover in [true, false] {
-        let mut app = TestAppContext::single();
-        app.update(|cx| {
-            Palette::Dark.install(cx);
-            cx.set_reduce_motion(false);
-        });
-        let requests = Arc::new(AtomicUsize::new(0));
-        let counter = requests.clone();
-        let renderer = ContentRenderer::new(move |_| {
-            let attempt = counter.fetch_add(1, Ordering::Relaxed);
-            async move {
-                if attempt == 0 || !recover {
-                    return Err(ImageFetchError::retryable("timeout", Duration::ZERO));
-                }
-                Ok(cover_bytes())
-            }
-        });
-        let handle = app.add_window(|_, cx| Cover {
-            images: renderer.images(cx),
-            preview: ContentRenderer::new(|_| async { Ok(cover_bytes()) }).images(cx),
-            preview_open: false,
-            preview_image: None,
-            icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
-            url: Some("https://example.com/cover"),
-            inspect: false,
-            backdrop: None,
-            showcase: None,
-        });
-        let mut window = VisualTestContext::from_window(*handle, &app);
-        window.simulate_resize(size(px(320.), px(160.)));
-        let mut draw = || {
-            window.update(|window, cx| window.draw(cx).clear(cx));
-            app.run_until_parked();
-            app.executor().advance_clock(Duration::from_millis(250));
-        };
-        for _ in 0..6 {
-            draw();
-        }
-        assert_eq!(requests.load(Ordering::Relaxed), 2);
-        assert_eq!(
-            app.update(|cx| handle.read(cx).unwrap().showcase.is_some()),
-            recover
-        );
-        if !recover {
-            app.update(|cx| {
-                handle
-                    .update(cx, |view, _, _| view.preview_open = true)
-                    .unwrap()
-            });
-            draw();
-            draw();
-            draw();
-        }
-        handle
-            .update(&mut app, |view, window, _| {
-                let image = view.showcase.as_ref().unwrap();
-                assert!(window.has_image_atlas_entry(image));
-                if !recover {
-                    assert!(Arc::ptr_eq(image, view.preview_image.as_ref().unwrap()));
-                }
-            })
-            .unwrap();
-        assert_eq!(requests.load(Ordering::Relaxed), 2);
-        app.quit();
+    let mut app = TestAppContext::single();
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+    });
+    let requests = Arc::new(AtomicUsize::new(0));
+    let counter = requests.clone();
+    let renderer = ContentRenderer::new(move |_| {
+        let attempt = counter.fetch_add(1, Ordering::Relaxed);
+        cover_response(attempt > 0 && recover)
+    });
+    let handle = app.add_window(|_, cx| Cover {
+        images: renderer.images(cx),
+        preview: ContentRenderer::new(|_| cover_response(true)).images(cx),
+        preview_open: false,
+        preview_image: None,
+        icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
+        url: Some("https://example.com/cover"),
+        inspect: false,
+        backdrop: None,
+        showcase: None,
+    });
+    let mut window = VisualTestContext::from_window(*handle, &app);
+    window.simulate_resize(size(px(320.), px(160.)));
+    let mut draw = || {
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        app.run_until_parked();
+        app.executor().advance_clock(Duration::from_millis(250));
+    };
+    for _ in 0..6 {
+        draw();
     }
+    assert_eq!(requests.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        app.update(|cx| handle.read(cx).unwrap().showcase.is_some()),
+        recover
+    );
+    if !recover {
+        app.update(|cx| {
+            handle
+                .update(cx, |view, _, _| view.preview_open = true)
+                .unwrap()
+        });
+        for _ in 0..3 {
+            draw();
+        }
+    }
+    handle
+        .update(&mut app, |view, window, _| {
+            let image = view.showcase.as_ref().unwrap();
+            assert!(window.has_image_atlas_entry(image));
+            if !recover {
+                assert!(Arc::ptr_eq(image, view.preview_image.as_ref().unwrap()));
+            }
+        })
+        .unwrap();
+    assert_eq!(requests.load(Ordering::Relaxed), 2);
+    app.quit();
 }
 
 #[test]
