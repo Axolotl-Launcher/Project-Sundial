@@ -111,6 +111,10 @@ impl Feed {
 }
 
 impl RootView {
+    pub(in crate::panel) fn suspend_news_images(&self, cx: &mut App) {
+        self.home.news.images.suspend(cx);
+    }
+
     fn receive_news(
         &mut self,
         number: u32,

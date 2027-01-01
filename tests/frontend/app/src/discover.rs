@@ -197,7 +197,8 @@ fn verify_restored_search(view: &mut Discover, cx: &mut Context<'_, Discover>) {
 }
 
 #[test]
-fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::Result<()> {
+fn leaving_discover_drops_images_immediately_but_keeps_the_search_behind_a_project()
+-> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
     let __events_201 = lifecycle.events();
@@ -224,25 +225,24 @@ fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::R
     assert_eq!(icons.len(), 2);
     let checkout_images = app.read(|cx| discover.read(cx).images.clone());
     app.update(|cx| discover.update(cx, Discover::leave_discover));
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    window.update(|window, cx| discover.update(cx, |view, cx| view.browse(window, cx)));
-    app.executor().advance_clock(CACHE_GRACE);
-    app.run_until_parked();
-    assert!(icons.iter().all(|icon| icon.upgrade().is_some()));
-    window.update(|_, cx| {
-        discover.update(cx, |view, cx| {
-            view.enter_full_page(preview::ProjectOrigin::Catalog, cx);
-            view.leave_discover(cx);
-        });
-    });
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    app.update(|cx| discover.update(cx, Discover::leave_discover));
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    app.run_until_parked();
-    assert!(icons.iter().all(|icon| icon.upgrade().is_some()));
-    app.executor().advance_clock(CACHE_GRACE / 2);
     app.run_until_parked();
     assert!(icons.iter().all(|icon| icon.upgrade().is_none()));
+    window.update(|window, cx| discover.update(cx, |view, cx| view.browse(window, cx)));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.run_until_parked();
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    let reloaded = app.read(|cx| probe.read(cx).loaded.clone());
+    assert_eq!(reloaded.len(), 2);
+    app.update(|cx| {
+        discover.update(cx, |view, cx| {
+            view.enter_full_page(preview::ProjectOrigin::Catalog, cx);
+        });
+    });
+    assert!(reloaded[0].upgrade().is_none());
+    assert!(reloaded[1].upgrade().is_some());
+    app.update(|cx| discover.update(cx, Discover::leave_discover));
+    app.run_until_parked();
+    assert!(reloaded.iter().all(|icon| icon.upgrade().is_none()));
     drop(checkout_images);
     app.update(|cx| discover.update(cx, verify_restored_search));
     app.quit();

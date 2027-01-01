@@ -3553,13 +3553,6 @@ value = "\"https://…\""
 summary = "Placeholder shown in the debug download URL field."
 
 [[parameter]]
-name = "CACHE_GRACE"
-owner = "frontend/app/src/discover.rs"
-kind = "duration"
-value = "std::time::Duration::from_secs(30)"
-summary = "Cache grace window for discovery results."
-
-[[parameter]]
 name = "MAX_COLUMNS"
 owner = "frontend/app/src/discover/presentation.rs"
 kind = "number"
@@ -3896,6 +3889,13 @@ value = "Duration::from_secs(2)"
 summary = "Polling interval of the room world status."
 
 [[parameter]]
+name = "CACHE_GRACE"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Time to keep compressed images after leaving a page."
+
+[[parameter]]
 name = "MAX_ENCODED_IMAGE_BYTES"
 owner = "frontend/content-render/src/image_cache.rs"
 kind = "number"
@@ -3922,6 +3922,13 @@ owner = "frontend/content-render/src/image_cache.rs"
 kind = "number"
 value = "8"
 summary = "Concurrent image loads in the cache."
+
+[[parameter]]
+name = "MAX_REVISIT_BYTES"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "2 * 1024 * 1024"
+summary = "Maximum original image bytes cached per page image collection for quick returns."
 
 [[parameter]]
 name = "ICON_SIZE"

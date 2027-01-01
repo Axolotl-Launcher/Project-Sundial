@@ -49,11 +49,11 @@ impl ContentRenderer {
     }
 
     pub fn images(&self, cx: &mut App) -> ContentImages {
-        ContentImages(ImageCache::new(self.fetch.clone(), Frames::All, cx))
+        ContentImages(ImageCache::page(self.fetch.clone(), Frames::All, cx))
     }
 
     pub fn static_images(&self, cx: &mut App) -> ContentImages {
-        ContentImages(ImageCache::new(self.fetch.clone(), Frames::First, cx))
+        ContentImages(ImageCache::page(self.fetch.clone(), Frames::First, cx))
     }
 
     pub fn document(
@@ -91,6 +91,10 @@ impl ContentRenderer {
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
+    pub fn suspend(&self, cx: &mut App) {
+        self.0.update(cx, ImageCache::suspend);
+    }
+
     pub fn clear(&self, cx: &mut App) {
         self.0.update(cx, |cache, cx| cache.clear(cx));
     }

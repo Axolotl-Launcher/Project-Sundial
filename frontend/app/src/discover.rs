@@ -11,9 +11,7 @@ use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Task, Window,
-};
+use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
 use futures::channel::oneshot;
 
 use crate::i18n::tr;
@@ -48,7 +46,6 @@ mod toolbar;
 mod view;
 
 const LOOKUP: UiKey = "discover.lookup";
-const CACHE_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProjectTab {
@@ -72,7 +69,6 @@ pub(super) struct Discover {
     input: Entity<InputState>,
     renderer: ContentRenderer,
     images: ContentImages,
-    idle_release: Option<Task<()>>,
     request: Option<PendingLookup>,
     page_turn: pagination::PageTurn,
     scheduler: FrontendScheduler,
@@ -143,7 +139,6 @@ impl Discover {
             input,
             renderer,
             images,
-            idle_release: None,
             request: None,
             page_turn: pagination::PageTurn::Idle,
             scheduler: ui_scheduler(cx),
@@ -331,7 +326,6 @@ impl Discover {
     ) {
         use preview::ProjectOrigin;
 
-        self.idle_release = None;
         self.open_catalog(cx);
         let origin = instance.map_or(ProjectOrigin::Catalog, ProjectOrigin::InstanceContent);
         self.enter_full_page(origin, cx);

@@ -207,7 +207,7 @@ fn releasing_a_document_cancels_a_pending_image_asset() {
 }
 
 #[test]
-fn clearing_a_cover_cancels_the_pending_load_and_resets_its_budget_before_reentry() {
+fn suspending_a_cover_cancels_the_pending_load_and_resets_its_budget_before_reentry() {
     let cx = TestAppContext::single();
     let loading = Arc::new(Semaphore::new(1));
     let active = loading.clone();
@@ -219,14 +219,14 @@ fn clearing_a_cover_cancels_the_pending_load_and_resets_its_budget_before_reentr
         Box::pin(async { Ok(animated_image()) })
     });
     let (cache, old) = cx.update(|cx| {
-        let cache = ImageCache::new(fetch, Frames::First, cx);
+        let cache = ImageCache::page(fetch, Frames::First, cx);
         let request = queue_image(&cache, "cover.gif", cx);
         (cache, request)
     });
     cx.run_until_parked();
     assert!(loading.try_acquire().is_none());
     let current = cx.update(|cx| {
-        cache.update(cx, |cache, cx| cache.clear(cx));
+        cache.update(cx, ImageCache::suspend);
         assert!(!cx.has_asset::<DocumentImage>(&old));
         queue_image(&cache, "cover.gif", cx)
     });
@@ -321,3 +321,6 @@ fn animated_image() -> Vec<u8> {
     GifEncoder::new(&mut bytes).encode_frames(frames).unwrap();
     bytes
 }
+
+#[path = "image_cache/revisit.rs"]
+mod revisit;

@@ -31,15 +31,15 @@ impl ProjectOutput {
 }
 
 impl Discover {
-    pub(super) fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
-        self.images.clear(cx);
+    pub(super) fn suspend_images(&mut self, cx: &mut Context<'_, Self>) {
+        self.images.suspend(cx);
         let stash = self.stashed.as_ref();
         for output in [self.output.as_ref(), stash.and_then(|s| s.output.as_ref())]
             .into_iter()
             .flatten()
         {
             match output {
-                Output::Search { images, .. } => images.clear(cx),
+                Output::Search { images, .. } => images.suspend(cx),
                 Output::Project(project) => project.clear_images(cx),
             }
         }
@@ -130,6 +130,7 @@ impl Discover {
             return;
         };
         project.clear_images(cx);
+        self.images.suspend(cx);
         let scroll = self.swap_project_scroll(ScrollHandle::new());
         let visit = Visit {
             project,
@@ -156,6 +157,7 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> Option<bool> {
         let previous = self.stashed.as_mut()?.history.pop()?;
+        self.images.suspend(cx);
         self.cancel_lookup();
         self.error = None;
         self.output = Some(Output::Project(previous.project));
@@ -185,6 +187,9 @@ impl Discover {
             Some(previous) => (previous.output, previous.error),
             None => (self.output.take(), self.error.take()),
         };
+        if let Some(Output::Search { images, .. }) = &output {
+            images.suspend(cx);
+        }
         self.clear_results(cx);
         self.stashed = Some(Stash {
             history: Vec::new(),
@@ -210,6 +215,7 @@ impl Discover {
     ) -> Option<(ProjectOrigin, Option<Output>)> {
         let stash = self.stashed.take()?;
         let page = self.output.take();
+        self.images.suspend(cx);
         self.clear_results(cx);
         self.output = stash.output;
         self.error = stash.error;

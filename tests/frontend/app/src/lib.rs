@@ -14,6 +14,44 @@ use axlauncher_storage::{DataDir, DataPath};
 
 use super::*;
 
+struct ImageProbe {
+    images: axlauncher_content_render::ContentImages,
+    url: String,
+    loaded: Option<std::sync::Weak<axlauncher_ui::RenderImage>>,
+}
+
+impl axlauncher_ui::Render for ImageProbe {
+    fn render(
+        &mut self,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut axlauncher_ui::Context<'_, Self>,
+    ) -> impl axlauncher_ui::IntoElement {
+        if self.loaded.is_none() {
+            self.loaded = self
+                .images
+                .load(&self.url, window, cx)
+                .map(|image| std::sync::Arc::downgrade(&image));
+        }
+        axlauncher_ui::div()
+    }
+}
+
+pub(crate) fn watch_image(
+    app: &mut gpui::TestAppContext,
+    images: axlauncher_content_render::ContentImages,
+    url: String,
+) -> std::sync::Weak<axlauncher_ui::RenderImage> {
+    let (probe, window) = app.add_window_view(|_, _| ImageProbe {
+        images,
+        url,
+        loaded: None,
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.read(|cx| probe.read(cx).loaded.clone().unwrap())
+}
+
 #[test]
 fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Result<()> {
     let root = tempfile::tempdir()?;
