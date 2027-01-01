@@ -137,3 +137,10 @@ pub const DISCARD_CACHE_WRITE_BEST_EFFORT: &str = "discard.cache_write_best_effo
 pub const DISCARD_BACKGROUND_TASK_FAILED: &str = "discard.background_task_failed";
 pub const DISCARD_QUEUE_FULL: &str = "discard.queue_full";
 pub const DISCARD_LOG_WRITE_BEST_EFFORT: &str = "discard.log_write_best_effort";
+
+pub const SINGLE_FLIGHT_HIT: &str = "single_flight.hit";
+pub const SINGLE_FLIGHT_MISS: &str = "single_flight.miss";
+pub const SINGLE_FLIGHT_COALESCED_WAIT: &str = "single_flight.coalesced_wait";
+pub const SINGLE_FLIGHT_BUSY_FALLBACK: &str = "single_flight.busy_fallback";
+pub const SINGLE_FLIGHT_INIT_FAILED: &str = "single_flight.init_failed";
+pub const SINGLE_FLIGHT_LEADER_PANICKED: &str = "single_flight.leader_panicked";

@@ -941,6 +941,7 @@ dependencies = [
  "axlauncher_scheduler_backend",
  "axlauncher_schematic",
  "axlauncher_seed_map",
+ "axlauncher_single_flight",
  "axlauncher_spi",
  "axlauncher_state",
  "axlauncher_storage",
@@ -1409,6 +1410,7 @@ name = "axlauncher_observability"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_expected_discard",
+ "axlauncher_single_flight",
  "cap-fs-ext",
  "cap-std",
  "jiff 1.1.1",
@@ -1529,6 +1531,10 @@ dependencies = [
  "xz2",
  "zip",
 ]
+
+[[package]]
+name = "axlauncher_single_flight"
+version = "2.0.0-beta.0"
 
 [[package]]
 name = "axlauncher_spi"

@@ -662,6 +662,13 @@ value = "Duration::from_secs(30)"
 summary = "Timeout for desktop Java command lane tasks."
 
 [[parameter]]
+name = "SINGLE_FLIGHT_WAIT_TIMEOUT"
+owner = "backend/core/src/desktop_lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Bounded wait for another thread initializing the Lab Minecraft bundle before reporting busy."
+
+[[parameter]]
 name = "FINISHED_LIMIT"
 owner = "backend/core/src/downloads/center.rs"
 kind = "number"
@@ -4643,6 +4650,13 @@ owner = "shared/lab-minecraft/src/bundle.rs"
 kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum size of a single file in the Lab Minecraft bundle."
+
+[[parameter]]
+name = "MAX_WAIT_SATURATION"
+owner = "shared/single-flight/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(31_536_000)"
+summary = "Saturation deadline for single-flight waits whose timeout cannot be represented as an Instant."
 
 [[excluded]]
 name = "SHA1_HEX_LENGTH"

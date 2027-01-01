@@ -56,6 +56,7 @@ members = [
   "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
+  "shared/single-flight",
   "tests",
   "tools/mmc-convert",
 ]
@@ -215,6 +216,7 @@ axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
 axlauncher_schematic = { path = "backend/owners/lab/schematic" }
 axlauncher_seed_map = { path = "backend/owners/lab/seed_map" }
+axlauncher_single_flight = { path = "shared/single-flight" }
 axlauncher_spi = { path = "backend/contracts/spi" }
 axlauncher_state = { path = "backend/owners/state" }
 axlauncher_storage = { path = "backend/owners/storage" }
