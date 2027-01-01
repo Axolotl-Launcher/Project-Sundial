@@ -155,15 +155,16 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
-        "axlauncher_host" => matches!(
-            dependency,
-            "axlauncher_core"
-                | "axlauncher_frontend"
-                | "axlauncher_host_shell"
-                | "axlauncher_worker"
-        ),
+        "axlauncher_host" => host_edge(dependency),
         _ => implementation_edge(owner, dependency),
     }
+}
+
+fn host_edge(dependency: &str) -> bool {
+    matches!(
+        dependency,
+        "axlauncher_core" | "axlauncher_frontend" | "axlauncher_host_shell" | "axlauncher_worker"
+    )
 }
 
 fn minecraft_instances_edge(dependency: &str) -> bool {
