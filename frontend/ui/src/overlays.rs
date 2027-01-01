@@ -211,6 +211,7 @@ pub fn open_quiet_dialog(
             .p_5()
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
+            .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
             .rounded(tokens::DIALOG_RADIUS);
         build(QuietDialog::new(dialog), window, cx).finish()
     });
@@ -247,6 +248,8 @@ pub fn open_quiet_confirmation(
         let confirm_button = if destructive {
             Button::new("quiet-confirmation-action")
                 .danger()
+                .icon(crate::DesignIcon::Trash)
+                .font_weight(tokens::ACTION_WEIGHT)
                 .h(tokens::CONTROL_HEIGHT)
                 .rounded(tokens::CONTROL_RADIUS)
         } else {
@@ -267,6 +270,7 @@ pub fn open_quiet_confirmation(
             .p_5()
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
+            .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
             .rounded(tokens::DIALOG_RADIUS)
             .when(destructive, |dialog| dialog.icon(danger_icon(cx)))
             .title(title.clone())
@@ -283,7 +287,7 @@ fn danger_icon(cx: &App) -> impl IntoElement + use<> {
         .justify_center()
         .size(tokens::CONTROL_HEIGHT)
         .rounded_full()
-        .bg(red.opacity(0.16))
+        .bg(cx.theme().button_danger)
         .child(Icon::new(IconName::TriangleAlert).text_color(red))
 }
 

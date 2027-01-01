@@ -5,10 +5,7 @@ use gpui_kit::{
     base::{
         Align, ElementExt as _, LogicalStyledExt as _, Placement, Positioner, TestSupportExt as _,
     },
-    component::{
-        ThemeStyled as _,
-        select::{SelectDelegate, SelectItem},
-    },
+    component::select::{SelectDelegate, SelectItem},
     prelude::FluentBuilder,
 };
 
@@ -37,7 +34,7 @@ where
             .on_prepaint(move |bounds, _, cx| {
                 state.update(cx, |this, _| this.bounds = bounds);
             })
-            .child(self.render_trigger(focused, allow_open, window, cx))
+            .child(self.render_trigger(focused, allow_open, cx))
             .when(self.open, |root| {
                 let positioner = Positioner::side(self.bounds)
                     .placement(Placement::Bottom)
@@ -76,19 +73,11 @@ where
         &self,
         focused: bool,
         allow_open: bool,
-        window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let theme = cx.theme();
         let surface = self.presentation.surface;
         let (bg, fg) = trigger_palette(surface, self.presentation.disabled, cx);
         let (hover, pressed) = trigger_states(surface, cx);
-        let border = if self.presentation.disabled {
-            theme.input.opacity(0.5)
-        } else {
-            theme.input
-        };
-
         h_flex()
             .id("select-trigger")
             .relative()
@@ -105,10 +94,8 @@ where
             .font_weight(tokens::SELECT_WEIGHT)
             .text_color(fg)
             .bg(if self.open { pressed } else { bg })
-            .border_1()
-            .border_color(border)
             .refine_style(&self.presentation.style)
-            .when(focused, |el| el.focus_ring_style(window, cx))
+            .when(focused, |el| el.shadow(crate::surfaces::focus_shadows(cx)))
             .when(self.presentation.disabled, |el| el.cursor_not_allowed())
             .when(!self.presentation.disabled, |el| el.cursor_pointer())
             .when(allow_open, |el| {
@@ -136,7 +123,7 @@ where
                 {
                     fg
                 } else {
-                    cx.theme().muted_foreground
+                    rgb(Palette::current(cx).colors().auxiliary_icon).into()
                 },
             )
     }
@@ -164,10 +151,12 @@ where
             .flex_1()
             .min_w_0()
             .truncate()
-            .when(is_placeholder, |el| {
+            .when(is_placeholder && !self.presentation.disabled, |el| {
                 el.text_color(cx.theme().muted_foreground)
             })
-            .when(!is_placeholder, |el| el.text_color(fg))
+            .when(!is_placeholder || self.presentation.disabled, |el| {
+                el.text_color(fg)
+            })
             .child(text)
             .into_any_element()
     }
@@ -185,7 +174,7 @@ fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, H
         ),
     };
     if disabled {
-        (fill.opacity(0.5), theme.muted_foreground.opacity(0.6))
+        (theme.secondary, rgb(colors.disabled).into())
     } else {
         (fill, text)
     }
@@ -199,10 +188,8 @@ fn trigger_states(surface: SelectSurface, cx: &App) -> (Hsla, Hsla) {
             rgb(colors.accent_soft_hover).into(),
             rgb(colors.accent_soft_active).into(),
         ),
-        SelectSurface::Toolbar => (theme.secondary_hover, theme.secondary_active),
-        SelectSurface::Field => (
-            crate::rgba(colors.menu_hover).into(),
-            crate::rgba(colors.icon_button_active).into(),
-        ),
+        SelectSurface::Toolbar | SelectSurface::Field => {
+            (theme.secondary_hover, theme.secondary_active)
+        }
     }
 }

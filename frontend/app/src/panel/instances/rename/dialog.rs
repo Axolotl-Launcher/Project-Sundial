@@ -8,8 +8,8 @@ use axlauncher_core::desktop::instances::{is_version_id, is_visible_instance_nam
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, Checkbox, Context, Disableable,
-    Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label, Render,
-    Task, WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, v_flex,
+    Entity, FocusHandle, Focusable, InputEvent, InputState, IntoElement, Label, Render, Task,
+    WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, text_input, v_flex,
 };
 
 type Save = Task<Result<(), String>>;
@@ -188,10 +188,9 @@ impl Render for RenameEditor {
                     .gap_1()
                     .child(Label::new("Instance name").text_sm())
                     .child(
-                        Input::new(&self.name)
+                        text_input(&self.name, self.saving, cx)
                             .id("instance-rename-name")
-                            .aria_label("Instance name")
-                            .disabled(self.saving),
+                            .aria_label("Instance name"),
                     ),
             )
             .when(!self.minecraft, |form| {

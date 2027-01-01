@@ -68,8 +68,6 @@ pub(super) fn search(
         .child(
             search_input(input, false, false, cx)
                 .aria_label(hint)
-                .appearance(false)
-                .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
                 .cleanable(true)
                 .when(input.read(cx).value().is_empty(), |field| {
                     field.suffix(

@@ -85,13 +85,13 @@ pub use checkout::{
     checkout_title, checkout_total, checkout_value,
 };
 pub use controls::{
-    Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, code_block, code_tag, compact_secondary_button, compact_select,
-    detail_header_surface, detail_header_title, detail_toolbar_surface, field_row,
-    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
-    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
-    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
-    toolbar_surface,
+    Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, TextField,
+    active_filter_button, active_select, add_button, code_block, code_tag,
+    compact_secondary_button, compact_select, detail_header_surface, detail_header_title,
+    detail_toolbar_surface, field_row, filled_icon_button, filter_button, glass_button,
+    launch_button, outlined_button, play_button, prepend_icon_button, primary_button,
+    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
+    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file, choose_save_path};
 pub use discover::{

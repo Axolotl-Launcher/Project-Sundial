@@ -5,23 +5,91 @@ use gpui_kit::base::LogicalStyledExt;
 
 use crate::{
     ActiveTheme, AnyElement, App, Entity, Icon, IconName, Input, InputState, IntoElement, Palette,
-    ParentElement, Sizable, Styled, div, px, rgb, tokens,
+    ParentElement, Styled, div, rgb, tokens,
 };
 
-pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> Input {
-    let fill = Palette::current(cx).colors().recessed();
-    Styled::h(Input::new(state).disabled(disabled), tokens::CONTROL_HEIGHT)
-        .ps(tokens::INPUT_START, cx)
-        .pe(tokens::INPUT_END, cx)
-        .gap(tokens::INPUT_GAP)
-        .rounded(tokens::CONTROL_RADIUS)
-        .text_size(tokens::CONTROL_TEXT)
-        .line_height(tokens::CONTROL_LINE)
-        .font_weight(tokens::INPUT_WEIGHT)
-        .bg(if disabled { fill.opacity(0.5) } else { fill })
+#[derive(IntoElement)]
+pub struct TextField {
+    input: Input,
+    focus: crate::FocusHandle,
+    disabled: bool,
 }
 
-pub fn search_input(state: &Entity<InputState>, compact: bool, disabled: bool, cx: &App) -> Input {
+impl TextField {
+    pub fn id(mut self, id: impl Into<crate::ElementId>) -> Self {
+        self.input = self.input.id(id);
+        self
+    }
+
+    pub fn aria_label(mut self, label: impl Into<crate::SharedString>) -> Self {
+        self.input = self.input.aria_label(label);
+        self
+    }
+
+    pub fn prefix(mut self, prefix: impl IntoElement) -> Self {
+        self.input = self.input.prefix(prefix);
+        self
+    }
+
+    pub fn suffix(mut self, suffix: impl IntoElement) -> Self {
+        self.input = self.input.suffix(suffix);
+        self
+    }
+
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
+        self.input = self.input.cleanable(cleanable);
+        self
+    }
+}
+
+impl Styled for TextField {
+    fn style(&mut self) -> &mut crate::StyleRefinement {
+        self.input.style()
+    }
+}
+
+impl crate::RenderOnce for TextField {
+    fn render(self, window: &mut crate::Window, cx: &mut App) -> impl IntoElement {
+        if self.disabled {
+            self.input
+                .text_color(rgb(Palette::current(cx).colors().disabled))
+        } else if self.focus.is_focused(window) {
+            self.input
+                .bg(cx.theme().background)
+                .shadow(crate::surfaces::focus_shadows(cx))
+        } else {
+            self.input
+        }
+    }
+}
+
+pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> TextField {
+    use crate::Focusable as _;
+    let input = Styled::h(
+        Input::new(state).disabled(disabled).appearance(false),
+        tokens::CONTROL_HEIGHT,
+    )
+    .ps(tokens::INPUT_START, cx)
+    .pe(tokens::INPUT_END, cx)
+    .gap(tokens::INPUT_GAP)
+    .rounded_full()
+    .text_size(tokens::CONTROL_TEXT)
+    .line_height(tokens::CONTROL_LINE)
+    .font_weight(tokens::INPUT_WEIGHT)
+    .bg(Palette::current(cx).colors().recessed());
+    TextField {
+        input,
+        focus: state.read(cx).focus_handle(cx),
+        disabled,
+    }
+}
+
+pub fn search_input(
+    state: &Entity<InputState>,
+    compact: bool,
+    disabled: bool,
+    cx: &App,
+) -> TextField {
     let (height, text, icon) = if compact {
         (
             tokens::COMPACT_BUTTON_HEIGHT,
@@ -40,7 +108,7 @@ pub fn search_input(state: &Entity<InputState>, compact: bool, disabled: bool, c
         .prefix(
             Icon::new(IconName::Search)
                 .size(icon)
-                .text_color(cx.theme().muted_foreground),
+                .text_color(rgb(Palette::current(cx).colors().auxiliary_icon)),
         )
 }
 
@@ -49,32 +117,12 @@ pub(crate) fn menu_search_box(
     state: &Entity<InputState>,
     cx: &App,
 ) -> AnyElement {
-    let colors = crate::Palette::current(cx).colors();
     div()
         .w_full()
         .flex_shrink_0()
         .px(tokens::MENU_SEARCH_INSET)
         .pt(tokens::MENU_SEARCH_INSET)
         .pb(tokens::MENU_SEARCH_GAP)
-        .child(
-            Styled::h(
-                Input::new(state).id(id).small(),
-                tokens::COMPACT_BUTTON_HEIGHT,
-            )
-            .ps(tokens::INPUT_START, cx)
-            .pe(tokens::INPUT_END, cx)
-            .py(px(0.))
-            .gap(tokens::INPUT_GAP)
-            .rounded(tokens::CONTROL_RADIUS)
-            .text_size(tokens::SELECT_TEXT)
-            .line_height(tokens::CONTROL_LINE)
-            .font_weight(tokens::INPUT_WEIGHT)
-            .bg(rgb(colors.menu_search_bg))
-            .prefix(
-                Icon::new(IconName::Search)
-                    .size(tokens::MENU_SEARCH_ICON_SIZE)
-                    .text_color(rgb(colors.menu_section)),
-            ),
-        )
+        .child(search_input(state, true, false, cx).id(id))
         .into_any_element()
 }

@@ -109,7 +109,7 @@ pub fn category_chip(
         };
         (
             unselected_chip(id, cx),
-            rgb(colors.icon_button_foreground).into(),
+            cx.theme().foreground,
             count_color,
             tokens::INPUT_WEIGHT,
         )
@@ -118,7 +118,6 @@ pub fn category_chip(
         .h(tokens::SMALL_BUTTON_HEIGHT)
         .rounded(tokens::SMALL_BUTTON_RADIUS)
         .px(tokens::SELECT_START)
-        .selected(selected)
         .toggled(selected)
         .accessibility_label(crate::SharedString::from(format!("{label}, {count}")))
         .child(
@@ -154,7 +153,8 @@ fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
-        .foreground(rgb(colors.icon_button_foreground).into())
+        .color(cx.theme().secondary)
+        .foreground(cx.theme().foreground)
         .hover(hover)
         .active(active);
     Button::new(id).custom(style)

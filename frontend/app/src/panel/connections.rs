@@ -14,10 +14,10 @@ use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, FocusHandle,
-    Focusable, Icon, Input, InputEvent, InputState, IntoElement, Label, QuietMenuItem, Render,
-    Window, WindowExt, div, h_flex,
+    Focusable, Icon, InputEvent, InputState, IntoElement, Label, QuietMenuItem, Render, Window,
+    WindowExt, div, h_flex,
     library::{self, Tone, button},
-    open_quiet_dialog, px, quiet_dropdown, v_flex,
+    open_quiet_dialog, px, quiet_dropdown, text_input, v_flex,
 };
 use futures::channel::oneshot;
 use std::sync::Arc;

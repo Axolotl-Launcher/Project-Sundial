@@ -18,7 +18,7 @@ pub use button::Button;
 pub use code::{code_block, code_tag, field_row};
 pub use file_picker::{choose_directory, choose_file, choose_save_path};
 pub(crate) use input::menu_search_box;
-pub use input::{search_input, text_input};
+pub use input::{TextField, search_input, text_input};
 use select::SelectSurface;
 pub use select::{Select, SelectEvent, SelectState};
 pub use toggle::{CheckboxState, QuietSwitch, quiet_checkbox, quiet_row_checkbox};
@@ -29,9 +29,7 @@ pub use toolbar::{
 pub use tooltip::quiet_tooltip;
 
 use gpui_kit::{
-    base::LogicalStyledExt,
-    component::{Selectable, button::ButtonCustomVariant},
-    prelude::FluentBuilder,
+    base::LogicalStyledExt, component::button::ButtonCustomVariant, prelude::FluentBuilder,
 };
 
 use crate::{
@@ -48,16 +46,7 @@ pub fn primary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> But
 }
 
 pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let theme = cx.theme();
     shape_action(Button::new(id).secondary(), disabled, cx)
-        .font_weight(tokens::SELECT_WEIGHT)
-        .icon_color(theme.muted_foreground)
-        .border_1()
-        .border_color(if disabled {
-            theme.input.opacity(0.5)
-        } else {
-            theme.input
-        })
 }
 
 pub fn compact_secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
@@ -108,6 +97,7 @@ pub fn add_button(id: impl Into<ElementId>, emphasized: bool, added: bool, cx: &
         })
         .small()
         .h(tokens::SELECT_HEIGHT)
+        .rounded(tokens::CONTROL_RADIUS)
         .icon(if added {
             IconName::Check
         } else {
@@ -149,9 +139,7 @@ pub fn prepend_icon_button(
 }
 
 pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let fill: crate::Hsla = rgb(Palette::current(cx).colors().accent_soft).into();
     shape_action(Button::new(id).custom(soft_variant(cx)), disabled, cx)
-        .when(!disabled, |button| button.bg(fill))
         .font_weight(tokens::SELECT_WEIGHT)
 }
 
@@ -179,8 +167,6 @@ pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .bg(fill)
         .h(tokens::GLASS_HEIGHT)
         .rounded(tokens::GLASS_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
         .shadow(colors.glass_elevation())
 }
 
@@ -202,7 +188,8 @@ pub fn square_icon_button(
         soft_variant(cx)
     } else {
         ButtonCustomVariant::new(cx)
-            .foreground(cx.theme().muted_foreground)
+            .color(cx.theme().secondary)
+            .foreground(cx.theme().foreground)
             .hover(hover)
             .active(active)
     };
@@ -213,7 +200,6 @@ pub fn square_icon_button(
         (tokens::COMPACT_BUTTON_HEIGHT, tokens::MENU_ICON_SIZE),
         cx,
     )
-    .selected(selected)
     .toggled(selected)
 }
 
@@ -229,8 +215,6 @@ pub fn filled_icon_button(
     } else {
         tokens::COMPACT_BUTTON_HEIGHT
     };
-    let colors = Palette::current(cx).colors();
-    let icon = icon.into().text_color(rgb(colors.icon_button_foreground));
     icon_action(
         secondary_button(id, false, cx),
         icon,
@@ -264,11 +248,11 @@ pub(crate) fn icon_action(
 fn shape_action(button: Button, disabled: bool, cx: &App) -> Button {
     button
         .disabled(disabled)
-        .h(tokens::CONTROL_HEIGHT)
+        .h(tokens::ACTION_HEIGHT)
         .line_height(tokens::CONTROL_LINE)
         .ps(tokens::BUTTON_START, cx)
         .pe(tokens::BUTTON_END, cx)
-        .rounded(tokens::CONTROL_RADIUS)
+        .rounded(tokens::ACTION_RADIUS)
         .font_weight(tokens::ACTION_WEIGHT)
 }
 

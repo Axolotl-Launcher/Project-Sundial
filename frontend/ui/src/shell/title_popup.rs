@@ -5,15 +5,13 @@ use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
     ActiveTheme, App, Div, FontWeight, InteractiveElement as _, IntoElement, Palette,
-    ParentElement, Pixels, SharedString, Styled, div, h_flex, px, rgb, tokens, v_flex,
+    ParentElement, Pixels, SharedString, Styled, div, h_flex, px, tokens, v_flex,
 };
 
-const POPUP_RADIUS: Pixels = px(18.);
-const POPUP_INSET: Pixels = px(8.);
 const HEADER_INSET: Pixels = px(12.);
 const HEADER_TEXT: Pixels = px(16.);
 const HEADER_LINE: Pixels = px(24.);
-const ROW_RADIUS: Pixels = px(12.);
+const ROW_RADIUS: Pixels = tokens::MENU_ITEM_RADIUS;
 const ROW_INSET: Pixels = px(12.);
 const ROW_TEXT: Pixels = px(14.);
 const ROW_LINE: Pixels = px(22.);
@@ -21,20 +19,13 @@ const ROW_DOT: Pixels = px(8.);
 const DETAIL_TEXT: Pixels = px(12.);
 const DETAIL_LINE: Pixels = px(18.);
 const FOOTER_HEIGHT: Pixels = px(38.);
-const FOOTER_RADIUS: Pixels = px(10.);
+const FOOTER_RADIUS: Pixels = tokens::MENU_ITEM_RADIUS;
 
 pub fn title_popup(width: Pixels, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
-    v_flex()
+    crate::surfaces::menu_surface(cx)
         .w(width)
-        .p(POPUP_INSET)
+        .p(tokens::MENU_PADDING)
         .gap_1()
-        .rounded(POPUP_RADIUS)
-        .bg(rgb(colors.card))
-        .border_1()
-        .border_color(cx.theme().border)
-        .text_color(cx.theme().foreground)
-        .shadow(colors.menu_elevation())
 }
 
 pub fn title_popup_header(title: impl Into<SharedString>, cx: &App) -> Div {
@@ -58,13 +49,13 @@ pub fn title_popup_detail(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn title_popup_row(selected: bool, cx: &App) -> Div {
-    let raised = rgb(Palette::current(cx).colors().toolbar);
+    let raised = crate::rgba(Palette::current(cx).colors().menu_hover);
     v_flex()
         .w_full()
         .p(ROW_INSET)
         .gap_1()
         .rounded(ROW_RADIUS)
-        .when(selected, |row| row.bg(raised))
+        .when(selected, |row| row.bg(cx.theme().accent))
         .hover(move |style| style.bg(raised))
 }
 
@@ -87,7 +78,7 @@ pub fn title_popup_row_name(dot: crate::Hsla, name: impl Into<SharedString>, cx:
 }
 
 pub fn title_popup_footer(label: impl Into<SharedString>, cx: &App) -> Div {
-    let raised = rgb(Palette::current(cx).colors().toolbar);
+    let raised = crate::rgba(Palette::current(cx).colors().menu_hover);
     h_flex()
         .w_full()
         .h(FOOTER_HEIGHT)
@@ -97,7 +88,7 @@ pub fn title_popup_footer(label: impl Into<SharedString>, cx: &App) -> Div {
         .text_size(ROW_TEXT)
         .line_height(ROW_LINE)
         .font_weight(FontWeight::BOLD)
-        .text_color(cx.theme().primary)
+        .text_color(cx.theme().link)
         .child(label.into())
 }
 

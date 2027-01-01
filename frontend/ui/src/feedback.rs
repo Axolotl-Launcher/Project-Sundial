@@ -238,13 +238,23 @@ pub fn quiet_toast(
     cx: &App,
 ) -> Notification {
     let message = message.into();
+    let theme = cx.theme();
+    let colors = Palette::current(cx).colors();
+    let (fill, ink) = match kind {
+        NotificationType::Info => (theme.popover, theme.foreground),
+        NotificationType::Success => (crate::rgba(colors.teal_fill).into(), theme.success),
+        NotificationType::Warning => (crate::rgba(colors.amber_fill).into(), theme.warning),
+        NotificationType::Error => (theme.button_danger, theme.danger),
+    };
     Notification::new()
         .id1::<NotificationType>((message.clone(), kind as usize))
         .message(message)
         .with_type(kind)
         .autohide(!matches!(kind, NotificationType::Error))
-        .bg(crate::palette::overlay_surface(cx))
-        .border_color(crate::palette::overlay_border(cx))
+        .bg(fill)
+        .text_color(ink)
+        .border_color(fill)
+        .shadow(colors.menu_elevation())
         .rounded(tokens::POPUP_RADIUS)
         .px(px(14.))
         .py(px(14.))

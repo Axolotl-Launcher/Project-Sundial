@@ -15,11 +15,11 @@ const CHOICE_HEIGHT: crate::Pixels = px(44.);
 const CHOICE_RADIUS: crate::Pixels = px(12.);
 const CHOICE_START: crate::Pixels = px(14.);
 const FILE_ACTION: crate::Pixels = px(40.);
-const KIND_HEIGHT: crate::Pixels = px(34.);
-const KIND_RADIUS: crate::Pixels = px(17.);
+const KIND_HEIGHT: crate::Pixels = tokens::CONTROL_HEIGHT;
+const KIND_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const KIND_ICON: crate::Pixels = px(18.);
 const KIND_TEXT: crate::Pixels = px(13.5);
-const SEARCH_RADIUS: crate::Pixels = px(16.);
+const SEARCH_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const SEARCH_INSET: crate::Pixels = px(7.);
 const SEARCH_TEXT: crate::Pixels = px(16.);
 const SEARCH_ICON: crate::Pixels = px(20.);
@@ -27,15 +27,15 @@ const SHORTCUT_SIZE: crate::Pixels = px(24.);
 const SHORTCUT_RADIUS: crate::Pixels = px(6.);
 const SHORTCUT_TEXT: crate::Pixels = px(12.);
 const TARGET_MAX_WIDTH: crate::Pixels = px(320.);
-const TARGET_ART: crate::Pixels = px(36.);
-const TARGET_ART_RADIUS: crate::Pixels = px(11.);
-const TARGET_TITLE: crate::Pixels = px(15.);
-const TARGET_SUBTITLE: crate::Pixels = px(12.);
+const TARGET_ART: crate::Pixels = px(28.);
+const TARGET_ART_RADIUS: crate::Pixels = px(8.);
+const TARGET_TITLE: crate::Pixels = px(13.);
+const TARGET_SUBTITLE: crate::Pixels = px(11.);
 
 pub fn kind_tabs(
     id: &'static str,
     tabs: impl IntoIterator<Item = (bool, AnyElement)>,
-    cx: &App,
+    _: &App,
 ) -> AnyElement {
     let selected = crate::motion::SelectionBounds::default();
     h_flex()
@@ -47,9 +47,6 @@ pub fn kind_tabs(
         .child(crate::motion::selection_indicator(
             selected.clone(),
             KIND_RADIUS,
-            px(0.),
-            1.,
-            Some(cx.theme().input),
         ))
         .children(tabs.into_iter().map(|(active, tab)| {
             div().relative().child(tab).when(active, |item| {
@@ -68,7 +65,7 @@ pub fn kind_tab(
     cx: &App,
 ) -> Button {
     let tone = if selected {
-        cx.theme().sidebar_accent_foreground
+        cx.theme().foreground
     } else {
         cx.theme().sidebar_foreground
     };
@@ -78,7 +75,6 @@ pub fn kind_tab(
         .ps(tokens::BUTTON_END, cx)
         .pe(tokens::BUTTON_END, cx)
         .rounded(KIND_RADIUS)
-        .when(selected, |button| button.bg(cx.theme().sidebar_accent))
         .text_size(KIND_TEXT)
         .text_color(tone)
         .font_weight(if selected {
@@ -102,13 +98,11 @@ pub fn search_field(focused: bool, cx: &App) -> Div {
         .gap_2()
         .p(SEARCH_INSET - px(1.))
         .rounded(SEARCH_RADIUS)
-        .bg(theme.group_box)
-        .shadow(crate::panel_shadow(cx))
-        .border_1()
-        .border_color(if focused {
-            theme.ring
-        } else {
-            theme.transparent
+        .bg(theme.secondary)
+        .when(focused, |field| {
+            field
+                .bg(theme.background)
+                .shadow(crate::surfaces::focus_shadows(cx))
         })
 }
 
@@ -121,7 +115,7 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
         .prefix(
             Icon::new(IconName::Search)
                 .size(SEARCH_ICON)
-                .text_color(crate::DiscoverColors::current(cx).metadata),
+                .text_color(rgb(Palette::current(cx).colors().auxiliary_icon)),
         )
 }
 
@@ -163,6 +157,7 @@ pub fn target_selector(
     let caption = div()
         .w_full()
         .truncate()
+        .line_height(tokens::CHIP_COUNT_LINE)
         .text_size(TARGET_SUBTITLE)
         .font_weight(tokens::INPUT_WEIGHT)
         .text_color(tone)
@@ -170,6 +165,7 @@ pub fn target_selector(
     let name = div()
         .w_full()
         .truncate()
+        .line_height(tokens::CHIP_COUNT_LINE)
         .text_size(TARGET_TITLE)
         .font_weight(FontWeight::BOLD)
         .text_color(cx.theme().foreground)
@@ -181,9 +177,6 @@ pub fn target_selector(
         lines.child(name).child(caption)
     };
     crate::secondary_button(id, false, cx)
-        .bg(cx.theme().group_box)
-        .border_color(cx.theme().transparent)
-        .shadow(crate::panel_shadow(cx))
         .flex_shrink_0()
         .max_w(TARGET_MAX_WIDTH)
         .h(SEARCH_HEIGHT)

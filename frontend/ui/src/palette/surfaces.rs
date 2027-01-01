@@ -59,7 +59,7 @@ impl SurfaceLevels {
             floor: cx.theme().background,
             plate: rgb(colors.plate).into(),
             card: rgb(colors.card).into(),
-            raised: rgb(colors.toolbar).into(),
+            raised: cx.theme().secondary,
             overlay: rgb(colors.menu_bg).into(),
             border: cx.theme().border,
             accent_soft: rgb(colors.accent_soft).into(),
@@ -70,6 +70,14 @@ impl SurfaceLevels {
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
+}
+
+pub(crate) fn focus_shadows(cx: &App) -> Vec<BoxShadow> {
+    let band = |color, spread| BoxShadow::new(px(0.), px(0.), color).spread_radius(spread);
+    vec![
+        band(cx.theme().ring, tokens::FOCUS_WIDTH * 2.),
+        band(cx.theme().background, tokens::FOCUS_WIDTH),
+    ]
 }
 
 fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {

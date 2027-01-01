@@ -8,9 +8,9 @@ use axlauncher_core::desktop::{
     settings::Server,
 };
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Disableable, Div, Entity, Input, InputState,
-    IntoElement, Window, WindowExt, div, h_flex, library, open_quiet_dialog, prelude::*,
-    primary_button, px, v_flex,
+    ActiveTheme, App, Context, DesignIcon, Disableable, Div, Entity, InputState, IntoElement,
+    Window, WindowExt, div, h_flex, library, open_quiet_dialog, prelude::*, primary_button, px,
+    text_input, v_flex,
 };
 
 impl RootView {
@@ -150,9 +150,9 @@ impl RootView {
             dialog
                 .title(tr(cx, "server.add"))
                 .child(tr(cx, "server.name"))
-                .child(Input::new(&form.name).w_full())
+                .child(text_input(&form.name, false, cx).w_full())
                 .child(tr(cx, "server.address"))
-                .child(Input::new(&form.address).w_full())
+                .child(text_input(&form.address, false, cx).w_full())
                 .child(action)
         });
     }

@@ -10,9 +10,9 @@ use gpui_kit::component::{
 
 use super::tooltip::{HoverTooltipSpec, extract_layout_participation, hover_tooltip_host};
 use crate::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
-    div, h_flex, px,
+    ActiveTheme, AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement,
+    Interactivity, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement,
+    Styled, Window, div, h_flex, px,
 };
 
 #[derive(IntoElement)]
@@ -32,6 +32,7 @@ struct Content {
     icon: Option<Icon>,
     size: Size,
     loading: bool,
+    disabled: bool,
     named: bool,
     icon_size: Option<Pixels>,
     icon_color: Option<crate::Hsla>,
@@ -52,7 +53,7 @@ impl Button {
         let id = id.into();
         Self {
             id: id.clone(),
-            inner: KitButton::new(id),
+            inner: KitButton::new(id).rounded(crate::tokens::CONTROL_RADIUS),
             tooltip: None,
             tooltip_placement: None,
             tooltip_show_delay: None,
@@ -189,6 +190,7 @@ impl Button {
 
 impl Disableable for Button {
     fn disabled(mut self, disabled: bool) -> Self {
+        self.content.disabled = disabled;
         self.inner = self.inner.disabled(disabled);
         self
     }
@@ -335,7 +337,17 @@ impl Metrics {
 
 impl RenderOnce for Button {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let content = std::mem::take(&mut self.content);
+        let mut content = std::mem::take(&mut self.content);
+        if content.disabled {
+            let ink = crate::rgb(crate::Palette::current(cx).colors().disabled);
+            content.icon_color = Some(ink.into());
+            self.inner = self.inner.bg(cx.theme().secondary).text_color(ink);
+        } else if self.inner.is_focus_ring_enabled() {
+            self.inner = self
+                .inner
+                .focus_ring(false)
+                .focus_visible(|style| style.shadow(crate::surfaces::focus_shadows(cx)));
+        }
         self.inner = content.apply(self.inner);
         if !self.hover_tooltip_enabled {
             return self.inner.into_any_element();
