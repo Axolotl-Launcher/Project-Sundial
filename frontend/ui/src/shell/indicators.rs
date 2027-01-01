@@ -157,7 +157,9 @@ fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
         .foreground(cx.theme().foreground)
         .hover(hover)
         .active(active);
-    Button::new(id).custom(style)
+    Button::new(id)
+        .custom(style)
+        .when(cx.theme().is_dark(), crate::surfaces::highlight_control)
 }
 
 pub fn navigation_tile(

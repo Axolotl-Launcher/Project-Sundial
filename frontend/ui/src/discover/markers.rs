@@ -58,7 +58,12 @@ pub fn card_stat(icon: impl Into<Icon>, value: impl Into<SharedString>, cx: &App
         .gap_1()
         .text_size(CARD_META)
         .text_color(crate::DiscoverColors::current(cx).metadata)
-        .child(icon.into().size(META_ICON).flex_shrink_0())
+        .child(
+            icon.into()
+                .size(META_ICON)
+                .flex_shrink_0()
+                .text_color(Palette::current(cx).supporting_icon()),
+        )
         .child(div().min_w_0().truncate().child(value.into()))
 }
 

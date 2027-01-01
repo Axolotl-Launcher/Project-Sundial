@@ -94,6 +94,15 @@ impl Palette {
         }
     }
 
+    pub(crate) fn supporting_icon(self) -> Hsla {
+        let colors = self.colors();
+        rgb(match self {
+            Self::Dark => colors.auxiliary_icon,
+            Self::Light => colors.icon_button_foreground,
+        })
+        .into()
+    }
+
     pub(super) fn list_colors(self) -> &'static tokens::list::ListColors {
         match self {
             Self::Dark => &tokens::list::DARK,

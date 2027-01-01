@@ -33,6 +33,14 @@ pub fn cart_field_trigger(
     cx: &App,
 ) -> Button {
     let value = value.into();
+    let palette = Palette::current(cx);
+    let ink = |color| {
+        if disabled && palette == Palette::Dark {
+            rgb(palette.colors().disabled).into()
+        } else {
+            color
+        }
+    };
     let supporting = div()
         .flex_1()
         .min_w_0()
@@ -40,7 +48,7 @@ pub fn cart_field_trigger(
         .text_size(list::META_TEXT)
         .line_height(list::META_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
-        .text_color(cx.theme().muted_foreground)
+        .text_color(ink(cx.theme().muted_foreground))
         .children(detail);
     secondary_button(id, disabled, cx)
         .accessibility_label(value.clone())
@@ -62,14 +70,14 @@ pub fn cart_field_trigger(
                         .text_size(tokens::SELECT_TEXT)
                         .line_height(tokens::SELECT_LINE)
                         .font_weight(tokens::SELECT_WEIGHT)
-                        .text_color(cx.theme().foreground)
+                        .text_color(ink(cx.theme().foreground))
                         .child(value),
                 )
                 .child(supporting)
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .size(tokens::SELECT_CHEVRON_SIZE)
-                        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground)),
+                        .text_color(ink(palette.supporting_icon())),
                 ),
         )
 }

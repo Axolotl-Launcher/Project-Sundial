@@ -262,14 +262,8 @@ impl TopNavigation {
             .justify_center()
             .gap(tokens::COMPACT_INLINE_GAP * tab.reveal);
         let fill = |row: Div| {
-            row.child(
-                icon.size(self.icon)
-                    .flex_shrink_0()
-                    .when(tab.selected && cx.theme().is_dark(), |icon| {
-                        icon.text_color(crate::SurfaceLevels::current(cx).accent_text)
-                    }),
-            )
-            .when(tab.reveal > 0., |row| row.child(tab.caption()))
+            row.child(icon.size(self.icon).flex_shrink_0())
+                .when(tab.reveal > 0., |row| row.child(tab.caption()))
         };
         if !self.active {
             return fill(content)

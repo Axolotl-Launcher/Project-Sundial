@@ -57,7 +57,9 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         Tone::Chrome | Tone::Subtle | Tone::Normal => {
             crate::secondary_button(id, false, cx).font_weight(FontWeight::MEDIUM)
         }
-        Tone::Strong => crate::tonal_button(id, false, cx),
+        Tone::Strong => crate::tonal_button(id, false, cx).when(cx.theme().is_dark(), |button| {
+            button.icon_color(cx.theme().accent_foreground)
+        }),
         Tone::Cover => {
             let fill = if cx.theme().is_dark() {
                 0x171621C4

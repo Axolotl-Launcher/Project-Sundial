@@ -35,6 +35,7 @@ struct Content {
     disabled: bool,
     status: bool,
     named: bool,
+    dropdown_caret: bool,
     icon_size: Option<Pixels>,
     icon_color: Option<crate::Hsla>,
     gap: Option<Pixels>,
@@ -47,8 +48,8 @@ impl From<Button> for AnyElement {
 }
 
 impl Button {
-    pub(crate) fn into_kit(self) -> KitButton {
-        self.content.apply(self.inner)
+    pub(crate) fn into_kit(self, cx: &App) -> KitButton {
+        self.content.apply(self.inner, cx.theme().is_dark())
     }
     pub fn new(id: impl Into<ElementId>) -> Self {
         let id = id.into();
@@ -184,7 +185,7 @@ impl Button {
     }
 
     pub fn dropdown_caret(mut self, dropdown_caret: bool) -> Self {
-        self.inner = self.inner.dropdown_caret(dropdown_caret);
+        self.content.dropdown_caret = dropdown_caret;
         self
     }
 
@@ -273,7 +274,9 @@ impl InteractiveElement for Button {
 }
 
 impl Content {
-    fn apply(self, inner: KitButton) -> KitButton {
+    fn apply(self, inner: KitButton, dark: bool) -> KitButton {
+        let styled_caret = self.dropdown_caret && dark && !self.loading && self.label.is_some();
+        let inner = inner.dropdown_caret(self.dropdown_caret && !styled_caret);
         let Some(label) = self.label else {
             return match self.icon {
                 Some(icon) => inner.icon(icon),
@@ -288,6 +291,9 @@ impl Content {
             };
         }
         let metrics = Metrics::for_size(self.size);
+        let icon_color = self
+            .icon_color
+            .or_else(|| styled_caret.then(|| crate::Palette::Dark.supporting_icon()));
         let inner = if self.named {
             inner
         } else {
@@ -300,7 +306,7 @@ impl Content {
                 .gap(self.gap.unwrap_or(metrics.gap))
                 .children(self.icon.map(|icon| {
                     let icon = icon.size(self.icon_size.unwrap_or(metrics.icon));
-                    match self.icon_color {
+                    match icon_color {
                         Some(color) => icon.text_color(color),
                         None => icon,
                     }
@@ -312,7 +318,13 @@ impl Content {
                         .text_size(metrics.text)
                         .line_height(metrics.line)
                         .child(label),
-                ),
+                )
+                .children(icon_color.filter(|_| styled_caret).map(|ink| {
+                    Icon::new(crate::IconName::ChevronDown)
+                        .size(crate::tokens::SELECT_CHEVRON_SIZE)
+                        .flex_shrink_0()
+                        .text_color(ink)
+                })),
         )
     }
 }
@@ -354,7 +366,7 @@ impl RenderOnce for Button {
                 .focus_ring(false)
                 .focus_visible(|style| style.shadow(crate::surfaces::focus_shadows(cx)));
         }
-        self.inner = content.apply(self.inner);
+        self.inner = content.apply(self.inner, cx.theme().is_dark());
         if !self.hover_tooltip_enabled {
             return self.inner.into_any_element();
         }

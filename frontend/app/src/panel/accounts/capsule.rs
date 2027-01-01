@@ -150,7 +150,19 @@ impl AccountMenu {
                     })
                     .child(row.name),
             )
-            .child(title_popup_detail(row.detail, cx).truncate());
+            .child(title_popup_detail(row.detail, cx).truncate().when(
+                cx.theme().is_dark(),
+                |detail| {
+                    if row.selected {
+                        detail.text_color(cx.theme().accent_foreground)
+                    } else {
+                        let foreground = cx.theme().foreground;
+                        detail.group_hover(SharedGroup::name(&group), move |style| {
+                            style.text_color(foreground)
+                        })
+                    }
+                },
+            ));
         let content = h_flex()
             .gap_3()
             .child(avatar(portrait, key.id(), cx))

@@ -371,11 +371,7 @@ fn account_name(name: String, reveal: f32, open: f32, cx: &App) -> Div {
                 .size(CAPSULE_CHEVRON)
                 .flex_shrink_0()
                 .rotate(percentage(open * 0.5))
-                .text_color(rgb(if cx.theme().is_dark() {
-                    Palette::Dark.colors().auxiliary_icon
-                } else {
-                    Palette::Light.colors().icon_button_foreground
-                })),
+                .text_color(Palette::current(cx).supporting_icon()),
         )
 }
 

@@ -202,11 +202,7 @@ pub fn target_selector(
                     Icon::new(IconName::ChevronDown)
                         .size(tokens::SEGMENT_ICON_SIZE)
                         .flex_shrink_0()
-                        .text_color(if cx.theme().is_dark() {
-                            rgb(colors.auxiliary_icon)
-                        } else {
-                            tone
-                        }),
+                        .text_color(Palette::current(cx).supporting_icon()),
                 ),
         )
 }
@@ -235,12 +231,7 @@ pub fn choice_trigger(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
-    let tone = rgb(if cx.theme().is_dark() {
-        colors.auxiliary_icon
-    } else {
-        colors.icon_button_foreground
-    });
+    let tone = Palette::current(cx).supporting_icon();
     crate::secondary_button(id, false, cx)
         .w_full()
         .h(CHOICE_HEIGHT)

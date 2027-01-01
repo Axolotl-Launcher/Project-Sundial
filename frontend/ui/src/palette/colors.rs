@@ -123,7 +123,7 @@ pub(super) const DARK: Colors = Colors {
     surface: 0x312D4E,
     menu_bg: 0x312D4E,
     menu_selected_bg: 0x4B1F32,
-    menu_selected_hover: 0x5A263D,
+    menu_selected_hover: 0x3F3B5F,
     menu_hover: 0x3F3B5FFF,
     menu_separator: 0xC1C1D025,
     menu_section: 0xC1C1D0,

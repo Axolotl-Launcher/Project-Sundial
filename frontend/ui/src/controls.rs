@@ -345,7 +345,6 @@ pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx:
 }
 
 pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
     secondary_button(id, false, cx)
         .small()
         .h(tokens::SELECT_HEIGHT)
@@ -353,9 +352,8 @@ pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) 
         .pe(tokens::SELECT_START, cx)
         .text_size(tokens::SELECT_TEXT)
         .line_height(tokens::SELECT_LINE)
-        .icon(icon.into().text_color(rgb(if cx.theme().is_dark() {
-            colors.auxiliary_icon
-        } else {
-            colors.icon_button_foreground
-        })))
+        .icon(
+            icon.into()
+                .text_color(Palette::current(cx).supporting_icon()),
+        )
 }

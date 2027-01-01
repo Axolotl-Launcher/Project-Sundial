@@ -166,6 +166,8 @@ fn dark_control_states_keep_the_download_pill_independent() {
     assert_eq!(colors.focus, "#F06AA6");
     assert_eq!(colors.auxiliary_icon, 0x8F8EA1);
     assert_eq!(colors.disabled, 0x686774);
+    assert_eq!(Palette::Dark.supporting_icon(), rgb(0x8F8EA1).into());
+    assert_eq!(Palette::Light.supporting_icon(), rgb(0x414C57).into());
     assert_eq!(colors.download.accent, 0xFF76A7);
     assert_eq!(colors.download.fill, 0x3D485F);
     assert_ne!(colors.download.track, colors.progress_track);
@@ -256,7 +258,10 @@ fn selected_controls_keep_distinct_states_while_plain_icons_share_a_highlight() 
         assert_ne!(colors.accent_soft_hover, colors.icon_button_hover);
         assert_eq!(colors.icon_button_active, colors.icon_button_hover);
         assert_ne!(colors.menu_selected_hover, colors.menu_selected_bg);
-        assert_ne!(colors.menu_selected_hover, colors.menu_hover);
+        assert_eq!(
+            colors.menu_selected_hover == colors.menu_hover >> 8,
+            palette == Palette::Dark
+        );
     }
 }
 

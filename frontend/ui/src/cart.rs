@@ -108,8 +108,7 @@ pub fn cart_instance_selector(
     meta: impl crate::IntoElement,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
-    let tone = rgb(colors.icon_button_foreground);
+    let tone = Palette::current(cx).supporting_icon();
     crate::secondary_button(id, false, cx)
         .w_full()
         .h(SELECTOR_HEIGHT)

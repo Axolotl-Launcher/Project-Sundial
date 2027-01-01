@@ -259,7 +259,7 @@ pub fn list_group_toggle(
                 .child(
                     Icon::new(chevron)
                         .size(list::GROUP_CHEVRON)
-                        .text_color(rgb(colors.icon_button_foreground)),
+                        .text_color(Palette::current(cx).supporting_icon()),
                 )
                 .child(
                     div()

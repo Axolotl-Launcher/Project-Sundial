@@ -45,12 +45,17 @@ pub fn title_popup_detail(text: impl Into<SharedString>, cx: &App) -> Div {
         .line_height(DETAIL_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
         .text_color(cx.theme().muted_foreground)
+        .when(cx.theme().is_dark(), |detail| {
+            let ink = cx.theme().foreground;
+            detail.group_hover("title-popup-item", move |style| style.text_color(ink))
+        })
         .child(text.into())
 }
 
 pub fn title_popup_row(selected: bool, cx: &App) -> Div {
     let hover = crate::SurfaceLevels::menu_hover(selected, cx);
     v_flex()
+        .group("title-popup-item")
         .w_full()
         .p(ROW_INSET)
         .gap_1()

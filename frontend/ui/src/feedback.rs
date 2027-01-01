@@ -276,7 +276,7 @@ pub fn quiet_toast_action(
                 toast.dismiss(window, cx);
                 action(window, cx);
             }))
-            .into_kit()
+            .into_kit(cx)
     })
 }
 

@@ -206,7 +206,7 @@ pub fn drawer_release(
                 .child(
                     Icon::new(crate::DesignIcon::FileBox)
                         .size(FILE_ICON)
-                        .text_color(rgb(colors.icon_button_foreground)),
+                        .text_color(Palette::current(cx).supporting_icon()),
                 ),
         )
         .child(
