@@ -60,7 +60,9 @@ pub(super) async fn report_diagnostics(mut diagnostics: Diagnostics) {
             .await,
             axlauncher_expected_discard::DiscardReason::BackgroundTaskFailed,
         );
+        Metrics::global().sync_discard_counts();
     }
+    Metrics::global().sync_discard_counts();
     let missed = diagnostics.missed();
     if missed != 0 {
         Metrics::global()

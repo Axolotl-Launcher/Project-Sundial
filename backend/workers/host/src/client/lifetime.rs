@@ -171,7 +171,7 @@ fn log_reaper_error(reported: &mut bool, error: io::Error) {
                 io::stderr(),
                 "Could not confirm embedded worker exit: {error}"
             ),
-            axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+            axlauncher_expected_discard::DiscardReason::LogWriteBestEffort,
         );
     }
 }

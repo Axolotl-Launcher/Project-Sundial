@@ -288,13 +288,23 @@ impl Upstream {
 
     async fn lookup(&self, name: &Name, kind: RecordType) -> Option<Answer> {
         let answer = self.query(name, kind).await?;
-        axlauncher_expected_discard::discard_expected(
-            self.score
+        loop {
+            match self
+                .score
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |score| {
                     score.checked_add(1)
-                }),
-            axlauncher_expected_discard::DiscardReason::ScoreSaturated,
-        );
+                }) {
+                Ok(_previous) => break,
+                Err(current) if current.checked_add(1).is_none() => {
+                    axlauncher_expected_discard::discard_expected(
+                        Err::<(), _>(current),
+                        axlauncher_expected_discard::DiscardReason::ScoreSaturated,
+                    );
+                    break;
+                }
+                Err(_current) => {}
+            }
+        }
         Some(answer)
     }
 

@@ -32,10 +32,17 @@ pub struct CleanerTrigger {
 
 impl CleanerTrigger {
     pub fn trigger_sweep(&self) {
-        axlauncher_expected_discard::discard_expected(
-            self.wake.try_send(()),
-            axlauncher_expected_discard::DiscardReason::WakeAlreadyPending,
-        );
+        if let Err(error) = self.wake.try_send(()) {
+            let reason = match error {
+                std::sync::mpsc::TrySendError::Full(()) => {
+                    axlauncher_expected_discard::DiscardReason::WakeAlreadyPending
+                }
+                std::sync::mpsc::TrySendError::Disconnected(()) => {
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone
+                }
+            };
+            axlauncher_expected_discard::discard_expected(Err::<(), _>(error), reason);
+        }
     }
 }
 

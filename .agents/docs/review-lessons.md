@@ -328,7 +328,9 @@ degraded state, or shown to the user as an actionable message.
   `wake_already_pending`, `observer_panicked`, `infallible_format`,
   `credential_strip_unsupported`, `best_effort_timeout`, `watch_sender_gone`,
   `score_saturated`, `event_publish_best_effort`, `cache_write_best_effort`,
-  `background_task_failed`). A new reason is added as a `DiscardReason`
+  `background_task_failed`, `queue_full`, `log_write_best_effort`). Counts
+  are mirrored into `discard.*` metrics by
+  `Metrics::sync_discard_counts`. A new reason is added as a `DiscardReason`
   variant with its cause and deciding condition recorded here in the same
   change, never as a free-form string, an explanatory comment, or a silent
   drop. Converting a `Result` to `Option` with `.ok()` where the `Option`

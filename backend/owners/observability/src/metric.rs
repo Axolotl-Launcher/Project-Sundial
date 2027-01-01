@@ -121,3 +121,19 @@ pub const LOG_CLEANUP_ROOT_REJECTED: &str = "log.cleanup.root_rejected";
 
 pub const DESKTOP_LIFECYCLE: &str = "desktop.lifecycle.stage";
 pub const DESKTOP_SHUTDOWN: &str = "desktop.shutdown";
+
+pub const DISCARD_RECEIVER_GONE: &str = "discard.receiver_gone";
+pub const DISCARD_ENTITY_GONE: &str = "discard.entity_gone";
+pub const DISCARD_BEST_EFFORT_CLEANUP: &str = "discard.best_effort_cleanup";
+pub const DISCARD_WAKE_ALREADY_PENDING: &str = "discard.wake_already_pending";
+pub const DISCARD_OBSERVER_PANICKED: &str = "discard.observer_panicked";
+pub const DISCARD_INFALLIBLE_FORMAT: &str = "discard.infallible_format";
+pub const DISCARD_CREDENTIAL_STRIP_UNSUPPORTED: &str = "discard.credential_strip_unsupported";
+pub const DISCARD_BEST_EFFORT_TIMEOUT: &str = "discard.best_effort_timeout";
+pub const DISCARD_WATCH_SENDER_GONE: &str = "discard.watch_sender_gone";
+pub const DISCARD_SCORE_SATURATED: &str = "discard.score_saturated";
+pub const DISCARD_EVENT_PUBLISH_BEST_EFFORT: &str = "discard.event_publish_best_effort";
+pub const DISCARD_CACHE_WRITE_BEST_EFFORT: &str = "discard.cache_write_best_effort";
+pub const DISCARD_BACKGROUND_TASK_FAILED: &str = "discard.background_task_failed";
+pub const DISCARD_QUEUE_FULL: &str = "discard.queue_full";
+pub const DISCARD_LOG_WRITE_BEST_EFFORT: &str = "discard.log_write_best_effort";
