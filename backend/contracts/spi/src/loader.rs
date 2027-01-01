@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fmt;
@@ -43,32 +43,6 @@ impl LoaderKind {
     pub fn parse(value: &str) -> Option<Self> {
         let value = value.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
-    }
-
-    pub const ADJUNCTS: [Self; 1] = [Self::OptiFine];
-
-    // no-trace: pure capability query, no I/O
-    pub fn is_adjunct(self) -> bool {
-        Self::ADJUNCTS.contains(&self)
-    }
-
-    // no-trace: pure compatibility query, no I/O
-    pub fn supports_adjunct(self, adjunct: Self) -> bool {
-        match adjunct {
-            Self::OptiFine => matches!(
-                self,
-                Self::Forge | Self::NeoForge | Self::Fabric | Self::LegacyFabric
-            ),
-            _ => false,
-        }
-    }
-
-    // no-trace: pure compatibility query, no I/O
-    pub fn optifabric_required(self, adjunct: Self) -> bool {
-        matches!(
-            (self, adjunct),
-            (Self::Fabric | Self::LegacyFabric, Self::OptiFine)
-        )
     }
 }
 

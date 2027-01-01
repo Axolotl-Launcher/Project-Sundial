@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::environment::RootInit;
@@ -156,7 +156,7 @@ impl RootView {
         let loaded = init.loaded;
         let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
-        let creating = instances::Creating::new(&init.events, cx);
+        let creating = Self::new_creating(&init.events, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
         Self {
@@ -261,6 +261,18 @@ impl RootView {
         cx.subscribe_in(attempts, window, Self::discover_attempt_event)
             .detach();
         discover
+    }
+
+    fn new_creating(events: &DesktopEvents, cx: &mut Context<'_, Self>) -> instances::Creating {
+        let mut subscription = PanelSubscriptions::new(EventScope::Downloads);
+        subscription.subscribe_latest(
+            events,
+            "creation-tasks",
+            RootView::creation_tasks_changed,
+            cx,
+        );
+        let (revision, tasks) = events.download_center().snapshot();
+        instances::Creating::new(revision, tasks, subscription)
     }
 
     fn new_download_indicator(

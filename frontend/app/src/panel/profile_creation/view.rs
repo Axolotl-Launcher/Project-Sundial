@@ -1,10 +1,10 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, CheckboxState, ClickEvent, Context, Div, IntoElement,
-    Label, SharedString, Sizable, Window, h_flex, rems, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, Div, IntoElement, Label, SharedString, Sizable,
+    h_flex, rems, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -14,22 +14,12 @@ use axlauncher_ui::{
     px, text_input,
 };
 
+use super::widgets::field;
 use super::{CatalogStatus, LoaderCatalog, ProfileCreation};
 
 enum LoaderNotice<'a> {
     Empty,
     Failed(&'a str),
-}
-
-pub(super) fn checkbox_listener(
-    cx: &Context<'_, ProfileCreation>,
-    apply: impl Fn(&mut ProfileCreation, bool) + 'static,
-) -> impl Fn(CheckboxState, &ClickEvent, &mut Window, &mut App) + 'static {
-    let listener = cx.listener(move |form, state: &CheckboxState, _, cx| {
-        apply(form, *state == CheckboxState::Checked);
-        cx.notify();
-    });
-    move |state, _, window, cx| listener(&state, window, cx)
 }
 
 impl CatalogStatus {
@@ -245,13 +235,6 @@ impl ProfileCreation {
             .disabled(disabled || !self.loader_catalog.is_ready())
             .into_any_element()
     }
-}
-
-pub(super) fn field(label_id: &'static str, label: &'static str, control: impl IntoElement) -> Div {
-    v_flex()
-        .gap_1()
-        .child(Label::new(label).id(label_id).text_sm())
-        .child(control)
 }
 
 fn retry_row(label_id: &'static str, message: String, button: Button, cx: &App) -> AnyElement {

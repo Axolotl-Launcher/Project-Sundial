@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -22,7 +22,7 @@ const TIMEOUT_MINUTES = 5;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TEMPLATE = new URL("../.github/PULL_REQUEST_TEMPLATE.md", import.meta.url);
 const STANDARD = new URL("../.agents/docs/development-standard.md", import.meta.url);
-const WORKFLOW = new URL("../.github/workflows/pr-standard.yml", import.meta.url);
+const WORKFLOW = new URL("../.github/workflows/pr-meta.yml", import.meta.url);
 const TESTING_OK = "## Testing\n\n`pnpm test:scripts` passed.\n";
 const RELEASE_OK = "Release Notes:\n\n- N/A\n";
 
@@ -176,7 +176,7 @@ void test("accepts the filled repository template", () => {
   assert.equal(report.checked, CHECKLIST_COUNT);
 });
 
-void test("pr-standard.yml runs the body check with pinned actions", () => {
+void test("pr-meta.yml runs the body check with pinned actions", () => {
   const raw = readFileSync(WORKFLOW, "utf8");
   const usesLines = raw.split("\n").filter((line) => line.trimStart().startsWith("uses:"));
   assert.ok(usesLines.length > 0);

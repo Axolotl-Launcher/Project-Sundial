@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::future::Future;
@@ -201,7 +201,7 @@ async fn read_adjunct_builds(
     (options, kind, game_version): (DownloadOptions, LoaderKind, String),
     drivers: DesktopDrivers,
 ) -> Result<Vec<LoaderBuild>, String> {
-    if !kind.is_adjunct() {
+    if !crate::desktop::loader_support::is_adjunct(kind) {
         return Err(format!("{kind} is not an additional loader."));
     }
     if options.mirrors().files == axlauncher_network::MirrorPreference::OfficialOnly {

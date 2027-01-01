@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -17,12 +17,10 @@ fn creation_targets_carry_the_additional_loaders() {
 
     let target = InstallTarget::for_creation(&game).expect("target");
 
-    assert_eq!(target.0.adjuncts().len(), 1);
-    assert_eq!(
-        target.0.adjuncts()[0].kind,
-        axlauncher_spi::LoaderKind::OptiFine
-    );
-    assert_eq!(target.0.adjuncts()[0].version, None);
+    let adjuncts = target.0.adjuncts().collect::<Vec<_>>();
+    assert_eq!(adjuncts.len(), 1);
+    assert_eq!(adjuncts[0].kind, axlauncher_spi::LoaderKind::OptiFine);
+    assert_eq!(adjuncts[0].version, None);
 }
 
 #[test]
@@ -31,7 +29,7 @@ fn repair_targets_keep_only_the_primary_loader() {
 
     let target = InstallTarget::for_game(&game.0).expect("target");
 
-    assert!(target.0.adjuncts().is_empty());
+    assert!(!target.0.has_adjuncts());
 }
 
 #[test]

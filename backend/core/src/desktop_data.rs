@@ -39,6 +39,16 @@ pub(super) fn profile_game(
     })
 }
 
+pub(super) fn content_target(
+    minecraft: Option<&str>,
+    loader: Option<&str>,
+) -> Option<axlauncher_instance_content::targets::GameTarget> {
+    Some(axlauncher_instance_content::targets::GameTarget {
+        minecraft: minecraft?.to_owned(),
+        loader: loader.map(str::to_owned),
+    })
+}
+
 pub(super) fn loader_kind(kind: minecraft::LoaderKind) -> LoaderKind {
     match kind {
         minecraft::LoaderKind::Fabric => LoaderKind::Fabric,

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::Path;
@@ -28,13 +28,11 @@ pub(in crate::desktop) fn kind_name() -> &'static str {
 }
 
 pub(in crate::desktop) fn needed(target: &Target) -> bool {
-    target
-        .loader()
-        .is_some_and(|(primary, _)| primary.optifabric_required(LoaderKind::OptiFine))
-        && target
-            .adjuncts()
-            .iter()
-            .any(|adjunct| adjunct.kind == LoaderKind::OptiFine)
+    target.loader().is_some_and(|(primary, _)| {
+        crate::desktop::loader_support::optifabric_required(primary, LoaderKind::OptiFine)
+    }) && target
+        .adjuncts()
+        .any(|adjunct| adjunct.kind == LoaderKind::OptiFine)
 }
 
 pub(in crate::desktop) async fn resolve(
@@ -56,7 +54,7 @@ pub(in crate::desktop) async fn resolve(
         )
         .await
         .map_err(|error| error.to_string())?;
-    let Some(file) = page.items.into_iter().find(|file| {
+    let Some(file) = page.into_items().into_iter().find(|file| {
         file.is_available
             && axlauncher_domain::is_portable_directory_name(&file.file_name)
             && file

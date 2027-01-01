@@ -3,7 +3,7 @@ use axlauncher_domain::normalize_game_language;
 use axlauncher_launch::HeapPolicy;
 
 use super::{DEFAULT_GAME_LANGUAGE, LoaderKind};
-use crate::desktop::{instance_model::LoaderDescriptor, settings::SettingsSnapshot};
+use crate::desktop::settings::SettingsSnapshot;
 
 #[cfg(feature = "dev-tools")]
 pub use diagnostics::{LaunchPreflight, LaunchQueryError, preflight};
@@ -155,7 +155,7 @@ pub(super) fn preferred_game_language(settings: Option<&SettingsSnapshot>) -> St
 
 pub(super) fn heap_policy(
     heap: Option<MaximumHeap>,
-    loader: Option<&LoaderDescriptor<'_>>,
+    loader: Option<&str>,
     settings: Option<&SettingsSnapshot>,
 ) -> HeapPolicy {
     let preference = heap.map_or_else(
@@ -163,7 +163,7 @@ pub(super) fn heap_policy(
         MemoryAllocation::Manual,
     );
     let supports_mods = loader
-        .and_then(|loader| LoaderKind::parse(loader.kind()))
+        .and_then(LoaderKind::parse)
         .is_some_and(|kind| kind != LoaderKind::OptiFine);
     match preference {
         MemoryAllocation::Automatic => HeapPolicy::Automatic {

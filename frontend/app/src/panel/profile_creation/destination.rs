@@ -1,23 +1,16 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::events::EventView;
-use axlauncher_core::desktop::installation::{InstallRequest, InstallTarget, InstallTerminal};
 use axlauncher_core::desktop::settings::{
     MinecraftRoot, SettingsCommandError, SettingsCommitted, SettingsRequest, SettingsSnapshot,
 };
-use axlauncher_ui::{
-    AppContext, AsyncApp, AsyncWindowContext, Context, Entity, Task, WeakEntity, Window,
-};
-use tokio::sync::mpsc;
+use axlauncher_ui::{AsyncWindowContext, Context, Entity, WeakEntity, Window};
 
-use super::{super::RootView, BrowseCreationDirectory, ProfileCreation, ProfileRequested};
-
-const INSTANCE_INSTALL_STACK_SIZE: usize = 32 * 1024 * 1024;
-use crate::event_subscriptions::subscribe_event;
+use super::{super::RootView, BrowseCreationDirectory, ProfileCreation};
 use crate::i18n::tr;
 use crate::ui_scheduler::submit_window_reply;
 use axlauncher_ui::choose_directory;
@@ -178,86 +171,6 @@ impl RootView {
         self.profile_creation
             .update(cx, |form, cx| form.set_directory_editing(editing, cx));
         cx.notify();
-    }
-}
-
-impl RootView {
-    pub(in crate::panel) fn create_profile(
-        &mut self,
-        _: Entity<ProfileCreation>,
-        profile: &ProfileRequested,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some((data, target)) = self
-            .paths
-            .as_ref()
-            .zip(InstallTarget::for_creation(&profile.game))
-        else {
-            self.show_operation_error(tr(cx, "instances.create.loader.unsupported"));
-            cx.notify();
-            return;
-        };
-        let options = SettingsSnapshot::download_options(self.settings.as_ref());
-        let request = match InstallRequest::for_root(data, target, options, &self.events) {
-            Ok(request) => request
-                .with_label(profile.name.clone())
-                .with_creation_artwork(profile.artwork.clone())
-                .with_companions(profile.companions.clone()),
-            Err(error) => {
-                self.profile_creation
-                    .update(cx, |form, cx| form.release_name(&profile.name, cx));
-                self.show_operation_error(error.to_string());
-                cx.notify();
-                return;
-            }
-        };
-        let (registration, terminal) = subscribe_event::<InstallTerminal>(
-            &self.events,
-            request.terminal_id(),
-            "new-instance-settled",
-        );
-        let root = profile.root.clone();
-        let name = profile.name.clone();
-        let input = name.clone();
-        let (settled, outcome) = tokio::sync::oneshot::channel();
-        let worker = std::thread::Builder::new()
-            .name("new-instance".into())
-            .stack_size(INSTANCE_INSTALL_STACK_SIZE)
-            .spawn(move || {
-                let result = match root {
-                    Some(root) => request.install_minecraft(&root, &input, drop),
-                    None => request.install_new_workspace(&input),
-                };
-                let _ = settled.send(result);
-            });
-        let task = cx.background_spawn(async move {
-            worker.map_err(|error| error.to_string())?;
-            outcome
-                .await
-                .map_err(|_| "The new instance install stopped.".to_owned())?
-        });
-        cx.spawn(async move |view, cx| {
-            let _registration = registration;
-            Self::watch_creation(view, cx, &name, terminal, task).await;
-        })
-        .detach();
-        self.sync_creation_names(cx);
-    }
-
-    async fn watch_creation(
-        view: WeakEntity<Self>,
-        cx: &mut AsyncApp,
-        name: &str,
-        mut terminal: mpsc::Receiver<EventView<InstallTerminal>>,
-        mut task: Task<Result<std::path::PathBuf, String>>,
-    ) {
-        let result = tokio::select! {
-            _ = terminal.recv() => task.await,
-            result = &mut task => result,
-        };
-        if let Err(error) = view.update(cx, |view, cx| view.show_creation(name, result, cx)) {
-            tracing::debug!(%error, "Installation reply outlived the view");
-        }
     }
 }
 

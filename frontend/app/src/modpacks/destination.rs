@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::settings::{MinecraftRoot, SettingsSnapshot};
@@ -134,8 +134,13 @@ impl Destination {
             .detach();
     }
 
-    pub(crate) fn picker(&self) -> &Entity<Picker> {
-        &self.picker
+    pub(crate) fn observe_selection<View: 'static>(
+        &self,
+        cx: &mut Context<'_, View>,
+        on_change: impl Fn(&mut View, &mut Context<'_, View>) + 'static,
+    ) {
+        cx.observe(&self.picker, move |view, _, cx| on_change(view, cx))
+            .detach();
     }
 }
 

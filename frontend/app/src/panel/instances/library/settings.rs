@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::RootView;
@@ -159,8 +159,8 @@ impl RootView {
             return None;
         }
         let rows = game
-            .loader()
-            .map(|loader| super::super::loader_row(loader.kind(), loader.build()))
+            .loader_kind()
+            .map(|kind| super::super::loader_row(kind, game.loader_build()))
             .into_iter()
             .chain(
                 adjuncts

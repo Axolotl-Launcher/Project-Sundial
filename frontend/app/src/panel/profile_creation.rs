@@ -1,14 +1,15 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::installation::{CompanionMod, CreationArtwork};
-use axlauncher_core::desktop::launching::{self, LoaderBuild, LoaderKind, MinecraftCatalog};
+use axlauncher_core::desktop::instances::{is_version_id, is_visible_instance_name};
+use axlauncher_core::desktop::launching::{LoaderBuild, LoaderKind, MinecraftCatalog};
 use axlauncher_core::desktop::settings::{DownloadOptions, LauncherLanguage, MinecraftRoot};
 use axlauncher_ui::{
-    App, AsyncWindowContext, Context, Entity, EventEmitter, Focusable, InputEvent, InputState,
-    SearchableVec, SelectEvent, SelectState, SharedString, Task, WeakEntity, Window,
+    App, Context, Entity, EventEmitter, Focusable, InputEvent, InputState, SearchableVec,
+    SelectEvent, SelectState, SharedString, Task, Window,
 };
 
 use crate::i18n::{language, text};
@@ -16,23 +17,25 @@ use crate::modpacks::destination::Destination;
 
 mod adjuncts;
 mod artwork;
+mod catalog;
+mod checks;
 mod choices;
 mod configuration;
 mod destination;
 mod fabric_api;
-mod inputs;
 mod layout;
 mod minecraft;
 mod modpack_import;
 mod naming;
 mod versions;
 mod view;
+mod widgets;
 
 use adjuncts::Adjuncts;
 use artwork::ArtworkSelection;
 use choices::{Choice, category_choices, loader_build_choices, loader_choices};
 use fabric_api::FabricApi;
-use inputs::CreationInputs;
+use widgets::CreationInputs;
 
 const AUTOMATIC: &str = "";
 
@@ -163,14 +166,10 @@ impl ProfileCreation {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let inputs = CreationInputs::new(window, cx);
-        inputs.bind(window, cx);
         let destination = Destination::new(window, cx);
         destination.observe(cx);
-        cx.observe(destination.picker(), |form, _, cx| {
-            form.destination_changed(cx)
-        })
-        .detach();
-        Self {
+        destination.observe_selection(cx, |form, cx| form.destination_changed(cx));
+        let mut form = Self {
             name: inputs.name,
             minecraft: inputs.minecraft,
             versions: Self::version_browser_state(window, cx),
@@ -195,7 +194,25 @@ impl ProfileCreation {
             upgrading: false,
             options,
             events,
-        }
+        };
+        form.bind_inputs(window, cx);
+        form
+    }
+
+    fn bind_inputs(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.subscribe(&self.name, Self::name_changed).detach();
+        cx.subscribe(&self.manual_build, Self::profile_text_changed)
+            .detach();
+        cx.subscribe_in(&self.manual_game, window, Self::manual_game_changed)
+            .detach();
+        cx.subscribe_in(&self.minecraft, window, Self::picker_changed)
+            .detach();
+        cx.subscribe_in(&self.loader, window, Self::picker_changed)
+            .detach();
+        cx.subscribe(&self.loader_version, |_, _, _: &ChoiceEvent, cx| {
+            cx.notify()
+        })
+        .detach();
     }
 
     pub(super) fn configure_upgrade(
@@ -235,14 +252,6 @@ impl ProfileCreation {
 
     fn select_directory(&self, root: &MinecraftRoot, window: &mut Window, cx: &mut App) -> bool {
         self.destination.select(root, window, cx)
-    }
-
-    fn disabled(&self) -> bool {
-        !self.enabled
-    }
-
-    fn loader_kind(&self, cx: &App) -> Option<LoaderKind> {
-        LoaderKind::parse(self.loader.read(cx).selected_value()?.as_ref())
     }
 
     fn profile_text_changed(
@@ -340,57 +349,6 @@ impl ProfileCreation {
         cx.notify();
     }
 
-    fn load_loader_versions(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.refresh_adjuncts(window, cx);
-        self.refresh_fabric_api(cx);
-        let revision = self.loader_catalog.restart();
-        self.loader_version.update(cx, |picker, cx| {
-            picker.set_items(SearchableVec::new(vec![]), window, cx);
-        });
-        cx.notify();
-        let (false, Some(kind), Some(game)) = (
-            self.manual,
-            self.loader_kind(cx),
-            self.minecraft.read(cx).selected_value().cloned(),
-        ) else {
-            return;
-        };
-        let reply =
-            launching::loader_versions(&self.events, self.options.clone(), kind, game.to_string());
-        let request = cx.spawn_in(window, async move |view, cx| {
-            Self::complete_loader_request(
-                view,
-                cx,
-                revision,
-                reply.await.map_err(|error| error.to_string()),
-            );
-        });
-        self.loader_catalog.loading(request);
-    }
-
-    fn set_loader_versions(
-        &mut self,
-        revision: u64,
-        result: Result<Vec<LoaderBuild>, String>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.loader_catalog.accepts(revision) {
-            return;
-        }
-        match result {
-            Ok(versions) if versions.is_empty() => self.loader_catalog.empty(),
-            Ok(versions) => {
-                let automatic = SharedString::from(AUTOMATIC);
-                let items = loader_build_choices(self.loader_kind(cx), &versions, language(cx));
-                set_picker(&self.loader_version, items, &automatic, window, cx);
-                self.loader_catalog.ready(versions);
-            }
-            Err(error) => self.loader_catalog.failed(error),
-        }
-        cx.notify();
-    }
-
     fn toggle_manual_versions(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.manual = !self.manual;
         if self.manual {
@@ -410,6 +368,42 @@ impl ProfileCreation {
         self.load_loader_versions(window, cx);
     }
 
+    pub(super) fn disabled(&self) -> bool {
+        !self.enabled
+    }
+
+    pub(super) fn loader_kind(&self, cx: &App) -> Option<LoaderKind> {
+        LoaderKind::parse(self.loader.read(cx).selected_value()?.as_ref())
+    }
+
+    pub(super) fn minecraft_value(&self, cx: &App) -> Option<SharedString> {
+        if self.manual {
+            Some(self.manual_game.read(cx).value())
+        } else {
+            self.minecraft.read(cx).selected_value().cloned()
+        }
+    }
+
+    pub(super) fn loader_build(&self, cx: &App) -> Option<SharedString> {
+        if self.manual {
+            Some(self.manual_build.read(cx).value())
+        } else {
+            self.loader_version.read(cx).selected_value().cloned()
+        }
+    }
+
+    pub(super) fn name_error(&self, cx: &App) -> Option<&'static str> {
+        let input = self.name.read(cx).value();
+        let name = nonempty(&input)?;
+        if !is_visible_instance_name(name) {
+            return Some("instances.create.name.invalid");
+        }
+        if self.destination.selected(cx).is_some() && !is_version_id(name) {
+            return Some("instances.create.name.folder");
+        }
+        None
+    }
+
     fn restore_manual_game(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let game = self.manual_game.read(cx).value();
         let Some(game) = nonempty(&game) else {
@@ -418,17 +412,6 @@ impl ProfileCreation {
         let game = SharedString::from(game.to_owned());
         self.minecraft.update(cx, |picker, cx| {
             picker.set_selected_value(&game, window, cx)
-        });
-    }
-
-    fn complete_loader_request(
-        view: WeakEntity<Self>,
-        cx: &mut AsyncWindowContext,
-        revision: u64,
-        result: Result<Vec<LoaderBuild>, String>,
-    ) {
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.set_loader_versions(revision, result, window, cx)
         });
     }
 }

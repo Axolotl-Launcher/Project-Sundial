@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs::File;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axlauncher_domain::pack::{PackLink, PackLock};
-use axlauncher_minecraft_instances::{StagedInstance, check_writable_tree};
+use axlauncher_minecraft_instances::StagedInstance;
 use axlauncher_state::MinecraftRoot;
 use axlauncher_storage::{GameAccess, GameDir, GameLayout, ManagedFile};
 
@@ -102,6 +102,16 @@ impl StagedMinecraftPack {
     }
 }
 
+impl super::PreparationStage for StagedMinecraftPack {
+    fn configure_stage(
+        &self,
+        data: &DataDir,
+        command: session::Command,
+    ) -> Result<session::Command, String> {
+        self.configure(data, command)
+    }
+}
+
 struct NativeStage {
     stage: StagedInstance,
     directory: PathBuf,
@@ -117,7 +127,7 @@ impl NativeStage {
     }
 
     fn upgrade_for(&self, data: &DataDir, loader: bool) -> Result<&StagedInstance, String> {
-        require_registration(data, &self.root)?;
+        super::workspace::require_registration(data, &self.root)?;
         self.check_inputs(loader)?;
         Ok(&self.stage)
     }
@@ -134,7 +144,7 @@ impl NativeStage {
         name: &str,
         upgrade: bool,
     ) -> Result<Self, String> {
-        require_registration(data, root)?;
+        super::workspace::require_registration(data, root)?;
         let tree = GameDir::new(
             root.path(),
             GameLayout::Minecraft {
@@ -196,7 +206,7 @@ impl NativeStage {
         if self.data_root != data.identity() {
             return Err("The launcher data directory changed while staging the instance.".into());
         }
-        require_registration(data, &self.root)?;
+        super::workspace::require_registration(data, &self.root)?;
         self.stage
             .check_destination()
             .map_err(|error| error.to_string())?;
@@ -229,7 +239,7 @@ impl NativeStage {
         loader_expected: bool,
         stages: Option<&TaskStages>,
     ) -> Result<PathBuf, String> {
-        require_registration(data, &self.root)?;
+        super::workspace::require_registration(data, &self.root)?;
         self.check_inputs(loader_expected)?;
         if let Some(stages) = stages {
             begin_publish(stages)?;
@@ -250,12 +260,14 @@ impl NativeStage {
 }
 
 impl InstallRequest {
+    // no-trace: delegates to the install span that InstallRequest::run opens
     pub fn repair_minecraft(
         self,
         instance: &Instance,
         report: impl FnMut(Progress),
     ) -> Result<(), String> {
-        let setup = repair_command(&self.data, self.target.1.as_deref(), instance);
+        let setup =
+            super::workspace::repair_command(&self.data, self.target.1.as_deref(), instance);
         self.with_instance(Some(instance.id())).run(
             InstallPurpose::Repair,
             report,
@@ -281,7 +293,7 @@ impl InstallRequest {
                 "Companion mods are installed only into Axolotl instances.".into(),
             );
         }
-        if !self.target.0.adjuncts().is_empty() {
+        if self.target.0.has_adjuncts() {
             return self.reject_new_instance(
                 "Additional loaders are only installed into Axolotl instances.".into(),
             );
@@ -291,21 +303,6 @@ impl InstallRequest {
             Err(error) => return self.reject_new_instance(error),
         };
         self.install_stage(staged, report)
-    }
-
-    pub(super) fn reject_new_instance(mut self, error: String) -> Result<PathBuf, String> {
-        if let Some(terminal) = self.terminal.take() {
-            Observation::new(
-                &self.events,
-                self.scope,
-                terminal,
-                InstallPurpose::NewInstance,
-                self.instance,
-                false,
-            )
-            .finish(InstallOutcome::Failed, None, Some(error.clone()));
-        }
-        Err(error)
     }
 
     fn install_stage(
@@ -342,48 +339,6 @@ impl InstallRequest {
             },
         )
     }
-}
-
-fn repair_command(
-    data: &DataDir,
-    target: Option<&str>,
-    instance: &Instance,
-) -> Result<(session::MinecraftInstall, Arc<[File]>), String> {
-    if target != Some(instance.name()) {
-        return Err("The repair request does not match this Minecraft instance.".into());
-    }
-    let location = instance.location();
-    let root = location
-        .registered_root()
-        .ok_or("A Minecraft instance is required.")?;
-    let tree = location.tree();
-    require_registration(data, root)?;
-    check_writable_tree(tree).map_err(|error| error.to_string())?;
-    let folder = instance.name();
-    let directory = location.working_directory();
-    let lock = |access| {
-        tree.lock(access)
-            .map_err(|error| format!("Cannot reserve this Minecraft instance for repair: {error}"))
-    };
-    let locks = Arc::new([
-        lock(GameAccess::Install)?,
-        lock(GameAccess::EditVersion(folder))?,
-        lock(GameAccess::EditContent(directory))?,
-    ]);
-    let job = session::MinecraftInstall::repair(tree, folder.to_owned(), directory.to_path_buf());
-    Ok((job, locks))
-}
-
-fn require_registration(data: &DataDir, root: &MinecraftRoot) -> Result<(), String> {
-    let current =
-        axlauncher_state::locations::load_locations(data).map_err(|error| error.to_string())?;
-    if current
-        .minecraft_roots()
-        .any(|registered| registered == root)
-    {
-        return Ok(());
-    }
-    Err("This Minecraft root is no longer registered.".into())
 }
 
 #[cfg(test)]

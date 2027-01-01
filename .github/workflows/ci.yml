@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 name: CI
@@ -7,11 +7,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -30,6 +31,52 @@ env:
   SUBJECT_CHECKER_BLOB: 77ba347e4e589bc6df73b07dd5b16833e4de6806
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      nix: ${{ steps.areas.outputs.nix }}
+      nixLegacy: ${{ steps.areas.outputs.nixLegacy }}
+      macos: ${{ steps.areas.outputs.macos }}
+      verus: ${{ steps.areas.outputs.verus }}
+      architecture: ${{ steps.areas.outputs.architecture }}
+    steps:
+      - name: Check out the head and base history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Classify changed areas
+        id: areas
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: |
+          trusted="$RUNNER_TEMP/changed-areas.ts"
+          if [[ "$IS_DRAFT" == "true" ]]; then
+            printf 'rust=false\nnix=false\nnixLegacy=false\nmacos=false\nverus=false\narchitecture=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]] && git cat-file -e "$BASE_SHA:scripts/changed-areas.ts" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/changed-areas.ts" > "$trusted"
+            node "$trusted" --event "$EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" --draft "$IS_DRAFT"
+          else
+            echo "::warning title=Changed areas::Trusted changed-areas classifier unavailable from the base revision; scheduling every area."
+            printf 'rust=true\nnix=true\nnixLegacy=true\nmacos=true\nverus=true\narchitecture=true\n' >> "$GITHUB_OUTPUT"
+          fi
+
   repository:
     name: Repository checks
     uses: ./.github/workflows/repo-check.yml
@@ -177,9 +224,9 @@ jobs:
   # lanes after Architecture and Commit policy, even if those gates fail.
   rust-ubuntu:
     name: Desktop Rust (ubuntu-24.04)
-    needs: [repository, verus]
-    if: ${{ !cancelled() && needs.repository.result == 'success' }}
-    runs-on: ubuntu-24.04
+    needs: [changes, repository, verus]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
@@ -209,6 +256,7 @@ jobs:
 
       - name: Lint the Rust workspace
         id: clippy
+        if: runner.os == 'Linux'
         shell: bash
         run: node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -229,6 +277,7 @@ jobs:
 
       - name: Run opt-in developer tools tests
         id: tools
+        if: runner.os == 'Linux'
         shell: bash
         run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
 
@@ -243,6 +292,7 @@ jobs:
 
       - name: Exercise embedded worker libraries
         id: smoke
+        if: runner.os == 'Linux'
         shell: bash
         run: node scripts/desktop.ts smoke
 
@@ -265,8 +315,9 @@ jobs:
 
   rust-windows:
     name: Desktop Rust (windows-2025)
-    needs: repository
-    runs-on: windows-2025
+    needs: [changes, repository]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ vars.CI_WINDOWS_RUNNER || 'windows-2025' }}
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
@@ -275,8 +326,9 @@ jobs:
 
   rust-macos:
     name: Desktop Rust (macos-15)
-    needs: repository
-    runs-on: macos-15
+    needs: [changes, repository]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos == 'true') }}
+    runs-on: ${{ vars.CI_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
@@ -285,9 +337,9 @@ jobs:
 
   verus:
     name: Verus proof
-    needs: [repository, architecture]
-    if: ${{ !cancelled() && needs.repository.result == 'success' }}
-    runs-on: ubuntu-24.04
+    needs: [changes, repository, architecture]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.verus == 'true' }}
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - name: Check out workspace
@@ -326,7 +378,9 @@ jobs:
   # The architecture gate covers the Linux host target with default features.
   architecture:
     name: Architecture
-    runs-on: ubuntu-24.04
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.architecture == 'true' }}
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - name: Check out workspace
@@ -355,25 +409,27 @@ jobs:
   # the public binary cache, so a user substitutes instead of compiling.
   nix-newest:
     name: Nix newest
-    needs: [repository, commits]
-    if: ${{ !cancelled() && needs.repository.result == 'success' }}
+    needs: [changes, repository, commits]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' }}
     uses: ./.github/workflows/nix-cache.yml
     with:
       isLegacy: false
+      runner: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     # No secrets: the pull-request gate builds and never publishes.
 
   nix-legacy:
     name: Nix legacy
-    needs: [repository, nix-newest]
-    if: ${{ !cancelled() && needs.repository.result == 'success' }}
+    needs: [changes, repository, nix-newest]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.nixLegacy == 'true') }}
     uses: ./.github/workflows/nix-cache.yml
     with:
       isLegacy: true
+      runner: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
 
   nix-outputs:
     name: Nix outputs
-    needs: [repository, nix-newest, nix-legacy]
-    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.nix-newest.result == 'success' && needs.nix-legacy.result == 'success' }}
+    needs: [changes, repository, nix-newest, nix-legacy]
+    if: ${{ !cancelled() && needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' && needs.nix-newest.result == 'success' && (needs.nix-legacy.result == 'success' || needs.nix-legacy.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -397,7 +453,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() }}
-    needs: [repository, commits, rust-ubuntu, rust-windows, rust-macos, verus, architecture, nix-newest, nix-legacy, nix-outputs]
+    needs: [changes, repository, commits, rust-ubuntu, rust-windows, rust-macos, verus, architecture, nix-newest, nix-legacy, nix-outputs]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out workspace
@@ -413,15 +469,24 @@ jobs:
       - name: Require checks and summarize results
         shell: bash
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           REPOSITORY_RESULT: ${{ needs.repository.result }}
           COMMITS_RESULT: ${{ needs.commits.result }}
           EXPECTED_COMMITS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           RUST_UBUNTU_RESULT: ${{ needs.rust-ubuntu.result }}
+          EXPECTED_RUST_UBUNTU_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
           RUST_WINDOWS_RESULT: ${{ needs.rust-windows.result }}
+          EXPECTED_RUST_WINDOWS_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
           RUST_MACOS_RESULT: ${{ needs.rust-macos.result }}
+          EXPECTED_RUST_MACOS_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos == 'true') && 'success' || 'skipped' }}
           VERUS_RESULT: ${{ needs.verus.result }}
+          EXPECTED_VERUS_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.verus == 'true' && 'success' || 'skipped' }}
           ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
+          EXPECTED_ARCHITECTURE_RESULT: ${{ needs.changes.outputs.architecture == 'true' && 'success' || 'skipped' }}
           NEWEST_RESULT: ${{ needs.nix-newest.result }}
+          EXPECTED_NEWEST_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' && 'success' || 'skipped' }}
           LEGACY_RESULT: ${{ needs.nix-legacy.result }}
+          EXPECTED_LEGACY_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.nixLegacy == 'true') && 'success' || 'skipped' }}
           OUTPUTS_RESULT: ${{ needs.nix-outputs.result }}
+          EXPECTED_OUTPUTS_RESULT: ${{ needs.repository.result == 'success' && needs.changes.outputs.nix == 'true' && needs.nix-newest.result == 'success' && (needs.nix-legacy.result == 'success' || needs.nix-legacy.result == 'skipped') && 'success' || 'skipped' }}
         run: node scripts/ci-result.ts

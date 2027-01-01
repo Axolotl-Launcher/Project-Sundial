@@ -3,10 +3,20 @@ use std::time::Instant;
 use axlauncher_event::EventMetadata;
 use axlauncher_observability::{Metrics, TraceContext, metric, operation_span};
 
+use crate::desktop::loader_support;
+
 use super::{
     DataDir, DownloadOptions, InstallCancellation, InstallStages, InstallTarget, Progress,
-    StagedMinecraftPack, TaskStages, java, session,
+    TaskStages, java, session,
 };
+
+pub(in crate::desktop) trait PreparationStage {
+    fn configure_stage(
+        &self,
+        data: &DataDir,
+        command: session::Command,
+    ) -> Result<session::Command, String>;
+}
 
 impl InstallTarget {
     // no-trace: projects a game into an install target; installation owns the operation span.
@@ -60,8 +70,8 @@ fn adjunct_loaders(
         let Some(kind) = super::LoaderKind::parse(&adjunct.kind) else {
             continue;
         };
-        let supported =
-            kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind));
+        let supported = loader_support::is_adjunct(kind)
+            && primary.is_some_and(|primary| loader_support::supports_adjunct(primary, kind));
         if !supported {
             return None;
         }
@@ -79,7 +89,7 @@ pub(in crate::desktop) struct Preparation<'a> {
     pub options: DownloadOptions,
     pub cause: &'a EventMetadata,
     pub cancellation: InstallCancellation,
-    pub stage: Option<&'a StagedMinecraftPack>,
+    pub stage: Option<&'a dyn PreparationStage>,
     pub task: &'a TaskStages,
 }
 
@@ -115,7 +125,7 @@ pub(in crate::desktop) fn prepare_shared(
     )
     .with_workspace_lock(workspace.as_ref())?;
     let command = match stage {
-        Some(stage) => stage.configure(data, command),
+        Some(stage) => stage.configure_stage(data, command),
         None => Ok(command),
     };
     let result = command.and_then(|command| {

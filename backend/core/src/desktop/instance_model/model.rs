@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_storage::GameLayout;
@@ -167,6 +167,7 @@ impl Instance {
         }
     }
 
+    // no-trace: pure projection of instance metadata without I/O
     pub fn content_instance(&self) -> Option<crate::desktop::content::ContentInstance> {
         use crate::desktop::content::ContentInstance;
 
@@ -174,7 +175,10 @@ impl Instance {
             InstanceData::Profile(entry) => Some(ContentInstance::new(entry)),
             InstanceData::Minecraft(entry) => {
                 let location = self.location();
-                let game = self.game().and_then(content_target);
+                let game = match self.game() {
+                    Some(game) => super::data::content_target(game.base(), game.loader_kind()),
+                    None => None,
+                };
                 Some(ContentInstance::minecraft(
                     entry.directory().to_owned(),
                     location.registered_root()?.id(),
@@ -304,8 +308,14 @@ impl<'a> GameDescriptor<'a> {
     pub fn version(&self) -> Option<&'a str> {
         self.version
     }
-    pub fn loader(&self) -> Option<&LoaderDescriptor<'a>> {
-        self.loader.as_ref()
+    // no-trace: pure accessor of the loader descriptor
+    pub fn loader_kind(&self) -> Option<&'a str> {
+        self.loader.as_ref().map(|loader| loader.kind)
+    }
+
+    // no-trace: pure accessor of the loader descriptor
+    pub fn loader_build(&self) -> Option<&'a str> {
+        self.loader.as_ref().and_then(|loader| loader.build)
     }
 
     // no-trace: lightweight value or path helper owned by the traced caller
@@ -329,15 +339,6 @@ impl<'a> LoaderDescriptor<'a> {
     pub fn build(&self) -> Option<&'a str> {
         self.build
     }
-}
-
-fn content_target(
-    game: GameDescriptor<'_>,
-) -> Option<axlauncher_instance_content::targets::GameTarget> {
-    Some(axlauncher_instance_content::targets::GameTarget {
-        minecraft: game.base()?.to_owned(),
-        loader: game.loader().map(|loader| loader.kind().to_owned()),
-    })
 }
 
 #[derive(Clone, Debug, Default)]

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
@@ -13,7 +13,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_storage::DataDir;
 use axlauncher_ui::{
-    AnyWindowHandle, ElementId, Palette, WindowOptions, accessibility_snapshots, kit,
+    AnyWindowHandle, AppContext, ElementId, Palette, WindowOptions, accessibility_snapshots, kit,
 };
 use gpui::{TestAppContext, VisualTestContext};
 

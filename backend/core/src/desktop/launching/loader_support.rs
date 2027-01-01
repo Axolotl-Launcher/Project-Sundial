@@ -1,9 +1,41 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_spi::{LoaderCapabilities, LoaderError, LoaderKind};
 
 pub const PROVIDED: LoaderCapabilities = LoaderCapabilities::ALL;
+
+pub const ADJUNCT_KINDS: [LoaderKind; 1] = [LoaderKind::OptiFine];
+
+// no-trace: pure capability query over loader kinds.
+pub fn is_adjunct(kind: LoaderKind) -> bool {
+    ADJUNCT_KINDS.contains(&kind)
+}
+
+// no-trace: pure compatibility query over loader kinds.
+pub fn supports_adjunct(primary: LoaderKind, adjunct: LoaderKind) -> bool {
+    match adjunct {
+        LoaderKind::OptiFine => matches!(
+            primary,
+            LoaderKind::Forge
+                | LoaderKind::NeoForge
+                | LoaderKind::Fabric
+                | LoaderKind::LegacyFabric
+        ),
+        _ => false,
+    }
+}
+
+// no-trace: pure compatibility query over loader kinds.
+pub fn optifabric_required(primary: LoaderKind, adjunct: LoaderKind) -> bool {
+    matches!(
+        (primary, adjunct),
+        (
+            LoaderKind::Fabric | LoaderKind::LegacyFabric,
+            LoaderKind::OptiFine
+        )
+    )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoaderAvailability {
@@ -74,3 +106,7 @@ pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
         .into_iter()
         .filter(|kind| loader_availability(*kind).is_available())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/launching/loader_support.rs"]
+mod tests;

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::PathBuf;
@@ -15,7 +15,7 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
-use super::view::field;
+use super::widgets::field;
 use super::{CreationArtwork, ProfileCreation};
 
 #[derive(Default)]
@@ -77,7 +77,7 @@ impl ProfileCreation {
         };
         cx.spawn(async move |view, cx| {
             let picked = pick_artwork(kind, selection, &events).await;
-            settle_artwork(view, cx, kind, revision, picked);
+            Self::settle_artwork(view, cx, kind, revision, picked);
         })
         .detach();
     }
@@ -113,6 +113,18 @@ impl ProfileCreation {
         slot.preview = None;
         slot.error = None;
         cx.notify();
+    }
+
+    fn settle_artwork(
+        view: WeakEntity<Self>,
+        cx: &mut AsyncApp,
+        kind: InstanceArt,
+        revision: u64,
+        picked: PickedArtwork,
+    ) {
+        let _ = view.update(cx, |form, cx| {
+            form.apply_picked_artwork(kind, revision, picked, cx)
+        });
     }
 
     fn artwork_locked(&self, cx: &App) -> bool {
@@ -271,18 +283,6 @@ async fn pick_artwork(
         .await
         .map_err(|error| error.to_string());
     PickedArtwork::Ready(path, preview)
-}
-
-fn settle_artwork(
-    view: WeakEntity<ProfileCreation>,
-    cx: &mut AsyncApp,
-    kind: InstanceArt,
-    revision: u64,
-    picked: PickedArtwork,
-) {
-    let _ = view.update(cx, |form, cx| {
-        form.apply_picked_artwork(kind, revision, picked, cx)
-    });
 }
 
 fn artwork_name(kind: InstanceArt) -> &'static str {

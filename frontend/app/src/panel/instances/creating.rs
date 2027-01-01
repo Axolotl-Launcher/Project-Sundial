@@ -1,20 +1,27 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::downloads::{
     DownloadTaskKind, DownloadTasksChanged, InstallPurpose, StageKind, StageSnapshot, StageState,
     TaskId, TaskSnapshot,
 };
-use axlauncher_core::desktop::events::{DesktopEvents, EventScope, EventView};
+use axlauncher_core::desktop::events::{DesktopEvents, EventView};
+use axlauncher_core::desktop::installation::{InstallRequest, InstallTarget, InstallTerminal};
+use axlauncher_core::desktop::settings::SettingsSnapshot;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Button, Context, Disableable, Div, Label, Sizable, h_flex, v_flex,
+    ActiveTheme, AsyncApp, Button, Context, Disableable, Div, Entity, Label, Sizable, Task,
+    WeakEntity, h_flex, v_flex,
 };
+use tokio::sync::mpsc;
 
-use crate::event_subscriptions::PanelSubscriptions;
+use crate::event_subscriptions::{PanelSubscriptions, subscribe_event};
 use crate::i18n::tr;
+use crate::panel::profile_creation::{ProfileCreation, ProfileRequested};
 
 use super::super::RootView;
+
+const INSTANCE_INSTALL_STACK_SIZE: usize = 32 * 1024 * 1024;
 
 pub(in crate::panel) struct Creating {
     revision: u64,
@@ -23,15 +30,11 @@ pub(in crate::panel) struct Creating {
 }
 
 impl Creating {
-    pub(in crate::panel) fn new(events: &DesktopEvents, cx: &mut Context<'_, RootView>) -> Self {
-        let mut subscription = PanelSubscriptions::new(EventScope::Downloads);
-        subscription.subscribe_latest(
-            events,
-            "creation-tasks",
-            RootView::creation_tasks_changed,
-            cx,
-        );
-        let (revision, tasks) = events.download_center().snapshot();
+    pub(in crate::panel) fn new(
+        revision: u64,
+        tasks: Vec<TaskSnapshot>,
+        subscription: PanelSubscriptions,
+    ) -> Self {
         Self {
             revision,
             tasks,
@@ -39,7 +42,12 @@ impl Creating {
         }
     }
 
-    pub(super) fn apply(&mut self, revision: u64, tasks: Vec<TaskSnapshot>) {
+    pub(super) fn accepts(&self, revision: u64) -> bool {
+        revision > self.revision
+    }
+
+    pub(super) fn refresh(&mut self, events: &DesktopEvents) {
+        let (revision, tasks) = events.download_center().snapshot();
         self.revision = revision;
         self.tasks = tasks;
     }
@@ -56,16 +64,15 @@ impl Creating {
 }
 
 impl RootView {
-    pub(super) fn creation_tasks_changed(
+    pub(in crate::panel) fn creation_tasks_changed(
         &mut self,
         event: &EventView<DownloadTasksChanged>,
         cx: &mut Context<'_, Self>,
     ) {
-        if event.payload().revision() <= self.creating.revision {
+        if !self.creating.accepts(event.payload().revision()) {
             return;
         }
-        let (revision, tasks) = self.events.download_center().snapshot();
-        self.creating.apply(revision, tasks);
+        self.creating.refresh(&self.events);
         self.sync_creation_names(cx);
         cx.notify();
     }
@@ -146,6 +153,84 @@ impl RootView {
             )
             .child(Label::new(detail).text_xs())
             .child(cancel)
+    }
+
+    pub(in crate::panel) fn create_profile(
+        &mut self,
+        _: Entity<ProfileCreation>,
+        profile: &ProfileRequested,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some((data, target)) = self
+            .paths
+            .as_ref()
+            .zip(InstallTarget::for_creation(&profile.game))
+        else {
+            self.show_operation_error(tr(cx, "instances.create.loader.unsupported"));
+            cx.notify();
+            return;
+        };
+        let options = SettingsSnapshot::download_options(self.settings.as_ref());
+        let request = match InstallRequest::for_root(data, target, options, &self.events) {
+            Ok(request) => request
+                .with_label(profile.name.clone())
+                .with_creation_artwork(profile.artwork.clone())
+                .with_companions(profile.companions.clone()),
+            Err(error) => {
+                self.profile_creation
+                    .update(cx, |form, cx| form.release_name(&profile.name, cx));
+                self.show_operation_error(error.to_string());
+                cx.notify();
+                return;
+            }
+        };
+        let (registration, terminal) = subscribe_event::<InstallTerminal>(
+            &self.events,
+            request.terminal_id(),
+            "new-instance-settled",
+        );
+        let root = profile.root.clone();
+        let name = profile.name.clone();
+        let input = name.clone();
+        let (settled, outcome) = tokio::sync::oneshot::channel();
+        let worker = std::thread::Builder::new()
+            .name("new-instance".into())
+            .stack_size(INSTANCE_INSTALL_STACK_SIZE)
+            .spawn(move || {
+                let result = match root {
+                    Some(root) => request.install_minecraft(&root, &input, drop),
+                    None => request.install_new_workspace(&input),
+                };
+                let _ = settled.send(result);
+            });
+        let task = cx.background_spawn(async move {
+            worker.map_err(|error| error.to_string())?;
+            outcome
+                .await
+                .map_err(|_| "The new instance install stopped.".to_owned())?
+        });
+        cx.spawn(async move |view, cx| {
+            let _registration = registration;
+            Self::watch_creation(view, cx, &name, terminal, task).await;
+        })
+        .detach();
+        self.sync_creation_names(cx);
+    }
+
+    async fn watch_creation(
+        view: WeakEntity<Self>,
+        cx: &mut AsyncApp,
+        name: &str,
+        mut terminal: mpsc::Receiver<EventView<InstallTerminal>>,
+        mut task: Task<Result<std::path::PathBuf, String>>,
+    ) {
+        let result = tokio::select! {
+            _ = terminal.recv() => task.await,
+            result = &mut task => result,
+        };
+        if let Err(error) = view.update(cx, |view, cx| view.show_creation(name, result, cx)) {
+            tracing::debug!(%error, "Installation reply outlived the view");
+        }
     }
 }
 

@@ -1,11 +1,11 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Ratchet baseline. Run `pnpm ratchet:update` after an intentional improvement.
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "ba66ebdbd9ee3e09654d74e1dcf88453587afa11"
+measured_at = "1c9bcd8a4b9b16516e81074ee3f12c170ded91ff"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -52,7 +52,7 @@ desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
 rust_test_count = 3130
-node_test_count = 399
+node_test_count = 427
 policy_test_count = 138
 frontend_test_count = 567
 ui_component_test_count = 63

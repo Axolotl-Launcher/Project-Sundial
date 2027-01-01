@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::launching::MinecraftVersionKind;
@@ -13,24 +13,9 @@ use axlauncher_ui::{
 };
 
 use super::choices::{VersionCategory, category_choices, category_key};
+use super::widgets::meadow;
 use super::{ChoiceEvent, Picker, ProfileCreation};
 use crate::i18n::{language, tr};
-use axlauncher_ui::{Image, ImageFormat, Pixels, img};
-use std::sync::{Arc, LazyLock};
-
-static MEADOW: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../../../assets/creation/meadow.svg").to_vec(),
-    ))
-});
-
-pub(super) fn meadow(size: Pixels) -> AnyElement {
-    img(MEADOW.clone())
-        .size(size)
-        .flex_shrink_0()
-        .into_any_element()
-}
 
 pub(super) struct VersionBrowser {
     pub(super) search: Entity<InputState>,

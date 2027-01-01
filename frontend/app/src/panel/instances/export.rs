@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
@@ -281,10 +281,10 @@ fn requirements(instance: &Instance) -> String {
         .and_then(|game| game.base())
         .unwrap_or_default();
     let mut line = format!("Minecraft {minecraft}");
-    if let Some(loader) = game.as_ref().and_then(|game| game.loader()) {
+    if let Some(kind) = game.as_ref().and_then(|game| game.loader_kind()) {
         line.push_str(" · ");
-        line.push_str(&super::loader_label(loader.kind()));
-        if let Some(build) = loader.build() {
+        line.push_str(&super::loader_label(kind));
+        if let Some(build) = game.as_ref().and_then(|game| game.loader_build()) {
             line.push(' ');
             line.push_str(build);
         }

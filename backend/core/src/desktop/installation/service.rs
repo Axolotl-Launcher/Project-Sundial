@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs::File;
@@ -42,7 +42,7 @@ use stages::InstallStages;
 pub use minecraft::StagedMinecraftPack;
 use observe::Observation;
 pub use observe::{InstallEvent, InstallOutcome, InstallRetry, InstallState, InstallTerminal};
-pub(in crate::desktop) use preparation::{Preparation, prepare_shared};
+pub(in crate::desktop) use preparation::{Preparation, PreparationStage, prepare_shared};
 pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
@@ -59,15 +59,16 @@ impl InstallTarget {
         instance.profile()?.map_game(Self::for_game).flatten()
     }
 
+    // no-trace: pure projection of an instance into an install target
     pub fn for_instance(instance: &Instance) -> Option<Self> {
         if let Some(profile) = instance.profile() {
             return profile.map_game(Self::for_game).flatten();
         }
         let game = instance.game()?;
         let base = game.base().or_else(|| game.version())?;
-        let loader = game.loader().and_then(|loader| {
-            let kind = LoaderKind::parse(loader.kind())?;
-            let build = loader.build()?.to_owned();
+        let loader = game.loader_kind().and_then(|kind| {
+            let kind = LoaderKind::parse(kind)?;
+            let build = game.loader_build()?.to_owned();
             (game.base().is_some() && matches!(kind, LoaderKind::Forge | LoaderKind::NeoForge))
                 .then_some((kind, Some(build)))
         });

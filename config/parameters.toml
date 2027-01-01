@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Parameter registry for Axolotl-2.0.
@@ -3847,6 +3847,13 @@ value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
 
 [[parameter]]
+name = "INSTANCE_INSTALL_STACK_SIZE"
+owner = "frontend/app/src/panel/instances/creating.rs"
+kind = "number"
+value = "32 * 1024 * 1024"
+summary = "Stack reserved for the thread that installs a new instance."
+
+[[parameter]]
 name = "FRESH_WINDOW"
 owner = "frontend/app/src/panel/instances/library/wallpapers.rs"
 kind = "duration"
@@ -3873,13 +3880,6 @@ owner = "frontend/app/src/panel/instances/screenshots/hover.rs"
 kind = "duration"
 value = "Duration::from_millis(500)"
 summary = "Hover delay for screenshot cards."
-
-[[parameter]]
-name = "INSTANCE_INSTALL_STACK_SIZE"
-owner = "frontend/app/src/panel/profile_creation/destination.rs"
-kind = "number"
-value = "32 * 1024 * 1024"
-summary = "Stack reserved for the thread that installs a new instance."
 
 [[parameter]]
 name = "CHROME_TINT_RATIO"

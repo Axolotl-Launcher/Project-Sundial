@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::launches::Launch;
@@ -15,7 +15,7 @@ pub(in crate::panel) enum RowAction {
 pub(in crate::panel) fn loader_kind(instance: &Instance) -> &str {
     instance
         .game()
-        .and_then(|game| game.loader().map(|loader| loader.kind()))
+        .and_then(|game| game.loader_kind())
         .unwrap_or(VANILLA)
 }
 

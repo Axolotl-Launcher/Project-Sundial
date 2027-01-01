@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs;
@@ -45,9 +45,14 @@ impl Target {
             .map(|(kind, build)| (*kind, build.as_deref()))
     }
 
-    // no-trace: lightweight value or path helper owned by the traced caller
-    pub fn adjuncts(&self) -> &[AdjunctLoader] {
-        &self.adjuncts
+    // no-trace: pure query over the requested additional loaders
+    pub fn has_adjuncts(&self) -> bool {
+        !self.adjuncts.is_empty()
+    }
+
+    // no-trace: copies the requested additional loaders for install sequencing
+    pub fn adjuncts(&self) -> impl Iterator<Item = AdjunctLoader> + '_ {
+        self.adjuncts.iter().cloned()
     }
 }
 

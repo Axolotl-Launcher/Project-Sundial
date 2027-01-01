@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::installation::CompanionMod;
@@ -11,7 +11,7 @@ use axlauncher_ui::{
 use crate::i18n::tr;
 
 use super::ProfileCreation;
-use super::view::{checkbox_listener, field};
+use super::widgets::{checkbox_listener, field};
 
 #[derive(Default)]
 pub(super) struct FabricApi {

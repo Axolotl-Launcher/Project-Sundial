@@ -1,16 +1,15 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
-    BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested, choices::loader_options,
-    nonempty, versions::meadow, view::field,
+    BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested,
+    choices::loader_options,
+    nonempty,
+    widgets::{field, meadow},
 };
 use crate::i18n::{interpolate, language, tr};
 use axlauncher_core::desktop::{
-    data::GameSelection,
-    installation::CreationArtwork,
-    instances::{is_version_id, is_visible_instance_name},
-    launching::LoaderKind,
+    data::GameSelection, installation::CreationArtwork, launching::LoaderKind,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -43,39 +42,11 @@ fn loader_icon(id: &str, size: Pixels, cx: &App) -> AnyElement {
 }
 
 impl ProfileCreation {
-    pub(super) fn name_error(&self, cx: &App) -> Option<&'static str> {
-        let input = self.name.read(cx).value();
-        let name = nonempty(&input)?;
-        if !is_visible_instance_name(name) {
-            return Some("instances.create.name.invalid");
-        }
-        if self.destination.selected(cx).is_some() && !is_version_id(name) {
-            return Some("instances.create.name.folder");
-        }
-        None
-    }
-
-    pub(super) fn minecraft_value(&self, cx: &App) -> Option<SharedString> {
-        if self.manual {
-            Some(self.manual_game.read(cx).value())
-        } else {
-            self.minecraft.read(cx).selected_value().cloned()
-        }
-    }
-
     fn version_label(&self, cx: &App) -> String {
         self.minecraft_value(cx)
             .filter(|id| !id.trim().is_empty())
             .map(|id| format!("Minecraft {}", id.trim()))
             .unwrap_or_else(|| tr(cx, "instances.create.minecraft.choose").to_owned())
-    }
-
-    fn loader_build(&self, cx: &App) -> Option<SharedString> {
-        if self.manual {
-            Some(self.manual_build.read(cx).value())
-        } else {
-            self.loader_version.read(cx).selected_value().cloned()
-        }
     }
 
     fn summary(&self, compact: bool, cx: &App) -> Div {
@@ -165,7 +136,7 @@ impl ProfileCreation {
             return game;
         }
         for kind in self.adjuncts.selected() {
-            game = self.with_adjunct(game, *kind, cx);
+            game = self.with_adjunct(game, kind, cx);
         }
         game
     }

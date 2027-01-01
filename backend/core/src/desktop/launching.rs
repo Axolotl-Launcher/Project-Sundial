@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::Path;
@@ -96,6 +96,7 @@ impl LaunchJob {
             .map_err(LaunchFailure::Failed)
     }
 
+    // no-trace: pure projection of an instance into a launch job
     pub fn for_instance(
         data: &DataDir,
         instance: &Instance,
@@ -128,7 +129,7 @@ impl LaunchJob {
                 java_preference: None,
                 player_name,
                 game_language: Some(GameLanguage::new(game.base().unwrap_or(version), &language)),
-                heap: Some(heap_policy(game.memory(), game.loader(), settings)),
+                heap: Some(heap_policy(game.memory(), game.loader_kind(), settings)),
             },
             preference,
             data: data.clone(),

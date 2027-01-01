@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{path::PathBuf, time::Instant};
@@ -19,6 +19,7 @@ use crate::desktop::{
     events::DesktopEvents,
     instance_model::{Instance, InstanceId},
     instances::{CommitSelection, DesktopInstances, InstanceChange, InstanceCreation},
+    loader_support,
     settings::DownloadOptions,
 };
 
@@ -339,12 +340,12 @@ fn carried_adjunct(
         return (same_version && carries_companion(&adjunct.kind, primary))
             .then(|| adjunct.version.clone());
     };
-    (kind.is_adjunct() && primary.is_some_and(|primary| primary.supports_adjunct(kind))).then(
-        || match same_version {
-            true => adjunct.version.clone(),
-            false => None,
-        },
-    )
+    (loader_support::is_adjunct(kind)
+        && primary.is_some_and(|primary| loader_support::supports_adjunct(primary, kind)))
+    .then(|| match same_version {
+        true => adjunct.version.clone(),
+        false => None,
+    })
 }
 
 fn carries_companion(kind: &str, primary: Option<axlauncher_spi::LoaderKind>) -> bool {

@@ -1,11 +1,15 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use axlauncher_download_spi::FileDownloader;
+use axlauncher_minecraft_instances::check_writable_tree;
+use axlauncher_state::MinecraftRoot;
 use axlauncher_state::profile::{Game, Profile, StagedProfile};
-use axlauncher_storage::{DataDir, ManagedFile};
+use axlauncher_storage::{DataDir, GameAccess, ManagedFile};
 
 use crate::desktop::downloads::StageKind;
 use crate::desktop::events::DesktopEvents;
@@ -15,8 +19,9 @@ use crate::desktop::instances::{
 use crate::desktop::settings::DownloadOptions;
 
 use super::{
-    CompanionMod, CreationArtwork, DataPath, InstallPurpose, InstallRequest, Instance, InstanceId,
-    TaskStages, begin_publish, fabric_api, optifabric, record_profile_failure,
+    CompanionMod, CreationArtwork, DataPath, InstallOutcome, InstallPurpose, InstallRequest,
+    Instance, InstanceId, TaskStages, begin_publish, fabric_api, observe::Observation, optifabric,
+    record_profile_failure, session,
 };
 
 struct PendingMod {
@@ -121,7 +126,7 @@ impl InstallRequest {
             game = game.with_loader(loader.as_str(), build.map(str::to_owned));
         }
         for adjunct in self.target.0.adjuncts() {
-            game = game.with_adjunct(adjunct.kind.as_str(), adjunct.version.clone());
+            game = game.with_adjunct(adjunct.kind.as_str(), adjunct.version);
         }
         if let Some(file) = optifabric {
             game = game.with_adjunct(optifabric::kind_name(), Some(file.id.to_string()));
@@ -162,6 +167,21 @@ impl InstallRequest {
             .runtime()
             .drive_owner_work(fabric_api::resolve(&game_version))
             .map(Some)
+    }
+
+    pub(super) fn reject_new_instance(mut self, error: String) -> Result<PathBuf, String> {
+        if let Some(terminal) = self.terminal.take() {
+            Observation::new(
+                &self.events,
+                self.scope,
+                terminal,
+                InstallPurpose::NewInstance,
+                self.instance,
+                false,
+            )
+            .finish(InstallOutcome::Failed, None, Some(error.clone()));
+        }
+        Err(error)
     }
 }
 
@@ -278,4 +298,46 @@ fn download_mod(
             Err(error)
         }
     }
+}
+
+pub(super) fn repair_command(
+    data: &DataDir,
+    target: Option<&str>,
+    instance: &Instance,
+) -> Result<(session::MinecraftInstall, Arc<[File]>), String> {
+    if target != Some(instance.name()) {
+        return Err("The repair request does not match this Minecraft instance.".into());
+    }
+    let location = instance.location();
+    let root = location
+        .registered_root()
+        .ok_or("A Minecraft instance is required.")?;
+    let tree = location.tree();
+    require_registration(data, root)?;
+    check_writable_tree(tree).map_err(|error| error.to_string())?;
+    let folder = instance.name();
+    let directory = location.working_directory();
+    let lock = |access| {
+        tree.lock(access)
+            .map_err(|error| format!("Cannot reserve this Minecraft instance for repair: {error}"))
+    };
+    let locks = Arc::new([
+        lock(GameAccess::Install)?,
+        lock(GameAccess::EditVersion(folder))?,
+        lock(GameAccess::EditContent(directory))?,
+    ]);
+    let job = session::MinecraftInstall::repair(tree, folder.to_owned(), directory.to_path_buf());
+    Ok((job, locks))
+}
+
+pub(super) fn require_registration(data: &DataDir, root: &MinecraftRoot) -> Result<(), String> {
+    let current =
+        axlauncher_state::locations::load_locations(data).map_err(|error| error.to_string())?;
+    if current
+        .minecraft_roots()
+        .any(|registered| registered == root)
+    {
+        return Ok(());
+    }
+    Err("This Minecraft root is no longer registered.".into())
 }

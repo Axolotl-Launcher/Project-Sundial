@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::Path;
@@ -8,7 +8,7 @@ use axlauncher_install::prepare::Progress;
 use axlauncher_launch::contained::ContainedChild;
 use axlauncher_launch::{SystemJava, chain, version::Version};
 use axlauncher_spi::{AdjunctLoader, LoaderKind};
-use axlauncher_storage::{GameDir, VersionPath, write_atomic};
+use axlauncher_storage::{GameDir, ScratchSpace, VersionPath, write_atomic};
 
 use crate::loader::{self, LoaderInstallError};
 use crate::processors;
@@ -22,14 +22,13 @@ impl<D: FileDownloader> Install<'_, D> {
         java: &SystemJava,
         mods: Option<&Path>,
     ) -> Result<(), String> {
-        let adjuncts = target.adjuncts();
-        if adjuncts.is_empty() {
+        if !target.has_adjuncts() {
             return Ok(());
         }
         let mods = mods.ok_or("Additional loaders need the instance's mods directory.")?;
-        for adjunct in adjuncts {
+        for adjunct in target.adjuncts() {
             self.ensure_active()?;
-            self.adjunct(target, adjunct, java, mods).await?;
+            self.adjunct(target, &adjunct, java, mods).await?;
         }
         Ok(())
     }
@@ -141,21 +140,16 @@ impl<D: FileDownloader> Install<'_, D> {
         let executable = self.patch_java(&version, java).await?;
         self.host.progress(Progress::Processors);
         let client = game.version_path(game_version, VersionPath::ClientJar);
-        let output = installer.with_extension("patched.jar");
-        let _ = std::fs::remove_file(&output);
-        let patched = async {
-            run_patcher(&executable, installer, &client, &output, self.cancel).await?;
-            std::fs::read(&output)
-                .map_err(|error| format!("Cannot read {}: {error}", output.display()))
-        }
-        .await;
-        if let Err(error) = std::fs::remove_file(&output)
-            && error.kind() != std::io::ErrorKind::NotFound
-            && patched.is_ok()
-        {
-            return Err(format!("Cannot remove {}: {error}", output.display()));
-        }
-        patched
+        let scratch = self
+            .data
+            .scratch(ScratchSpace::Task)
+            .map_err(|error| format!("Cannot prepare the OptiFine patcher output: {error}"))?;
+        let name = installer
+            .file_name()
+            .ok_or("The OptiFine installer has no file name.")?;
+        let output = scratch.path().join(name);
+        run_patcher(&executable, installer, &client, &output, self.cancel).await?;
+        std::fs::read(&output).map_err(|error| format!("Cannot read {}: {error}", output.display()))
     }
 
     async fn patch_java(
