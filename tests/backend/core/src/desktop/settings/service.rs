@@ -108,117 +108,6 @@ fn reply(
 }
 
 #[test]
-fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
-    let fixture = fixture();
-    let (sender, observed) = mpsc::channel();
-    let data = fixture.data.clone();
-    let _reader = fixture
-        .lifecycle
-        .events()
-        .subscribe::<SettingsCommitted>(fixture.service.scope(), "settings-on-disk", move |_| {
-            sender.send(SettingsClient::load(&data)).unwrap();
-            UiDelivery::Delivered
-        })
-        .unwrap();
-    let returned = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Theme(ThemeChoice::Light)),
-    )
-    .unwrap()
-    .unwrap();
-    let snapshot = returned.payload().snapshot();
-    assert_eq!(snapshot.theme(), ThemeChoice::Light);
-    assert_eq!(snapshot.origin(), &SettingsOriginView::Stored);
-
-    let event = fixture.committed();
-    assert_eq!(event.metadata(), returned.metadata());
-    assert_eq!(event.metadata().state_version.unwrap().get(), 1);
-    assert_eq!(event.metadata().schema_version.get(), 2);
-    assert!(matches!(
-        event.payload().change(),
-        SettingsChangeView::Theme(ThemeChoice::Light)
-    ));
-    let settled = fixture.settled();
-    assert_eq!(settled.payload().outcome(), SettingsOutcome::Committed);
-    let (terminal, state) = (settled.metadata(), event.metadata());
-    assert_eq!(terminal.schema_version.get(), 2);
-    assert_eq!(terminal.state_version, state.state_version);
-    assert_eq!(terminal.causation_id, state.causation_id);
-    assert_eq!(terminal.correlation_id, state.correlation_id);
-    assert_ne!(terminal.id, state.id);
-    fixture.assert_quiet();
-    let stored = observed.try_recv().unwrap().unwrap();
-    assert_eq!(stored.theme(), ThemeChoice::Light);
-    assert_eq!(stored.origin(), &SettingsOriginView::Stored);
-}
-
-#[test]
-fn setting_the_current_theme_again_publishes_only_a_settled_terminal() {
-    let fixture = fixture();
-    reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Theme(ThemeChoice::Light)),
-    )
-    .unwrap();
-    fixture.committed();
-    fixture.settled();
-
-    let unchanged = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Theme(ThemeChoice::Light)),
-    )
-    .unwrap();
-    assert!(unchanged.is_none());
-    assert_unversioned_terminal(&fixture, SettingsOutcome::Unchanged);
-    let changed = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Theme(ThemeChoice::Dark)),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(changed.metadata().state_version.unwrap().get(), 2);
-}
-
-#[test]
-fn an_invalid_language_publishes_one_failed_terminal() {
-    let fixture = fixture();
-    let error = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::DefaultGameLanguage("not a locale!".into())),
-    )
-    .unwrap_err();
-    assert!(matches!(error, SettingsCommandError::InvalidGameLanguage));
-    assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
-    let saved = SettingsClient::load(&fixture.data).unwrap();
-    assert_eq!(saved.default_game_language(), "");
-}
-
-#[test]
-fn invalid_language_does_not_partially_save_navigation() {
-    let fixture = fixture();
-    let mut navigation = NavigationPreferences::default();
-    navigation.position = NavigationPosition::Left;
-    navigation.separate_row = true;
-    let error = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: Some(ThemeChoice::Light),
-        navigation: Some(navigation),
-        motion_preference: None,
-        default_game_language: Some("invalid!".into()),
-    }))
-    .unwrap_err();
-    assert!(matches!(error, SettingsCommandError::InvalidGameLanguage));
-    assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
-    let saved = SettingsClient::load(&fixture.data).unwrap();
-    assert_eq!(saved.navigation(), NavigationPreferences::default());
-    assert_eq!(saved.theme(), ThemeChoice::default());
-}
-
-#[test]
 fn an_invalid_heap_settles_without_a_write() {
     let fixture = fixture();
     let (pending, _) = fixture
@@ -292,20 +181,23 @@ fn assert_unversioned_terminal(fixture: &Fixture, outcome: SettingsOutcome) {
 }
 
 #[test]
-fn environment_and_source_commands_commit_once() {
+fn navigation_and_source_commands_commit_once_without_changing_the_theme() {
     let fixture = fixture();
     let mut navigation = NavigationPreferences::default();
     navigation.position = NavigationPosition::Left;
     navigation.show_labels = false;
-    let commit = reply(fixture.service.submit(SettingsRequest::Environment {
-        theme: Some(ThemeChoice::Light),
-        navigation: Some(navigation),
-        motion_preference: None,
-        default_game_language: Some("ja_jp".into()),
-    }))
+    let commit = reply(
+        fixture
+            .service
+            .submit(SettingsRequest::Navigation(navigation)),
+    )
     .unwrap()
     .unwrap();
-    assert_eq!(commit.payload().snapshot().default_game_language(), "ja_jp");
+    assert!(matches!(
+        commit.payload().change(),
+        SettingsChangeView::Navigation(value) if *value == navigation
+    ));
+    assert_eq!(commit.payload().snapshot().theme(), ThemeChoice::Dark);
     assert_eq!(commit.payload().snapshot().navigation(), navigation);
     fixture.committed();
     fixture.settled();
@@ -457,5 +349,5 @@ fn a_quarantined_document_is_reported_as_a_view_origin() {
     ));
 }
 
-#[path = "service/motion.rs"]
-mod motion;
+#[path = "service/appearance.rs"]
+mod appearance;

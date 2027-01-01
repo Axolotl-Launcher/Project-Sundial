@@ -165,15 +165,15 @@ impl Geometry {
         (section, width)
     }
 
-    fn new(window: &Window, cx: &axlauncher_ui::App) -> Self {
-        let size = window.viewport_size();
+    fn new(window: &Window) -> Self {
+        let size = axlauncher_ui::window_content_size(window);
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
         } else {
             INSET
         };
         Self {
-            page: axlauncher_ui::NavigationLayout::current(cx).page_height(window),
+            page: axlauncher_ui::PageLayout::height(window),
             inset,
             name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
         }
@@ -184,13 +184,11 @@ impl RootView {
     pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
         let opacity = page.style().opacity.take().unwrap_or(1.);
         let shade = cx.theme().background.opacity(1. - opacity);
-        let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
         page.child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded_tl(left)
-                .rounded_tr(right)
+                .rounded(axlauncher_ui::PAGE_RADIUS)
                 .bg(shade),
         )
     }

@@ -27,11 +27,9 @@ impl Render for Downloads {
             Some(99.),
             Some(100.),
         ];
-        v_flex().children(
-            samples.map(|progress| {
-                title_download_active("Modpack", None, 1, progress, cx).w(px(200.))
-            }),
-        )
+        v_flex().children(samples.map(|progress| {
+            title_download_active("Modpack", None, 1, progress, false, cx).w(px(200.))
+        }))
     }
 }
 
@@ -41,7 +39,6 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
     let app = kit::TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        crate::NavigationLayout::Sidebar.apply(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Downloads))
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);

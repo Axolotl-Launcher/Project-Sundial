@@ -5,6 +5,27 @@ use super::*;
 use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
+#[test]
+fn home_spacing_uses_the_width_inside_window_decorations() {
+    let mut app = TestAppContext::single();
+    let test = app.add_empty_window();
+    let handle = test.update(|window, _| window.window_handle());
+    test.simulate_resize(axlauncher_ui::size(px(1001.), px(640.)));
+    let client = gpui::Decorations::Client {
+        tiling: gpui::Tiling::default(),
+    };
+    test.simulate_window_decorations_change(handle, client);
+    let compact = test.update(|window, _| Geometry::new(window));
+    assert_eq!(compact.inset, INSET_COMPACT);
+    assert_eq!(compact.heading_top(), px(40.));
+
+    test.simulate_window_decorations_change(handle, gpui::Decorations::Server);
+    let wide = test.update(|window, _| Geometry::new(window));
+    assert_eq!(wide.inset, INSET);
+    assert_eq!(wide.heading_top(), px(84.));
+    assert!(compact.name < wide.name);
+}
+
 #[cfg(debug_assertions)]
 pub(in crate::panel) fn home_window(
     app: &TestAppContext,

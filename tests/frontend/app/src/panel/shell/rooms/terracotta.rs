@@ -138,7 +138,10 @@ fn assert_credit_below(window: &mut VisualTestContext, selector: &'static str) {
     let credit = window.debug_bounds("room-terracotta-credit").unwrap();
     assert!(credit.size.height > px(0.) && credit.size.width > px(0.));
     assert!(credit.left() >= page.left() && credit.right() <= page.right());
-    assert!(credit.top() >= panel.bottom());
+    assert!(
+        credit.top() >= panel.bottom(),
+        "{selector} {panel:?} overlaps the footer {credit:?} in {page:?}"
+    );
     assert!(credit.bottom() <= page.bottom());
     assert!(page.bottom() - credit.bottom() <= px(40.));
 }

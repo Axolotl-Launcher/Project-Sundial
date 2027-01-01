@@ -96,7 +96,7 @@ pub(super) struct Frame {
 
 impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
-        let geometry = Geometry::new(window, cx);
+        let geometry = Geometry::new(window);
         self.advance(window, cx);
         let stops = self.stops(geometry);
         let offset = self.offset();
@@ -144,7 +144,11 @@ impl Scroll {
     }
 
     fn progress(&self, geometry: Geometry) -> f32 {
-        (self.offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
+        let distance = geometry.page - sticky::HEIGHT;
+        if distance <= Pixels::ZERO {
+            return 0.;
+        }
+        (self.offset() / distance).clamp(0., 1.)
     }
 
     pub(super) fn navigate(

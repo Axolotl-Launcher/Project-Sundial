@@ -47,7 +47,7 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
-pub const PAGE_RADIUS: crate::Pixels = px(10.);
+pub const PAGE_RADIUS: crate::Pixels = px(15.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
@@ -83,6 +83,21 @@ pub fn shell_window_options(
         window_decorations: client_decorations(),
         ..options
     }
+}
+
+pub fn window_content_size(window: &Window) -> crate::gpui::Size<crate::Pixels> {
+    let mut size = window.viewport_size();
+    if let Decorations::Client { tiling } = window.window_decorations() {
+        let padding = gpui_kit::component::window_paddings(window);
+        let border = crate::tokens::WINDOW_FRAME_BORDER;
+        size.width -= padding.left
+            + padding.right
+            + border * (f32::from(!tiling.left) + f32::from(!tiling.right));
+        size.height -= padding.top
+            + padding.bottom
+            + border * (f32::from(!tiling.top) + f32::from(!tiling.bottom));
+    }
+    size
 }
 
 fn client_decorations() -> Option<crate::WindowDecorations> {

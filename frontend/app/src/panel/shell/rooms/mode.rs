@@ -101,7 +101,7 @@ impl RoomsPanel {
         h_flex()
             .justify_center()
             .flex_shrink_0()
-            .pb_2()
+            .pb_1()
             .child(link)
             .into_any_element()
     }

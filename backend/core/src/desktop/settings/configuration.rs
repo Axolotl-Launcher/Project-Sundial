@@ -114,10 +114,6 @@ impl SettingsSnapshot {
         self.data.launcher_language()
     }
 
-    pub fn default_game_language(&self) -> &str {
-        self.data.default_game_language()
-    }
-
     pub fn workspace(&self) -> Option<&Path> {
         self.locations.workspace()
     }

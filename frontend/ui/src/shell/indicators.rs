@@ -290,7 +290,7 @@ impl NavigationFrame {
             .h(self.tile_height())
             .bg(fill)
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
-            .when(self.compact, |button| {
+            .when(!self.shows_labels(), |button| {
                 button
                     .tooltip_show_delay(std::time::Duration::ZERO)
                     .tooltip_placement(Placement::Right)
@@ -352,7 +352,7 @@ pub fn navigation_rail(
         v_flex()
             .w(frame.tile_width())
             .relative()
-            .left(-frame.tile_width() * frame.top)
+            .left(frame.sidebar_width() - frame.tile_width() - tokens::SHELL_INSET)
             .gap(tokens::SIDEBAR_GROUP_GAP)
     };
     v_flex()
@@ -362,7 +362,8 @@ pub fn navigation_rail(
         .w(frame.sidebar_width())
         .opacity(1. - frame.top)
         .flex_shrink_0()
-        .px(tokens::SIDEBAR_INSET_X)
+        .min_w_0()
+        .overflow_x_hidden()
         .pt(tokens::SIDEBAR_TOP)
         .pb(tokens::SIDEBAR_BOTTOM)
         .overflow_y_scroll()

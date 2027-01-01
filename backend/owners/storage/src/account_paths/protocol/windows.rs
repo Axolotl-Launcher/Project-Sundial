@@ -46,14 +46,14 @@ fn install(user: &Key, exe: &str) -> windows_registry::Result<()> {
     let command = format!(r#""{exe}" "%1""#);
     for scheme in [PROG_ID, "axolotl"] {
         let key = classes.create(scheme)?;
-        ensure(&key, "", "URL:Axolotl-2.0")?;
+        ensure(&key, "", "URL:Axolotl")?;
         ensure(&key, "URL Protocol", "")?;
         ensure(&key.create("DefaultIcon")?, "", &format!(r#""{exe}",0"#))?;
         ensure(&key.create(r"shell\open\command")?, "", &command)?;
     }
     let capabilities = user.create(CAPABILITIES)?;
-    ensure(&capabilities, "ApplicationName", "Axolotl-2.0")?;
-    ensure(&capabilities, "ApplicationDescription", "Axolotl-2.0 OAuth")?;
+    ensure(&capabilities, "ApplicationName", "Axolotl")?;
+    ensure(&capabilities, "ApplicationDescription", "Axolotl OAuth")?;
     ensure(&capabilities.create("URLAssociations")?, "axolotl", PROG_ID)?;
     ensure(
         &user.create(r"Software\RegisteredApplications")?,

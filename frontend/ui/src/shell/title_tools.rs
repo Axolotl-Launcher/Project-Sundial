@@ -84,7 +84,7 @@ impl AccountSlot {
         TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
     }
 
-    pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
+    fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
         let expand =
             self.action.requires_label || (!self.avatar_only && self.action.width <= available);
         self.reveal = title_reveal("title-account-expansion", expand, window, cx);
@@ -93,11 +93,19 @@ impl AccountSlot {
 }
 
 impl NavigationFrame {
+    pub(super) fn fit_account(
+        &mut self,
+        space: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Pixels {
+        self.account.fit(space, window, cx)
+    }
+
     pub fn prepare_account(
         &mut self,
         account: Option<TitleAccount>,
         avatar_only: bool,
-        top: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -109,8 +117,8 @@ impl NavigationFrame {
             presence: title_reveal("title-account-presence", visible, window, cx),
             reveal: 1.,
         };
-        if !top {
-            self.account.fit(window.viewport_size().width, window, cx);
+        if !self.shows_top_menu() {
+            self.fit_account(window.viewport_size().width, window, cx);
         }
     }
 
@@ -170,9 +178,10 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
+    compact: bool,
     cx: &App,
 ) -> Div {
-    if crate::NavigationLayout::current(cx).is_top() {
+    if compact {
         return compact_download(name.into(), progress, cx);
     }
     let colors = Palette::current(cx).colors();

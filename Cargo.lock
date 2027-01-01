@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_accounts"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_launch",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_ai_server"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "axlauncher_storage",
@@ -815,11 +815,11 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_attributes"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 
 [[package]]
 name = "axlauncher_banner"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "base64 0.23.1",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_catalog"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network",
  "axlauncher_network_spi",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_index"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
  "axlauncher_mod_metadata",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_names"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
  "axlauncher_storage",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_render"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "async-lock",
  "axlauncher_ui",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_core"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_accounts",
  "axlauncher_ai_server",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_crash_analysis"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_mod_metadata",
  "axlauncher_spi",
@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_domain"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "serde",
@@ -977,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_download_engine"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_download_spi",
  "axlauncher_network",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_download_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "futures",
@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_event"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "futures",
  "thiserror 2.0.24",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_frontend"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_content_render",
  "axlauncher_core",
@@ -1048,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_game_window"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "objc2-core-foundation",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_host"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_frontend",
@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_i18n"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "rust-embed",
  "serde_json",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install_marker"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install_runtime"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_download_engine",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_instance_content"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_content_index",
@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_java_discovery"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_launch",
  "axlauncher_storage",
@@ -1162,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_lab"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_lab_minecraft"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "flate2",
  "image",
@@ -1195,7 +1195,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_launch"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1216,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_loader"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_log_share"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "serde",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mc_version"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_spi",
@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_minecraft_instances"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mmc_convert"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_download_engine",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mod_metadata"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "hex",
  "serde",
@@ -1302,14 +1302,14 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mode"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "axlauncher_modpack"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_multiplayer"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_launch",
  "axlauncher_network",
@@ -1344,7 +1344,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_network"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "aws-lc-rs",
  "axlauncher_attributes",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_network_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "bytes",
  "serde",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_observability"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -1402,21 +1402,21 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_platform_linux"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
 ]
 
 [[package]]
 name = "axlauncher_platform_macos"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
 ]
 
 [[package]]
 name = "axlauncher_platform_windows"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
  "embed-resource",
@@ -1424,7 +1424,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_policy_tests"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_core",
@@ -1453,7 +1453,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_render"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "bytemuck",
  "pollster 1.0.3",
@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_scheduler"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_event",
  "futures",
@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_scheduler_backend"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_event",
  "axlauncher_scheduler",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_schematic"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "fastnbt",
@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_seed_map"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_storage",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1525,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_state"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_banner",
@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_storage"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "atomicwrites",
  "axlauncher_attributes",
@@ -1577,7 +1577,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_storage_layout"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "dirs 7.0.0",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_ui"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_mode",
  "gpui-component",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_worker"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_observability",
  "axlauncher_spi",
