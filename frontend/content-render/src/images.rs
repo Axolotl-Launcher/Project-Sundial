@@ -106,6 +106,22 @@ pub(super) enum Frames {
     First,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ImageUse {
+    Document,
+    Page,
+    Cover,
+}
+
+impl ImageUse {
+    pub(super) fn frames(self, cx: &App) -> Frames {
+        match self {
+            Self::Cover if axlauncher_ui::mode::reduced_motion(cx) => Frames::First,
+            _ => Frames::All,
+        }
+    }
+}
+
 pub(super) fn decode(
     bytes: &[u8],
     retain: Frames,

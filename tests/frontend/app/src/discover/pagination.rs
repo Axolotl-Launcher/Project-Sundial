@@ -89,7 +89,7 @@ fn populate(view: &mut Discover, cx: &mut Context<'_, Discover>) {
         kind: view.kind(cx),
         order: view.order,
         pages: Box::new(pages),
-        images: view.renderer.static_images(cx),
+        images: view.renderer.cover_images(cx),
     });
     cx.notify();
 }

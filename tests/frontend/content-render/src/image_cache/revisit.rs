@@ -9,7 +9,7 @@ fn page(cx: &TestAppContext, count: Arc<AtomicUsize>) -> Entity<ImageCache> {
         count.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Ok(animated_image()) })
     });
-    cx.update(|cx| ImageCache::page(fetch, Frames::All, cx))
+    cx.update(|cx| ImageCache::new(fetch, ImageUse::Page, cx))
 }
 
 fn load_page(cx: &TestAppContext, page: &Entity<ImageCache>) -> std::sync::Weak<RenderImage> {
@@ -79,12 +79,21 @@ fn revisiting_a_rate_limited_image_waits_for_the_server_deadline() {
     let cx = TestAppContext::single();
     let starts = Arc::new(AtomicUsize::new(0));
     let requests = starts.clone();
-    let fetch: ImageFetcher = Arc::new(move |url| {
-        requests.fetch_add(1, Ordering::Relaxed);
-        Box::pin(retry_fixture(url))
+    let fetch: ImageFetcher = Arc::new(move |_| {
+        let seconds = if requests.fetch_add(1, Ordering::Relaxed) == 0 {
+            5
+        } else {
+            9
+        };
+        Box::pin(async move {
+            Err(ImageFetchError::retryable(
+                "HTTP 429",
+                Duration::from_secs(seconds),
+            ))
+        })
     });
-    let page = cx.update(|cx| ImageCache::page(fetch, Frames::First, cx));
-    for (elapsed, expected) in [(0, 1), (4, 1), (1, 2)] {
+    let page = cx.update(|cx| ImageCache::new(fetch, ImageUse::Cover, cx));
+    for (elapsed, expected) in [(0, 1), (4, 1), (1, 2), (8, 2), (1, 3)] {
         cx.executor().advance_clock(Duration::from_secs(elapsed));
         let key = cx.update(|cx| queue_image(&page, "wait", cx));
         cx.run_until_parked();

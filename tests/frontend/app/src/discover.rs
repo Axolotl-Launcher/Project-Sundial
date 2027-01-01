@@ -28,7 +28,7 @@ pub(super) fn empty_results(view: &Discover, cx: &mut App) -> Output {
         kind: view.kind(cx),
         order: view.order,
         pages: Box::new(pagination::Pages::new(batch, None)),
-        images: view.renderer.static_images(cx),
+        images: view.renderer.cover_images(cx),
     }
 }
 
@@ -165,7 +165,7 @@ fn populate_icons(view: &mut Discover, cx: &mut Context<'_, Discover>) {
     view.renderer = ContentRenderer::new(|_| async {
         Ok(include_bytes!("../../../../frontend/ui/assets/loaders/fabric.png").to_vec())
     });
-    view.images = view.renderer.static_images(cx);
+    view.images = view.renderer.cover_images(cx);
     let mut output = empty_results(view, cx);
     if let Output::Search { term, pages, .. } = &mut output {
         *term = "sodium".into();

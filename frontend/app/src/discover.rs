@@ -69,6 +69,7 @@ pub(super) struct Discover {
     input: Entity<InputState>,
     renderer: ContentRenderer,
     images: ContentImages,
+    project_images: ContentImages,
     request: Option<PendingLookup>,
     page_turn: pagination::PageTurn,
     scheduler: FrontendScheduler,
@@ -126,7 +127,7 @@ impl Discover {
         cx.subscribe_in(&input, window, Self::input_event).detach();
         let scope = SearchScope::Primary;
         let renderer = project_content::renderer();
-        let images = renderer.static_images(cx);
+        let images = renderer.cover_images(cx);
         let filters = Self::new_filters(events.clone(), window, cx);
         Self {
             paths,
@@ -137,6 +138,7 @@ impl Discover {
             order: SearchOrder::Automatic,
             tab: ProjectTab::Description,
             input,
+            project_images: renderer.cover_images(cx),
             renderer,
             images,
             request: None,

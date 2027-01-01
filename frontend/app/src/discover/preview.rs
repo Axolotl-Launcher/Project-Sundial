@@ -217,7 +217,7 @@ impl Discover {
     pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
         if self.preview.take().is_some() {
             self.preview_scheduler.cancel_pending();
-            self.images.suspend(cx);
+            self.project_images.suspend(cx);
             cx.notify();
         }
     }

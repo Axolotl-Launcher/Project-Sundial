@@ -170,12 +170,17 @@ struct Cover {
     icon: Arc<RenderImage>,
     url: Option<&'static str>,
     inspect: bool,
+    frames: Option<usize>,
     backdrop: Option<Arc<RenderImage>>,
 }
 
 impl Render for Cover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let state = self.images.load_state(self.url, window, cx);
+        self.frames = match &state {
+            axlauncher_content_render::ImageState::Ready(image) => Some(image.frame_count()),
+            _ => None,
+        };
         let cover = card_cover("Example", state, Some(&self.icon), &self.images, window, cx);
         if std::mem::take(&mut self.inspect) {
             self.backdrop =
@@ -184,6 +189,73 @@ impl Render for Cover {
         }
         cover
     }
+}
+
+fn animated_cover() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let frames = [[255, 0, 0, 255], [0, 0, 255, 255]]
+        .map(|color| Frame::new(RgbaImage::from_pixel(8, 8, image::Rgba(color))));
+    image::codecs::gif::GifEncoder::new(&mut bytes)
+        .encode_frames(frames)
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn cover_motion_changes_live_without_reloading_the_source() {
+    use axlauncher_mode::{Mode, ModeSource, MotionPreference};
+    use axlauncher_ui::mode;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut app = TestAppContext::single();
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        mode::install_mode_runtime(
+            cx,
+            ModeSource::new(Mode::Balanced),
+            MotionPreference::Standard,
+        );
+    });
+    let loads = Arc::new(AtomicUsize::new(0));
+    let seen = loads.clone();
+    let renderer = ContentRenderer::new(move |_| {
+        seen.fetch_add(1, Ordering::Relaxed);
+        async { Ok(animated_cover()) }
+    });
+    let (view, window) = app.add_window_view(|_, cx| Cover {
+        images: renderer.cover_images(cx),
+        icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
+        url: Some("https://example.org/cover.gif"),
+        inspect: false,
+        frames: None,
+        backdrop: None,
+    });
+    window.update(|window, _| window.activate_window());
+    window.run_until_parked();
+    for (mode, motion, expected) in [
+        (Mode::Balanced, MotionPreference::Standard, 2),
+        (Mode::Performance, MotionPreference::Standard, 1),
+        (Mode::Balanced, MotionPreference::Standard, 2),
+        (Mode::Balanced, MotionPreference::Reduced, 1),
+        (Mode::Balanced, MotionPreference::Standard, 2),
+    ] {
+        window.update(|_, cx| {
+            mode::set_mode(cx, mode);
+            mode::set_motion_preference(cx, motion);
+        });
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.run_until_parked();
+        let updates = window.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+            assert!(window.is_window_active());
+            assert_eq!(view.read(cx).frames, Some(expected));
+            window.simulate_next_frame(cx)
+        });
+        assert_eq!(updates > 0, expected > 1);
+    }
+    assert_eq!(loads.load(Ordering::Relaxed), 1);
+    app.quit();
 }
 
 #[test]
@@ -206,10 +278,11 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
             }
         });
         let handle = app.add_window(|_, cx| Cover {
-            images: renderer.static_images(cx),
+            images: renderer.cover_images(cx),
             icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
             url,
             inspect: false,
+            frames: None,
             backdrop: None,
         });
         let mut window = VisualTestContext::from_window(*handle, &app);

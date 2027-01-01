@@ -33,6 +33,7 @@ impl ProjectOutput {
 impl Discover {
     pub(super) fn suspend_images(&mut self, cx: &mut Context<'_, Self>) {
         self.images.suspend(cx);
+        self.project_images.suspend(cx);
         let stash = self.stashed.as_ref();
         for output in [self.output.as_ref(), stash.and_then(|s| s.output.as_ref())]
             .into_iter()
@@ -130,7 +131,7 @@ impl Discover {
             return;
         };
         project.clear_images(cx);
-        self.images.suspend(cx);
+        self.project_images.suspend(cx);
         let scroll = self.swap_project_scroll(ScrollHandle::new());
         let visit = Visit {
             project,
@@ -157,7 +158,7 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> Option<bool> {
         let previous = self.stashed.as_mut()?.history.pop()?;
-        self.images.suspend(cx);
+        self.project_images.suspend(cx);
         self.cancel_lookup();
         self.error = None;
         self.output = Some(Output::Project(previous.project));
@@ -215,7 +216,7 @@ impl Discover {
     ) -> Option<(ProjectOrigin, Option<Output>)> {
         let stash = self.stashed.take()?;
         let page = self.output.take();
-        self.images.suspend(cx);
+        self.project_images.suspend(cx);
         self.clear_results(cx);
         self.output = stash.output;
         self.error = stash.error;

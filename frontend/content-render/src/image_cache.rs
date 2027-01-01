@@ -15,7 +15,8 @@ use axlauncher_ui::{
 
 use super::image_placeholder;
 use super::images::{
-    BackdropRequest, Frames, ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton,
+    BackdropRequest, Frames, ImageState, ImageUse, MAX_DECODED_BYTES, decode, report_failure,
+    skeleton,
 };
 
 const CACHE_GRACE: Duration = Duration::from_secs(30);
@@ -114,6 +115,7 @@ impl RevisitCache {
 pub(super) struct ImageCache {
     expiry: Option<Task<()>>,
     document: EntityId,
+    usage: ImageUse,
     frames: Frames,
     fetch: ImageFetcher,
     requests: HashMap<SharedUri, ImageRequest>,
@@ -123,20 +125,15 @@ pub(super) struct ImageCache {
 }
 
 impl ImageCache {
-    pub(super) fn page(fetch: ImageFetcher, frames: Frames, cx: &mut App) -> Entity<Self> {
-        let page = Self::new(fetch, frames, cx);
-        page.update(cx, |cache, _| cache.revisit = Some(Arc::default()));
-        page
-    }
-
-    pub(super) fn new(fetch: ImageFetcher, frames: Frames, cx: &mut App) -> Entity<Self> {
+    pub(super) fn new(fetch: ImageFetcher, usage: ImageUse, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             cx.on_release(Self::release).detach();
             Self {
                 expiry: None,
-                revisit: None,
+                revisit: (!matches!(usage, ImageUse::Document)).then(Arc::default),
                 document: cx.entity_id(),
-                frames,
+                usage,
+                frames: usage.frames(cx),
                 fetch,
                 requests: HashMap::new(),
                 backdrops: Vec::new(),
@@ -151,7 +148,7 @@ impl ImageCache {
         window: &mut Window,
         cx: &mut App,
     ) -> ImageState {
-        let request = cache.update(cx, |cache, _| cache.admit(uri));
+        let request = cache.update(cx, |cache, cx| cache.admit(uri, cx));
         let Some(request) = request else {
             return ImageState::Unavailable;
         };
@@ -179,7 +176,16 @@ impl ImageCache {
         self.requests.len() != previous_count
     }
 
-    fn admit(&mut self, uri: SharedUri) -> Option<ImageRequest> {
+    fn admit(
+        &mut self,
+        uri: SharedUri,
+        cx: &mut axlauncher_ui::Context<'_, Self>,
+    ) -> Option<ImageRequest> {
+        let frames = self.usage.frames(cx);
+        if self.frames != frames {
+            self.suspend(cx);
+            self.frames = frames;
+        }
         self.expiry = None;
         if let Some(request) = self.requests.get(&uri) {
             return Some(request.clone());
