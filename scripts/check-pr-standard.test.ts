@@ -32,6 +32,32 @@ const DEPENDABOT_BODY =
   "Updates `tokio` from 1.55.0 to 1.55.1\n" +
   "- [Release notes](https://github.com/tokio-rs/tokio/releases)\n";
 
+interface WorkflowStep {
+  readonly name?: string;
+  readonly uses?: string;
+  readonly run?: string;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly with?: Readonly<Record<string, string | number | boolean>>;
+}
+
+interface PrMetaWorkflow {
+  readonly env?: Readonly<Record<string, string>>;
+  readonly on?: {
+    readonly pull_request?: {
+      readonly types?: readonly string[];
+      readonly branches?: readonly string[];
+    };
+  };
+  readonly permissions?: Readonly<Record<string, string>>;
+  readonly jobs: Readonly<Record<string, {
+    readonly name?: string;
+    readonly "runs-on"?: string;
+    readonly "timeout-minutes"?: number;
+    readonly permissions?: Readonly<Record<string, string>>;
+    readonly steps?: readonly WorkflowStep[];
+  }>>;
+}
+
 function gate(name: string, state = "x"): string {
   return `- [${state}] Confirmed every item in the ${name} checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR`;
 }
@@ -222,27 +248,14 @@ void test("pr-meta.yml runs the body check with pinned actions", () => {
   for (const line of usesLines) {
     assert.match(line, new RegExp(`@[0-9a-f]{${String(SHA_LENGTH)}} # v\\d`, "u"), line);
   }
-  interface Step {
-    readonly name?: string;
-    readonly uses?: string;
-    readonly run?: string;
-    readonly env?: Readonly<Record<string, string>>;
-    readonly with?: Readonly<Record<string, string | number | boolean>>;
-  }
-  const parsed = parse(raw) as {
-    readonly env?: Readonly<Record<string, string>>;
-    readonly on?: { readonly pull_request?: { readonly types?: readonly string[]; readonly branches?: readonly string[] } };
-    readonly permissions?: Readonly<Record<string, string>>;
-    readonly jobs: Readonly<Record<string, {
-      readonly name?: string;
-      readonly "runs-on"?: string;
-      readonly "timeout-minutes"?: number;
-      readonly permissions?: Readonly<Record<string, string>>;
-      readonly steps?: readonly Step[];
-    }>>;
-  };
+  const parsed = parse(raw) as PrMetaWorkflow;
   assert.deepEqual(parsed.permissions, {});
-  for (const key of ["PR_STANDARD_BLOB", "DEPENDENCY_CHECKER_BLOB", "DIFF_LINES_BLOB"]) {
+  for (const key of [
+    "PR_STANDARD_BLOB",
+    "DEPENDENCY_CHECKER_BLOB",
+    "DIFF_LINES_BLOB",
+    "DEPENDENCY_BOT_BLOB",
+  ]) {
     assert.match(parsed.env?.[key] ?? "", /^[0-9a-f]{40}$/u, key);
   }
   for (const type of ["opened", "edited", "reopened", "synchronize", "ready_for_review"]) {
@@ -260,11 +273,15 @@ void test("pr-meta.yml runs the body check with pinned actions", () => {
   assert.match(prepare?.run ?? "", /git cat-file blob "\$PR_STANDARD_BLOB"/);
   assert.match(prepare?.run ?? "", /git cat-file blob "\$DEPENDENCY_CHECKER_BLOB"/);
   assert.match(prepare?.run ?? "", /git cat-file blob "\$DIFF_LINES_BLOB"/);
+  assert.match(prepare?.run ?? "", /git cat-file blob "\$DEPENDENCY_BOT_BLOB"/);
   const step = job.steps?.find((candidate) =>
     candidate.run?.startsWith('node "$RUNNER_TEMP/gates/check-pr-standard.ts"'),
   );
   assert.ok(step);
-  assert.equal(step.env?.PR_BODY, "${{ github.event.pull_request.body }}");
+  const bodyEnv = step.env;
+  assert.ok(bodyEnv);
+  assert.equal(bodyEnv["PR_BODY"], "${{ github.event.pull_request.body }}");
+  assert.equal(bodyEnv["PR_AUTHOR"], "${{ github.event.pull_request.user.login }}");
   assert.doesNotMatch(step.run ?? "", /github\.event/);
   const dependency = job.steps?.find((candidate) =>
     candidate.run?.startsWith('node "$RUNNER_TEMP/gates/check-dependency-change.ts"'),
@@ -273,6 +290,7 @@ void test("pr-meta.yml runs the body check with pinned actions", () => {
   const dependencyEnv = dependency.env;
   assert.ok(dependencyEnv);
   assert.equal(dependencyEnv["PR_BODY"], "${{ github.event.pull_request.body }}");
+  assert.equal(dependencyEnv["PR_AUTHOR"], "${{ github.event.pull_request.user.login }}");
   assert.equal(dependencyEnv["PR_BASE_SHA"], "${{ github.event.pull_request.base.sha }}");
 });
 
