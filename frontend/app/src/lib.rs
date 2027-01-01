@@ -89,7 +89,7 @@ impl Startup {
     }
 }
 
-type FontFaces = std::io::Result<Vec<Vec<u8>>>;
+type FontFaces = io::Result<axlauncher_core::desktop::bootstrap::FontFaces<'static>>;
 
 pub struct PreparedDesktop {
     app: kit::Application,
@@ -122,7 +122,9 @@ fn load_desktop(
     startup: Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError>,
 ) -> io::Result<(StartupSnapshot, DesktopLifecycle, FontFaces)> {
     let (snapshot, lifecycle) = startup.map_err(io::Error::other)?;
-    let faces = snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode);
+    let faces = snapshot
+        .state
+        .load_fonts(fonts::DIGESTS, fonts::decode_into);
     Ok((snapshot, lifecycle, faces))
 }
 
@@ -164,17 +166,10 @@ pub fn run(
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
-    let running = Rc::clone(&lifecycle);
-    let on_quit = Rc::clone(&shutdown);
-    let window_flush = Rc::clone(&flush_logs);
-
-    app.on_open_urls(open_links);
-    app.run(move |cx| {
-        let stopping = Rc::clone(&running);
-        let quit_flush = Rc::clone(&flush_logs);
-        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
-            .detach();
-        startup.palette.install_with_fonts(cx, faces);
+    let stopping = Rc::clone(&lifecycle);
+    let quit_flush = Rc::clone(&flush_logs);
+    let palette = startup.palette;
+    let open = move |cx: &mut kit::App| {
         i18n::set_language(
             startup
                 .loaded
@@ -189,13 +184,25 @@ pub fn run(
                 cx,
                 relocation,
                 &startup.events,
-                Rc::clone(&running),
-                Rc::clone(&window_flush),
+                lifecycle,
+                flush_logs,
                 startup_probe,
             );
         } else {
-            open_main_window(cx, startup, running, window_flush, None, startup_probe);
+            open_main_window(cx, startup, lifecycle, flush_logs, None, startup_probe);
         }
+    };
+
+    app.on_open_urls(open_links);
+    app.run(move |cx| {
+        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &shutdown, &quit_flush))
+            .detach();
+        let ready = palette.install_with_fonts(cx, faces);
+        cx.spawn(async move |cx| {
+            ready.await;
+            cx.update(open);
+        })
+        .detach();
     });
 }
 

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{future::pending, time::Duration};
 
-use crate::images::IconBackdrop;
+use crate::images::{IconBackdrop, ImageUse};
 use async_lock::Semaphore;
 use axlauncher_ui::{App, Entity, RenderImage};
 use gpui::TestAppContext;
@@ -34,7 +34,7 @@ fn distinct_images_in_a_document_start_before_either_download_finishes() {
         })
     });
     let (document, requests) = cx.update(|cx| {
-        let document = ImageCache::new(fetch, cx);
+        let document = ImageCache::new(fetch, ImageUse::Document, cx);
         let requests = ["one.gif", "two.gif"].map(|path| queue_image(&document, path, cx));
         queue_image(&document, "one.gif", cx);
         (document, requests)
@@ -69,7 +69,7 @@ fn oversized_custom_response_is_rejected_before_decode() {
         })
     });
     let (document, request) = cx.update(|cx| {
-        let document = ImageCache::new(fetch, cx);
+        let document = ImageCache::new(fetch, ImageUse::Document, cx);
         let request = queue_image(&document, "oversized.gif", cx);
         (document, request)
     });
@@ -94,32 +94,20 @@ fn releasing_one_document_evicts_only_its_image_assets() {
     let cx = TestAppContext::single();
     let fetch: ImageFetcher = Arc::new(|_| Box::pin(async { Ok(animated_image()) }));
     let (document, other, request, other_request) = cx.update(|cx| {
-        let document = ImageCache::new(fetch.clone(), cx);
-        let other = ImageCache::new(fetch, cx);
-        let request = document
-            .update(cx, |cache, _| {
-                cache.admit("https://example.com/picture.png".into())
-            })
-            .unwrap();
-        let other_request = other
-            .update(cx, |cache, _| {
-                cache.admit("https://example.com/picture.png".into())
-            })
-            .unwrap();
-        let _ = cx.fetch_asset::<DocumentImage>(&request);
-        let _ = cx.fetch_asset::<DocumentImage>(&other_request);
+        cx.set_reduce_motion(true);
+        let document = ImageCache::new(fetch.clone(), ImageUse::Cover, cx);
+        let other = ImageCache::new(fetch, ImageUse::Document, cx);
+        let request = queue_image(&document, "picture.gif", cx);
+        let other_request = queue_image(&other, "picture.gif", cx);
         (document, other, request, other_request)
     });
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(matches!(
-            cx.fetch_asset::<DocumentImage>(&request),
-            Some(Ok(_))
-        ));
-        assert!(matches!(
-            cx.fetch_asset::<DocumentImage>(&other_request),
-            Some(Ok(_))
-        ));
+        for (key, count) in [(&request, 1), (&other_request, 2)] {
+            assert!(matches!(
+                cx.fetch_asset::<DocumentImage>(key), Some(Ok(image)) if image.frame_count() == count
+            ));
+        }
         for cache in [&document, &other] {
             assert_eq!(
                 *cache.read(cx).remaining_bytes.try_lock().unwrap(),
@@ -142,8 +130,8 @@ fn releasing_a_document_evicts_only_its_generated_icon_backdrops() {
     let cx = TestAppContext::single();
     let fetch: ImageFetcher = Arc::new(|_| Box::pin(async { Ok(Vec::new()) }));
     let (document, other, request, other_request) = cx.update(|cx| {
-        let document = ImageCache::new(fetch.clone(), cx);
-        let other = ImageCache::new(fetch, cx);
+        let document = ImageCache::new(fetch.clone(), ImageUse::Document, cx);
+        let other = ImageCache::new(fetch, ImageUse::Document, cx);
         let icon = Arc::new(RenderImage::new(vec![Frame::new(RgbaImage::from_pixel(
             8,
             8,
@@ -200,10 +188,10 @@ fn releasing_a_document_cancels_a_pending_image_asset() {
     let fetch_loading = loading.clone();
     let fetch: ImageFetcher = Arc::new(move |_| Box::pin(hold_image(fetch_loading.clone())));
     let (document, request) = cx.update(|cx| {
-        let document = ImageCache::new(fetch, cx);
-        let request = document.update(cx, |cache, _| {
+        let document = ImageCache::new(fetch, ImageUse::Document, cx);
+        let request = document.update(cx, |cache, cx| {
             cache
-                .admit("https://example.com/pending.gif".into())
+                .admit("https://example.com/pending.gif".into(), cx)
                 .unwrap()
         });
         assert!(cx.fetch_asset::<DocumentImage>(&request).is_none());
@@ -219,6 +207,52 @@ fn releasing_a_document_cancels_a_pending_image_asset() {
     cx.quit();
 }
 
+#[test]
+fn suspending_a_cover_cancels_the_pending_load_and_resets_its_budget_before_reentry() {
+    let cx = TestAppContext::single();
+    let loading = Arc::new(Semaphore::new(1));
+    let active = loading.clone();
+    let starts = AtomicUsize::new(0);
+    let fetch: ImageFetcher = Arc::new(move |_| {
+        if starts.fetch_add(1, Ordering::Relaxed) == 0 {
+            return Box::pin(hold_image(active.clone()));
+        }
+        Box::pin(async { Ok(animated_image()) })
+    });
+    let (cache, old) = cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        let cache = ImageCache::new(fetch, ImageUse::Cover, cx);
+        let request = queue_image(&cache, "cover.gif", cx);
+        (cache, request)
+    });
+    cx.run_until_parked();
+    assert!(loading.try_acquire().is_none());
+    let current = cx.update(|cx| {
+        cache.update(cx, ImageCache::suspend);
+        assert!(!cx.has_asset::<DocumentImage>(&old));
+        queue_image(&cache, "cover.gif", cx)
+    });
+    cx.run_until_parked();
+    assert!(loading.try_acquire().is_some());
+    assert_eq!(*old.remaining_bytes.try_lock().unwrap(), MAX_DECODED_BYTES);
+    assert_eq!(
+        *current.remaining_bytes.try_lock().unwrap(),
+        MAX_DECODED_BYTES - 8
+    );
+    cx.update(|cx| {
+        let Some(Ok(cover)) = cx.fetch_asset::<DocumentImage>(&current) else {
+            panic!("expected a freshly loaded cover");
+        };
+        assert_eq!(cover.frame_count(), 1);
+        let weak = Arc::downgrade(&cover);
+        drop(cover);
+        cache.update(cx, |cache, cx| cache.clear(cx));
+        assert!(weak.upgrade().is_none());
+    });
+    drop(cache);
+    cx.quit();
+}
+
 async fn hold_image(loading: Arc<Semaphore>) -> Result<Vec<u8>, ImageFetchError> {
     let _permit = loading.acquire().await;
     pending().await
@@ -229,7 +263,7 @@ fn retry_respects_server_delay_and_keeps_other_image_results() {
     let cx = TestAppContext::single();
     let fetch: ImageFetcher = Arc::new(|url| Box::pin(retry_fixture(url)));
     let (document, requests) = cx.update(|cx| {
-        let document = ImageCache::new(fetch, cx);
+        let document = ImageCache::new(fetch, ImageUse::Document, cx);
         let requests = ["wait", "offline", "rejected", "invalid", "ready", "pending"]
             .map(|path| queue_image(&document, path, cx));
         (document, requests)
@@ -260,7 +294,7 @@ fn retry_respects_server_delay_and_keeps_other_image_results() {
 
 fn queue_image(document: &Entity<ImageCache>, path: &str, cx: &mut App) -> ImageRequest {
     let uri = format!("https://example.com/{path}").into();
-    let request = document.update(cx, |cache, _| cache.admit(uri).unwrap());
+    let request = document.update(cx, |cache, cx| cache.admit(uri, cx).unwrap());
     assert!(cx.fetch_asset::<DocumentImage>(&request).is_none());
     request
 }
@@ -289,3 +323,6 @@ fn animated_image() -> Vec<u8> {
     GifEncoder::new(&mut bytes).encode_frames(frames).unwrap();
     bytes
 }
+
+#[path = "image_cache/revisit.rs"]
+mod revisit;

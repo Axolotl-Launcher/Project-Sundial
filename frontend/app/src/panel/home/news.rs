@@ -8,12 +8,13 @@ use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::content_catalog::{
     NewsArticle as Article, NewsError, NewsPage, minecraft_news,
 };
+use axlauncher_ui::kit::base::ElementExt as _;
 use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, ObjectFit, Pixels, StyledImage,
     SurfaceLevels, Window, div, h_flex, img, library, prelude::*, px, v_flex,
 };
 pub(super) use reader::Reader;
-use std::collections::HashSet;
+use std::{cell::Cell, collections::HashSet, rc::Rc};
 
 const SITE: &str = "https://www.minecraft.net/en-us/articles";
 const GAP: Pixels = px(22.);
@@ -35,6 +36,7 @@ pub(super) struct Feed {
     seen: HashSet<String>,
     next: Option<u32>,
     loading: bool,
+    placeholder_visible: Rc<Cell<bool>>,
     error: Option<NewsError>,
     expanded: bool,
     release_scroll: axlauncher_ui::ScrollHandle,
@@ -49,6 +51,7 @@ impl Feed {
             seen: HashSet::new(),
             next: Some(1),
             loading: false,
+            placeholder_visible: Rc::default(),
             error: None,
             expanded: false,
             release_scroll: axlauncher_ui::ScrollHandle::new(),
@@ -73,6 +76,7 @@ impl Feed {
         if self.loading || self.error.is_some() {
             return None;
         }
+        self.placeholder_visible.set(false);
         self.loading = true;
         Some(page)
     }
@@ -107,6 +111,10 @@ impl Feed {
 }
 
 impl RootView {
+    pub(in crate::panel) fn suspend_news_images(&self, cx: &mut App) {
+        self.home.news.images.suspend(cx);
+    }
+
     fn receive_news(
         &mut self,
         number: u32,
@@ -135,7 +143,6 @@ impl RootView {
         &self,
         open: OpenArticle,
         g: Geometry,
-        visible: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
@@ -152,7 +159,7 @@ impl RootView {
         let section = section.min_h(g.page).gap(GAP).child(news_heading(cx));
         let feed = &self.home.news;
         let section = feed.grid(section, &size, window, cx, toggle, open);
-        feed.footer(section, &size, visible, cx, load)
+        feed.footer(section, &size, cx, load)
     }
 }
 
@@ -161,16 +168,17 @@ impl Feed {
         &self,
         section: Div,
         size: &Grid,
-        visible: bool,
         cx: &App,
         load: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Div {
         if let Some(error) = &self.error {
             return Feed::failure(section, error, cx, load);
         }
-        if self.loading || self.seen.is_empty() && self.next.is_some() {
-            let active = self.loading && visible;
-            return section.child(size.placeholders(self.seen.is_empty(), active, cx));
+        if self.loading {
+            return section.child(loading_rows(self, size, cx));
+        }
+        if self.seen.is_empty() && self.next.is_some() {
+            return section.child(size.placeholders(true, false, cx));
         }
         if self.next.is_none() {
             return section.child(
@@ -210,6 +218,18 @@ impl Feed {
                 .child(retry),
         )
     }
+}
+
+fn loading_rows(feed: &Feed, size: &Grid, cx: &App) -> impl IntoElement {
+    let visible = feed.placeholder_visible.clone();
+    size.placeholders(feed.seen.is_empty(), visible.get(), cx)
+        .relative()
+        .on_prepaint(move |bounds, window, _| {
+            let shown = bounds.intersects(&window.content_mask().bounds);
+            if visible.replace(shown) != shown {
+                window.request_animation_frame();
+            }
+        })
 }
 
 mod cards;

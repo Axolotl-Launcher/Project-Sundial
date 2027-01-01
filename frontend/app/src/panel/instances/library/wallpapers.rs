@@ -60,7 +60,8 @@ impl Gallery {
         cx.notify();
     }
 
-    fn dismiss(&mut self) {
+    fn dismiss(&mut self, cx: &mut App) {
+        self.images.suspend(cx);
         if !matches!(self.status, Status::Loading) {
             self.status = Status::Idle;
         }
@@ -96,7 +97,7 @@ impl RootView {
     }
 
     fn dismiss_wallpapers(root: &WeakEntity<Self>, cx: &mut App) {
-        root.update(cx, |view, _| view.library.wallpapers.dismiss())
+        root.update(cx, |view, cx| view.library.wallpapers.dismiss(cx))
             .unwrap_or_else(|error| tracing::debug!(%error, "Wallpaper picker closed"));
     }
 
@@ -214,7 +215,8 @@ impl RootView {
                 .set(Status::Failed("wallpapers.busy"), cx);
         };
         let save = save_wallpaper(&self.events, data, current.clone(), cover);
-        self.library.wallpapers.set(Status::Idle, cx);
+        self.library.wallpapers.dismiss(cx);
+        cx.notify();
         window.close_dialog(cx);
         Self::art_task(
             key,

@@ -107,7 +107,7 @@ impl Discover {
             kind,
             order,
             pages: Box::new(pages),
-            images: self.renderer.images(cx),
+            images: self.renderer.cover_images(cx),
         });
         self.search_page_changed(cx);
     }
@@ -133,7 +133,7 @@ impl Discover {
         if page == pages.number() {
             return;
         }
-        *images = self.renderer.images(cx);
+        *images = self.renderer.cover_images(cx);
         self.search_page_changed(cx);
     }
 
