@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { collectPullRequestDiff, type AddedLine } from "./diff-lines.ts";
 import { readMarkdown } from "./check-pr-standard.ts";
+import { isAutomatedDependencyAuthor } from "./dependency-bot.ts";
 
 export const DEPENDENCY_FILES = [
   "Cargo.toml",
@@ -24,6 +25,7 @@ export interface DependencyInput {
   readonly body: string;
   readonly files: readonly string[];
   readonly added: readonly AddedLine[];
+  readonly author?: string | undefined;
 }
 
 export interface DependencyReport {
@@ -154,7 +156,8 @@ export function checkDependencyChange(input: DependencyInput): DependencyReport 
   const allowDeprecated = input.added.some((line) => ALLOW_DEPRECATED.test(line.text));
   const patchOverrides = input.added.some((line) => PATCH_OVERRIDE.test(line.text));
   const section = dependencySection(input.body);
-  if (dependencyFiles.length > 0 && evaluationReason(section) === null) {
+  const automatedAuthor = isAutomatedDependencyAuthor(input.author);
+  if (!automatedAuthor && dependencyFiles.length > 0 && evaluationReason(section) === null) {
     problems.push(
       `this PR changes ${dependencyFiles.join(", ")}; add an \`Evaluation: <conclusion>\` entry with the dependency evaluation conclusion in the \`## Dependency change\` section`,
     );
@@ -174,12 +177,14 @@ export function checkDependencyChange(input: DependencyInput): DependencyReport 
 
 interface Options {
   readonly body: string;
+  readonly author: string | undefined;
   readonly base: string | undefined;
   readonly root: string;
 }
 
 function parseArgs(argv: readonly string[]): Options {
   let body = process.env.PR_BODY ?? "";
+  const author = process.env.PR_AUTHOR;
   let base = process.env.PR_BASE_SHA;
   let root = resolve(import.meta.dirname, "..");
   for (let index = 0; index < argv.length; index += 1) {
@@ -198,7 +203,7 @@ function parseArgs(argv: readonly string[]): Options {
       index += 1;
     }
   }
-  return { body, base, root };
+  return { body, author, base, root };
 }
 
 function main(): number {
@@ -209,6 +214,7 @@ function main(): number {
       body: options.body,
       files: summary.files,
       added: summary.added,
+      author: options.author,
     });
     if (report.problems.length > 0) {
       console.error("Dependency change check failed:");
