@@ -3399,6 +3399,20 @@ value = "64 * 1024"
 summary = "Number of cached UI font bytes read and hashed per chunk."
 
 [[parameter]]
+name = "CACHE_LOCK_RETRY_INTERVAL"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_millis(25)"
+summary = "Polling interval while waiting for the Lab Minecraft cache lock."
+
+[[parameter]]
+name = "CACHE_LOCK_WAIT_TIMEOUT"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Bounded cross-process wait for the Lab Minecraft cache lock before extracting to scratch."
+
+[[parameter]]
 name = "MAX_CACHED_DIGESTS"
 owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
 kind = "number"
