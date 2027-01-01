@@ -339,11 +339,23 @@ impl Render for RecipeGenerator {
         if matches!(self.persistence, Persistence::ReadOnly)
             && let Some(error) = self.error.clone()
         {
-            return v_flex()
+            let layout = PageLayout::new(window, cx);
+            let mut screen = v_flex()
                 .id("recipe-generator-read-error")
                 .size_full()
                 .justify_center()
-                .child(self.error_row(error, PageLayout::new(window, cx), cx));
+                .gap_3()
+                .child(self.error_row(error, layout, cx));
+            if self.can_reset {
+                screen = screen.child(
+                    h_flex().justify_center().px(layout.inset()).child(
+                        primary_button("recipe-reset-project", false, cx)
+                            .label(tr(cx, "recipe-generator.reset-project"))
+                            .on_click(cx.listener(|this, _, _, cx| this.reset_project(cx))),
+                    ),
+                );
+            }
+            return screen;
         }
         self.sync_if_pending(window, cx);
         self.warm_icons();

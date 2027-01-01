@@ -315,5 +315,8 @@ fn change_palette_field(window: &mut VisualTestContext, field: &Entity<InputStat
 #[path = "recipe_generator/language.rs"]
 mod language;
 
+#[path = "recipe_generator/recovery.rs"]
+mod recovery;
+
 #[path = "recipe_generator/stage.rs"]
 mod stage_tests;

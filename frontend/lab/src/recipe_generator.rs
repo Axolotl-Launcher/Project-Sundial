@@ -88,6 +88,7 @@ pub struct RecipeGenerator {
     pub(super) editing_item: Editing,
     pub(super) editing_tag: Editing,
     pub(super) error: Option<String>,
+    pub(super) can_reset: bool,
     syncing: bool,
     pub(super) pending_sync: bool,
 }
@@ -136,6 +137,7 @@ impl RecipeGenerator {
             editing_item: None,
             editing_tag: None,
             error: None,
+            can_reset: false,
             syncing: false,
             pending_sync: true,
         };
@@ -146,6 +148,7 @@ impl RecipeGenerator {
     pub fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
         self.close(cx);
         self.error = None;
+        self.can_reset = false;
         self.root = root.clone();
         let Some(root) = root else {
             return;
@@ -172,10 +175,33 @@ impl RecipeGenerator {
                 tracing::warn!(error_kind = key, "Recipe generator project load failed");
                 self.error = Some(tr(cx, key).to_string());
                 self.persistence = Persistence::ReadOnly;
+                self.can_reset = matches!(
+                    error,
+                    axlauncher_core::desktop::recipe_generator::RecipeGeneratorError::Parse { .. }
+                        | axlauncher_core::desktop::recipe_generator::RecipeGeneratorError::InvalidProject { .. }
+                );
             }
         }
         self.pending_sync = true;
         self.load_resources(cx);
+        cx.notify();
+    }
+
+    pub(super) fn reset_project(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.can_reset || self.root.is_none() {
+            return;
+        }
+        self.can_reset = false;
+        self.error = None;
+        self.project = RecipeProject::default();
+        self.persistence = Persistence::Ready;
+        self.stage = Stage::default();
+        self.editing_item = None;
+        self.editing_tag = None;
+        self.rebuild_context();
+        self.pending_sync = true;
+        self.load_resources(cx);
+        self.schedule_save(cx);
         cx.notify();
     }
 
@@ -184,6 +210,7 @@ impl RecipeGenerator {
         self.export_task = None;
         self.generation += 1;
         self.root = None;
+        self.can_reset = false;
         self.persistence = Persistence::ReadOnly;
         self.context = Arc::new(SlotContext::empty());
         self.potions.clear();
@@ -344,6 +371,9 @@ fn project_error_key(
     use axlauncher_core::desktop::recipe_generator::RecipeGeneratorError;
     match error {
         RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.unsupported-schema",
+        RecipeGeneratorError::Parse { .. } | RecipeGeneratorError::InvalidProject { .. } => {
+            "recipe-generator.error.invalid-project"
+        }
         RecipeGeneratorError::Write { .. } => "recipe-generator.error.save",
         _ => "recipe-generator.error.load",
     }

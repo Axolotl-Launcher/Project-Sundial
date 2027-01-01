@@ -69,7 +69,7 @@ fn malformed_documents_report_a_parse_error() {
 }
 
 #[test]
-fn save_rechecks_document_and_project_versions_under_the_write_lock() {
+fn save_refuses_newer_documents_under_the_write_lock() {
     let (_root, data) = data_dir();
     let project = load(&data).unwrap();
     let path = data.document(Document::RecipeGenerator);
@@ -77,13 +77,25 @@ fn save_rechecks_document_and_project_versions_under_the_write_lock() {
     for content in [
         r#"{"schema_version":9,"project":{}}"#,
         r#"{"schema_version":1,"project":{"version":42}}"#,
-        r#"{"schema_version":1,"project":{"version":2}}"#,
-        "{",
     ] {
         std::fs::write(&path, content).unwrap();
         assert!(load(&data).is_err());
         assert!(save(&data, &project).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    }
+}
+
+#[test]
+fn save_replaces_a_project_document_it_cannot_decode() {
+    let (_root, data) = data_dir();
+    let project = load(&data).unwrap();
+    let path = data.document(Document::RecipeGenerator);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for content in [r#"{"schema_version":1,"project":{"version":2}}"#, "{"] {
+        std::fs::write(&path, content).unwrap();
+        assert!(load(&data).is_err());
+        save(&data, &project).unwrap();
+        assert_eq!(load(&data).unwrap(), project);
     }
 }
 
@@ -120,8 +132,8 @@ fn lab_document_limit_is_checked_on_read_and_before_replacement() {
         load(&data),
         Err(RecipeGeneratorError::Read { .. })
     ));
-    assert!(save(&data, &project).is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), padded);
+    save(&data, &project).unwrap();
+    assert_eq!(load(&data).unwrap(), project);
 }
 
 #[cfg(unix)]
@@ -144,36 +156,44 @@ fn lab_document_rejects_a_symlink_to_another_valid_document() {
 }
 
 #[test]
-fn unsupported_project_versions_and_unrecognized_rows_never_get_rewritten() {
+fn newer_project_versions_are_kept_and_unusable_rows_are_replaced() {
     let (_root, data) = data_dir();
     let path = data.document(Document::RecipeGenerator);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let project = RecipeProject::default();
-    for found in [0, 1, PROJECT_VERSION + 1] {
-        let mut document = serde_json::json!({"schema_version":1,"project":project});
-        document["project"]["version"] = found.into();
-        let original = document.to_string();
-        std::fs::write(&path, &original).unwrap();
+    let mut newer = serde_json::json!({"schema_version":1,"project":project});
+    newer["project"]["version"] = (PROJECT_VERSION + 1).into();
+    let original = newer.to_string();
+    std::fs::write(&path, &original).unwrap();
+    assert!(matches!(
+        load(&data),
+        Err(RecipeGeneratorError::RefusedSchema { found: v, .. }) if v == PROJECT_VERSION + 1
+    ));
+    assert!(save(&data, &project).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    for found in [0, 1] {
+        let mut older = serde_json::json!({"schema_version":1,"project":project});
+        older["project"]["version"] = found.into();
+        std::fs::write(&path, older.to_string()).unwrap();
         assert!(
             matches!(load(&data), Err(RecipeGeneratorError::RefusedSchema { found: v, .. }) if v == found)
         );
-        assert!(save(&data, &project).is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        save(&data, &project).unwrap();
+        assert_eq!(load(&data).unwrap(), project);
     }
-    let mut document = serde_json::json!({"schema_version":1,"project":project});
-    document["project"]["recipes"][0]["recipeType"] = "unknown".into();
-    let original = document.to_string();
-    std::fs::write(&path, &original).unwrap();
+    let mut unknown_rows = serde_json::json!({"schema_version":1,"project":project});
+    unknown_rows["project"]["recipes"][0]["recipeType"] = "unknown".into();
+    std::fs::write(&path, unknown_rows.to_string()).unwrap();
     assert!(matches!(
         load(&data),
         Err(RecipeGeneratorError::Parse { .. })
     ));
-    assert!(save(&data, &project).is_err());
-    assert_eq!(std::fs::read_to_string(path).unwrap(), original);
+    save(&data, &project).unwrap();
+    assert_eq!(load(&data).unwrap(), project);
 }
 
 #[test]
-fn lab_document_empty_recipe_list_never_replaces_an_existing_project() {
+fn an_empty_recipe_list_is_refused_in_memory_and_replaced_on_disk() {
     let (_root, data) = data_dir();
     let project = RecipeProject::default();
     save(&data, &project).unwrap();
@@ -184,9 +204,12 @@ fn lab_document_empty_recipe_list_never_replaces_an_existing_project() {
     let path = data.document(Document::RecipeGenerator);
     let content = serde_json::json!({"schema_version": 1, "project": empty}).to_string();
     std::fs::write(&path, &content).unwrap();
-    assert!(load(&data).is_err());
-    assert!(save(&data, &project).is_err());
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    assert!(matches!(
+        load(&data),
+        Err(RecipeGeneratorError::InvalidProject { .. })
+    ));
+    save(&data, &project).unwrap();
+    assert_eq!(load(&data).unwrap(), project);
 }
 
 #[test]
@@ -225,7 +248,7 @@ fn recipe_edits_keep_unknown_document_and_project_fields_on_their_own_rows() {
 }
 
 #[test]
-fn unrecognized_java_versions_and_ambiguous_recipe_ids_preserve_the_document() {
+fn invalid_recipe_content_is_reported_and_can_be_replaced() {
     let (_root, data) = data_dir();
     let project = RecipeProject::default();
     let mut unknown = project.clone();
@@ -239,9 +262,12 @@ fn unrecognized_java_versions_and_ambiguous_recipe_ids_preserve_the_document() {
     for invalid in [unknown, duplicate, missing] {
         let raw = serde_json::json!({"schema_version":1,"project":invalid}).to_string();
         std::fs::write(&path, &raw).unwrap();
-        assert!(load(&data).is_err());
-        assert!(save(&data, &project).is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
+        assert!(matches!(
+            load(&data),
+            Err(RecipeGeneratorError::InvalidProject { .. })
+        ));
+        save(&data, &project).unwrap();
+        assert_eq!(load(&data).unwrap(), project);
         std::fs::remove_file(&path).unwrap();
         assert!(save(&data, &invalid).is_err());
         assert!(!path.exists());
