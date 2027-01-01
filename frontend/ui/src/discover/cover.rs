@@ -12,8 +12,8 @@ use gpui_kit::{component::Colorize, prelude::FluentBuilder};
 
 pub(super) const COVER_HEIGHT: Pixels = px(160.);
 const COMPACT_COVER_HEIGHT: Pixels = px(124.);
-pub(super) const COVER_RADIUS: Pixels = px(15.);
-pub(super) const COVER_BOTTOM_RADIUS: Pixels = px(8.);
+pub(super) const COVER_RADIUS: Pixels = px(14.);
+pub(super) const COVER_BOTTOM_RADIUS: Pixels = px(4.);
 pub(super) const FALLBACK_ICON: Pixels = px(72.);
 const FALLBACK_RADIUS: Pixels = px(20.);
 
@@ -59,7 +59,22 @@ fn cover_fill(cx: &App) -> crate::Hsla {
 }
 
 fn project_cover_frame(image: Option<Img>) -> Div {
-    cover(image, COVER_HEIGHT, COVER_RADIUS, COVER_BOTTOM_RADIUS)
+    div()
+        .relative()
+        .w_full()
+        .h(COVER_HEIGHT)
+        .flex_shrink_0()
+        .overflow_hidden()
+        .rounded_t(COVER_RADIUS)
+        .rounded_b(COVER_BOTTOM_RADIUS)
+        .children(image.map(|image| {
+            image
+                .id("project-cover-image")
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .rounded_t(COVER_RADIUS)
+                .rounded_b(COVER_BOTTOM_RADIUS)
+        }))
 }
 
 pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
@@ -68,26 +83,7 @@ pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
 }
 
 pub fn instance_cover(image: Option<Img>, cx: &App) -> Div {
-    cover(image, px(158.), px(14.), Pixels::ZERO).bg(cover_fill(cx))
-}
-
-fn cover(image: Option<Img>, height: Pixels, top: Pixels, bottom: Pixels) -> Div {
-    div()
-        .relative()
-        .w_full()
-        .h(height)
-        .flex_shrink_0()
-        .overflow_hidden()
-        .rounded_t(top)
-        .rounded_b(bottom)
-        .children(image.map(|image| {
-            image
-                .id("project-cover-image")
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .rounded_t(top)
-                .rounded_b(bottom)
-        }))
+    project_cover_frame(image).bg(cover_fill(cx))
 }
 
 pub(super) fn name_color(name: &str) -> crate::Hsla {

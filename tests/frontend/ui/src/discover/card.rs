@@ -14,14 +14,14 @@ use crate::{
 #[test]
 fn grid_cards_follow_the_reference_metrics() {
     assert_eq!((CARD_RADIUS, CARD_INSET), (px(20.), px(6.)));
-    assert_eq!((COVER_HEIGHT, COVER_RADIUS), (px(160.), px(15.)));
-    assert_eq!(COVER_BOTTOM_RADIUS, px(8.));
+    assert_eq!((COVER_HEIGHT, COVER_RADIUS), (px(160.), px(14.)));
+    assert_eq!(COVER_BOTTOM_RADIUS, px(4.));
     assert_eq!(
         (BADGE_SIZE, BADGE_RADIUS, BADGE_RING),
-        (px(50.), px(15.), px(3.))
+        (px(50.), px(14.), px(4.))
     );
-    assert_eq!((PILL_HEIGHT, PILL_RADIUS), (px(34.), px(17.)));
-    assert_eq!(MARKER_HEIGHT, px(26.));
+    assert_eq!((PILL_HEIGHT, PILL_RADIUS), (px(36.), px(18.)));
+    assert_eq!(MARKER_HEIGHT, px(28.));
     assert_eq!(FALLBACK_ICON, px(72.));
 }
 
@@ -255,7 +255,7 @@ impl Render for CoverComparison {
 
 #[cfg(feature = "test-support")]
 #[test]
-fn instance_tiles_keep_their_original_cover_and_square_bottom_edge() {
+fn instance_and_project_covers_share_the_same_inset_corners() {
     let mut app = TestAppContext::single();
     app.update(|cx| Palette::Light.install(cx));
     let (_, window) = app.add_window_view(|_, _| CoverComparison);
@@ -274,8 +274,13 @@ fn instance_tiles_keep_their_original_cover_and_square_bottom_edge() {
                 )
             })
             .collect::<Vec<_>>();
-        assert!(covers.contains(&(158., 14., 0.)));
-        assert!(covers.contains(&(160., 15., 8.)));
+        assert_eq!(
+            covers
+                .iter()
+                .filter(|cover| **cover == (160., 14., 4.))
+                .count(),
+            2
+        );
     });
     app.quit();
 }

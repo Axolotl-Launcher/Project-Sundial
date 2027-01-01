@@ -297,11 +297,9 @@ where
 
 pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
     let colors = Palette::current(cx).colors();
-    let fill: crate::Hsla = rgb(colors.accent_soft).into();
     Button::new(id)
         .custom(soft_variant(cx))
         .small()
-        .bg(fill)
         .h(tokens::SELECT_HEIGHT)
         .ps(tokens::SELECT_END, cx)
         .pe(tokens::SELECT_START, cx)

@@ -314,27 +314,28 @@ impl Artwork {
     pub(super) fn instance_badge(&self, entry: &Instance, large: bool, cx: &App) -> Div {
         let icon = self.image(entry, InstanceArt::Icon).map(img);
         let initials = initials(entry);
-        let radius = px(if large { 18. } else { 16. });
-        let badge = div()
-            .size(px(if large { 82. } else { 56. }))
+        let ring = px(if large { 2. } else { 4. });
+        let radius = px(if large { 22. } else { 14. });
+        let artwork = h_flex()
+            .size_full()
             .rounded(radius)
-            .flex_shrink_0()
-            .border_2()
-            .border_color(library::surface(cx))
-            .shadow(if large {
-                axlauncher_ui::artwork_shadow(cx)
-            } else {
-                axlauncher_ui::control_shadow(cx)
-            })
             .overflow_hidden()
-            .flex()
-            .items_center()
             .justify_center()
             .bg(axlauncher_ui::SurfaceLevels::current(cx).raised)
             .font_weight(FontWeight::BOLD)
             .text_size(px(if large { 28. } else { 19. }))
             .when(icon.is_none(), |v| v.child(initials))
-            .children(icon.map(|image| rounded_image(image, radius - px(2.))));
+            .children(icon.map(|image| rounded_image(image, radius)));
+        let badge = div()
+            .size(px(if large { 82. } else { 58. }))
+            .rounded(radius + ring)
+            .flex_shrink_0()
+            .p(ring)
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
+            .when(large, |badge| {
+                badge.shadow(axlauncher_ui::artwork_shadow(cx))
+            })
+            .child(artwork);
         self.track(badge, entry, InstanceArt::Icon)
     }
 

@@ -119,6 +119,9 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
     );
     let cover = window.debug_bounds("tile-cover:Alpha").unwrap();
     let badge = window.debug_bounds("tile-badge:Alpha").unwrap();
+    assert_eq!(cover.size.height, px(160.));
+    assert_eq!(badge.size.width, px(58.));
+    assert_eq!(filters.size.height, px(36.));
     assert!(
         badge.top() < cover.bottom() && badge.bottom() > cover.bottom(),
         "{badge:?} {cover:?}"
@@ -279,7 +282,7 @@ fn check_title_layout(window: &mut VisualTestContext) {
     let drag = window.debug_bounds("shell-title-bar-drag").unwrap();
     assert_eq!(path.center().y, drag.center().y + px(1.));
     assert!(
-        path.bottom() <= px(44.) && path.right() <= drag.left(),
+        path.bottom() <= axlauncher_ui::TITLE_BAR_HEIGHT && path.right() <= drag.left(),
         "{path:?} {drag:?}"
     );
     assert!(drag.size.width >= px(54.), "{drag:?}");

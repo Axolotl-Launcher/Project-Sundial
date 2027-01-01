@@ -12,7 +12,7 @@ pub(crate) const GROUP_START: Pixels = px(22.);
 pub(crate) const GROUP_END: Pixels = px(28.);
 pub(crate) const GROUP_GAP: Pixels = px(10.);
 pub(crate) const GROUP_CHEVRON: Pixels = px(14.);
-pub(crate) const GROUP_ACTION: Pixels = px(28.);
+pub(crate) const GROUP_ACTION: Pixels = super::CONTROL_HEIGHT;
 pub(crate) const SECTION_HEIGHT: Pixels = px(42.);
 pub(crate) const SECTION_TOP: Pixels = px(16.);
 pub(crate) const SECTION_BOTTOM: Pixels = px(10.);
@@ -34,8 +34,8 @@ pub(crate) const RESOURCE_INSET_Y: Pixels = px(12.);
 pub(crate) const ART_INSTANCE: Pixels = px(44.);
 pub(crate) const ART_CONTENT: Pixels = px(40.);
 pub(crate) const ART_RESOURCE: Pixels = px(52.);
-pub(crate) const ART_RADIUS: Pixels = px(10.);
-pub(crate) const ART_LARGE_RADIUS: Pixels = px(12.);
+pub(crate) const ART_RADIUS: Pixels = px(11.);
+pub(crate) const ART_LARGE_RADIUS: Pixels = px(14.);
 
 pub(crate) const TITLE_TEXT: Pixels = px(14.);
 pub(crate) const TITLE_LINE: Pixels = px(20.);
@@ -66,11 +66,11 @@ pub(crate) const GAME_VERSION_COLUMN: Pixels = px(196.);
 pub(crate) const INSTANCE_ACTIONS: Pixels = px(192.);
 pub(crate) const ACTION_GAP: Pixels = px(4.);
 pub(crate) const INSTANCE_ACTION_GAP: Pixels = px(2.);
-pub(crate) const ACTION_SIZE: Pixels = px(30.);
+pub(crate) const ACTION_SIZE: Pixels = super::CONTROL_HEIGHT;
 pub(crate) const ACTION_ICON: Pixels = px(15.);
-pub(crate) const INSTANCE_ACTION_SIZE: Pixels = px(34.);
+pub(crate) const INSTANCE_ACTION_SIZE: Pixels = super::CONTROL_HEIGHT;
 pub(crate) const INSTANCE_ACTION_ICON: Pixels = px(16.);
-pub(crate) const ACTION_RADIUS: Pixels = px(9.);
+pub(crate) const ACTION_RADIUS: Pixels = super::CONTROL_RADIUS;
 
 pub(crate) struct ListColors {
     pub(crate) odd: u32,

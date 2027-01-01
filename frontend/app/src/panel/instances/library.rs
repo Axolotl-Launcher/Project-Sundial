@@ -244,7 +244,7 @@ impl RootView {
             .w_full()
             .grid()
             .grid_cols(columns)
-            .gap_3()
+            .gap_4()
             .flex_shrink_0();
         for entry in entries {
             grid = grid.child(self.instance_tile(entry, window, cx));

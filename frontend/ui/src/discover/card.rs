@@ -23,11 +23,11 @@ use crate::discover_cover::{COVER_HEIGHT, FALLBACK_ICON, name_color};
 const CARD_RADIUS: Pixels = px(20.);
 const CARD_INSET: Pixels = px(6.);
 const BADGE_SIZE: Pixels = px(50.);
-const BADGE_RADIUS: Pixels = px(15.);
-const BADGE_RING: Pixels = px(3.);
+const BADGE_RADIUS: Pixels = px(14.);
+const BADGE_RING: Pixels = px(4.);
 const BADGE_OVERLAP: Pixels = px(26.);
-const PILL_HEIGHT: Pixels = px(34.);
-const PILL_RADIUS: Pixels = px(17.);
+const PILL_HEIGHT: Pixels = tokens::CONTROL_HEIGHT;
+const PILL_RADIUS: Pixels = tokens::CONTROL_RADIUS;
 const PILL_WIDTH: Pixels = px(76.);
 pub(super) const PILL_INSET: Pixels = px(10.);
 const CARD_BODY_TOP: Pixels = px(4.);
@@ -39,7 +39,7 @@ const CARD_META_LINE: Pixels = px(18.);
 const CARD_SUMMARY: Pixels = px(13.);
 const CARD_SUMMARY_LINE: Pixels = px(20.);
 pub(super) const META_ICON: Pixels = px(14.);
-pub(super) const MARKER_HEIGHT: Pixels = px(26.);
+pub(super) const MARKER_HEIGHT: Pixels = tokens::TAG_HEIGHT;
 const HOVER_LIFT: Pixels = px(2.);
 
 fn card_padding() -> Pixels {
@@ -100,16 +100,18 @@ pub fn project_card(
         fill
     };
     let border = cx.theme().ring.opacity(if previewed { 0.68 } else { 0. });
-    let opacity = if focus.contains_focused(window, cx) {
-        1.
+    let focused = focus.contains_focused(window, cx);
+    let opacity = if focused { 1. } else { progress };
+    let shadow = if focused && window.last_input_was_keyboard() {
+        crate::surfaces::focus_shadows(cx)
     } else {
-        progress
+        crate::panel_shadow(cx)
     };
     let surface = card_surface()
         .size_full()
         .top(-HOVER_LIFT * progress)
         .bg(hover)
-        .shadow(crate::panel_shadow(cx))
+        .shadow(shadow)
         .border_color(border);
     ProjectCard {
         frame,

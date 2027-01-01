@@ -6,7 +6,7 @@ use gpui_kit::{base::LogicalStyledExt, component::button::ButtonCustomVariant};
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
     Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, TagKind, div, h_flex,
-    rgb, rgba, tag,
+    px, rgb, rgba, tag,
     tokens::{self, list},
     v_flex,
 };
@@ -71,6 +71,7 @@ pub fn list_row(
         .id(id)
         .w_full()
         .flex_shrink_0()
+        .rounded(px(14.))
         .bg(rgb(row_fill(colors, index, selected)));
     match kind {
         ListRowKind::Instance => row
@@ -108,7 +109,8 @@ pub fn list_art(kind: ListRowKind, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     let radius = match kind {
         ListRowKind::Resource => list::ART_LARGE_RADIUS,
-        ListRowKind::Instance | ListRowKind::Content => list::ART_RADIUS,
+        ListRowKind::Instance => px(12.),
+        ListRowKind::Content => list::ART_RADIUS,
     };
     h_flex()
         .size(art_size(kind))

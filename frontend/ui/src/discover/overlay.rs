@@ -12,17 +12,17 @@ use crate::{
 pub const DRAWER_WIDTH: crate::Pixels = px(478.);
 pub const DRAWER_INSET: crate::Pixels = px(18.);
 
-const DRAWER_RADIUS: crate::Pixels = px(21.);
+const DRAWER_RADIUS: crate::Pixels = tokens::DIALOG_RADIUS;
 const DRAWER_HEADER: crate::Pixels = px(54.);
 const DRAWER_X: crate::Pixels = px(18.);
-const HEADER_BUTTON: crate::Pixels = px(34.);
+const HEADER_BUTTON: crate::Pixels = tokens::CONTROL_HEIGHT;
 const HEADER_ICON: crate::Pixels = px(18.);
-const HEADER_RADIUS: crate::Pixels = px(10.);
+const HEADER_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const HEADER_RULE: crate::Pixels = px(18.);
 const COVER_HEIGHT: crate::Pixels = px(234.);
 const COVER_RADIUS: crate::Pixels = px(14.);
 const ICON_SIZE: crate::Pixels = px(72.);
-const ICON_RADIUS: crate::Pixels = px(18.);
+const ICON_RADIUS: crate::Pixels = px(22.);
 const ICON_RING: crate::Pixels = px(4.);
 const ICON_OVERLAP: crate::Pixels = px(39.);
 const NAME_TEXT: crate::Pixels = px(25.);
@@ -31,26 +31,20 @@ const SUMMARY_TEXT: crate::Pixels = px(15.);
 const SUMMARY_LINE: crate::Pixels = px(25.);
 const SECTION_TEXT: crate::Pixels = px(16.);
 const SECTION_LINE: crate::Pixels = px(24.);
-const FILE_RADIUS: crate::Pixels = px(13.);
+const FILE_RADIUS: crate::Pixels = px(14.);
 const FILE_ART: crate::Pixels = px(43.);
-const FILE_ART_RADIUS: crate::Pixels = px(11.);
+const FILE_ART_RADIUS: crate::Pixels = px(12.);
 const FILE_ICON: crate::Pixels = px(21.);
 const FILE_NAME: crate::Pixels = px(15.);
 const FOOTER_Y: crate::Pixels = px(12.);
 const FOOTER_X: crate::Pixels = px(15.);
-const FOOTER_ACTION: crate::Pixels = px(44.);
+const FOOTER_ACTION: crate::Pixels = tokens::ACTION_HEIGHT;
 const HEADER_X: crate::Pixels = px(12.);
 const FOOTER_ACTION_START: crate::Pixels = px(26.);
 const FOOTER_ACTION_END: crate::Pixels = px(28.);
 
 pub(crate) fn float_elevation(cx: &App) -> Vec<BoxShadow> {
-    let colors = Palette::current(cx).colors();
-    vec![tokens::shadow_offset(
-        colors.menu_shadow_far,
-        px(10.),
-        px(20.),
-        false,
-    )]
+    Palette::current(cx).colors().menu_elevation()
 }
 
 pub fn preview_drawer(cx: &App) -> Div {
@@ -87,7 +81,7 @@ pub fn drawer_icon_button(
     let label = label.into();
     let colors = Palette::current(cx).colors();
     Button::new(id)
-        .ghost()
+        .secondary()
         .size(HEADER_BUTTON)
         .rounded(HEADER_RADIUS)
         .icon_size(HEADER_ICON)

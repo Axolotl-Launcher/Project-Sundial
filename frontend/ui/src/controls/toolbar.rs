@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{ActiveTheme, App, Div, Palette, Styled, div, px, rgb, v_flex};
+use crate::{ActiveTheme, App, Div, Styled, div, px, v_flex};
 
 const DIVIDER_HEIGHT: crate::Pixels = px(16.);
 const RAISED_TOP: crate::Pixels = px(16.);
@@ -44,14 +44,13 @@ pub fn detail_toolbar_surface(cx: &App) -> Div {
 }
 
 pub fn detail_header_surface(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w_full()
         .flex_shrink_0()
         .gap(HEADER_GAP)
         .pt(RAISED_TOP)
         .px(HEADER_INSET)
-        .bg(rgb(colors.toolbar))
+        .bg(cx.theme().background)
 }
 
 pub fn detail_header_title(

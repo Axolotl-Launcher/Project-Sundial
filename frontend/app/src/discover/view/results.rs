@@ -91,7 +91,7 @@ impl Discover {
             .and_then(|url| images.load(url, window, cx));
         let compact = self.presentation.compact();
         let size = if compact { px(42.) } else { px(50.) };
-        let art = result_icon(&name, icon.map(img), size, px(15.), cx);
+        let art = result_icon(&name, icon.map(img), size, size * 0.28, cx);
         let title = h_flex()
             .min_w_0()
             .gap_2()
@@ -330,12 +330,11 @@ impl Discover {
     }
 }
 
-pub(super) fn list_surface(rows: Vec<AnyElement>, cx: &App) -> AnyElement {
+pub(super) fn list_surface(rows: Vec<AnyElement>, _: &App) -> AnyElement {
     v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(LIST_RADIUS)
-        .shadow(axlauncher_ui::panel_shadow(cx))
         .children(rows)
         .into_any_element()
 }

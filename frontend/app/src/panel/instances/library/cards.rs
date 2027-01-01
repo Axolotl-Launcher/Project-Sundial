@@ -31,13 +31,13 @@ impl RootView {
         let frame = axlauncher_ui::instance_cover(image, cx);
         let cover = art.track(frame, entry, InstanceArt::Cover);
         let badge = art.instance_badge(entry, false, cx);
-        let launch = self.library_play(entry, false, cx);
+        let launch = self.library_play_with_tone(entry, false, Tone::Cover, cx);
         let title = self.tile_title(entry, cx);
         let foot = v_flex()
             .w_full()
             .min_w_0()
-            .px_3()
-            .gap_2()
+            .px(px(10.))
+            .gap_1()
             .child(title)
             .child(Self::version_line(entry, cx))
             .child(Self::time_line(entry, cx));
@@ -47,30 +47,26 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(19.))
-            .p(px(5.))
+            .rounded(px(20.))
+            .p(px(6.))
             .pb(px(15.))
-            .bg(library::surface(cx))
+            .bg(library::tile_background(cx))
             .shadow(axlauncher_ui::panel_shadow(cx))
             .cursor_pointer()
             .hover(|s| s.bg(cx.theme().secondary_hover))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )
-            .child(
-                cover
-                    .debug_selector(|| format!("tile-cover:{}", entry.name()))
-                    .h(px(155.)),
-            )
+            .child(cover.debug_selector(|| format!("tile-cover:{}", entry.name())))
             .child(
                 h_flex()
                     .w_full()
                     .px_2()
-                    .mt(-px(36.))
+                    .mt(-px(38.))
                     .justify_between()
                     .items_end()
                     .child(badge.debug_selector(|| format!("tile-badge:{}", entry.name())))
-                    .child(div().mb_1().child(launch)),
+                    .child(div().mb_8().child(launch)),
             )
             .child(foot)
             .into_any_element()
@@ -86,7 +82,7 @@ impl RootView {
                     .min_w_0()
                     .truncate()
                     .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .child(entry.name().to_owned()),
             )
             .child(self.tile_actions(entry, cx))
@@ -106,8 +102,7 @@ impl RootView {
         .icon(DesignIcon::Ellipsis)
         .tooltip(tr(cx, "instances.more"))
         .accessibility_label(tr(cx, "instances.more"))
-        .w(px(27.))
-        .h(px(27.))
+        .size(axlauncher_ui::BUTTON_HEIGHT)
         .px_0();
         let view = cx.weak_entity();
         let label = tr(
@@ -181,7 +176,7 @@ impl RootView {
             icon.into()
         };
         button(id, tone, cx)
-            .when(accent_icon, |b| b.icon_color(cx.theme().link))
+            .when(accent_icon, |b| b.icon_color(cx.theme().ring))
             .disabled(disabled)
             .icon(glyph)
             .accessibility_label(format!("{} · {}", tr(cx, label), entry.name()))

@@ -25,6 +25,7 @@ pub enum Tone {
     Subtle,
     Normal,
     Strong,
+    Cover,
     Primary,
 }
 
@@ -46,6 +47,21 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
             crate::secondary_button(id, false, cx).font_weight(FontWeight::MEDIUM)
         }
         Tone::Strong => crate::tonal_button(id, false, cx),
+        Tone::Cover => {
+            let fill = if cx.theme().is_dark() {
+                0x171621C4
+            } else {
+                0xFFFFFFD9
+            };
+            let variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .color(rgba(fill).into())
+                .foreground(cx.theme().foreground)
+                .hover(cx.theme().secondary)
+                .active(cx.theme().secondary_active);
+            Button::new(id)
+                .custom(variant)
+                .font_weight(FontWeight::BOLD)
+        }
     };
     button
         .h(crate::BUTTON_HEIGHT)
@@ -81,6 +97,18 @@ pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
             FontWeight::MEDIUM
         })
         .px_3()
+}
+
+pub fn tile_background(cx: &App) -> crate::Background {
+    let colors = Palette::current(cx).colors();
+    if !cx.theme().is_dark() {
+        return rgb(colors.card).into();
+    }
+    linear_gradient(
+        180.,
+        linear_color_stop(rgb(colors.card), 0.),
+        linear_color_stop(rgb(colors.preview_surface), 1.),
+    )
 }
 
 pub fn solid_play_icon() -> Icon {

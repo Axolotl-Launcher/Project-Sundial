@@ -12,7 +12,7 @@ use crate::{
 };
 
 const CARD_WIDTH: crate::Pixels = px(261.);
-const CARD_RADIUS: crate::Pixels = px(14.);
+const CARD_RADIUS: crate::Pixels = px(20.);
 const BODY_TOP: crate::Pixels = px(14.);
 const BODY_INSET: crate::Pixels = px(14.);
 const BODY_BOTTOM: crate::Pixels = px(12.);
@@ -29,8 +29,8 @@ const COVER_INSET: crate::Pixels = px(12.);
 const GALLERY_TOP: crate::Pixels = px(12.);
 const GALLERY_BOTTOM: crate::Pixels = px(14.);
 const GALLERY_GAP: crate::Pixels = px(8.);
-const FAVORITE_SIZE: crate::Pixels = px(30.);
-const FAVORITE_RADIUS: crate::Pixels = px(9.);
+const FAVORITE_SIZE: crate::Pixels = crate::BUTTON_HEIGHT;
+const FAVORITE_RADIUS: crate::Pixels = crate::tokens::CONTROL_RADIUS;
 const FAVORITE_ICON: crate::Pixels = px(15.);
 const KIT_ICON_SCALE: f32 = 0.75;
 
@@ -145,15 +145,14 @@ pub fn gallery_favorite(
     let style = ButtonCustomVariant::new(cx)
         .color(fill)
         .foreground(cx.theme().foreground)
-        .hover(fill)
-        .active(fill);
+        .hover(cx.theme().secondary_hover)
+        .active(cx.theme().secondary_active);
     let label = label.into();
     Button::new(id)
         .custom(style)
         .absolute()
         .top(COVER_INSET)
         .right(COVER_INSET)
-        .bg(fill)
         .with_size(Size::Size(FAVORITE_ICON * KIT_ICON_SCALE.recip()))
         .size(FAVORITE_SIZE)
         .rounded(FAVORITE_RADIUS)

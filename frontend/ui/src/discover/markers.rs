@@ -16,14 +16,14 @@ const MARK_WIDTH: Pixels = px(24.);
 
 pub fn card_status(label: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
-    let accent = crate::DiscoverColors::current(cx).selected_text;
+    let accent = rgb(colors.teal);
     h_flex()
         .h(MARKER_HEIGHT)
         .flex_shrink_0()
         .px(PILL_INSET)
         .gap_1()
         .rounded_full()
-        .bg(rgb(colors.card))
+        .bg(crate::rgba(colors.teal_fill))
         .text_size(LABEL_SIZE)
         .font_weight(tokens::SELECT_WEIGHT)
         .text_color(accent)
@@ -40,8 +40,11 @@ pub fn installed_content_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let tone = rgb(Palette::current(cx).colors().accent_text);
-    crate::secondary_button(id, true, cx)
+    let colors = Palette::current(cx).colors();
+    let tone = rgb(colors.teal);
+    crate::secondary_button(id, false, cx)
+        .status()
+        .bg(crate::rgba(colors.teal_fill))
         .border_0()
         .text_color(tone)
         .icon_color(tone)

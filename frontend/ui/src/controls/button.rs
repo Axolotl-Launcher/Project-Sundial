@@ -33,6 +33,7 @@ struct Content {
     size: Size,
     loading: bool,
     disabled: bool,
+    status: bool,
     named: bool,
     icon_size: Option<Pixels>,
     icon_color: Option<crate::Hsla>,
@@ -137,6 +138,11 @@ impl Button {
         self.content.loading = loading;
         self.inner = self.inner.loading(loading);
         self
+    }
+
+    pub(crate) fn status(mut self) -> Self {
+        self.content.status = true;
+        self.disabled(true)
     }
 
     pub fn compact(mut self) -> Self {
@@ -338,11 +344,11 @@ impl Metrics {
 impl RenderOnce for Button {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut content = std::mem::take(&mut self.content);
-        if content.disabled {
+        if content.disabled && !content.status {
             let ink = crate::rgb(crate::Palette::current(cx).colors().disabled);
             content.icon_color = Some(ink.into());
             self.inner = self.inner.bg(cx.theme().secondary).text_color(ink);
-        } else if self.inner.is_focus_ring_enabled() {
+        } else if !content.disabled && self.inner.is_focus_ring_enabled() {
             self.inner = self
                 .inner
                 .focus_ring(false)
