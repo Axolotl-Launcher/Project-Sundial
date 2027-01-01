@@ -429,6 +429,14 @@ two days will not install. If `pnpm install` refuses a version, wait or choose a
 version older than the cutoff. Dependabot covers Cargo, npm, and GitHub Actions.
 Pin GitHub Actions to full commit SHAs.
 
+Dependabot groups carry only minor and patch updates; major updates open
+separate pull requests. Its configured cooldown must stay at least as long as
+pnpm's `minimumReleaseAge`. The PR metadata checks accept Dependabot's generated
+update report as the body for `dependabot[bot]` PRs, while the reviewing
+maintainer evaluates the linked release notes and records the conclusion in the
+review. Human-authored dependency PRs still require the `## Dependency change`
+evaluation section.
+
 ### Adding a Rust dependency
 
 - Check the "Deliberately absent" list at the end of `[workspace.dependencies]`
