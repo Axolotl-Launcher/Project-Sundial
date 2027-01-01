@@ -252,7 +252,12 @@ impl Discover {
             enabled && !picked && command != ResultCommand::Instance(InstanceAction::Retry);
         let project = project.clone();
         let target = self.cart_key();
-        shape(card_action(id, emphasized, cx))
+        let button = if picked {
+            card_action_shape(axlauncher_ui::tonal_button(id, false, cx))
+        } else {
+            card_action(id, emphasized, cx)
+        };
+        shape(button)
             .icon(icon)
             .label(if picked {
                 tr(cx, "discover.picked")

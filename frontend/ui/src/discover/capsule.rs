@@ -38,19 +38,19 @@ const CAPSULE_ART: crate::Pixels = px(34.);
 const CAPSULE_ART_RADIUS: crate::Pixels = px(10.);
 const CAPSULE_ART_OVERLAP: crate::Pixels = px(-10.);
 const CAPSULE_RULE: crate::Pixels = px(22.);
-const NEXT_HEIGHT: crate::Pixels = px(48.);
-const NEXT_RADIUS: crate::Pixels = px(24.);
+const NEXT_HEIGHT: crate::Pixels = crate::tokens::ACTION_HEIGHT;
+const NEXT_RADIUS: crate::Pixels = crate::tokens::ACTION_RADIUS;
 const NEXT_TEXT: crate::Pixels = px(17.);
 const COUNT_HEIGHT: crate::Pixels = px(40.);
 const COUNT_TEXT: crate::Pixels = px(16.);
-const COUNT_RADIUS: crate::Pixels = px(12.);
+const COUNT_RADIUS: crate::Pixels = px(20.);
 const COUNT_START: crate::Pixels = px(4.);
 const COUNT_END: crate::Pixels = px(10.);
 const NEXT_START: crate::Pixels = px(28.);
 const NEXT_END: crate::Pixels = px(24.);
 const LIST_WIDTH: crate::Pixels = px(420.);
 const LIST_MAX_HEIGHT: crate::Pixels = px(420.);
-const LIST_RADIUS: crate::Pixels = px(18.);
+const LIST_RADIUS: crate::Pixels = px(20.);
 
 pub fn selection_capsule(cx: &App) -> Div {
     let colors = Palette::current(cx).colors();

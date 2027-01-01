@@ -79,6 +79,15 @@ impl SurfaceLevels {
         )
     }
 
+    pub fn menu_hover(checked: bool, cx: &App) -> Hsla {
+        let colors = Palette::current(cx).colors();
+        if checked {
+            rgb(colors.menu_selected_hover).into()
+        } else {
+            rgba(colors.menu_hover).into()
+        }
+    }
+
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
@@ -178,14 +187,8 @@ pub(crate) fn anchored_menu(
 }
 
 pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> Option<Hsla> {
-    let colors = Palette::current(cx).colors();
-    if checked {
-        let fill = Hsla::from(rgb(colors.menu_selected_bg));
-        return Some(if highlighted {
-            rgb(colors.menu_selected_hover).into()
-        } else {
-            fill
-        });
+    if highlighted {
+        return Some(SurfaceLevels::menu_hover(checked, cx));
     }
-    highlighted.then(|| rgba(colors.menu_hover).into())
+    checked.then(|| rgb(Palette::current(cx).colors().menu_selected_bg).into())
 }

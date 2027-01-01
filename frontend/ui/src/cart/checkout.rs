@@ -20,19 +20,19 @@ const TITLE_TEXT: crate::Pixels = px(32.);
 const TITLE_LINE: crate::Pixels = px(48.);
 const HEADING_TEXT: crate::Pixels = px(19.);
 const HEADING_LINE: crate::Pixels = px(29.);
-const CARD_RADIUS: crate::Pixels = px(16.);
+const CARD_RADIUS: crate::Pixels = px(20.);
 const CARD_PAD: crate::Pixels = px(24.);
 const ROW_MIN_HEIGHT: crate::Pixels = px(78.);
 const ROW_X: crate::Pixels = px(18.);
 const ROW_ART: crate::Pixels = px(52.);
-const ROW_ART_RADIUS: crate::Pixels = px(13.);
+const ROW_ART_RADIUS: crate::Pixels = px(14.);
 const ROW_NAME: crate::Pixels = px(17.);
 const ROW_DETAIL: crate::Pixels = px(14.);
-const CLOSE_SIZE: crate::Pixels = px(40.);
-const CLOSE_RADIUS: crate::Pixels = px(12.);
+const CLOSE_SIZE: crate::Pixels = tokens::CONTROL_HEIGHT;
+const CLOSE_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const TOTAL_TEXT: crate::Pixels = px(24.);
-const ACTION_HEIGHT: crate::Pixels = px(48.);
-const ACTION_RADIUS: crate::Pixels = px(24.);
+const ACTION_HEIGHT: crate::Pixels = tokens::ACTION_HEIGHT;
+const ACTION_RADIUS: crate::Pixels = tokens::ACTION_RADIUS;
 const ACTION_START: crate::Pixels = px(30.);
 const ACTION_END: crate::Pixels = px(32.);
 
@@ -119,12 +119,11 @@ pub fn checkout_heading(
 }
 
 pub fn checkout_card(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(CARD_RADIUS)
-        .bg(rgb(colors.surface))
+        .bg(cx.theme().background)
         .border_1()
         .border_color(cx.theme().border)
 }

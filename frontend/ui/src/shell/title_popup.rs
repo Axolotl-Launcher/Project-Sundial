@@ -49,14 +49,20 @@ pub fn title_popup_detail(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn title_popup_row(selected: bool, cx: &App) -> Div {
-    let raised = crate::rgba(Palette::current(cx).colors().menu_hover);
+    let hover = crate::SurfaceLevels::menu_hover(selected, cx);
     v_flex()
         .w_full()
         .p(ROW_INSET)
         .gap_1()
         .rounded(ROW_RADIUS)
-        .when(selected, |row| row.bg(cx.theme().accent))
-        .hover(move |style| style.bg(raised))
+        .when_some(
+            crate::surfaces::choice_background(selected, false, cx),
+            |row, fill| row.bg(fill),
+        )
+        .when(selected && cx.theme().is_dark(), |row| {
+            row.text_color(cx.theme().accent_foreground)
+        })
+        .hover(move |style| style.bg(hover))
 }
 
 pub fn title_popup_row_name(dot: crate::Hsla, name: impl Into<SharedString>, cx: &App) -> Div {

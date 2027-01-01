@@ -123,9 +123,9 @@ impl RootView {
         v_flex()
             .relative()
             .w_full()
-            .p(px(5.))
-            .rounded(px(18.))
-            .bg(library::surface(cx))
+            .p(px(6.))
+            .rounded(px(20.))
+            .bg(library::tile_background(cx))
             .child(cover.h(px(if short { 82. } else { 126. })).child(title))
             .child(
                 h_flex()

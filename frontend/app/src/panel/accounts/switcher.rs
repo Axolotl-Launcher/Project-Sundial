@@ -51,7 +51,7 @@ pub(in crate::panel) fn account_block(
     };
     account_control(panel, id, anchor, Some(placement), cx, move |who, _, cx| {
         let large = placement != AccountPlacement::Pinned;
-        let radius = px(if large { 12. } else { 8. });
+        let radius = px(if large { 28. } else { 16. });
         let portrait = portrait(who.avatar(radius), large, cx);
         let name = h_flex()
             .gap_2()
@@ -101,7 +101,7 @@ fn portrait(art: AnyElement, large: bool, cx: &App) -> axlauncher_ui::Div {
         .flex_shrink_0()
         .justify_center()
         .overflow_hidden()
-        .rounded(px(if large { 12. } else { 8. }))
+        .rounded(px(if large { 28. } else { 16. }))
         .bg(SurfaceLevels::current(cx).raised)
         .child(art)
 }

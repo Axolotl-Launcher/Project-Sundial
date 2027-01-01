@@ -8,12 +8,12 @@ use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, ConfirmationKind, Context,
-    DesignIcon, FontWeight, Icon, QuietMenu, QuietMenuItem, SurfaceLevels, Window, control_shadow,
-    div, h_flex, open_quiet_confirmation, px, quiet_dropdown, v_flex,
+    DesignIcon, FontWeight, Icon, QuietMenu, QuietMenuItem, Window, div, h_flex,
+    open_quiet_confirmation, px, quiet_dropdown, v_flex,
 };
 
 use super::instance::{InstanceChoice, InstanceSearch, loader_label};
-use super::presentation::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, SEARCH_HEIGHT};
+use super::presentation::{CAPTION_TEXT, CONTROL_TEXT, SEARCH_HEIGHT};
 use super::{Discover, instance};
 use crate::i18n::{interpolate, tr};
 
@@ -191,11 +191,10 @@ impl Discover {
 
 fn target_trigger(title: &str, caption: &'static str, icon: DesignIcon, cx: &App) -> Button {
     let art = h_flex()
-        .size(CONTROL_HEIGHT)
+        .size(px(24.))
         .flex_shrink_0()
         .justify_center()
-        .rounded(px(14.))
-        .bg(cx.theme().muted)
+        .text_color(cx.theme().muted_foreground)
         .child(Icon::new(icon).size_4());
     let text = v_flex()
         .min_w_0()
@@ -210,19 +209,17 @@ fn target_trigger(title: &str, caption: &'static str, icon: DesignIcon, cx: &App
             div()
                 .truncate()
                 .text_size(CONTROL_TEXT)
-                .line_height(px(18.))
+                .line_height(px(16.))
                 .font_weight(FontWeight::BOLD)
                 .child(title.to_owned()),
         );
     Button::new("discover-target")
-        .ghost()
+        .secondary()
         .h(SEARCH_HEIGHT)
         .max_w(px(228.))
         .rounded_full()
-        .pl(px(6.))
+        .pl_2()
         .pr_4()
-        .bg(SurfaceLevels::current(cx).card)
-        .shadow(control_shadow(cx))
         .accessibility_label(format!("{caption} · {title}"))
         .child(h_flex().min_w_0().gap_2().child(art).child(text))
 }

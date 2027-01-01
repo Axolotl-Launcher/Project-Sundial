@@ -20,7 +20,7 @@ use std::{
 
 use super::cube_cover::default_cover;
 
-const BANNER_RADIUS: Pixels = px(13.);
+const BANNER_RADIUS: Pixels = px(14.);
 
 fn rounded_image(image: Img, radius: Pixels) -> Img {
     image

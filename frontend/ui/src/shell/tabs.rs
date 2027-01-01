@@ -239,7 +239,7 @@ fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
     let selected = spec.selected;
     let muted = cx.theme().muted_foreground;
     let (foreground, weight) = if selected {
-        (cx.theme().foreground, tokens::SELECT_WEIGHT)
+        (cx.theme().foreground, tokens::ACTION_WEIGHT)
     } else {
         (muted, tokens::INPUT_WEIGHT)
     };

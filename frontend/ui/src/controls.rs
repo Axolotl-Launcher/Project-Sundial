@@ -138,6 +138,33 @@ pub fn prepend_icon_button(
     primary_button(id, disabled, cx).icon(icon.into())
 }
 
+pub fn menu_option(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+    let fill =
+        crate::surfaces::choice_background(selected, false, cx).unwrap_or(cx.theme().transparent);
+    let hover = crate::SurfaceLevels::menu_hover(selected, cx);
+    let ink = if selected && cx.theme().is_dark() {
+        cx.theme().accent_foreground
+    } else {
+        cx.theme().popover_foreground
+    };
+    let variant = ButtonCustomVariant::new(cx)
+        .color(fill)
+        .foreground(ink)
+        .hover(hover)
+        .active(hover);
+    Button::new(id)
+        .custom(variant)
+        .h(tokens::CONTROL_HEIGHT)
+        .w_full()
+        .px(tokens::MENU_ITEM_INSET)
+        .rounded(tokens::MENU_ITEM_RADIUS)
+        .font_weight(if selected {
+            tokens::ACTION_WEIGHT
+        } else {
+            tokens::INPUT_WEIGHT
+        })
+}
+
 pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
     shape_action(Button::new(id).custom(soft_variant(cx)), disabled, cx)
         .font_weight(tokens::SELECT_WEIGHT)

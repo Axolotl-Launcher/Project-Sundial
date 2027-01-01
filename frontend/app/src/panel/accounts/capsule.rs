@@ -109,8 +109,6 @@ impl AccountMenu {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         library::button("sign-in-again", library::Tone::Normal, cx)
-            .h(px(28.))
-            .rounded(px(8.))
             .label(tr(cx, "accounts.sign-in-again"))
             .disabled(disabled)
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -145,7 +143,11 @@ impl AccountMenu {
                 div()
                     .truncate()
                     .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(if row.selected {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
                     .child(row.name),
             )
             .child(title_popup_detail(row.detail, cx).truncate());
@@ -154,7 +156,7 @@ impl AccountMenu {
             .child(avatar(portrait, key.id(), cx))
             .child(identity)
             .children(trailing);
-        title_popup_row(false, cx)
+        title_popup_row(row.selected, cx)
             .id(group.clone())
             .group(SharedGroup::name(&group))
             .py_2()
@@ -180,7 +182,7 @@ impl AccountMenu {
         let check = row.selected.then(|| {
             Icon::new(DesignIcon::Check)
                 .size(px(18.))
-                .text_color(cx.theme().primary)
+                .text_color(cx.theme().ring)
         });
         let login = retry.then(|| self.sign_in_button(key, managed.server.clone(), disabled, cx));
         let title = managed.remove_title.clone();
@@ -201,7 +203,6 @@ impl AccountMenu {
         Some(
             h_flex()
                 .gap_1()
-                .children(check)
                 .children(login)
                 .child(
                     div()
@@ -209,6 +210,7 @@ impl AccountMenu {
                         .group_hover(SharedGroup::name(group), |style| style.visible())
                         .child(remove),
                 )
+                .children(check)
                 .into_any_element(),
         )
     }
@@ -276,9 +278,9 @@ fn avatar(
                 .size_full()
                 .justify_center()
                 .overflow_hidden()
-                .rounded(px(10.))
+                .rounded_full()
                 .bg(surfaces.raised)
-                .children(head.map(|head| img(head).size_full())),
+                .children(head.map(|head| img(head).size_full().rounded(AVATAR / 2.))),
         )
         .child(
             h_flex()

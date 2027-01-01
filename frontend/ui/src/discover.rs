@@ -11,8 +11,8 @@ use crate::{
     h_flex, px, rgb, tokens, v_flex,
 };
 
-const CHOICE_HEIGHT: crate::Pixels = px(44.);
-const CHOICE_RADIUS: crate::Pixels = px(12.);
+const CHOICE_HEIGHT: crate::Pixels = tokens::CONTROL_HEIGHT;
+const CHOICE_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const CHOICE_START: crate::Pixels = px(14.);
 const FILE_ACTION: crate::Pixels = px(40.);
 const KIND_HEIGHT: crate::Pixels = tokens::CONTROL_HEIGHT;

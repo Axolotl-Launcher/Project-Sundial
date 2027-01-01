@@ -243,6 +243,12 @@ pub fn open_quiet_confirmation(
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let action = action.clone();
         let cancel = secondary_button("quiet-confirmation-cancel", false, cx)
+            .when(destructive, |button| {
+                button
+                    .h(tokens::CONTROL_HEIGHT)
+                    .rounded(tokens::CONTROL_RADIUS)
+                    .icon(crate::DesignIcon::X)
+            })
             .label(cancel.clone())
             .on_click(|_, window, cx| window.close_dialog(cx));
         let confirm_button = if destructive {
