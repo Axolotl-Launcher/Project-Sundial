@@ -98,6 +98,8 @@ fn scheduler_edge(owner: &str, dependency: &str) -> bool {
 
 #[path = "event_paths/content_boundaries.rs"]
 mod content;
+#[path = "event_paths/win32_boundary.rs"]
+mod win32_boundary;
 use content::instance_content_edge;
 
 fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {

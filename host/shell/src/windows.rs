@@ -28,11 +28,22 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 #[derive(Debug, Clone)]
+pub struct WindowToken {
+    id: usize,
+    pid: u32,
+}
+
+impl WindowToken {
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct WindowDescription {
-    pub pid: u32,
+    pub token: WindowToken,
     pub class_name: String,
     pub title: String,
-    pub id: usize,
 }
 
 struct Enumeration<'a> {
@@ -96,10 +107,12 @@ fn describe(window: HWND, pids: &[u32]) -> Option<WindowDescription> {
         )
     };
     Some(WindowDescription {
-        pid,
+        token: WindowToken {
+            id: window as usize,
+            pid,
+        },
         class_name: String::from_utf16_lossy(class.get(..class_length.max(0) as usize)?),
         title: String::from_utf16_lossy(title.get(..title_length.max(0) as usize)?),
-        id: window as usize,
     })
 }
 
@@ -107,13 +120,13 @@ fn describe(window: HWND, pids: &[u32]) -> Option<WindowDescription> {
     unsafe_code,
     reason = "WM_CLOSE is posted only after rechecking the window still belongs to the recorded process."
 )]
-pub fn request_close(id: usize, pid: u32) -> io::Result<()> {
-    let handle = id as HWND;
+pub fn request_close(token: &WindowToken) -> io::Result<()> {
+    let handle = token.id as HWND;
     let mut owner = 0;
     unsafe {
         GetWindowThreadProcessId(handle, &mut owner);
     }
-    if owner != pid {
+    if owner != token.pid {
         return Err(io::Error::other("game window owner changed"));
     }
     if unsafe { PostMessageW(handle, WM_CLOSE, 0, 0) } == 0 {
