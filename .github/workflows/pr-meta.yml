@@ -22,11 +22,13 @@ env:
   # pull-request-controlled code. Merge the checker change first, then update
   # its pins from main in a separate trusted commit.
   #   git hash-object scripts/check-pr-standard.ts
-  PR_STANDARD_BLOB: c3c6f88929494e12219c3e8d13bb896e11eee977
+  PR_STANDARD_BLOB: 7016dde363ea009a1233bfb74750f9b478671b6d
   #   git hash-object scripts/check-dependency-change.ts
-  DEPENDENCY_CHECKER_BLOB: 0c853b7b4ed8276a3da8b9f09fa925330830b524
+  DEPENDENCY_CHECKER_BLOB: aa3467cb086b2aa1523ee3f5fe486e6f81c1e5c3
   #   git hash-object scripts/diff-lines.ts
   DIFF_LINES_BLOB: c3bbb4dbbc6eaec8784e6c0843f70eeb383b9023
+  #   git hash-object scripts/dependency-bot.ts
+  DEPENDENCY_BOT_BLOB: 0160a0043bc8b120ae10bf444a8d286ba68f9d9f
   # Keep this pin in sync with SUBJECT_CHECKER_BLOB in ci.yml. Never update it
   # in the same pull request that changes scripts/check-commit-subject.ts.
   #   git hash-object scripts/check-commit-subject.ts
@@ -60,12 +62,14 @@ jobs:
           git cat-file blob "$PR_STANDARD_BLOB" > "$dir/check-pr-standard.ts"
           git cat-file blob "$DEPENDENCY_CHECKER_BLOB" > "$dir/check-dependency-change.ts"
           git cat-file blob "$DIFF_LINES_BLOB" > "$dir/diff-lines.ts"
+          git cat-file blob "$DEPENDENCY_BOT_BLOB" > "$dir/dependency-bot.ts"
       - name: Check pull request body
         id: body
         if: ${{ !cancelled() && steps.pins.outcome == 'success' }}
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: node "$RUNNER_TEMP/gates/check-pr-standard.ts" --root "$GITHUB_WORKSPACE"
       - name: Check dependency change notes
         id: notes
@@ -73,6 +77,7 @@ jobs:
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node "$RUNNER_TEMP/gates/check-dependency-change.ts" --root "$GITHUB_WORKSPACE" --base "$PR_BASE_SHA"
 
