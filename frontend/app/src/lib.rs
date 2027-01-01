@@ -89,7 +89,7 @@ impl Startup {
     }
 }
 
-type FontFaces = std::io::Result<Vec<Vec<u8>>>;
+type FontFaces = io::Result<axlauncher_core::desktop::bootstrap::FontFaces<'static>>;
 
 pub struct PreparedDesktop {
     app: kit::Application,
@@ -122,7 +122,9 @@ fn load_desktop(
     startup: Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError>,
 ) -> io::Result<(StartupSnapshot, DesktopLifecycle, FontFaces)> {
     let (snapshot, lifecycle) = startup.map_err(io::Error::other)?;
-    let faces = snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode);
+    let faces = snapshot
+        .state
+        .load_fonts(fonts::DIGESTS, fonts::decode_into);
     Ok((snapshot, lifecycle, faces))
 }
 

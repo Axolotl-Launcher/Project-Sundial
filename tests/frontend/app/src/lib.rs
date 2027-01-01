@@ -22,13 +22,21 @@ fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Resu
         settings: None,
         notice: None,
     };
-    let ((), faces) = prepare_ui(|| startup.load_fonts(fonts::DIGESTS, fonts::decode), || ())?;
+    let ((), faces) = prepare_ui(
+        || startup.load_fonts(fonts::DIGESTS, fonts::decode_into),
+        || (),
+    )?;
     assert_eq!(faces.len(), fonts::DIGESTS.len());
-    drop(faces);
-    let cached = startup.load_fonts(fonts::DIGESTS, || {
+    for face in faces {
+        assert!(!face?.is_empty());
+    }
+    let cached = startup.load_fonts(fonts::DIGESTS, |_| {
         Err(std::io::Error::other("unexpected font decompression"))
     })?;
     assert_eq!(cached.len(), fonts::DIGESTS.len());
+    for face in cached {
+        assert!(!face?.is_empty());
+    }
     Ok(())
 }
 
@@ -53,7 +61,7 @@ fn desktop_preparation_overlaps_main_thread_setup_and_preserves_font_errors() {
     )
     .unwrap();
     assert_ne!(thread, main);
-    assert_eq!(faces.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(faces.err().unwrap().kind(), std::io::ErrorKind::InvalidData);
 }
 
 #[test]

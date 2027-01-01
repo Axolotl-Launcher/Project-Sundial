@@ -3385,6 +3385,13 @@ value = "16 * 1024 * 1024"
 summary = "Maximum font face bytes."
 
 [[parameter]]
+name = "READ_CHUNK_SIZE"
+owner = "backend/owners/storage/src/atomic_file/fonts.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Number of cached UI font bytes read and hashed per chunk."
+
+[[parameter]]
 name = "MAX_CACHED_DIGESTS"
 owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
 kind = "number"
@@ -4573,6 +4580,13 @@ owner = "frontend/ui/src/palette/fonts.rs"
 kind = "number"
 value = "64 * 1024 * 1024"
 summary = "Maximum font bytes loaded."
+
+[[parameter]]
+name = "WRITE_CHUNK_SIZE"
+owner = "frontend/ui/src/palette/fonts.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Buffered bytes per weight before writing a chunk of the bundled UI fonts."
 
 [[parameter]]
 name = "WHEEL_DURATION"

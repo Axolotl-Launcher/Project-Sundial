@@ -65,7 +65,7 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
     ] {
         let app = kit::TestAppContext::single();
         let (_, probe) = crate::test_window!(&app, |cx| {
-            initial.install_with_fonts(cx, fonts::decode());
+            initial.install_with_fonts(cx, fonts::decode().map(|faces| faces.into_iter().map(Ok)));
             let options = crate::WindowOptions::default();
             kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
         })?;

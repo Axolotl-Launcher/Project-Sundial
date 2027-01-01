@@ -28,11 +28,16 @@ impl Palette {
         self.apply(cx);
     }
 
-    pub fn install_with_fonts(self, cx: &mut App, faces: io::Result<Vec<Vec<u8>>>) {
+    pub fn install_with_fonts(
+        self,
+        cx: &mut App,
+        faces: io::Result<impl IntoIterator<Item = io::Result<Vec<u8>>>>,
+    ) {
         kit::init(cx);
-        let registered = faces.map_err(Into::into).and_then(|fonts| {
-            cx.text_system()
-                .add_fonts(fonts.into_iter().map(Cow::Owned).collect())
+        let registered: kit::Result<()> = faces.map_err(Into::into).and_then(|fonts| {
+            fonts
+                .into_iter()
+                .try_for_each(|face| cx.text_system().add_fonts(vec![Cow::Owned(face?)]))
         });
         let family = match registered {
             Ok(()) => fonts::FAMILY.into(),
