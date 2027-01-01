@@ -90,7 +90,6 @@ pub(super) struct Frame {
     pub(super) geometry: Geometry,
     pub(super) progress: f32,
     pub(super) current: Section,
-    pub(super) news_visible: bool,
     pub(super) sections: Stateful<Div>,
 }
 
@@ -112,7 +111,6 @@ impl Scroll {
             geometry,
             progress: self.progress(geometry),
             current,
-            news_visible: offset + geometry.page > stops.news,
             sections: self.sections(),
         }
     }

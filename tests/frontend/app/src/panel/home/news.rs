@@ -185,6 +185,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
         placeholder.size,
         test.debug_bounds("news-loading").unwrap().size
     );
+    check_news_loading_states(&view, &mut test, &app);
     go_to(&view, &mut test, Section::Instance);
     for _ in 0..4 {
         frame(&mut test, &app);
@@ -192,6 +193,48 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     assert_eq!(frame(&mut test, &app), 0);
     app.quit();
     Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn check_news_loading_states(
+    view: &axlauncher_ui::Entity<RootView>,
+    test: &mut gpui::VisualTestContext,
+    app: &gpui::TestAppContext,
+) {
+    app.update(crate::enable_reduced_motion);
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert_eq!(frame(test, app), 0);
+    app.update(crate::enable_standard_balanced_motion);
+    frame(test, app);
+    assert!(frame(test, app) > 0);
+    view.update(&mut *test, |root, cx| {
+        long_feed(root);
+        root.home.news.next = Some(2);
+        assert_eq!(root.home.news.begin_load(), Some(2));
+        cx.notify();
+    });
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert_eq!(frame(test, app), 0, "page two is below the viewport");
+    view.update(&mut *test, |root, cx| {
+        root.home.news.accept(2, Err(NewsError::Unavailable));
+        cx.notify();
+    });
+    frame(test, app);
+    assert_eq!(frame(test, app), 0);
+    view.update(&mut *test, |root, cx| {
+        root.home.news.retry();
+        root.home.news.stories.clear();
+        assert_eq!(root.home.news.begin_load(), Some(2));
+        cx.notify();
+    });
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert!(frame(test, app) > 0);
 }
 
 #[cfg(debug_assertions)]
