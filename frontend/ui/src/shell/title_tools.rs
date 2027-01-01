@@ -9,7 +9,7 @@ use super::{NavigationFrame, layout::title_reveal};
 use crate::gpui::{ContentMask, RenderOnce, canvas, fill};
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, SharedString, div,
+    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, Role, SharedString, div,
     h_flex, px, rgb, tokens,
 };
 use crate::{AnyElement, Window, percentage};
@@ -300,6 +300,8 @@ impl RenderOnce for AccountCapsule {
         h_flex()
             .id("account-capsule")
             .debug_selector(|| "account-capsule".into())
+            .role(Role::Button)
+            .aria_label(self.name.clone())
             .cursor_pointer()
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
             .h(TOOL_HEIGHT)

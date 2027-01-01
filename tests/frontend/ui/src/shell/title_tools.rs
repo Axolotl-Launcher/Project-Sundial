@@ -125,3 +125,63 @@ fn clip_covers(piece: &crate::Quad, x: f32, y: f32) -> bool {
         && y >= clip.origin.y.0
         && y <= clip.origin.y.0 + clip.size.height.0
 }
+
+#[cfg(feature = "test-support")]
+struct Capsule {
+    reveal: f32,
+}
+
+#[cfg(feature = "test-support")]
+impl Render for Capsule {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        AccountCapsule {
+            avatar: div().into_any_element(),
+            name: "Capsule Player".to_owned(),
+            current: true,
+            open: false,
+            slot: AccountSlot {
+                action: TitleAccount {
+                    width: px(160.),
+                    requires_label: false,
+                },
+                visible: true,
+                avatar_only: self.reveal == 0.,
+                presence: 1.,
+                reveal: self.reveal,
+            },
+        }
+    }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn account_capsule_keeps_accessible_name_when_name_collapses() -> kit::Result<()> {
+    for reveal in [0., 1.] {
+        let app = kit::TestAppContext::single();
+        let (handle, _) = crate::test_window!(&app, move |cx| {
+            Palette::Dark.install(cx);
+            cx.set_reduce_motion(true);
+            kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+                cx.new(move |_| Capsule { reveal })
+            })
+        })?;
+        let mut window = kit::VisualTestContext::from_window(handle, &app);
+        window.simulate_accessibility_activation();
+        window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let tree = window
+                .debug_a11y_tree_json()
+                .expect("accessibility tree for the drawn frame");
+            assert!(
+                tree.contains("Capsule Player"),
+                "capsule at reveal {reveal} must keep its accessible name, got {tree}"
+            );
+            assert!(
+                !tree.contains("Missing Player"),
+                "capsule at reveal {reveal} must not report another name, got {tree}"
+            );
+        });
+        app.quit();
+    }
+    Ok(())
+}
