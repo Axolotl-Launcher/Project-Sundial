@@ -331,7 +331,7 @@ interface BodySource {
 }
 
 function parseArgs(argv: readonly string[]): BodySource {
-  let body: string | undefined = process.env.PR_BODY;
+  let body = process.env.PR_BODY;
   let root = resolve(import.meta.dirname, "..");
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
