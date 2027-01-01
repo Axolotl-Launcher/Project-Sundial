@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
+
+use super::RecipeGenerator;
 use std::sync::Arc;
 
 use axlauncher_recipe::{ALL_RECIPE_TYPES, RecipeType, get_recipe_layout};
@@ -13,6 +15,16 @@ pub(super) struct Icons {
     textures: HashMap<String, RgbaImage>,
     images: HashMap<String, Arc<RenderImage>>,
     backgrounds: HashMap<RecipeType, Arc<RenderImage>>,
+}
+
+impl RecipeGenerator {
+    pub(super) fn tag_texture(&self, tag: &str) -> Option<String> {
+        self.context.tag_members(tag).iter().find_map(|member| {
+            self.context
+                .item(member)
+                .and_then(|item| item.texture.clone())
+        })
+    }
 }
 
 impl Icons {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use axlauncher_ui::MouseDownEvent;
 use axlauncher_ui::{NotificationType, WindowExt, quiet_toast};
 
 impl RecipeGenerator {
@@ -203,6 +204,17 @@ impl RecipeGenerator {
         self.recipe_edited(cx);
     }
 
+    pub(super) fn palette_down(
+        &mut self,
+        value: SlotValue,
+        event: &MouseDownEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.stage
+            .begin_press(stage::PressSource::Palette(value), event.position);
+        cx.notify();
+    }
+
     fn palette_slot_accepts(&self, slot: RecipeSlot, value: &SlotValue) -> bool {
         let Some(recipe) = self.recipe() else {
             return false;
@@ -229,8 +241,7 @@ impl RecipeGenerator {
             return;
         }
         let selected = self
-            .stage
-            .selected
+            .selected_slot()
             .filter(|slot| self.palette_slot_accepts(*slot, &value));
         if let Some(slot) = selected {
             self.place_in_slot(slot, value, cx);

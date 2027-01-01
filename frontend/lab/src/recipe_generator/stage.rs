@@ -56,6 +56,15 @@ impl Stage {
         self.press.is_some() || self.drag.is_some()
     }
 
+    pub(super) fn begin_press(&mut self, source: PressSource, position: Point<Pixels>) {
+        self.suppress_click = false;
+        self.press = Some(Press {
+            source,
+            start: position,
+        });
+        self.pointer = Some(position);
+    }
+
     pub(super) fn take_suppressed_click(&mut self) -> bool {
         let suppressed = self.suppress_click;
         self.suppress_click = false;
@@ -116,27 +125,8 @@ impl RecipeGenerator {
         if drag::is_disabled(recipe, slot) {
             return;
         }
-        self.stage.suppress_click = false;
-        self.stage.press = Some(Press {
-            source: PressSource::Slot(slot),
-            start: event.position,
-        });
-        self.stage.pointer = Some(event.position);
-        cx.notify();
-    }
-
-    pub(super) fn palette_down(
-        &mut self,
-        value: SlotValue,
-        event: &MouseDownEvent,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.stage.suppress_click = false;
-        self.stage.press = Some(Press {
-            source: PressSource::Palette(value),
-            start: event.position,
-        });
-        self.stage.pointer = Some(event.position);
+        self.stage
+            .begin_press(PressSource::Slot(slot), event.position);
         cx.notify();
     }
 
@@ -296,6 +286,16 @@ impl RecipeGenerator {
         for texture in textures {
             self.icons.icon(&texture);
         }
+    }
+
+    pub(super) fn selected_slot(&self) -> Option<RecipeSlot> {
+        let recipe = self.recipe()?;
+        let slot = self.stage.selected?;
+        let in_layout = get_recipe_layout(recipe.recipe_type)
+            .slots
+            .iter()
+            .any(|(layout_slot, _)| layout_target_slot(recipe.recipe_type, *layout_slot) == slot);
+        (in_layout && !drag::is_disabled(recipe, slot)).then_some(slot)
     }
 
     pub(super) fn slot_texture(&self, slot: RecipeSlot) -> Option<String> {

@@ -187,28 +187,6 @@ impl RecipeGenerator {
             .child(export)
     }
 
-    pub(super) fn error_row(
-        &self,
-        message: String,
-        layout: PageLayout,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let levels = SurfaceLevels::current(cx);
-        h_flex()
-            .mx(layout.inset())
-            .mb_2()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .rounded_md()
-            .border_1()
-            .border_color(levels.border)
-            .bg(levels.raised)
-            .text_sm()
-            .child(Label::new(message).text_color(cx.theme().danger))
-            .into_any_element()
-    }
-
     fn editor(&self, cx: &Context<'_, Self>) -> AnyElement {
         let content = v_flex()
             .gap_3()

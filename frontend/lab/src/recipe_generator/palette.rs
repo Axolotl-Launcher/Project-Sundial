@@ -193,12 +193,4 @@ impl RecipeGenerator {
             .child(self.custom_tags_section(cx))
             .into_any_element()
     }
-
-    pub(super) fn tag_texture(&self, tag: &str) -> Option<String> {
-        self.context.tag_members(tag).iter().find_map(|member| {
-            self.context
-                .item(member)
-                .and_then(|item| item.texture.clone())
-        })
-    }
 }

@@ -4,7 +4,10 @@
 use super::*;
 use axlauncher_core::desktop::recipe_generator::{self, RecipeGeneratorError};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Div, PageLayout, Stateful, h_flex, primary_button, v_flex};
+use axlauncher_ui::{
+    ActiveTheme, AnyElement, Div, Label, PageLayout, Stateful, SurfaceLevels, h_flex,
+    primary_button, v_flex,
+};
 use std::collections::VecDeque;
 
 struct Request {
@@ -82,23 +85,26 @@ pub(super) fn project_error_key(
 }
 
 impl RecipeGenerator {
-    pub(super) fn reset_project(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.can_reset || self.root.is_none() {
-            return;
-        }
-        self.can_reset = false;
-        self.error = None;
-        self.project = RecipeProject::default();
-        self.persistence = Persistence::Ready;
-        self.reset_history();
-        self.stage = Stage::default();
-        self.editing_item = None;
-        self.editing_tag = None;
-        self.rebuild_context();
-        self.pending_sync = true;
-        self.load_resources(cx);
-        self.schedule_save(cx);
-        cx.notify();
+    pub(super) fn error_row(
+        &self,
+        message: String,
+        layout: PageLayout,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let levels = SurfaceLevels::current(cx);
+        h_flex()
+            .mx(layout.inset())
+            .mb_2()
+            .px_3()
+            .py_2()
+            .gap_2()
+            .rounded_md()
+            .border_1()
+            .border_color(levels.border)
+            .bg(levels.raised)
+            .text_sm()
+            .child(Label::new(message).text_color(cx.theme().danger))
+            .into_any_element()
     }
 
     pub(super) fn read_only_screen(

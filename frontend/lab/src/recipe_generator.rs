@@ -5,7 +5,6 @@ mod custom;
 mod dialogs;
 mod drag;
 mod export;
-mod history;
 mod icons;
 mod inputs;
 mod mutations;
@@ -200,6 +199,25 @@ impl RecipeGenerator {
         }
         self.pending_sync = true;
         self.load_resources(cx);
+        cx.notify();
+    }
+
+    pub(super) fn reset_project(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.can_reset || self.root.is_none() {
+            return;
+        }
+        self.can_reset = false;
+        self.error = None;
+        self.project = RecipeProject::default();
+        self.persistence = Persistence::Ready;
+        self.reset_history();
+        self.stage = Stage::default();
+        self.editing_item = None;
+        self.editing_tag = None;
+        self.rebuild_context();
+        self.pending_sync = true;
+        self.load_resources(cx);
+        self.schedule_save(cx);
         cx.notify();
     }
 

@@ -14,46 +14,46 @@ use axlauncher_ui::{
     SurfaceLevels, Window, div, fill, point, px, rgba, size,
 };
 
-fn highlighted_slot(
-    active: &DragSource,
-    kind: HoverKind,
-    target: DropTarget,
-) -> Option<RecipeSlot> {
-    if kind == HoverKind::Delete {
-        return match active {
-            DragSource::Slot(slot) => Some(*slot),
-            DragSource::Palette(_) => None,
-        };
-    }
-    match target {
-        DropTarget::Slot(slot) | DropTarget::Result(slot) => Some(slot),
-        DropTarget::Delete | DropTarget::Invalid | DropTarget::Void => None,
-    }
-}
-
-fn box_rect(area: Bounds<Pixels>, scale: f32, slot_box: SlotBox) -> Bounds<Pixels> {
-    let origin = area.origin + point(px(slot_box.x1 * scale), px(slot_box.y1 * scale));
-    Bounds::new(
-        origin,
-        size(px(slot_box.width() * scale), px(slot_box.height() * scale)),
-    )
-}
-
-fn slot_rect(
-    recipe_type: RecipeType,
-    area: Bounds<Pixels>,
-    scale: f32,
-    target: RecipeSlot,
-) -> Option<Bounds<Pixels>> {
-    let layout = get_recipe_layout(recipe_type);
-    layout
-        .slots
-        .iter()
-        .find(|(layout_slot, _)| layout_target_slot(recipe_type, *layout_slot) == target)
-        .map(|(_, slot_box)| box_rect(area, scale, *slot_box))
-}
-
 impl RecipeGenerator {
+    fn highlighted_slot(
+        active: &DragSource,
+        kind: HoverKind,
+        target: DropTarget,
+    ) -> Option<RecipeSlot> {
+        if kind == HoverKind::Delete {
+            return match active {
+                DragSource::Slot(slot) => Some(*slot),
+                DragSource::Palette(_) => None,
+            };
+        }
+        match target {
+            DropTarget::Slot(slot) | DropTarget::Result(slot) => Some(slot),
+            DropTarget::Delete | DropTarget::Invalid | DropTarget::Void => None,
+        }
+    }
+
+    fn box_rect(area: Bounds<Pixels>, scale: f32, slot_box: SlotBox) -> Bounds<Pixels> {
+        let origin = area.origin + point(px(slot_box.x1 * scale), px(slot_box.y1 * scale));
+        Bounds::new(
+            origin,
+            size(px(slot_box.width() * scale), px(slot_box.height() * scale)),
+        )
+    }
+
+    fn slot_rect(
+        recipe_type: RecipeType,
+        area: Bounds<Pixels>,
+        scale: f32,
+        target: RecipeSlot,
+    ) -> Option<Bounds<Pixels>> {
+        let layout = get_recipe_layout(recipe_type);
+        layout
+            .slots
+            .iter()
+            .find(|(layout_slot, _)| layout_target_slot(recipe_type, *layout_slot) == target)
+            .map(|(_, slot_box)| Self::box_rect(area, scale, *slot_box))
+    }
+
     pub(super) fn paint_stage(&self, area: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let Some(recipe) = self.recipe() else {
             return;
@@ -79,7 +79,7 @@ impl RecipeGenerator {
         scale: f32,
         window: &mut Window,
     ) {
-        let rect = box_rect(area, scale, slot_box);
+        let rect = Self::box_rect(area, scale, slot_box);
         let target = layout_target_slot(recipe.recipe_type, layout_slot);
         if drag::is_disabled(recipe, target) {
             self.paint_disabled_slot(window, rect);
@@ -98,10 +98,10 @@ impl RecipeGenerator {
         window: &mut Window,
         cx: &App,
     ) {
-        let Some(slot) = self.stage.selected else {
+        let Some(slot) = self.selected_slot() else {
             return;
         };
-        let Some(rect) = slot_rect(recipe_type, area, scale, slot) else {
+        let Some(rect) = Self::slot_rect(recipe_type, area, scale, slot) else {
             return;
         };
         let color = cx.theme().primary;
@@ -142,9 +142,9 @@ impl RecipeGenerator {
         };
         let target = self.drag_target(recipe, self.stage.pointer);
         let kind = drag::hover_kind(recipe, active, target);
-        let accent = accent_color(kind, cx);
-        if let Some(slot) = highlighted_slot(active, kind, target)
-            && let Some(rect) = slot_rect(recipe.recipe_type, area, scale, slot)
+        let accent = Self::accent_color(kind, cx);
+        if let Some(slot) = Self::highlighted_slot(active, kind, target)
+            && let Some(rect) = Self::slot_rect(recipe.recipe_type, area, scale, slot)
         {
             self.paint_highlight(window, rect, kind, cx);
         }
@@ -168,7 +168,7 @@ impl RecipeGenerator {
         kind: HoverKind,
         cx: &App,
     ) {
-        let color = accent_color(kind, cx);
+        let color = Self::accent_color(kind, cx);
         let opacity = if kind == HoverKind::Swap { 0.26 } else { 0.16 };
         window.paint_quad(
             fill(rect, color.opacity(opacity))
@@ -206,19 +206,18 @@ impl RecipeGenerator {
         if let Some(drag) = self.stage.drag.as_ref() {
             return self.drag_hint(drag, cx);
         }
-        self.stage
-            .selected
+        self.selected_slot()
             .map(|_| self.hint_chip("recipe-generator.slot-hint", HoverKind::Copy, cx))
     }
 
     fn drag_hint(&self, drag: &DragSource, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let recipe = self.recipe()?;
         let target = self.drag_target(recipe, self.stage.pointer);
-        if !shows_hint(drag, target) {
+        if !Self::shows_hint(drag, target) {
             return None;
         }
         let kind = drag::hover_kind(recipe, drag, target);
-        Some(self.hint_chip(hint_key(drag, kind), kind, cx))
+        Some(self.hint_chip(Self::hint_key(drag, kind), kind, cx))
     }
 
     fn hint_chip(&self, key: &'static str, kind: HoverKind, cx: &Context<'_, Self>) -> AnyElement {
@@ -269,34 +268,34 @@ impl RecipeGenerator {
             self.slot_under(position),
         )
     }
-}
 
-fn hint_key(source: &DragSource, kind: HoverKind) -> &'static str {
-    match (source, kind) {
-        (DragSource::Palette(_), HoverKind::Copy) => "recipe-generator.drag.place",
-        (_, HoverKind::Move) => "recipe-generator.drag.move",
-        (_, HoverKind::Swap) => "recipe-generator.drag.swap",
-        (_, HoverKind::Copy) => "recipe-generator.drag.copy",
-        (_, HoverKind::Delete) => "recipe-generator.drag.delete",
-        _ => "recipe-generator.drag.blocked",
-    }
-}
-
-fn shows_hint(source: &DragSource, target: drag::DropTarget) -> bool {
-    match source {
-        DragSource::Palette(_) => {
-            !matches!(target, drag::DropTarget::Delete | drag::DropTarget::Void)
-        }
-        DragSource::Slot(from) => {
-            target != drag::DropTarget::Void && target != drag::DropTarget::Slot(*from)
+    fn hint_key(source: &DragSource, kind: HoverKind) -> &'static str {
+        match (source, kind) {
+            (DragSource::Palette(_), HoverKind::Copy) => "recipe-generator.drag.place",
+            (_, HoverKind::Move) => "recipe-generator.drag.move",
+            (_, HoverKind::Swap) => "recipe-generator.drag.swap",
+            (_, HoverKind::Copy) => "recipe-generator.drag.copy",
+            (_, HoverKind::Delete) => "recipe-generator.drag.delete",
+            _ => "recipe-generator.drag.blocked",
         }
     }
-}
 
-fn accent_color(kind: HoverKind, cx: &App) -> Hsla {
-    if matches!(kind, HoverKind::Delete | HoverKind::Blocked) {
-        cx.theme().danger
-    } else {
-        cx.theme().primary
+    fn shows_hint(source: &DragSource, target: drag::DropTarget) -> bool {
+        match source {
+            DragSource::Palette(_) => {
+                !matches!(target, drag::DropTarget::Delete | drag::DropTarget::Void)
+            }
+            DragSource::Slot(from) => {
+                target != drag::DropTarget::Void && target != drag::DropTarget::Slot(*from)
+            }
+        }
+    }
+
+    fn accent_color(kind: HoverKind, cx: &App) -> Hsla {
+        if matches!(kind, HoverKind::Delete | HoverKind::Blocked) {
+            cx.theme().danger
+        } else {
+            cx.theme().primary
+        }
     }
 }
