@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { execFileSync } from "node:child_process";
@@ -9,10 +9,20 @@ interface Association {
 }
 
 interface WorkflowRun {
+  readonly id: number;
   readonly head_branch: string;
   readonly head_sha: string;
   readonly head_repository: { readonly id: number; readonly owner: { readonly login: string } } | null;
   readonly pull_requests: readonly Association[];
+}
+
+interface WorkflowJob {
+  readonly name: string;
+  readonly conclusion: string | null;
+}
+
+interface WorkflowJobPage {
+  readonly jobs: readonly WorkflowJob[];
 }
 
 interface OpenPullRequest extends Association {
@@ -40,6 +50,22 @@ export function matchingPullRequests(
       run.pull_requests.some(({ number }) => number === pr.number)));
 }
 
+export type ImpactSignalMode = "analyze" | "invalidate";
+
+export function impactSignalMode(jobs: readonly WorkflowJob[]): ImpactSignalMode | undefined {
+  if (jobs.some(({ name, conclusion }) => name === "signal" && conclusion === "success")) return "analyze";
+  if (jobs.some(({ name, conclusion }) => name === "invalidate" && conclusion === "success")) return "invalidate";
+  return undefined;
+}
+
+function workflowRunJobs(repository: string, runId: number): readonly WorkflowJob[] {
+  const response = execFileSync("gh", [
+    "api", "--method", "GET", `repos/${repository}/actions/runs/${String(runId)}/jobs`, "--paginate", "--slurp",
+  ], { encoding: "utf8" });
+  const pages = JSON.parse(response) as WorkflowJobPage[];
+  return pages.flatMap(({ jobs }) => jobs);
+}
+
 function openPullRequests(repository: string, run: WorkflowRun, mode: "triage" | "impact"): OpenPullRequest[] {
   if (run.head_repository === null || !COMMIT_SHA.test(run.head_sha)) {
     return [];
@@ -64,9 +90,14 @@ function resolvePullRequest(): void {
     throw new Error("Expected triage or impact resolution mode");
   }
   const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, "utf8")) as { workflow_run: WorkflowRun };
-  const targets = openPullRequests(GITHUB_REPOSITORY, event.workflow_run, mode)
-    .map((pr) => ({ number: pr.number, head: pr.head.sha, base: pr.base.sha }));
-  appendFileSync(GITHUB_OUTPUT, `targets=${JSON.stringify(targets)}\n`);
+  const signalMode = mode === "impact"
+    ? impactSignalMode(workflowRunJobs(GITHUB_REPOSITORY, event.workflow_run.id)) ?? "none"
+    : "analyze";
+  const targets = signalMode === "none"
+    ? []
+    : openPullRequests(GITHUB_REPOSITORY, event.workflow_run, mode)
+      .map((pr) => ({ number: pr.number, head: pr.head.sha, base: pr.base.sha }));
+  appendFileSync(GITHUB_OUTPUT, `mode=${signalMode}\ntargets=${JSON.stringify(targets)}\n`);
 }
 
 if (import.meta.main) {

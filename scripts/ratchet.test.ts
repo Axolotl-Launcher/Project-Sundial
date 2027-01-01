@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
@@ -82,7 +82,7 @@ void test("update preserves the SPDX header, comments and key order", () => {
     COUNTER_VERSION,
   );
   assert.ok(
-    rewrite.text.startsWith("# SPDX" + "-FileCopyrightText: 2026 Axolotl Team"),
+    rewrite.text.startsWith("# SPDX" + "-FileCopyrightText: 2026-2027 Axolotl Team"),
   );
   assert.ok(rewrite.text.includes("# Keep this comment: update must preserve comments and key order."));
   assert.ok(rewrite.text.includes("prod_unwrap = 3 # keep me"));
