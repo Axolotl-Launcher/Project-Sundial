@@ -5,7 +5,7 @@ use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axlauncher_content_render::{ContentImages, ContentRenderer, ImageFetchError};
+use axlauncher_content_render::{ContentImages, ContentRenderer, ImageFetchError, ImageState};
 use axlauncher_core::desktop::content_catalog::{Provider, SearchScope};
 use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_ui::prelude::*;
@@ -167,15 +167,25 @@ fn card_info_omits_only_facts_already_known_from_filters() {
 
 struct Cover {
     images: ContentImages,
+    preview: ContentImages,
+    preview_open: bool,
+    preview_image: Option<Arc<RenderImage>>,
     icon: Arc<RenderImage>,
     url: Option<&'static str>,
     inspect: bool,
     backdrop: Option<Arc<RenderImage>>,
+    showcase: Option<Arc<RenderImage>>,
 }
 
 impl Render for Cover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let state = self.images.load_state(self.url, window, cx);
+        if self.preview_open {
+            self.preview_image = self.preview.load(self.url.unwrap(), window, cx);
+        }
+        let state = self.images.load_cover(self.url, &self.preview, window, cx);
+        if let ImageState::Ready(image) = &state {
+            self.showcase = Some(image.clone());
+        }
         let cover = card_cover(
             "example-cover".into(),
             "Example",
@@ -195,10 +205,9 @@ impl Render for Cover {
 }
 
 #[test]
-fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
+fn pending_or_missing_showcase_uses_a_backdrop() {
     for (url, expected) in [
-        (Some("https://example.com/loading"), false),
-        (Some("https://example.com/cover"), false),
+        (Some("https://example.com/loading"), true),
         (Some("https://example.com/failed"), true),
         (None, true),
     ] {
@@ -207,18 +216,19 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
         let renderer = ContentRenderer::new(|url| async move {
             match url.as_str() {
                 "https://example.com/loading" => pending().await,
-                "https://example.com/cover" => Ok(
-                    br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>"#.to_vec(),
-                ),
                 _ => Err(ImageFetchError::permanent("missing cover")),
             }
         });
         let handle = app.add_window(|_, cx| Cover {
             images: renderer.images(cx),
+            preview: renderer.images(cx),
+            preview_open: false,
+            preview_image: None,
             icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
             url,
             inspect: false,
             backdrop: None,
+            showcase: None,
         });
         let mut window = VisualTestContext::from_window(*handle, &app);
         for width in [320., 480.] {
@@ -243,6 +253,81 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
             window.update(|window, cx| window.draw(cx).clear(cx));
             window.update(|window, _| assert!(!window.has_image_atlas_entry(&backdrop)));
         }
+        app.quit();
+    }
+}
+
+fn cover_bytes() -> Vec<u8> {
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>"#.to_vec()
+}
+
+#[test]
+fn showcase_recovers_once_after_transport_failure_and_replaces_the_blur() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for recover in [true, false] {
+        let mut app = TestAppContext::single();
+        app.update(|cx| {
+            Palette::Dark.install(cx);
+            cx.set_reduce_motion(false);
+        });
+        let requests = Arc::new(AtomicUsize::new(0));
+        let counter = requests.clone();
+        let renderer = ContentRenderer::new(move |_| {
+            let attempt = counter.fetch_add(1, Ordering::Relaxed);
+            async move {
+                if attempt == 0 || !recover {
+                    return Err(ImageFetchError::retryable("timeout", Duration::ZERO));
+                }
+                Ok(cover_bytes())
+            }
+        });
+        let handle = app.add_window(|_, cx| Cover {
+            images: renderer.images(cx),
+            preview: ContentRenderer::new(|_| async { Ok(cover_bytes()) }).images(cx),
+            preview_open: false,
+            preview_image: None,
+            icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
+            url: Some("https://example.com/cover"),
+            inspect: false,
+            backdrop: None,
+            showcase: None,
+        });
+        let mut window = VisualTestContext::from_window(*handle, &app);
+        window.simulate_resize(size(px(320.), px(160.)));
+        let mut draw = || {
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            app.run_until_parked();
+            app.executor().advance_clock(Duration::from_millis(250));
+        };
+        for _ in 0..6 {
+            draw();
+        }
+        assert_eq!(requests.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            app.update(|cx| handle.read(cx).unwrap().showcase.is_some()),
+            recover
+        );
+        if !recover {
+            app.update(|cx| {
+                handle
+                    .update(cx, |view, _, _| view.preview_open = true)
+                    .unwrap()
+            });
+            draw();
+            draw();
+            draw();
+        }
+        handle
+            .update(&mut app, |view, window, _| {
+                let image = view.showcase.as_ref().unwrap();
+                assert!(window.has_image_atlas_entry(image));
+                if !recover {
+                    assert!(Arc::ptr_eq(image, view.preview_image.as_ref().unwrap()));
+                }
+            })
+            .unwrap();
+        assert_eq!(requests.load(Ordering::Relaxed), 2);
         app.quit();
     }
 }

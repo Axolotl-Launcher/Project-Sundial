@@ -74,7 +74,7 @@ impl Discover {
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
-        let cover = images.load_state(project.cover_url.as_deref(), window, cx);
+        let cover = images.load_cover(project.cover_url.as_deref(), &self.images, window, cx);
         let cover = card_cover(id, &name, cover, icon.as_ref(), images, window, cx)
             .h(project_cover_height(compact))
             .child(self.card_markers(project, action, cx))
@@ -152,23 +152,16 @@ fn card_cover(
     {
         return project_cover(Some(img(image.clone())), cx);
     }
-    let backdrop = if matches!(cover, ImageState::Unavailable) {
-        icon.and_then(|image| {
-            images.blurred_backdrop(image, cover_fallback_background(cx), window, cx)
-        })
-    } else {
-        None
-    };
-    let blur = image_reveal((id.clone(), "blur"), backdrop.is_some(), window, cx);
-    let glyph = image_reveal((id, "icon"), icon.is_some(), window, cx);
-    let backdrop = backdrop.map(|image| {
+    let backdrop = icon.and_then(|icon| {
+        let image = images.blurred_backdrop(icon, cover_fallback_background(cx), window, cx)?;
         let bounds = axlauncher_ui::Bounds::new(
             axlauncher_ui::point(BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y),
             axlauncher_ui::size(BLURRED_BACKDROP_SCALE_X, BLURRED_BACKDROP_SCALE_Y),
         );
-        (image, bounds)
+        Some((img(icon.clone()), image, bounds))
     });
-    let fallback = cover_fallback(name, icon.cloned().map(img), backdrop, glyph, blur, cx);
+    let blur = image_reveal((id, "blur"), backdrop.is_some(), window, cx);
+    let fallback = cover_fallback(name, backdrop, blur, cx);
     if let ImageState::Ready(image) = cover {
         fallback.child(
             project_cover(Some(img(image)), cx)

@@ -105,6 +105,29 @@ impl ContentImages {
         ImageCache::state(&self.0, image_uri(url), window, cx)
     }
 
+    pub fn load_cover(
+        &self,
+        url: Option<&str>,
+        preview: &Self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> ImageState {
+        let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
+            return ImageState::Unavailable;
+        };
+        let uri = image_uri(url);
+        if let Some(image) = ImageCache::loaded(&preview.0, uri.clone(), cx) {
+            return ImageState::Ready(image);
+        }
+        let state = ImageCache::state(&self.0, uri.clone(), window, cx);
+        if matches!(state, ImageState::Unavailable)
+            && self.0.update(cx, |cache, cx| cache.retry_cover(&uri, cx))
+        {
+            return ImageCache::state(&self.0, uri, window, cx);
+        }
+        state
+    }
+
     pub fn blurred_backdrop(
         &self,
         image: &Arc<RenderImage>,

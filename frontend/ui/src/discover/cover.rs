@@ -119,60 +119,35 @@ pub fn result_icon(name: &str, icon: Option<Img>, size: Pixels, radius: Pixels, 
         .child(initial)
 }
 
-fn fallback_fill(name: &str, glyph: f32, cx: &App) -> crate::Hsla {
-    if glyph >= 1. {
-        return cover_fill(cx);
-    }
-    let tint = name_color(name).mix_oklab(cx.theme().background, 0.8);
-    if glyph <= 0. {
-        return tint;
-    }
-    cover_fill(cx).mix_oklab(tint, glyph)
+fn fallback_fill(name: &str, cx: &App) -> crate::Hsla {
+    name_color(name).mix_oklab(cx.theme().background, 0.8)
 }
 
 pub fn cover_fallback(
     name: &str,
-    icon: Option<Img>,
-    backdrop: Option<(Arc<RenderImage>, Bounds<f32>)>,
-    glyph: f32,
+    backdrop: Option<(Img, Arc<RenderImage>, Bounds<f32>)>,
     blur: f32,
     cx: &App,
 ) -> Div {
-    let has_icon = icon.is_some();
-    let initial = !has_icon || glyph < 1.;
-    let badge = div()
-        .relative()
-        .size(FALLBACK_ICON)
-        .shadow(crate::panel_shadow(cx))
-        .rounded(FALLBACK_RADIUS)
-        .when(initial, |badge| {
-            badge.child(
-                result_icon(name, None, FALLBACK_ICON, FALLBACK_RADIUS, cx).opacity(1. - glyph),
-            )
-        })
-        .when_some(icon, |badge, image| {
-            badge.child(
-                result_icon(name, Some(image), FALLBACK_ICON, FALLBACK_RADIUS, cx)
-                    .absolute()
-                    .inset_0()
-                    .opacity(glyph),
-            )
-        });
-    project_cover_frame(None)
+    let frame = project_cover_frame(None)
         .flex()
         .items_center()
         .justify_center()
-        .when(blur < 1., |frame| frame.bg(fallback_fill(name, glyph, cx)))
-        .when_some(backdrop, |frame, image| {
-            frame.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .opacity(blur)
-                    .child(backdrop_layer(image)),
-            )
-        })
-        .child(badge)
+        .when(blur < 1., |frame| frame.bg(fallback_fill(name, cx)));
+    let (frame, icon) = match backdrop {
+        Some((icon, image, bounds)) => {
+            let layer = div()
+                .absolute()
+                .inset_0()
+                .opacity(blur)
+                .child(backdrop_layer((image, bounds)));
+            (frame.child(layer), Some(icon))
+        }
+        None => (frame, None),
+    };
+    frame.child(
+        result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx).shadow(crate::panel_shadow(cx)),
+    )
 }
 
 pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {

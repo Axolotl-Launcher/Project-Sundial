@@ -112,6 +112,17 @@ impl ImageCache {
         }
     }
 
+    pub(super) fn retry_cover(&mut self, uri: &SharedUri, cx: &mut App) -> bool {
+        let Some(request) = self.requests.get_mut(uri) else {
+            return false;
+        };
+        if request.retried || !request.evict_for_retry(cx.background_executor().now(), cx) {
+            return false;
+        }
+        request.retried = true;
+        true
+    }
+
     pub(super) fn loaded(
         cache: &Entity<Self>,
         uri: SharedUri,
@@ -138,6 +149,7 @@ impl ImageCache {
         }
         let request = ImageRequest {
             document: self.document,
+            retried: false,
             uri: uri.clone(),
             fetch: self.fetch.clone(),
             remaining_bytes: self.remaining_bytes.clone(),
@@ -174,6 +186,7 @@ impl ImageCache {
 #[derive(Clone)]
 struct ImageRequest {
     document: EntityId,
+    retried: bool,
     uri: SharedUri,
     fetch: ImageFetcher,
     remaining_bytes: Arc<Mutex<usize>>,
