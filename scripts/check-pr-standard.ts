@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { automatedDependencyBodyReport, isAutomatedDependencyAuthor } from "./dependency-bot.ts";
 
 export const STANDARD_PATH = ".agents/docs/development-standard.md";
 const CHECKLIST_HEADING = /^##\s+(.+?)\s+checklist\s*$/;
@@ -307,7 +308,11 @@ function checkReleaseNotes({ lines, prose }: Markdown, problems: string[]): numb
 export function checkPullRequestBody(
   body: string,
   headings: readonly string[],
+  author?: string,
 ): PrStandardReport {
+  if (isAutomatedDependencyAuthor(author)) {
+    return automatedDependencyBodyReport(body);
+  }
   if (body.trim().length === 0) {
     return { problems: ["pull request body is empty"], gates: 0, checked: 0 };
   }
@@ -328,10 +333,12 @@ export function loadHeadings(root: string): string[] {
 interface BodySource {
   readonly body: string;
   readonly root: string;
+  readonly author: string | undefined;
 }
 
 function parseArgs(argv: readonly string[]): BodySource {
-  let body: string | undefined = process.env.PR_BODY;
+  let body = process.env.PR_BODY;
+  const author = process.env.PR_AUTHOR;
   let root = resolve(import.meta.dirname, "..");
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
@@ -346,7 +353,7 @@ function parseArgs(argv: readonly string[]): BodySource {
       index += 1;
     }
   }
-  return { body: body ?? "", root };
+  return { body: body ?? "", root, author };
 }
 
 function main(): number {
@@ -372,7 +379,7 @@ function main(): number {
     console.error(`${STANDARD_PATH}: no \`## ... checklist\` headings found`);
     return 1;
   }
-  const report = checkPullRequestBody(source.body, headings);
+  const report = checkPullRequestBody(source.body, headings, source.author);
   if (report.problems.length > 0) {
     console.error("Pull request standard check failed:");
     for (const problem of report.problems) {
@@ -380,9 +387,10 @@ function main(): number {
     }
     return 1;
   }
-  console.log(
-    `Pull request standard check passed: ${String(report.checked)}/${String(report.gates)} gates ticked across ${String(headings.length)} checklists.`,
-  );
+  const summary = isAutomatedDependencyAuthor(source.author)
+    ? "Pull request standard check passed: automated dependency pull request body."
+    : `Pull request standard check passed: ${String(report.checked)}/${String(report.gates)} gates ticked across ${String(headings.length)} checklists.`;
+  console.log(summary);
   return 0;
 }
 
