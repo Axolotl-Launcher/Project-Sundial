@@ -1873,6 +1873,13 @@ value = "[2, 5, 6, 7, 8]"
 summary = "Crafting grid cells hidden while the 2x2 grid option is on."
 
 [[parameter]]
+name = "MAX_HISTORY"
+owner = "backend/owners/lab/recipe/src/history.rs"
+kind = "number"
+value = "50"
+summary = "Maximum undo and redo steps kept for a recipe project."
+
+[[parameter]]
 name = "PREVIEW_EXPORT_SCALE"
 owner = "backend/owners/lab/recipe/src/preview.rs"
 kind = "number"

@@ -7,6 +7,7 @@ mod context;
 mod datapack;
 mod engine;
 mod formatter;
+mod history;
 mod identifier;
 mod layouts;
 mod model;
@@ -26,6 +27,7 @@ pub use engine::{
     RecipeError, generate_java_recipe, get_crafting_grid_values, parse_recipe_json_object,
 };
 pub use formatter::JavaRecipeFormatter;
+pub use history::{MAX_HISTORY, ProjectHistory};
 pub use identifier::ItemRef;
 pub use layouts::{
     RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeLayout, SlotBox, get_recipe_layout, hit_slot,

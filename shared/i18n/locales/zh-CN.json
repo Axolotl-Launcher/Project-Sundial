@@ -2811,6 +2811,8 @@
   "recipe-generator.new": "新建配方",
   "recipe-generator.clone": "克隆配方",
   "recipe-generator.delete": "删除配方",
+  "recipe-generator.undo": "撤销",
+  "recipe-generator.redo": "重做",
   "recipe-generator.reset-project": "新建空白工程",
   "recipe-generator.export-datapack": "导出数据包",
   "recipe-generator.export-invalid": "请先修正配方错误再导出。",

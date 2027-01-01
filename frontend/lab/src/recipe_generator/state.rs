@@ -237,13 +237,6 @@ impl RecipeGenerator {
         brewing.input_predicate = predicates[0].clone();
         brewing.reagent_predicate = predicates[1].clone();
         brewing.output_components = predicates[2].clone();
-        self.schedule_save(cx);
-        cx.notify();
-    }
-
-    pub(super) fn recipe_edited(&mut self, cx: &mut Context<'_, Self>) {
-        self.schedule_save(cx);
-        self.pending_sync = true;
-        cx.notify();
+        self.fields_edited(cx);
     }
 }

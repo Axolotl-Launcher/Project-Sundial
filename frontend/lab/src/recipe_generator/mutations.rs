@@ -56,6 +56,7 @@ impl RecipeGenerator {
             return;
         }
         self.project.selected_recipe_id = id.to_string();
+        self.keep_selection_in_history();
         self.pending_sync = true;
         cx.notify();
     }

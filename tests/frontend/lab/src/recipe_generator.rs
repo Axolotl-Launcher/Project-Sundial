@@ -312,6 +312,9 @@ fn change_palette_field(window: &mut VisualTestContext, field: &Entity<InputStat
     });
 }
 
+#[path = "recipe_generator/history.rs"]
+mod history;
+
 #[path = "recipe_generator/language.rs"]
 mod language;
 

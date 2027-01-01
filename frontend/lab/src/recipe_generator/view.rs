@@ -6,9 +6,9 @@ use super::*;
 use axlauncher_recipe::default_cooking_time;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Div, FontWeight, IntoElement, Label, PageLayout, Render,
-    SurfaceLevels, code_block, compact_select, div, h_flex, primary_button, px, secondary_button,
-    v_flex,
+    ActiveTheme, AnyElement, Disableable, Div, FontWeight, IconName, IntoElement, Label,
+    PageLayout, Render, SurfaceLevels, code_block, compact_select, div, h_flex, library,
+    primary_button, px, secondary_button, square_icon_button, v_flex,
 };
 
 const PALETTE_WIDTH: f32 = 300.;
@@ -133,6 +133,29 @@ impl RecipeGenerator {
     }
 
     fn header_actions(&self, cx: &Context<'_, Self>) -> Div {
+        let history = library::track(cx)
+            .child(
+                square_icon_button(
+                    "recipe-undo",
+                    IconName::Undo,
+                    tr(cx, "recipe-generator.undo"),
+                    false,
+                    cx,
+                )
+                .disabled(!self.history.can_undo())
+                .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
+            )
+            .child(
+                square_icon_button(
+                    "recipe-redo",
+                    IconName::Redo,
+                    tr(cx, "recipe-generator.redo"),
+                    false,
+                    cx,
+                )
+                .disabled(!self.history.can_redo())
+                .on_click(cx.listener(|this, _, _, cx| this.redo(cx))),
+            );
         let version = compact_select(&self.version, false, cx)
             .id("recipe-version")
             .accessibility_label(tr(cx, "recipe-generator.version"))
@@ -144,6 +167,7 @@ impl RecipeGenerator {
             .flex_wrap()
             .gap_2()
             .items_center()
+            .child(history)
             .child(version)
             .child(
                 secondary_button("recipe-save-json", !self.can_save_json(), cx)
@@ -163,7 +187,12 @@ impl RecipeGenerator {
             .child(export)
     }
 
-    fn error_row(&self, message: String, layout: PageLayout, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn error_row(
+        &self,
+        message: String,
+        layout: PageLayout,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let levels = SurfaceLevels::current(cx);
         h_flex()
             .mx(layout.inset())
@@ -339,31 +368,21 @@ impl Render for RecipeGenerator {
         if matches!(self.persistence, Persistence::ReadOnly)
             && let Some(error) = self.error.clone()
         {
-            let layout = PageLayout::new(window, cx);
-            let mut screen = v_flex()
-                .id("recipe-generator-read-error")
-                .size_full()
-                .justify_center()
-                .gap_3()
-                .child(self.error_row(error, layout, cx));
-            if self.can_reset {
-                screen = screen.child(
-                    h_flex().justify_center().px(layout.inset()).child(
-                        primary_button("recipe-reset-project", false, cx)
-                            .label(tr(cx, "recipe-generator.reset-project"))
-                            .on_click(cx.listener(|this, _, _, cx| this.reset_project(cx))),
-                    ),
-                );
-            }
-            return screen;
+            return self.read_only_screen(error, window, cx);
         }
         self.sync_if_pending(window, cx);
         self.warm_icons();
+        if self.take_focus {
+            self.take_focus = false;
+            window.focus(&self.focus, cx);
+        }
         let layout = PageLayout::new(window, cx);
         let mut page = v_flex()
             .id("recipe-generator")
             .size_full()
             .min_h_0()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
             .child(layout.header(
                 tr(cx, "recipe-generator.title"),
                 self.header_actions(cx),

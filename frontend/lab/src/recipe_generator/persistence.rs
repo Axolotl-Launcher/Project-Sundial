@@ -3,6 +3,8 @@
 
 use super::*;
 use axlauncher_core::desktop::recipe_generator::{self, RecipeGeneratorError};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{Div, PageLayout, Stateful, h_flex, primary_button, v_flex};
 use std::collections::VecDeque;
 
 struct Request {
@@ -65,7 +67,65 @@ impl ProjectIo {
     }
 }
 
+pub(super) fn project_error_key(
+    error: &axlauncher_core::desktop::recipe_generator::RecipeGeneratorError,
+) -> &'static str {
+    use axlauncher_core::desktop::recipe_generator::RecipeGeneratorError;
+    match error {
+        RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.unsupported-schema",
+        RecipeGeneratorError::Parse { .. } | RecipeGeneratorError::InvalidProject { .. } => {
+            "recipe-generator.error.invalid-project"
+        }
+        RecipeGeneratorError::Write { .. } => "recipe-generator.error.save",
+        _ => "recipe-generator.error.load",
+    }
+}
+
 impl RecipeGenerator {
+    pub(super) fn reset_project(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.can_reset || self.root.is_none() {
+            return;
+        }
+        self.can_reset = false;
+        self.error = None;
+        self.project = RecipeProject::default();
+        self.persistence = Persistence::Ready;
+        self.reset_history();
+        self.stage = Stage::default();
+        self.editing_item = None;
+        self.editing_tag = None;
+        self.rebuild_context();
+        self.pending_sync = true;
+        self.load_resources(cx);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    pub(super) fn read_only_screen(
+        &self,
+        error: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let layout = PageLayout::new(window, cx);
+        let mut screen = v_flex()
+            .id("recipe-generator-read-error")
+            .size_full()
+            .justify_center()
+            .gap_3()
+            .child(self.error_row(error, layout, cx));
+        if self.can_reset {
+            screen = screen.child(
+                h_flex().justify_center().px(layout.inset()).child(
+                    primary_button("recipe-reset-project", false, cx)
+                        .label(tr(cx, "recipe-generator.reset-project"))
+                        .on_click(cx.listener(|this, _, _, cx| this.reset_project(cx))),
+                ),
+            );
+        }
+        screen
+    }
+
     pub(super) fn load_project(&mut self, root: DataRoot, cx: &mut Context<'_, Self>) {
         self.persistence = Persistence::Loading;
         self.io.enqueue(root, None);

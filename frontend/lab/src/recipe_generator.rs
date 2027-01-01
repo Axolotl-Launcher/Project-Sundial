@@ -5,6 +5,7 @@ mod custom;
 mod dialogs;
 mod drag;
 mod export;
+mod history;
 mod icons;
 mod inputs;
 mod mutations;
@@ -23,14 +24,15 @@ use std::sync::Arc;
 use axlauncher_core::desktop::{data::DataRoot, lab_minecraft};
 use axlauncher_lab_minecraft::{ItemInfo, JavaVersionId, LoadedVersionResources, PotionItem};
 use axlauncher_recipe::{
-    BrewingState, CustomTag, NameMode, RecipeIssue, RecipeProject, RecipeSlot, RecipeState,
-    RecipeType, ResolvedRecipeNaming, SlotContext, SlotValue, TRIM_PATTERNS, TagEntryKind,
-    TagValue, coerce_recipe_type_for_version, get_current_recipe_name, get_recipe_category_options,
-    get_supported_recipe_types, switch_project_version, validate_recipe,
+    BrewingState, CustomTag, NameMode, ProjectHistory, RecipeIssue, RecipeProject, RecipeSlot,
+    RecipeState, RecipeType, ResolvedRecipeNaming, SlotContext, SlotValue, TRIM_PATTERNS,
+    TagEntryKind, TagValue, coerce_recipe_type_for_version, get_current_recipe_name,
+    get_recipe_category_options, get_supported_recipe_types, switch_project_version,
+    validate_recipe,
 };
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, IndexPath, InputEvent, InputState, SelectEvent, SelectState,
-    Window,
+    App, AppContext, Context, Entity, FocusHandle, IndexPath, InputEvent, InputState, SelectEvent,
+    SelectState, Window,
 };
 
 use crate::i18n::tr;
@@ -89,6 +91,11 @@ pub struct RecipeGenerator {
     pub(super) editing_tag: Editing,
     pub(super) error: Option<String>,
     pub(super) can_reset: bool,
+    history: ProjectHistory,
+    committed: RecipeProject,
+    field_edit_open: bool,
+    focus: FocusHandle,
+    take_focus: bool,
     syncing: bool,
     pub(super) pending_sync: bool,
 }
@@ -110,6 +117,7 @@ impl RecipeGenerator {
         )];
         let mut this = Self {
             root: None,
+            committed: project.clone(),
             project,
             persistence: Persistence::Ready,
             io: persistence::ProjectIo::default(),
@@ -138,6 +146,10 @@ impl RecipeGenerator {
             editing_tag: None,
             error: None,
             can_reset: false,
+            history: ProjectHistory::default(),
+            field_edit_open: false,
+            focus: cx.focus_handle(),
+            take_focus: false,
             syncing: false,
             pending_sync: true,
         };
@@ -149,6 +161,7 @@ impl RecipeGenerator {
         self.close(cx);
         self.error = None;
         self.can_reset = false;
+        self.take_focus = true;
         self.root = root.clone();
         let Some(root) = root else {
             return;
@@ -169,9 +182,10 @@ impl RecipeGenerator {
             Ok(project) => {
                 self.project = project;
                 self.persistence = Persistence::Ready;
+                self.reset_history();
             }
             Err(error) => {
-                let key = project_error_key(&error);
+                let key = persistence::project_error_key(&error);
                 tracing::warn!(error_kind = key, "Recipe generator project load failed");
                 self.error = Some(tr(cx, key).to_string());
                 self.persistence = Persistence::ReadOnly;
@@ -187,36 +201,20 @@ impl RecipeGenerator {
         cx.notify();
     }
 
-    pub(super) fn reset_project(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.can_reset || self.root.is_none() {
-            return;
-        }
-        self.can_reset = false;
-        self.error = None;
-        self.project = RecipeProject::default();
-        self.persistence = Persistence::Ready;
-        self.stage = Stage::default();
-        self.editing_item = None;
-        self.editing_tag = None;
-        self.rebuild_context();
-        self.pending_sync = true;
-        self.load_resources(cx);
-        self.schedule_save(cx);
-        cx.notify();
-    }
-
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
         self.io.invalidate();
         self.export_task = None;
         self.generation += 1;
         self.root = None;
         self.can_reset = false;
+        self.take_focus = false;
         self.persistence = Persistence::ReadOnly;
         self.context = Arc::new(SlotContext::empty());
         self.potions.clear();
         self.potion_items.clear();
         self.potion_labels.clear();
         self.project = RecipeProject::default();
+        self.reset_history();
         self.bundle = None;
         self.resources = None;
         self.icons.clear(cx);
@@ -362,20 +360,6 @@ impl RecipeGenerator {
                 &self.project.custom_tags,
             ));
         }
-    }
-}
-
-fn project_error_key(
-    error: &axlauncher_core::desktop::recipe_generator::RecipeGeneratorError,
-) -> &'static str {
-    use axlauncher_core::desktop::recipe_generator::RecipeGeneratorError;
-    match error {
-        RecipeGeneratorError::RefusedSchema { .. } => "recipe-generator.error.unsupported-schema",
-        RecipeGeneratorError::Parse { .. } | RecipeGeneratorError::InvalidProject { .. } => {
-            "recipe-generator.error.invalid-project"
-        }
-        RecipeGeneratorError::Write { .. } => "recipe-generator.error.save",
-        _ => "recipe-generator.error.load",
     }
 }
 

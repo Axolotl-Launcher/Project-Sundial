@@ -2811,6 +2811,8 @@
   "recipe-generator.new": "New recipe",
   "recipe-generator.clone": "Clone recipe",
   "recipe-generator.delete": "Delete recipe",
+  "recipe-generator.undo": "Undo",
+  "recipe-generator.redo": "Redo",
   "recipe-generator.reset-project": "Start a new project",
   "recipe-generator.export-datapack": "Export datapack",
   "recipe-generator.export-invalid": "Fix recipe errors before exporting.",
