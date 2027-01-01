@@ -107,6 +107,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     match owner {
         "axlauncher_attributes"
         | "axlauncher_expected_discard"
+        | "axlauncher_single_flight"
         | "axlauncher_event"
         | "axlauncher_schematic"
         | "axlauncher_install_marker"
@@ -243,7 +244,7 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
 fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool {
     if matches!(
         name,
-        "axlauncher_attributes" | "axlauncher_expected_discard"
+        "axlauncher_attributes" | "axlauncher_expected_discard" | "axlauncher_single_flight"
     ) {
         return owner != name;
     }
