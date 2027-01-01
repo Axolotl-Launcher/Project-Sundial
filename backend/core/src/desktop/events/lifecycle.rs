@@ -34,7 +34,10 @@ impl DesktopShutdown {
         let (finished, receive) = completion::channel();
         let thread = thread::spawn(move || {
             work();
-            let _ = finished.send(());
+            axlauncher_expected_discard::discard_expected(
+                finished.send(()),
+                axlauncher_expected_discard::DiscardReason::ReceiverGone,
+            );
         });
         Self {
             finished: receive,
@@ -246,7 +249,10 @@ impl Drop for DesktopLifecycle {
 
 async fn shutdown_bus(bus: &EventBus) {
     let closing = notification(Stage::Shutdown, StageStatus::Closing);
-    let _ = bus.close_with(closing);
+    axlauncher_expected_discard::discard_expected(
+        bus.close_with(closing),
+        axlauncher_expected_discard::DiscardReason::BestEffortCleanup,
+    );
     if !bus.shutdown().await {
         tracing::warn!("desktop event bus shutdown reached its deadline before all scopes drained");
     }
@@ -261,7 +267,10 @@ fn join_accounts(thread: Option<JoinHandle<()>>) {
         .name("accounts-join".into())
         .spawn(move || {
             let failed = thread.join().is_err();
-            let _ = done.send(failed);
+            axlauncher_expected_discard::discard_expected(
+                done.send(failed),
+                axlauncher_expected_discard::DiscardReason::ReceiverGone,
+            );
         });
     if let Err(error) = watcher {
         tracing::error!(%error, "could not start account service join watcher");

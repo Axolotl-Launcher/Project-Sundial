@@ -318,8 +318,21 @@ No error is swallowed. Every error has a destination: returned, logged with a
 degraded state, or shown to the user as an actionable message.
 
 - **MUST** (hook). No `let _ =` on a `Result`, no `.ok()` that discards an
-  error, no empty `catch`. Errors use `thiserror` with `#[source]` to keep the
+  error, no empty `catch`, and no empty `if result.is_err() {}` branch.
+  Errors use `thiserror` with `#[source]` to keep the
   cause chain, and a conversion across layers never drops the original error.
+- **MUST**. An error that is intentionally not handled has exactly one
+  sanctioned form: `axlauncher_expected_discard::discard_expected(result,
+  DiscardReason::…)`, which counts the discard under a typed reason code
+  (`receiver_gone`, `entity_gone`, `best_effort_cleanup`,
+  `wake_already_pending`, `observer_panicked`, `infallible_format`,
+  `credential_strip_unsupported`, `best_effort_timeout`, `watch_sender_gone`,
+  `score_saturated`, `event_publish_best_effort`, `cache_write_best_effort`,
+  `background_task_failed`). A new reason is added as a `DiscardReason`
+  variant with its cause and deciding condition recorded here in the same
+  change, never as a free-form string, an explanatory comment, or a silent
+  drop. Converting a `Result` to `Option` with `.ok()` where the `Option`
+  is used is not a discard.
 - **MUST** (hook). A user-facing error distinguishes cancellation, timeout,
   network failure, verification failure, permission failure and disk failure,
   and its message states the next action. Never map an unclassified error to

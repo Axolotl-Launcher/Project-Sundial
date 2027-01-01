@@ -99,7 +99,10 @@ pub(crate) fn publish_lifecycle(kind: WorkerKind, worker: u64, state: WorkerStat
         state,
     };
     for observer in observers {
-        let _ = catch_unwind(AssertUnwindSafe(|| observer.observe(lifecycle)));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| observer.observe(lifecycle))),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 }
 

@@ -177,9 +177,12 @@ impl InstanceChoice {
         }
         let target = self.clone();
         item.on_click(move |_, cx| {
-            let _ = target
-                .panel
-                .update(cx, |view, cx| target.select(view, path.clone(), cx));
+            axlauncher_expected_discard::discard_expected(
+                target
+                    .panel
+                    .update(cx, |view, cx| target.select(view, path.clone(), cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         })
     }
 

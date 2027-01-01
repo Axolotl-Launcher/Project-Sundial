@@ -21,6 +21,7 @@ tracing-subscriber = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 
+axlauncher_expected_discard = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 

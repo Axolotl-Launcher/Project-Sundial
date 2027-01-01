@@ -85,7 +85,10 @@ impl WriterTask {
             WriterCommand::Shutdown(reply) => {
                 self.flush_on_shutdown();
                 self.close_all();
-                let _ = reply.send(());
+                axlauncher_expected_discard::discard_expected(
+                    reply.send(()),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
                 return false;
             }
         }

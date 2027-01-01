@@ -13,13 +13,12 @@ use axlauncher_ui::EventEmitter;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, Hsla,
-    IntoElement, Label, Render, Sizable, Window, div, h_flex, library, quiet_tooltip, v_flex,
+    IntoElement, Label, Render, Sizable, Window, choose_file, div, h_flex, library, quiet_tooltip,
+    v_flex,
 };
 
-use crate::i18n::tr;
-
 use crate::event_subscriptions::PanelSubscriptions;
-use axlauncher_ui::choose_file;
+use crate::i18n::tr;
 
 mod install_events;
 mod instance;
@@ -217,7 +216,10 @@ impl JavaPanel {
         let selection = choose_file(tr(cx, "settings.java.choose"), cx);
         cx.spawn(async move |view, cx| {
             let outcome = selection.await;
-            let _ = view.update(cx, |view, cx| view.finish_picker(&root, outcome, cx));
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |view, cx| view.finish_picker(&root, outcome, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         })
         .detach();
         cx.notify();

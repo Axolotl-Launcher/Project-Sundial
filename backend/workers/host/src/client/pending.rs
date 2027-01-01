@@ -22,7 +22,10 @@ impl<Reply> Pending<Reply> {
     }
 
     pub(super) fn deliver(&mut self, event: Event<Reply>) {
-        let _ = self.sender.send(event);
+        axlauncher_expected_discard::discard_expected(
+            self.sender.send(event),
+            axlauncher_expected_discard::DiscardReason::ReceiverGone,
+        );
     }
 }
 

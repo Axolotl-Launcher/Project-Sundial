@@ -23,10 +23,13 @@ pub(in crate::panel::instances::content_index) fn warning_text<'a>(
 }
 
 pub(super) fn finish_reveal(result: Result<PathBuf, ContentError>, cx: &mut AsyncWindowContext) {
-    let _ = cx.update(|window, cx| match result {
-        Ok(path) => cx.reveal_path(&path),
-        Err(_) => notify_error(tr(cx, "content-index.reveal-failed"), window, cx),
-    });
+    axlauncher_expected_discard::discard_expected(
+        cx.update(|window, cx| match result {
+            Ok(path) => cx.reveal_path(&path),
+            Err(_) => notify_error(tr(cx, "content-index.reveal-failed"), window, cx),
+        }),
+        axlauncher_expected_discard::DiscardReason::EntityGone,
+    );
 }
 
 pub(super) fn operation_error(error: OperationError, window: &mut Window, cx: &mut App) {

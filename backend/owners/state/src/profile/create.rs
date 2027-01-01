@@ -23,7 +23,10 @@ pub fn create(instances: &Path, name: &str, mut game: Game) -> Result<PathBuf, P
         source,
     })?;
     if let Err(error) = save(&directory, &profile) {
-        let _ = fs::remove_dir(&directory);
+        axlauncher_expected_discard::discard_expected(
+            fs::remove_dir(&directory),
+            axlauncher_expected_discard::DiscardReason::BestEffortCleanup,
+        );
         return Err(error);
     }
     Ok(directory)

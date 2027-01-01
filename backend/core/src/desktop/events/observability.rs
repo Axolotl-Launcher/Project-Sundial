@@ -48,15 +48,18 @@ impl Telemetry for LoggingTelemetry {
 
 pub(super) async fn report_diagnostics(mut diagnostics: Diagnostics) {
     while let Some(record) = diagnostics.recv().await {
-        let _ = tokio::task::spawn_blocking(move || {
-            LoggingTelemetry.record(Event {
-                name: format!(
-                    "Event dispatch {}: {:?}",
-                    record.event.kind.payload_type, record.outcome
-                ),
-            });
-        })
-        .await;
+        axlauncher_expected_discard::discard_expected(
+            tokio::task::spawn_blocking(move || {
+                LoggingTelemetry.record(Event {
+                    name: format!(
+                        "Event dispatch {}: {:?}",
+                        record.event.kind.payload_type, record.outcome
+                    ),
+                });
+            })
+            .await,
+            axlauncher_expected_discard::DiscardReason::BackgroundTaskFailed,
+        );
     }
     let missed = diagnostics.missed();
     if missed != 0 {
@@ -88,7 +91,10 @@ pub(super) async fn report_instrumentation(
                 count: signal.count,
             },
         );
-        let _ = events.publish(event);
+        axlauncher_expected_discard::discard_expected(
+            events.publish(event).ok_or(()),
+            axlauncher_expected_discard::DiscardReason::EventPublishBestEffort,
+        );
     }
 }
 

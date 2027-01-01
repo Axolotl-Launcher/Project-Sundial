@@ -78,9 +78,12 @@ impl ContentIndexDebug {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let _ = panel.update(cx, |panel, cx| {
-            panel.switch_to(instance, selection, version, window, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            panel.update(cx, |panel, cx| {
+                panel.switch_to(instance, selection, version, window, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 
@@ -211,7 +214,10 @@ impl Versions {
                 .versions(&source.instance, &source.selection, query)
                 .await;
             let completed = (generation, append, result);
-            let _ = dialog.update(cx, |dialog, cx| dialog.loaded(completed, cx));
+            axlauncher_expected_discard::discard_expected(
+                dialog.update(cx, |dialog, cx| dialog.loaded(completed, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
         cx.notify();
     }

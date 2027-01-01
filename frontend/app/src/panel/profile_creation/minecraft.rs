@@ -75,9 +75,12 @@ impl ProfileCreation {
         cx: &mut AsyncWindowContext,
         result: Result<MinecraftCatalog, String>,
     ) {
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.set_minecraft_versions(result, window, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.set_minecraft_versions(result, window, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 

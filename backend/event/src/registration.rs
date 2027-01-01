@@ -164,9 +164,12 @@ impl Registration {
             return;
         };
         let key = self.key();
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            observer.started(metadata, key.stage, key.id);
-        }));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| {
+                observer.started(metadata, key.stage, key.id);
+            })),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 
     pub(crate) fn notify_finished(
@@ -178,9 +181,12 @@ impl Registration {
             return;
         };
         let key = self.key();
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            observer.finished(metadata, key.stage, key.id, observation);
-        }));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| {
+                observer.finished(metadata, key.stage, key.id, observation);
+            })),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 
     pub(crate) async fn run_pre(&self, event: &ErasedEnvelope) -> Result<PreOutcome, FailureKind> {

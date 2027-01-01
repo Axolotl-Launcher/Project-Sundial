@@ -32,7 +32,10 @@ pub struct CleanerTrigger {
 
 impl CleanerTrigger {
     pub fn trigger_sweep(&self) {
-        let _ = self.wake.try_send(());
+        axlauncher_expected_discard::discard_expected(
+            self.wake.try_send(()),
+            axlauncher_expected_discard::DiscardReason::WakeAlreadyPending,
+        );
     }
 }
 

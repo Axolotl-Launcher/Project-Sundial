@@ -77,7 +77,10 @@ async fn run_image_request(
                 let result = result.unwrap_or_else(|_| {
                     Err(ProjectImageError::Timeout("request deadline elapsed".into()))
                 });
-                let _ = reply.send(result);
+                axlauncher_expected_discard::discard_expected(
+                    reply.send(result),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
             }
         }
     });

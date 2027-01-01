@@ -137,7 +137,10 @@ impl<Reply> Running<Reply> {
             return false;
         }
         state.stopping = Some(Instant::now());
-        let _ = self.writer.send(WriteFrame::Close);
+        axlauncher_expected_discard::discard_expected(
+            self.writer.send(WriteFrame::Close),
+            axlauncher_expected_discard::DiscardReason::ReceiverGone,
+        );
         true
     }
 
@@ -163,9 +166,12 @@ impl<Reply> Running<Reply> {
 
 fn log_reaper_error(reported: &mut bool, error: io::Error) {
     if !std::mem::replace(reported, true) {
-        let _ = writeln!(
-            io::stderr(),
-            "Could not confirm embedded worker exit: {error}"
+        axlauncher_expected_discard::discard_expected(
+            writeln!(
+                io::stderr(),
+                "Could not confirm embedded worker exit: {error}"
+            ),
+            axlauncher_expected_discard::DiscardReason::InfallibleFormat,
         );
     }
 }
