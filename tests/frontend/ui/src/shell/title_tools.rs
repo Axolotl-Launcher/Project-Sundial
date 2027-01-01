@@ -11,7 +11,7 @@ fn download_geometry_is_independent_of_the_account_capsule() {
     assert_eq!(COUNT_LIMIT, 99);
     assert_eq!(PILL_RADIUS, px(12.));
     assert_eq!(PILL_RING, px(30.));
-    assert_eq!(CAPSULE_AVATAR, px(28.));
+    assert_eq!(CAPSULE_AVATAR, px(24.));
     assert!(CAPSULE_AVATAR < TOOL_HEIGHT && COUNT_SIZE < TOOL_HEIGHT);
 }
 

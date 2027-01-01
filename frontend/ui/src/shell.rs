@@ -46,12 +46,12 @@ use crate::{
     WindowOptions, div, h_flex, img, point, px,
 };
 
-pub const TITLE_BAR_HEIGHT: crate::Pixels = px(64.);
+pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
 pub const PAGE_RADIUS: crate::Pixels = px(16.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
-const TRAFFIC_LIGHT_Y: crate::Pixels = px(25.);
+const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const TOOLS_GAP: crate::Pixels = px(10.);
