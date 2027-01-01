@@ -25,14 +25,12 @@ impl Responder {
 
     // no-trace: forwards a terminal status through the existing response channel
     pub fn fail(&self, message: String) {
+        use axlauncher_expected_discard::DiscardReason as Reason;
+        use mpsc::error::TrySendError;
         if let Err(error) = self.sender.try_send(Err(message)) {
             let reason = match error {
-                mpsc::error::TrySendError::Full(_) => {
-                    axlauncher_expected_discard::DiscardReason::QueueFull
-                }
-                mpsc::error::TrySendError::Closed(_) => {
-                    axlauncher_expected_discard::DiscardReason::ReceiverGone
-                }
+                TrySendError::Full(_) => Reason::QueueFull,
+                TrySendError::Closed(_) => Reason::ReceiverGone,
             };
             axlauncher_expected_discard::discard_expected(Err::<(), _>(error), reason);
         }

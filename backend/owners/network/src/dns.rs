@@ -288,23 +288,7 @@ impl Upstream {
 
     async fn lookup(&self, name: &Name, kind: RecordType) -> Option<Answer> {
         let answer = self.query(name, kind).await?;
-        loop {
-            match self
-                .score
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |score| {
-                    score.checked_add(1)
-                }) {
-                Ok(_previous) => break,
-                Err(current) if current.checked_add(1).is_none() => {
-                    axlauncher_expected_discard::discard_expected(
-                        Err::<(), _>(current),
-                        axlauncher_expected_discard::DiscardReason::ScoreSaturated,
-                    );
-                    break;
-                }
-                Err(_current) => {}
-            }
-        }
+        increment_score(&self.score);
         Some(answer)
     }
 
@@ -388,3 +372,18 @@ fn answer_address(record: &RData, query: RecordType) -> Option<IpAddr> {
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/network/src/dns.rs"]
 mod tests;
+
+// no-trace: pure atomic score update inside the lookup operation span
+fn increment_score(score: &std::sync::atomic::AtomicI32) {
+    let mut current = score.load(Ordering::Relaxed);
+    while let Some(next) = current.checked_add(1) {
+        match score.compare_exchange_weak(current, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_previous) => return,
+            Err(actual) => current = actual,
+        }
+    }
+    axlauncher_expected_discard::discard_expected(
+        Err::<(), _>(current),
+        axlauncher_expected_discard::DiscardReason::ScoreSaturated,
+    );
+}

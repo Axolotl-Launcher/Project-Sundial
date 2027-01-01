@@ -91,34 +91,8 @@ impl Metrics {
     }
 
     pub fn sync_discard_counts(&self) {
-        use axlauncher_expected_discard::DiscardReason;
         for (reason, count) in axlauncher_expected_discard::discard_counts() {
-            let name = match reason {
-                DiscardReason::ReceiverGone => crate::metric::DISCARD_RECEIVER_GONE,
-                DiscardReason::EntityGone => crate::metric::DISCARD_ENTITY_GONE,
-                DiscardReason::BestEffortCleanup => crate::metric::DISCARD_BEST_EFFORT_CLEANUP,
-                DiscardReason::WakeAlreadyPending => crate::metric::DISCARD_WAKE_ALREADY_PENDING,
-                DiscardReason::ObserverPanicked => crate::metric::DISCARD_OBSERVER_PANICKED,
-                DiscardReason::InfallibleFormat => crate::metric::DISCARD_INFALLIBLE_FORMAT,
-                DiscardReason::CredentialStripUnsupported => {
-                    crate::metric::DISCARD_CREDENTIAL_STRIP_UNSUPPORTED
-                }
-                DiscardReason::BestEffortTimeout => crate::metric::DISCARD_BEST_EFFORT_TIMEOUT,
-                DiscardReason::WatchSenderGone => crate::metric::DISCARD_WATCH_SENDER_GONE,
-                DiscardReason::ScoreSaturated => crate::metric::DISCARD_SCORE_SATURATED,
-                DiscardReason::EventPublishBestEffort => {
-                    crate::metric::DISCARD_EVENT_PUBLISH_BEST_EFFORT
-                }
-                DiscardReason::CacheWriteBestEffort => {
-                    crate::metric::DISCARD_CACHE_WRITE_BEST_EFFORT
-                }
-                DiscardReason::BackgroundTaskFailed => {
-                    crate::metric::DISCARD_BACKGROUND_TASK_FAILED
-                }
-                DiscardReason::QueueFull => crate::metric::DISCARD_QUEUE_FULL,
-                DiscardReason::LogWriteBestEffort => crate::metric::DISCARD_LOG_WRITE_BEST_EFFORT,
-            };
-            let counter = self.counter(name);
+            let counter = self.counter(discard_metric_name(reason));
             counter.add(count.saturating_sub(counter.get()));
         }
     }
@@ -285,3 +259,25 @@ pub struct HistogramBucket {
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/observability/src/metrics.rs"]
 mod tests;
+
+fn discard_metric_name(reason: axlauncher_expected_discard::DiscardReason) -> &'static str {
+    use crate::metric as m;
+    use axlauncher_expected_discard::DiscardReason as Reason;
+    match reason {
+        Reason::ReceiverGone => m::DISCARD_RECEIVER_GONE,
+        Reason::EntityGone => m::DISCARD_ENTITY_GONE,
+        Reason::BestEffortCleanup => m::DISCARD_BEST_EFFORT_CLEANUP,
+        Reason::WakeAlreadyPending => m::DISCARD_WAKE_ALREADY_PENDING,
+        Reason::ObserverPanicked => m::DISCARD_OBSERVER_PANICKED,
+        Reason::InfallibleFormat => m::DISCARD_INFALLIBLE_FORMAT,
+        Reason::CredentialStripUnsupported => m::DISCARD_CREDENTIAL_STRIP_UNSUPPORTED,
+        Reason::BestEffortTimeout => m::DISCARD_BEST_EFFORT_TIMEOUT,
+        Reason::WatchSenderGone => m::DISCARD_WATCH_SENDER_GONE,
+        Reason::ScoreSaturated => m::DISCARD_SCORE_SATURATED,
+        Reason::EventPublishBestEffort => m::DISCARD_EVENT_PUBLISH_BEST_EFFORT,
+        Reason::CacheWriteBestEffort => m::DISCARD_CACHE_WRITE_BEST_EFFORT,
+        Reason::BackgroundTaskFailed => m::DISCARD_BACKGROUND_TASK_FAILED,
+        Reason::QueueFull => m::DISCARD_QUEUE_FULL,
+        Reason::LogWriteBestEffort => m::DISCARD_LOG_WRITE_BEST_EFFORT,
+    }
+}

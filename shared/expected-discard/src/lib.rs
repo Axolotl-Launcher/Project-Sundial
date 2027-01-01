@@ -24,15 +24,7 @@ macro_rules! discard_reasons {
             }
 
             const fn index(self) -> usize {
-                let mut index = 0;
-                let mut found = usize::MAX;
-                $(
-                    if matches!(self, DiscardReason::$variant) {
-                        found = index;
-                    }
-                    index += 1;
-                )+
-                found
+                self as usize
             }
         }
     };
@@ -62,13 +54,16 @@ static COUNTS: [AtomicU64; DiscardReason::ALL.len()] =
 pub fn discard_expected<T, E>(result: Result<T, E>, reason: DiscardReason) {
     if result.is_err() {
         let counter = &COUNTS[reason.index()];
-        loop {
-            match counter.try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
-                Some(count.saturating_add(1))
-            }) {
+        let mut current = counter.load(Ordering::Relaxed);
+        while current != u64::MAX {
+            match counter.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
                 Ok(_previous) => break,
-                Err(current) if current == u64::MAX => break,
-                Err(_current) => {}
+                Err(actual) => current = actual,
             }
         }
     }
