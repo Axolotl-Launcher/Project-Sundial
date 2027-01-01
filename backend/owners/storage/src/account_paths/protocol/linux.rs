@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{fs, io, path::Path, process::Command};
@@ -66,7 +66,7 @@ fn desktop(exe: &Path) -> io::Result<String> {
         }
     }
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=Axolotl-2.0\nNoDisplay=true\nExec=\"{quoted}\" %u\nMimeType=x-scheme-handler/axolotl;\n"
+        "[Desktop Entry]\nType=Application\nName=Axolotl\nNoDisplay=true\nExec=\"{quoted}\" %u\nMimeType=x-scheme-handler/axolotl;\n"
     ))
 }
 

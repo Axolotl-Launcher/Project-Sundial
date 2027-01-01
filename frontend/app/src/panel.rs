@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
@@ -105,7 +105,7 @@ pub(crate) struct RootView {
     memory_edits: memory_edits::MemoryEdits,
     launches: HashMap<PathBuf, (String, Launch)>,
     crash_reports: HashMap<PathBuf, EventScope>,
-    game_language: environment::GameLanguageField,
+    appearance_saves: environment::settings_commands::AppearanceSaves,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,

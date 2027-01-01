@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -20,7 +20,7 @@ fn home_keeps_a_clickable_title_avatar_in_each_navigation_layout() -> gpui::Resu
         check_reader_avatar(window, view);
         position(window, true);
         check_reader_avatar(window, view);
-        click(window, "navigation-separate");
+        click(window, "navigation-labels");
         check_reader_avatar(window, view);
     })
 }

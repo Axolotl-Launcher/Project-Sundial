@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 #[cfg(test)]
@@ -10,4 +10,4 @@ pub mod host_bootstrap;
 mod launch_accounts;
 mod secrets;
 
-pub const BRAND_NAME: &str = "Axolotl-2.0";
+pub const BRAND_NAME: &str = "Axolotl";

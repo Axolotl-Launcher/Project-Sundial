@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [workspace]
@@ -60,7 +60,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0-beta.0"
 edition = "2024"
 # The minimum supported Rust, kept equal to rust-toolchain.toml's channel and
 # clippy.toml's msrv. 1.100.0 is the oldest version this workspace has actually

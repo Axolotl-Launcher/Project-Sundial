@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
@@ -20,7 +20,6 @@ use super::super::instances::ContentIndexDebug;
 use super::super::java::JavaPanel;
 use super::super::profile_creation::ProfileCreation;
 use super::super::service_sources::DownloadSources;
-use super::GameLanguageField;
 
 pub(in crate::panel) struct RootInit {
     pub(in crate::panel) loaded: Loaded,
@@ -32,7 +31,6 @@ pub(in crate::panel) struct RootInit {
     pub(in crate::panel) profile_creation: Entity<ProfileCreation>,
     pub(in crate::panel) theme: ThemeChoice,
     pub(in crate::panel) motion_preference: axlauncher_mode::MotionPreference,
-    pub(in crate::panel) game_language: GameLanguageField,
     pub(in crate::panel) modpacks: ModpackClient,
     pub(in crate::panel) modpack_attempts: Entity<ModpackAttempts>,
     pub(in crate::panel) download_sources: DownloadSources,

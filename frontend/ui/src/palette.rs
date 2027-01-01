@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{borrow::Cow, io, rc::Rc};
@@ -97,8 +97,8 @@ impl Palette {
     fn configure(self, base: &ThemeConfig) -> ThemeConfig {
         let mut config = base.clone();
         config.name = match self {
-            Self::Dark => "Axolotl-2.0 Dark",
-            Self::Light => "Axolotl-2.0 Light",
+            Self::Dark => "Axolotl Dark",
+            Self::Light => "Axolotl Light",
         }
         .into();
         config.radius = Some(8);

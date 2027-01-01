@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::time::Duration;
@@ -40,7 +40,7 @@ impl SidebarFixture {
 
 impl Render for SidebarFixture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(window, cx);
+        let frame = axlauncher_ui::NavigationLayout::Sidebar.frame(true, window, cx);
         let primary = PRIMARY.map(|page| self.tile(page, cx));
         let footer = FOOTER.iter().map(|page| self.tile(*page, cx));
         h_flex()

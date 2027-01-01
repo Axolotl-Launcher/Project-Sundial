@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod command;
@@ -10,10 +10,7 @@ mod roots;
 pub use super::downloads::DownloadOptions;
 pub use super::instance_settings::GlobalHeap;
 pub use axlauncher_domain::home::{Preferences as HomePreferences, Server, Widget, WidgetKind};
-pub use axlauncher_domain::{
-    memory::{MaximumHeap, MemoryAllocation},
-    normalize_game_language,
-};
+pub use axlauncher_domain::memory::{MaximumHeap, MemoryAllocation};
 pub use axlauncher_state::locations::{PendingWorkspace, WorkspaceAction, WorkspaceStage};
 pub use axlauncher_state::{
     DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference, NavigationPosition,

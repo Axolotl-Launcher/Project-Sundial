@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -19,7 +19,7 @@ struct CompactDownload(Option<f32>);
 impl Render for CompactDownload {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         match self.0 {
-            Some(shrink) => title_download_active("Pack", None, 1, Some(42.), shrink, cx),
+            Some(shrink) => title_download_active("Pack", None, 1, Some(42.), Some(shrink), cx),
             None => title_download_idle(false, 0., cx),
         }
         .debug_selector(|| "download-hit-area".into())
@@ -31,7 +31,6 @@ fn compact_bounds(shrink: Option<f32>) -> kit::Result<(Pixels, Pixels)> {
     let app = kit::TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Light.install(cx);
-        crate::NavigationLayout::TitleBar.apply(cx);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| CompactDownload(shrink))
         })
@@ -81,7 +80,7 @@ impl Render for Downloads {
             Some(100.),
         ];
         v_flex().children(samples.map(|progress| {
-            title_download_active("Modpack", None, 1, progress, 1., cx).w(px(200.))
+            title_download_active("Modpack", None, 1, progress, None, cx).w(px(200.))
         }))
     }
 }
@@ -92,7 +91,6 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
     let app = kit::TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        crate::NavigationLayout::Sidebar.apply(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Downloads))
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::Path;
@@ -41,8 +41,6 @@ pub use observe::{LaunchEvent, LaunchFailureKind, LaunchOutcome, LaunchState, La
 pub use player::Player;
 #[cfg(feature = "dev-tools")]
 pub use preflight::{LaunchPreflight, LaunchQueryError, preflight};
-
-pub const DEFAULT_GAME_LANGUAGE: &str = "en_us";
 
 mod catalog;
 pub use catalog::{
@@ -96,6 +94,7 @@ impl LaunchJob {
             .map_err(LaunchFailure::Failed)
     }
 
+    // no-trace: Builds the request in memory. LaunchAttempt::run owns the launch span.
     pub fn for_instance(
         data: &DataDir,
         instance: &Instance,
@@ -127,7 +126,7 @@ impl LaunchJob {
                 version_id: version.to_owned(),
                 java_preference: None,
                 player_name,
-                game_language: Some(GameLanguage::new(game.base().unwrap_or(version), &language)),
+                game_language: Some(GameLanguage::new(game.base().unwrap_or(version), language)),
                 heap: Some(heap_policy(game.memory(), game.loader(), settings)),
             },
             preference,

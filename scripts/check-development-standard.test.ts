@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -11,7 +11,7 @@ import {
 } from "./check-development-standard.ts";
 
 const STANDARD_DOC = [
-  "<!-- " + "SPDX-" + "FileCopyrightText: 2026 Axolotl Team -->",
+  "<!-- " + "SPDX-" + "FileCopyrightText: 2026-2027 Axolotl Team -->",
   "<!-- " + "SPDX-" + "License-Identifier: GPL-3.0-only -->",
   "# Special development standard",
   "Write N/A: <reason> when an item does not apply.",

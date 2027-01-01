@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::super::{Page, RootView};
@@ -50,7 +50,8 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
     assert_guest_form(&mut window);
     let bounds = window.debug_bounds("rooms-page").unwrap();
-    assert_eq!((bounds.left(), bounds.right()), (px(0.), px(720.)));
+    assert_eq!((bounds.left(), bounds.right()), (px(6.), px(714.)));
+    assert_eq!(bounds.bottom(), px(644.));
     let code = Invite::sakura_code("a.natfrp.io:25566#sample");
     let panel = app.read(|cx| view.read(cx).rooms.clone());
     panel.update_in(&mut window, |v, w, cx| {
@@ -79,7 +80,7 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
         assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
     });
     assert_guest_form(&mut window);
-    assert!(window.debug_bounds("rooms-page").unwrap().right() <= px(720.));
+    assert_eq!(window.debug_bounds("rooms-page"), Some(bounds));
     assert!(window.debug_bounds("room-helper-options").is_none());
     assert!(window.debug_bounds("room-password").is_none());
     panel.update_in(&mut window, |v, w, cx| {

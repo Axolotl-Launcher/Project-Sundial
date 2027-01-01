@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::instance_model::InstanceId;
@@ -228,6 +228,7 @@ impl RootView {
 
     fn page_sections(
         &mut self,
+        layout: PageLayout,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
@@ -248,7 +249,7 @@ impl RootView {
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],
-            Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
+            Page::Settings => vec![self.settings_page(layout, window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
@@ -281,22 +282,16 @@ impl Render for RootView {
         self.flush_toasts(window, cx);
         self.collect_artwork(window, cx);
         let layout = NavigationLayout::current(cx);
-        let mut frame = layout.frame(window, cx);
+        let mut frame = layout.frame(self.navigation_preferences.show_labels, window, cx);
         let account = self.accounts.read(cx).title_account(cx, window);
-        frame.prepare_account(
-            account,
-            self.home_page_is_open(),
-            layout.is_top(),
-            window,
-            cx,
-        );
-        let navigation = self.page_trail(layout.is_top(), cx);
+        frame.prepare_account(account, self.home_page_is_open(), window, cx);
+        let navigation = self.page_trail(frame.shows_top_menu(), cx);
         let back = navigation.as_ref().is_some_and(|path| path.back.is_some());
-        let menu = layout
-            .is_top()
+        let menu = frame
+            .shows_top_menu()
             .then(|| self.top_navigation(&mut frame, back, window, cx));
         let header = shell_title_bar(
-            crate::DISPLAY_NAME,
+            crate::BRAND_NAME,
             navigation,
             self.title_tools(frame, cx),
             [tr(cx, "window.close"), tr(cx, "window.exit-fullscreen")],
@@ -325,15 +320,12 @@ impl Render for RootView {
             .child(header)
             .child(
                 h_flex()
+                    .items_stretch()
                     .flex_1()
                     .min_h_0()
                     .w_full()
                     .child(self.render_sidebar(frame, window, cx))
-                    .child(
-                        self.render_page(window, cx)
-                            .rounded_br(radii.bottom_right)
-                            .when(layout.is_top(), |page| page.rounded_bl(radii.bottom_left)),
-                    ),
+                    .child(self.render_page(frame, window, cx)),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
     }
@@ -342,10 +334,10 @@ impl Render for RootView {
 impl RootView {
     fn render_page_content(
         &mut self,
+        layout: PageLayout,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
-        let layout = PageLayout::new(window, cx);
         let page = v_flex().size_full().min_h_0().min_w_0().children(
             self.render_notices(cx)
                 .map(|notices| notices.px(layout.inset()).py_2()),
@@ -356,14 +348,14 @@ impl RootView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .children(self.page_sections(window, cx)),
+                    .children(self.page_sections(layout, window, cx)),
             );
         }
         if matches!(self.page, Page::NewInstance(_)) {
             let tools = h_flex().justify_end().child(self.import_modpack_button(cx));
             return page
                 .child(layout.header(self.page.label(cx), tools, cx))
-                .children(self.page_sections(window, cx));
+                .children(self.page_sections(layout, window, cx));
         }
         let page = page.child(layout.header(self.page.label(cx), div(), cx));
         page.child(page_scroll(
@@ -371,7 +363,7 @@ impl RootView {
             layout
                 .body()
                 .gap_5()
-                .children(self.page_sections(window, cx)),
+                .children(self.page_sections(layout, window, cx)),
         ))
     }
 }

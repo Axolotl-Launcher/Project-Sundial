@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 
+use axlauncher_core::BRAND_NAME;
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{
@@ -48,7 +49,6 @@ const WINDOW_HEIGHT: f32 = 840.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
-const DISPLAY_NAME: &str = "Axolotl 2";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
@@ -239,7 +239,7 @@ fn finish_app_exit(reaper: DesktopShutdown, shutdown_logs: impl FnOnce()) {
 fn main_window_options(cx: &kit::App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
     axlauncher_ui::shell_window_options(
-        DISPLAY_NAME,
+        BRAND_NAME,
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
@@ -308,7 +308,7 @@ fn finish_main_window_opening(
         }
         Err(error) => error,
     };
-    tracing::error!(%error, "failed to open the Axolotl-2.0 window");
+    tracing::error!(%error, "failed to open the Axolotl window");
     let reaper = {
         let mut lifecycle = lifecycle.borrow_mut();
         lifecycle.observe(Stage::Ready, StageStatus::Failed);

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::environment::RootInit;
@@ -75,8 +75,11 @@ impl RootView {
         let ui = ui_scheduler(cx);
         let workspace_input = Self::new_workspace_input(loaded.settings.as_ref(), window, cx);
         let profile_creation = Self::new_profile_creation(&loaded, events.clone(), window, cx);
-        let (theme, language) = environment::settings_appearance(loaded.settings.as_ref());
-        let game_language = Self::new_game_language_field(language, window, cx);
+        let theme = loaded
+            .settings
+            .as_ref()
+            .map(SettingsSnapshot::theme)
+            .unwrap_or_default();
         let modpack_attempts = cx.new(|_| ModpackAttempts::new(modpacks.clone()));
         let download_sources = Self::new_download_sources(loaded.settings.as_ref(), window, cx);
         let accounts = Self::new_accounts(&loaded, events.clone(), window, cx);
@@ -97,7 +100,6 @@ impl RootView {
                 profile_creation,
                 theme,
                 motion_preference,
-                game_language,
                 modpacks,
                 modpack_attempts,
                 download_sources,
@@ -176,7 +178,6 @@ impl RootView {
             rooms: shell::rooms::RoomsPanel::create(&init.events, &init.accounts, window, cx),
             events: init.events,
             ui: init.ui,
-            game_language: init.game_language,
             download_limits: Self::new_download_limits(&loaded, window, cx),
             paths: loaded.paths,
             notice: loaded.notice,
@@ -204,6 +205,7 @@ impl RootView {
             memory_edits: memory_edits::MemoryEdits::default(),
             launches: HashMap::new(),
             crash_reports: HashMap::new(),
+            appearance_saves: environment::settings_commands::AppearanceSaves::default(),
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),
