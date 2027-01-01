@@ -423,6 +423,14 @@ with both a case that passes and a case that must fail.
 - **SHOULD**. A test exemption lists its reason and scope case by case; no
   blanket exemption by directory or depth. Assertions on behavior come before
   assertions on strings.
+- **SHOULD** (review). A change to platform-conditional code
+  (`#[cfg(windows)]`, `#[cfg(target_os = "macos")]`, a platform-specific module,
+  or FFI) carries compile or test evidence for that target platform, from the
+  matching CI job or a cross-compilation check; a Linux-only pass never counts
+  as verification of platform-specific code. Because CI prunes jobs by path and
+  platform, the PR Testing section names the target-platform job that ran or
+  lists the unrun target check as `unverified` with its impact, and review
+  checks a new platform-specific file against its matching CI result.
 
 - **MUST** (tests). A test for a new or changed behavior includes an assertion
   that fails on the old implementation (revert or mutation verification);
@@ -436,7 +444,8 @@ with both a case that passes and a case that must fail.
 
 Axolotl 1 evidence: #1252, #1186, #1052, #1072, #824, #851, #971, #1038, #1152, #1192, #947, #1026, #1079, #1031, #1013.
 
-Seen in #75, #123, #68, #190. Owning documents: [tests/AGENTS.md](../../tests/AGENTS.md)
+Seen in #75, #123, #68, #190; platform-target evidence in #263. Owning
+documents: [tests/AGENTS.md](../../tests/AGENTS.md)
 and the Tests and reproduction checklist in
 [development-standard.md](development-standard.md).
 
@@ -583,6 +592,17 @@ started it, and the UI thread never waits on disk or CPU work.
 - **SHOULD**. Previews and image rendering have size and pixel limits and load
   on demand.
 
+- **SHOULD** (review and tests). During a transition, measurement, layout, hit
+  testing, and painting read the same frame's animation sample: when the shell
+  paints an animated navigation width, page layout and hit regions use that
+  animated value, never the target layout, so content width and hit areas do
+  not jump to the final geometry mid-animation. Tests cover an intermediate
+  transition frame.
+- **MUST** (review and tests). A control whose visible text collapses or hides
+  in a compact, avatar-only, icon-only, or narrow-window state keeps a
+  persistent accessible name taken from the selected object or the action
+  itself; the name never depends on the visible text node existing. Positive
+  and negative tests cover the expanded and collapsed states.
 - **MUST** (review). A confirmation or danger dialog renders its title,
   buttons, and warning from the snapshot of one selection, not live props;
   optimistic selection, navigation highlight, and filter state share the real
@@ -596,7 +616,8 @@ started it, and the UI thread never waits on disk or CPU work.
 
 Axolotl 1 evidence: #823, #694, #848, #851, #1173, #1186, #690, #1069, #1013, #1172.
 
-Seen in #33, #66, #74, #87, #42, #147, #152. Owning documents:
+Seen in #33, #66, #74, #87, #42, #147, #152; same-frame sampling in #261 and
+collapsed-control accessible names in #273. Owning documents:
 [skills.md](skills.md) and the UI consistency checklist in
 [development-standard.md](development-standard.md).
 
@@ -761,6 +782,17 @@ the code is supposed to do.
 - **SHOULD**. A changed program file removes explanatory comments it touches
   instead of updating them, and moves any requirement carried by a comment into
   a type, a test, or the owning document.
+- **MUST** (review). Before a comment is deleted, its non-explanatory
+  information is migrated in the same change: copyright and licence attribution
+  for third-party code that actually carries an attribution obligation moves to
+  `REUSE.toml`, `NOTICE`, or the third-party component documentation with the
+  upstream link and version; formal-verification trust assumptions move to the
+  owning document or an executable test or contract; thread ownership, lock
+  ordering, and lifetime constraints move to the owning document or a test. The
+  PR description lists every migration destination. Inspiration from another
+  project and a clean-room reimplementation containing no upstream code create
+  no attribution obligation; recording an attribution entry for them, or
+  reporting its absence as a compliance loss, is itself an error.
 - **MUST** (tests). The comment-policy allowlist matches by complete syntax
   and applicable language, never by prefix alone: an SPDX header matches the
   standard syntax as a whole line, a tool directive counts only in its real
@@ -778,7 +810,8 @@ reasons in [AGENTS.md](../../AGENTS.md) and the comment guidance in
 enforces this rule and the Code comments and tests checklist in
 [development-standard.md](development-standard.md).
 
-Recorded in #258. Owning documents: the Code comments and tests checklist in
+Recorded in #258; migration-before-deletion seen in #266 and #268. Owning
+documents: the Code comments and tests checklist in
 [development-standard.md](development-standard.md) and [AGENTS.md](../../AGENTS.md).
 
 ## F. Evidence, verification and review
