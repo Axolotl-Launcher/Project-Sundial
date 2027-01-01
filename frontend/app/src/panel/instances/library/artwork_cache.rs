@@ -6,8 +6,8 @@ use axlauncher_core::desktop::{
     instance_queries::{ArtworkImage, InstanceArt},
 };
 use axlauncher_ui::{
-    AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels, div,
-    h_flex, img, instance_cover, library, px,
+    ActiveTheme, AnyElement, App, Div, FontWeight, Image, ImageFormat, ImageSource, Img,
+    IntoElement, ObjectFit, Pixels, div, h_flex, img, instance_cover, library, px,
 };
 use axlauncher_ui::{RenderImage, Task, defer_drop_image, kit::base::ElementExt as _, prelude::*};
 use std::{
@@ -29,20 +29,22 @@ fn rounded_image(image: Img, radius: Pixels) -> Img {
         .rounded(radius)
 }
 
-fn banner_cover(image: Img) -> Div {
+fn banner_cover(image: ImageSource, cx: &App) -> Div {
     div()
         .relative()
         .w_full()
         .rounded_t(BANNER_RADIUS)
         .overflow_hidden()
         .text_color(library::banner_text())
-        .child(
-            image
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .rounded_t(BANNER_RADIUS),
-        )
-        .child(library::banner_shade().rounded_t(BANNER_RADIUS))
+        .child(axlauncher_ui::card_cover_art(
+            image,
+            BANNER_RADIUS,
+            Pixels::ZERO,
+            cx,
+        ))
+        .when(!cx.theme().is_dark(), |frame| {
+            frame.child(library::banner_shade().rounded_t(BANNER_RADIUS))
+        })
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -283,9 +285,9 @@ impl Artwork {
     pub(super) fn instance_art(&self, entry: &Instance, large: bool, cx: &App) -> (Div, Div) {
         let image = self.cover(entry);
         let cover = if large {
-            banner_cover(image)
+            banner_cover(image, cx)
         } else {
-            instance_cover(Some(image), cx)
+            instance_cover(Some((image, 1.)), cx)
         };
         (
             self.track(cover, entry, InstanceArt::Cover),
@@ -293,10 +295,8 @@ impl Artwork {
         )
     }
 
-    pub(super) fn fallback(entry: &Instance) -> Img {
-        img(default_cover(entry))
-            .size_full()
-            .object_fit(ObjectFit::Cover)
+    pub(super) fn fallback(entry: &Instance) -> ImageSource {
+        default_cover(entry).into()
     }
 
     pub(super) fn cover_ready(&self, entry: &Instance) -> bool {
@@ -304,11 +304,9 @@ impl Artwork {
             .is_some_and(|state| state.image.is_some() || !state.busy())
     }
 
-    pub(super) fn cover(&self, entry: &Instance) -> Img {
-        self.image(entry, InstanceArt::Cover).map_or_else(
-            || Self::fallback(entry),
-            |image| img(image).size_full().object_fit(ObjectFit::Cover),
-        )
+    pub(super) fn cover(&self, entry: &Instance) -> ImageSource {
+        self.image(entry, InstanceArt::Cover)
+            .map_or_else(|| Self::fallback(entry), Into::into)
     }
 
     pub(super) fn instance_badge(&self, entry: &Instance, large: bool, cx: &App) -> Div {

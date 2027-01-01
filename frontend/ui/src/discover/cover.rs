@@ -4,9 +4,10 @@
 use std::sync::Arc;
 
 use crate::{
-    ActiveTheme, AnyElement, App, Bounds, Corners, Div, FontWeight, Icon, Img, InteractiveElement,
-    IntoElement, ObjectFit, Palette, ParentElement, Pixels, RenderImage, Styled, StyledImage,
-    canvas, div, h_flex, hsla, point, px, rgb, size,
+    ActiveTheme, AnyElement, App, Bounds, Corners, Div, FontWeight, Icon, ImageSource, Img,
+    InteractiveElement, IntoElement, ObjectFit, Palette, ParentElement, Pixels, RenderImage,
+    Styled, StyledImage, canvas, div, h_flex, hsla, img, linear_color_stop, linear_gradient, point,
+    px, rgb, size,
 };
 use gpui_kit::{component::Colorize, prelude::FluentBuilder};
 
@@ -58,7 +59,69 @@ fn cover_fill(cx: &App) -> crate::Hsla {
     rgb(Palette::current(cx).colors().project_cover).into()
 }
 
-fn project_cover_frame(image: Option<Img>) -> Div {
+const COVER_BRIGHTNESS: f32 = 0.88;
+const COVER_SATURATION: f32 = 0.95;
+const COVER_FADE: f32 = 0.45;
+
+pub fn cover_art(image: ImageSource, top: Pixels, bottom: Pixels, cx: &App) -> Div {
+    let layer = |source| {
+        img(source)
+            .absolute()
+            .inset_0()
+            .size_full()
+            .object_fit(ObjectFit::Cover)
+            .rounded_t(top)
+            .rounded_b(bottom)
+    };
+    let frame = div().relative().size_full();
+    if !cx.theme().is_dark() {
+        return frame.child(layer(image).id("cover-color"));
+    }
+    frame
+        .child(layer(image.clone()).id("cover-color"))
+        .child(
+            layer(image)
+                .grayscale(true)
+                .opacity(1. - COVER_SATURATION)
+                .id("cover-grayscale"),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_t(top)
+                .rounded_b(bottom)
+                .bg(crate::Hsla::from(rgb(0)).opacity(1. - COVER_BRIGHTNESS)),
+        )
+}
+
+fn cover_fade(color: crate::Hsla, top: Pixels, bottom: Pixels) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded_t(top)
+        .rounded_b(bottom)
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(color.opacity(0.), 1. - COVER_FADE),
+            linear_color_stop(color, 1.),
+        ))
+}
+
+pub fn card_cover_art(image: ImageSource, top: Pixels, bottom: Pixels, cx: &App) -> Div {
+    let color = rgb(Palette::current(cx).colors().preview_surface).into();
+    cover_art(image, top, bottom, cx).when(cx.theme().is_dark(), |art| {
+        art.child(cover_fade(color, top, bottom))
+    })
+}
+
+pub(crate) fn drawer_art(image: ImageSource, radius: Pixels, cx: &App) -> Div {
+    cover_art(image, radius, radius, cx).when(cx.theme().is_dark(), |art| {
+        art.child(cover_fade(cx.theme().popover, radius, radius))
+    })
+}
+
+fn project_cover_frame() -> Div {
     div()
         .relative()
         .w_full()
@@ -67,23 +130,25 @@ fn project_cover_frame(image: Option<Img>) -> Div {
         .overflow_hidden()
         .rounded_t(COVER_RADIUS)
         .rounded_b(COVER_BOTTOM_RADIUS)
+}
+
+pub fn project_cover(image: Option<ImageSource>, cx: &App) -> Div {
+    let placeholder = image.is_none();
+    project_cover_frame()
+        .when(placeholder, |frame| frame.bg(cover_fill(cx)))
         .children(image.map(|image| {
-            image
-                .id("project-cover-image")
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .rounded_t(COVER_RADIUS)
-                .rounded_b(COVER_BOTTOM_RADIUS)
+            card_cover_art(image, COVER_RADIUS, COVER_BOTTOM_RADIUS, cx).id("project-cover-image")
         }))
 }
 
-pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
-    let placeholder = image.is_none();
-    project_cover_frame(image).when(placeholder, |frame| frame.bg(cover_fill(cx)))
-}
-
-pub fn instance_cover(image: Option<Img>, cx: &App) -> Div {
-    project_cover_frame(image).bg(cover_fill(cx))
+pub fn instance_cover(image: Option<(ImageSource, f32)>, cx: &App) -> Div {
+    project_cover_frame()
+        .bg(cover_fill(cx))
+        .children(image.map(|(image, opacity)| {
+            card_cover_art(image, COVER_RADIUS, COVER_BOTTOM_RADIUS, cx)
+                .id("project-cover-image")
+                .opacity(opacity)
+        }))
 }
 
 pub(super) fn name_color(name: &str) -> crate::Hsla {
@@ -126,7 +191,7 @@ pub fn cover_fallback(
     blur: f32,
     cx: &App,
 ) -> Div {
-    let frame = project_cover_frame(None)
+    let frame = project_cover_frame()
         .flex()
         .items_center()
         .justify_center()
@@ -142,6 +207,13 @@ pub fn cover_fallback(
         }
         None => (frame, None),
     };
+    let frame = frame.when(cx.theme().is_dark(), |frame| {
+        frame.child(cover_fade(
+            rgb(Palette::Dark.colors().preview_surface).into(),
+            COVER_RADIUS,
+            COVER_BOTTOM_RADIUS,
+        ))
+    });
     frame.child(
         result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx)
             .id("cover-fallback-icon")

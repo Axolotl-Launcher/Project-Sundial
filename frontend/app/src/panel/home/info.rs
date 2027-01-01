@@ -135,7 +135,13 @@ impl RootView {
             .label("");
         let art = self
             .resolved_cover(instance, id.clone(), window, cx)
-            .map(pinned_art);
+            .map(|(image, opacity)| {
+                let radius = axlauncher_ui::PINNED_COVER_RADIUS;
+                axlauncher_ui::card_cover_art(image, radius, radius, cx)
+                    .absolute()
+                    .inset_0()
+                    .opacity(opacity)
+            });
         let dark = cx.theme().is_dark();
         div()
             .id(id)
@@ -156,7 +162,9 @@ impl RootView {
                 cx.theme().foreground
             })
             .children(art)
-            .child(pinned_shade(list, dark, cx))
+            .when(list || !dark, |tile| {
+                tile.child(pinned_shade(list, dark, cx))
+            })
             .when(current && !list, |tile| {
                 tile.child(current_badge(cx).absolute().top_2().left_2())
             })
@@ -187,11 +195,7 @@ fn pinned_shade(list: bool, dark: bool, cx: &App) -> Div {
         .inset_0()
         .rounded(axlauncher_ui::PINNED_COVER_RADIUS);
     if dark {
-        return if list {
-            layer.bg(axlauncher_ui::rgba(0x090D20BF))
-        } else {
-            library::banner_shade().rounded(axlauncher_ui::PINNED_COVER_RADIUS)
-        };
+        return layer.bg(axlauncher_ui::rgba(0x090D20BF));
     }
     let white = SurfaceLevels::current(cx).card;
     let (start, end) = if list { (0.16, 1.) } else { (0.48, 0.84) };
@@ -200,19 +204,6 @@ fn pinned_shade(list: bool, dark: bool, cx: &App) -> Div {
         linear_color_stop(white.opacity(if list { 0.64 } else { 0. }), start),
         linear_color_stop(white.opacity(0.90), end),
     ))
-}
-
-fn pinned_art(image: axlauncher_ui::Img) -> axlauncher_ui::Img {
-    image
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .min_w_full()
-        .max_w_full()
-        .min_h_full()
-        .max_h_full()
-        .rounded(axlauncher_ui::PINNED_COVER_RADIUS)
 }
 
 fn cover_strip(row: Div, scroll: ScrollHandle, overflow: bool, cx: &App) -> Div {

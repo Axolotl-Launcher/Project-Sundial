@@ -35,7 +35,7 @@ impl RootView {
             })
     }
 
-    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::Img {
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::ImageSource {
         self.library.art.cover(entry)
     }
 
@@ -44,7 +44,7 @@ impl RootView {
         entry: &Instance,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> Option<(axlauncher_ui::Img, f32)> {
+    ) -> Option<(axlauncher_ui::ImageSource, f32)> {
         use axlauncher_ui::kit::base::{Transition, transition};
         let loaded = self.library.art.cover_ready(entry);
         let key = axlauncher_ui::ElementId::Name(

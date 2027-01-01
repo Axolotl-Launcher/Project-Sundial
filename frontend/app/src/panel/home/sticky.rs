@@ -43,7 +43,7 @@ impl RootView {
             .bg(base.opacity(opacity))
             .debug_selector(|| "home-pinned-cover".into())
             .child(
-                image
+                axlauncher_ui::cover_art(image, PAGE_RADIUS, Pixels::ZERO, cx)
                     .opacity(opacity)
                     .absolute()
                     .inset_0()

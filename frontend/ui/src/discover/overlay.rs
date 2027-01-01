@@ -5,8 +5,8 @@ use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
     ActiveTheme, App, BoxShadow, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Img,
-    InteractiveElement, IntoElement, ObjectFit, Palette, ParentElement, SharedString, Styled,
-    StyledImage, div, h_flex, project_icon_image, px, rgb, tokens, v_flex,
+    InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex,
+    project_icon_image, px, rgb, tokens, v_flex,
 };
 
 pub const DRAWER_WIDTH: crate::Pixels = px(478.);
@@ -104,7 +104,7 @@ pub fn drawer_body() -> Div {
     v_flex().w_full().px(DRAWER_X).pb_6().gap_4()
 }
 
-pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
+pub fn drawer_cover(image: Option<crate::ImageSource>, cx: &App) -> Div {
     div()
         .relative()
         .w_full()
@@ -114,11 +114,7 @@ pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
         .rounded(COVER_RADIUS)
         .bg(rgb(Palette::current(cx).colors().project_cover))
         .children(image.map(|image| {
-            image
-                .id("drawer-cover-image")
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .rounded(COVER_RADIUS)
+            crate::discover_cover::drawer_art(image, COVER_RADIUS, cx).id("drawer-cover-image")
         }))
 }
 

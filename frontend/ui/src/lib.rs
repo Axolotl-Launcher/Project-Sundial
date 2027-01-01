@@ -109,8 +109,8 @@ pub use discover_card::{
     project_card, project_card_height, project_card_skeleton,
 };
 pub use discover_cover::{
-    cover_fallback, instance_cover, project_cover, project_cover_height, project_icon_image,
-    result_icon,
+    card_cover_art, cover_art, cover_fallback, instance_cover, project_cover, project_cover_height,
+    project_icon_image, result_icon,
 };
 pub use discover_markers::{
     card_info, card_info_item, card_info_separator, card_loader_mark, card_source_mark, card_stat,
