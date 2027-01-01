@@ -15,7 +15,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::{BackdropRequest, IconBackdrop, ImageState};
+use super::images::{BackdropRequest, Frames, IconBackdrop, ImageState};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -49,7 +49,11 @@ impl ContentRenderer {
     }
 
     pub fn images(&self, cx: &mut App) -> ContentImages {
-        ContentImages(ImageCache::new(self.fetch.clone(), cx))
+        ContentImages(ImageCache::new(self.fetch.clone(), Frames::All, cx))
+    }
+
+    pub fn static_images(&self, cx: &mut App) -> ContentImages {
+        ContentImages(ImageCache::new(self.fetch.clone(), Frames::First, cx))
     }
 
     pub fn document(
@@ -62,7 +66,7 @@ impl ContentRenderer {
         let resources = DocumentResources {
             video_label: (self.video_label)(cx),
             base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
-            images: ImageCache::new(self.fetch.clone(), cx),
+            images: ImageCache::new(self.fetch.clone(), Frames::All, cx),
         };
         let html = (content_type == ContentType::Html)
             .then(|| ImageLinks::prepare(source, resources.video_label))

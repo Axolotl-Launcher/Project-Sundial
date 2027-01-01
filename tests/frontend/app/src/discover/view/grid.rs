@@ -206,7 +206,7 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
             }
         });
         let handle = app.add_window(|_, cx| Cover {
-            images: renderer.images(cx),
+            images: renderer.static_images(cx),
             icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
             url,
             inspect: false,

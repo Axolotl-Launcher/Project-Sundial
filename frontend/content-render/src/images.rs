@@ -100,8 +100,15 @@ fn log_target(uri: &str) -> String {
     url.into()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Frames {
+    All,
+    First,
+}
+
 pub(super) fn decode(
     bytes: &[u8],
+    retain: Frames,
     document_bytes: &mut usize,
 ) -> image::ImageResult<Arc<RenderImage>> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
@@ -113,13 +120,13 @@ pub(super) fn decode(
         Some(ImageFormat::Gif) => {
             let mut decoder = GifDecoder::new(Cursor::new(bytes))?;
             decoder.set_limits(limits)?;
-            decode_animation(decoder, ImageFormat::Gif, &mut remaining)?
+            decode_animation(decoder, ImageFormat::Gif, retain, &mut remaining)?
         }
         Some(ImageFormat::WebP) => {
             let mut decoder = WebPDecoder::new(Cursor::new(bytes))?;
             if decoder.has_animation() {
                 decoder.set_limits(limits)?;
-                decode_animation(decoder, ImageFormat::WebP, &mut remaining)?
+                decode_animation(decoder, ImageFormat::WebP, retain, &mut remaining)?
             } else {
                 vec![decode_static(decoder, limits, &mut remaining)?]
             }
@@ -157,16 +164,19 @@ fn decode_static(
 fn decode_animation<'a>(
     decoder: impl AnimationDecoder<'a>,
     format: ImageFormat,
+    retain: Frames,
     remaining: &mut usize,
 ) -> image::ImageResult<Vec<Frame>> {
     let mut frames = Vec::new();
-    for frame in decoder.into_frames() {
-        let frame = frame?;
-        if frames.len() == MAX_ANIMATION_FRAMES {
+    for (index, frame) in decoder.into_frames().enumerate() {
+        if index == MAX_ANIMATION_FRAMES {
             return Err(decoded_limit());
         }
+        let frame = frame?;
         reserve_bytes(remaining, frame.buffer().len())?;
-        frames.push(bgra_frame(frame));
+        if index == 0 || retain == Frames::All {
+            frames.push(bgra_frame(frame));
+        }
     }
     if frames.is_empty() {
         return Err(ImageError::Decoding(DecodingError::new(

@@ -15,7 +15,7 @@ use axlauncher_ui::{
 
 use super::image_placeholder;
 use super::images::{
-    BackdropRequest, ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton,
+    BackdropRequest, Frames, ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton,
 };
 
 const MAX_IMAGES: usize = 128;
@@ -75,6 +75,7 @@ pub(super) fn source(uri: Option<SharedUri>, cache: Entity<ImageCache>) -> Image
 
 pub(super) struct ImageCache {
     document: EntityId,
+    frames: Frames,
     fetch: ImageFetcher,
     requests: HashMap<SharedUri, ImageRequest>,
     backdrops: Vec<BackdropRequest>,
@@ -82,11 +83,12 @@ pub(super) struct ImageCache {
 }
 
 impl ImageCache {
-    pub(super) fn new(fetch: ImageFetcher, cx: &mut App) -> Entity<Self> {
+    pub(super) fn new(fetch: ImageFetcher, frames: Frames, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             cx.on_release(Self::release).detach();
             Self {
                 document: cx.entity_id(),
+                frames,
                 fetch,
                 requests: HashMap::new(),
                 backdrops: Vec::new(),
@@ -138,6 +140,7 @@ impl ImageCache {
         }
         let request = ImageRequest {
             document: self.document,
+            frames: self.frames,
             uri: uri.clone(),
             fetch: self.fetch.clone(),
             remaining_bytes: self.remaining_bytes.clone(),
@@ -174,6 +177,7 @@ impl ImageCache {
 #[derive(Clone)]
 struct ImageRequest {
     document: EntityId,
+    frames: Frames,
     uri: SharedUri,
     fetch: ImageFetcher,
     remaining_bytes: Arc<Mutex<usize>>,
@@ -242,7 +246,7 @@ async fn load(
     let bytes = bytes.into_boxed_slice();
     let mut remaining = request.remaining_bytes.lock().await;
     let _decoding = IMAGE_DECODES.acquire().await;
-    decode(&bytes, &mut remaining).map_err(|error| decode_failure(uri, &error))
+    decode(&bytes, request.frames, &mut remaining).map_err(|error| decode_failure(uri, &error))
 }
 
 fn download_failure(uri: &str, error: ImageFetchError, failed_at: Instant) -> ImageFailure {

@@ -130,7 +130,7 @@ impl Discover {
         cx.subscribe_in(&input, window, Self::input_event).detach();
         let scope = SearchScope::Primary;
         let renderer = project_content::renderer();
-        let images = renderer.images(cx);
+        let images = renderer.static_images(cx);
         let filters = Self::new_filters(events.clone(), window, cx);
         Self {
             paths,
