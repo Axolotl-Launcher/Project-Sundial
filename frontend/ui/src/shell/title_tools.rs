@@ -284,6 +284,13 @@ struct AccountCapsule {
 impl RenderOnce for AccountCapsule {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let hovered = window.use_keyed_state("title-account-hover", cx, |_, _| false);
+        let focus = window
+            .use_keyed_state("title-account-focus", cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let focused = focus.contains_focused(window, cx);
         let over = *hovered.read(cx);
         let hover = title_reveal("title-account-tint", over, window, cx);
         let open = title_reveal("title-account-open", self.open, window, cx);
@@ -302,6 +309,7 @@ impl RenderOnce for AccountCapsule {
             .debug_selector(|| "account-capsule".into())
             .role(Role::Button)
             .aria_label(self.name.clone())
+            .track_focus(&focus)
             .cursor_pointer()
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
             .h(TOOL_HEIGHT)
@@ -313,7 +321,11 @@ impl RenderOnce for AccountCapsule {
             .rounded(CAPSULE_RADIUS)
             .bg(theme.title_bar.blend(theme.secondary_hover.opacity(hover)))
             .border_1()
-            .border_color(theme.title_bar_border.blend(theme.primary.opacity(active)))
+            .border_color(
+                theme
+                    .title_bar_border
+                    .blend(theme.primary.opacity(if focused { 1. } else { active })),
+            )
             .child(
                 h_flex()
                     .size(CAPSULE_AVATAR)
