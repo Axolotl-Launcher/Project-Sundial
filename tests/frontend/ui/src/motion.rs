@@ -12,6 +12,52 @@ use axlauncher_mode::{Mode, ModeSource, MotionPreference};
 
 struct PreviewBody(usize);
 
+struct Artwork(bool);
+
+impl Render for Artwork {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let alpha = image_reveal("card-art", self.0, window, cx);
+        div().child(div().size(px(48.)).bg(cx.theme().foreground).opacity(alpha))
+    }
+}
+
+fn artwork_frame(mode: Mode, elapsed: Duration) -> kit::Result<f32> {
+    let app = kit::TestAppContext::single();
+    let (handle, view) = crate::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        install_mode_runtime(cx, ModeSource::new(mode), MotionPreference::Standard);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| Artwork(false))
+        })
+    })?;
+    let mut window = kit::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    view.update(&mut window, |art, cx| {
+        art.0 = true;
+        cx.notify();
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.executor().advance_clock(elapsed);
+    let alpha = sample(&mut window).1;
+    app.quit();
+    Ok(alpha)
+}
+
+#[test]
+fn balanced_artwork_fades_in_then_settles() -> kit::Result<()> {
+    let middle = artwork_frame(Mode::Balanced, Duration::from_millis(90))?;
+    assert!(middle > 0. && middle < 1.);
+    assert!(artwork_frame(Mode::Balanced, Duration::from_millis(200))? > 0.999);
+    Ok(())
+}
+
+#[test]
+fn performance_artwork_does_not_wait_for_a_fade() -> kit::Result<()> {
+    assert!(artwork_frame(Mode::Performance, Duration::from_millis(1))? > 0.999);
+    Ok(())
+}
+
 impl Render for PreviewBody {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let content = div().size(px(48.)).bg(cx.theme().foreground);

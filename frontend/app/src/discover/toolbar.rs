@@ -116,7 +116,7 @@ impl Discover {
             .h(CONTROL_HEIGHT)
             .rounded_full()
             .bg(axlauncher_ui::DiscoverColors::current(cx).track)
-            .p(px(3.))
+            .p(axlauncher_ui::LAYOUT_INSET)
             .children(layouts.map(|(layout, icon, key)| self.layout_button(layout, icon, key, cx)))
             .into_any_element()
     }
@@ -135,7 +135,7 @@ impl Discover {
             cx.theme().muted_foreground
         };
         segment(key, active, cx)
-            .w(px(36.))
+            .w(axlauncher_ui::BUTTON_HEIGHT)
             .icon(Icon::new(icon).size_4().text_color(color))
             .accessibility_label(tr(cx, key))
             .tooltip(tr(cx, key))
@@ -188,7 +188,7 @@ impl Discover {
             .flex_grow(1.)
             .flex_shrink_0()
             .justify_end()
-            .gap_2()
+            .gap(axlauncher_ui::TOOLBAR_GAP)
             .child(self.render_sort(compact, cx))
             .child(self.render_layout_toggle(cx))
             .child(self.render_more(cx))

@@ -21,7 +21,6 @@ const PILL_END: Pixels = px(8.);
 const PILL_GAP: Pixels = px(8.);
 const PILL_NAME_MAX: Pixels = px(190.);
 const PILL_ICON: Pixels = px(18.);
-const DOWNLOAD_RING_ICON: Pixels = px(14.);
 const PILL_NAME_TEXT: Pixels = px(13.);
 const PILL_SPEED_TEXT: Pixels = px(12.);
 const PILL_LINE: Pixels = px(20.);
@@ -135,9 +134,12 @@ impl NavigationFrame {
     }
 }
 
-fn download_glyph(shrink: f32) -> Icon {
-    let side = PILL_ICON + (DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
-    Icon::new(DesignIcon::ArrowDownToLine).size(side)
+fn download_glyph(shrink: f32) -> Div {
+    let side = PILL_ICON + (tokens::DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
+    div()
+        .size(side)
+        .debug_selector(|| "download-glyph".into())
+        .child(Icon::new(DesignIcon::ArrowDownToLine).size_full())
 }
 
 pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {

@@ -138,7 +138,7 @@ impl RootView {
         div()
             .absolute()
             .top_0()
-            .left(px(82.) - TITLE_GUTTER)
+            .left(axlauncher_ui::HOME_BADGE_SIDE - TITLE_GUTTER)
             .ml_5()
             .right(TITLE_ARROW + TITLE_GUTTER)
     }

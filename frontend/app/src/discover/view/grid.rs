@@ -68,34 +68,21 @@ impl Discover {
         let name = primary_name(project, cx).to_owned();
         let action = self.instance_action(project);
         let picked = matches!(action, Some(InstanceAction::Available { selected: true }));
-        let card = project_card(
-            result_id("catalog-project-card", project),
-            picked,
-            self.is_previewed(project),
-            window,
-            cx,
-        );
+        let id = result_id("catalog-project-card", project);
+        let card = project_card(id.clone(), picked, self.is_previewed(project), window, cx);
         let icon = project
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
         let cover = images.load_state(project.cover_url.as_deref(), window, cx);
-        let cover = card_cover(
-            result_id("catalog-cover", project),
-            &name,
-            cover,
-            icon.as_ref(),
-            images,
-            window,
-            cx,
-        )
-        .h(project_cover_height(compact))
-        .child(self.card_markers(project, action, cx))
-        .children(
-            card.action
-                .filter(|_| action != Some(InstanceAction::Installed))
-                .map(|slot| slot.child(self.result_action(project, Surface::Card, cx))),
-        );
+        let cover = card_cover(id, &name, cover, icon.as_ref(), images, window, cx)
+            .h(project_cover_height(compact))
+            .child(self.card_markers(project, action, cx))
+            .children(
+                card.action
+                    .filter(|_| action != Some(InstanceAction::Installed))
+                    .map(|slot| slot.child(self.result_action(project, Surface::Card, cx))),
+            );
         let surface = card
             .surface
             .child(cover)

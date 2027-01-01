@@ -165,7 +165,7 @@ impl Discover {
             .w_full()
             .flex_shrink_0()
             .flex_wrap()
-            .gap_2()
+            .gap(axlauncher_ui::TOOLBAR_GAP)
             .child(self.version_filter(&mut space, cx));
         if supports_loaders(kind) {
             row = row.child(self.loader_filter(&mut space, cx));
@@ -310,7 +310,8 @@ struct FilterSpace<'a> {
 
 impl FilterSpace<'_> {
     fn reserve_actions(&mut self, sort: &'static str) -> bool {
-        self.remaining -= px(78.) + CONTROL_HEIGHT + px(24.);
+        let toggle = (axlauncher_ui::BUTTON_HEIGHT + axlauncher_ui::LAYOUT_INSET) * 2.;
+        self.remaining -= toggle + CONTROL_HEIGHT + axlauncher_ui::TOOLBAR_GAP * 3.;
         let available = self.remaining;
         self.reserve(sort.into(), TRIGGER_EXTRA);
         if self.remaining >= px(0.) {

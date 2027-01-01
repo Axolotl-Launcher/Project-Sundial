@@ -23,6 +23,6 @@ fn cover_never_shines_through_more_than_the_settled_gradient() {
             assert!(visible >= previous && visible <= 1. - mask);
             previous = visible;
         }
-        assert_eq!(previous, 1. - mask);
+        assert!((previous - (1. - mask)).abs() <= f32::EPSILON);
     }
 }

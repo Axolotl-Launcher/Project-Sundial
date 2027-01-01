@@ -38,7 +38,7 @@ const SWITCHER_END: Pixels = px(14.);
 const NAME_TEXT_MIN: Pixels = px(30.);
 const NAME_TEXT_MAX: Pixels = px(56.);
 const TITLE_GUTTER: Pixels = px(16.);
-const TITLE_ARROW: Pixels = px(44.);
+const TITLE_ARROW: Pixels = axlauncher_ui::HOME_PICKER_SIDE;
 const SWITCHER_CELL: Pixels = px(42.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

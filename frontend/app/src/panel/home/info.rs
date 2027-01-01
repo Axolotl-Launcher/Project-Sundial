@@ -16,7 +16,7 @@ use super::recent::{elapsed, now, version_text};
 
 const CARD_RADIUS: Pixels = px(18.);
 const TILE_GAP: Pixels = px(12.);
-const PINNED_ACTION: Pixels = px(36.);
+const PINNED_ACTION: Pixels = axlauncher_ui::BUTTON_HEIGHT;
 
 impl super::WidgetLayout {
     fn switch_pinned_view(&mut self, list: bool) {
@@ -143,7 +143,7 @@ impl RootView {
             .when(list, |v| v.w_full().h(px(68.)))
             .when(!list, |v| v.w(width).h_full())
             .flex_shrink_0()
-            .rounded(px(14.))
+            .rounded(axlauncher_ui::PINNED_COVER_RADIUS)
             .cursor_pointer()
             .on_click(
                 cx.listener(move |view, _, _, cx| view.select_instance(directory.clone(), cx)),
@@ -182,12 +182,15 @@ impl RootView {
 }
 
 fn pinned_shade(list: bool, dark: bool, cx: &App) -> Div {
-    let layer = div().absolute().inset_0().rounded(px(14.));
+    let layer = div()
+        .absolute()
+        .inset_0()
+        .rounded(axlauncher_ui::PINNED_COVER_RADIUS);
     if dark {
         return if list {
             layer.bg(axlauncher_ui::rgba(0x090D20BF))
         } else {
-            library::banner_shade().rounded(px(14.))
+            library::banner_shade().rounded(axlauncher_ui::PINNED_COVER_RADIUS)
         };
     }
     let white = SurfaceLevels::current(cx).card;
@@ -209,7 +212,7 @@ fn pinned_art(image: axlauncher_ui::Img) -> axlauncher_ui::Img {
         .max_w_full()
         .min_h_full()
         .max_h_full()
-        .rounded(px(14.))
+        .rounded(axlauncher_ui::PINNED_COVER_RADIUS)
 }
 
 fn cover_strip(row: Div, scroll: ScrollHandle, overflow: bool, cx: &App) -> Div {
