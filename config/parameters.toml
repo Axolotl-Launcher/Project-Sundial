@@ -3896,6 +3896,27 @@ value = "Duration::from_secs(2)"
 summary = "Polling interval of the room world status."
 
 [[parameter]]
+name = "COVER_RETRY_BACKOFF"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Minimum delay before retrying a transient Discover cover failure."
+
+[[parameter]]
+name = "COVER_RETRY_LIMIT"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "1"
+summary = "Automatic retries per Discover showcase image in the result cache."
+
+[[parameter]]
+name = "MAX_COVER_RETRY_WAIT"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Maximum automatic wait for a cover retry; longer server delays defer to a later render."
+
+[[parameter]]
 name = "MAX_ENCODED_IMAGE_BYTES"
 owner = "frontend/content-render/src/image_cache.rs"
 kind = "number"

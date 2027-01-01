@@ -19,6 +19,9 @@ use super::images::{
 };
 
 const MAX_IMAGES: usize = 128;
+const COVER_RETRY_LIMIT: usize = 1;
+const COVER_RETRY_BACKOFF: Duration = Duration::from_millis(500);
+const MAX_COVER_RETRY_WAIT: Duration = Duration::from_secs(15);
 const MAX_ENCODED_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_LOADS: usize = 8;
 const MAX_IMAGE_DECODES: usize = 2;
@@ -116,10 +119,25 @@ impl ImageCache {
         let Some(request) = self.requests.get_mut(uri) else {
             return false;
         };
-        if request.retried || !request.evict_for_retry(cx.background_executor().now(), cx) {
+        if request.retries >= COVER_RETRY_LIMIT {
             return false;
         }
-        request.retried = true;
+        let Some(Err(ImageFailure::RetryAfter { failed_at, delay })) =
+            cx.fetch_asset::<DocumentImage>(request)
+        else {
+            return false;
+        };
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(failed_at);
+        let wait = delay.max(COVER_RETRY_BACKOFF).saturating_sub(elapsed);
+        if wait > MAX_COVER_RETRY_WAIT {
+            return false;
+        }
+        cx.remove_asset::<DocumentImage>(request);
+        request.retries += 1;
+        request.wait = wait;
         true
     }
 
@@ -149,7 +167,8 @@ impl ImageCache {
         }
         let request = ImageRequest {
             document: self.document,
-            retried: false,
+            retries: 0,
+            wait: Duration::ZERO,
             uri: uri.clone(),
             fetch: self.fetch.clone(),
             remaining_bytes: self.remaining_bytes.clone(),
@@ -186,7 +205,8 @@ impl ImageCache {
 #[derive(Clone)]
 struct ImageRequest {
     document: EntityId,
-    retried: bool,
+    retries: usize,
+    wait: Duration,
     uri: SharedUri,
     fetch: ImageFetcher,
     remaining_bytes: Arc<Mutex<usize>>,
@@ -240,6 +260,9 @@ async fn load(
     executor: BackgroundExecutor,
 ) -> Result<Arc<RenderImage>, ImageFailure> {
     let uri = request.uri.as_ref();
+    if !request.wait.is_zero() {
+        executor.timer(request.wait).await;
+    }
     let _loading = IMAGE_LOADS.acquire().await;
     let bytes = (request.fetch)(uri.to_owned())
         .await

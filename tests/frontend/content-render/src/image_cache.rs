@@ -225,6 +225,38 @@ async fn hold_image(loading: Arc<Semaphore>) -> Result<Vec<u8>, ImageFetchError>
 }
 
 #[test]
+fn cover_retry_observes_server_delay_and_cache_clear_cancels_the_wait() {
+    for clear in [false, true] {
+        let app = TestAppContext::single();
+        let count = Arc::new(AtomicUsize::new(0));
+        let calls = count.clone();
+        let fetch: ImageFetcher = Arc::new(move |url| {
+            calls.fetch_add(1, Ordering::Relaxed);
+            Box::pin(retry_fixture(url))
+        });
+        let cache = app.update(|cx| ImageCache::new(fetch, cx));
+        let request = app.update(|cx| queue_image(&cache, "wait", cx));
+        app.run_until_parked();
+        app.update(|cx| {
+            assert!(cache.update(cx, |cache, cx| cache.retry_cover(&request.uri, cx)));
+            let retry = cache.read(cx).requests.get(&request.uri).unwrap().clone();
+            assert!(cx.fetch_asset::<DocumentImage>(&retry).is_none());
+        });
+        app.run_until_parked();
+        app.executor().advance_clock(Duration::from_secs(4));
+        app.run_until_parked();
+        assert_eq!(count.load(Ordering::Relaxed), 1);
+        if clear {
+            app.update(|cx| cache.update(cx, |cache, cx| cache.clear(cx)));
+        }
+        app.executor().advance_clock(Duration::from_secs(1));
+        app.run_until_parked();
+        assert_eq!(count.load(Ordering::Relaxed), if clear { 1 } else { 2 });
+        app.quit();
+    }
+}
+
+#[test]
 fn retry_respects_server_delay_and_keeps_other_image_results() {
     let cx = TestAppContext::single();
     let fetch: ImageFetcher = Arc::new(|url| Box::pin(retry_fixture(url)));

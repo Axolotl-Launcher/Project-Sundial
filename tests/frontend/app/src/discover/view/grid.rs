@@ -220,15 +220,8 @@ fn pending_or_missing_showcase_uses_a_backdrop() {
             }
         });
         let handle = app.add_window(|_, cx| Cover {
-            images: renderer.images(cx),
-            preview: renderer.images(cx),
-            preview_open: false,
-            preview_image: None,
-            icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
             url,
-            inspect: false,
-            backdrop: None,
-            showcase: None,
+            ..recovery_card(&renderer, cx)
         });
         let mut window = VisualTestContext::from_window(*handle, &app);
         for width in [320., 480.] {
@@ -270,6 +263,20 @@ fn showcase_recovers_once_after_transport_failure_and_replaces_the_blur() {
     assert_cover_recovery(false);
 }
 
+fn recovery_card(renderer: &ContentRenderer, cx: &mut gpui::App) -> Cover {
+    Cover {
+        images: renderer.images(cx),
+        preview: ContentRenderer::new(|_| cover_response(true)).images(cx),
+        preview_open: false,
+        preview_image: None,
+        icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
+        url: Some("https://example.com/cover"),
+        inspect: false,
+        backdrop: None,
+        showcase: None,
+    }
+}
+
 fn assert_cover_recovery(recover: bool) {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -284,26 +291,19 @@ fn assert_cover_recovery(recover: bool) {
         let attempt = counter.fetch_add(1, Ordering::Relaxed);
         cover_response(attempt > 0 && recover)
     });
-    let handle = app.add_window(|_, cx| Cover {
-        images: renderer.images(cx),
-        preview: ContentRenderer::new(|_| cover_response(true)).images(cx),
-        preview_open: false,
-        preview_image: None,
-        icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
-        url: Some("https://example.com/cover"),
-        inspect: false,
-        backdrop: None,
-        showcase: None,
-    });
+    let handle = app.add_window(|_, cx| recovery_card(&renderer, cx));
     let mut window = VisualTestContext::from_window(*handle, &app);
     window.simulate_resize(size(px(320.), px(160.)));
-    let mut draw = || {
+    let mut draw = |millis| {
         window.update(|window, cx| window.draw(cx).clear(cx));
         app.run_until_parked();
-        app.executor().advance_clock(Duration::from_millis(250));
+        app.executor().advance_clock(Duration::from_millis(millis));
     };
+    draw(0);
+    draw(499);
+    assert_eq!(requests.load(Ordering::Relaxed), 1);
     for _ in 0..6 {
-        draw();
+        draw(250);
     }
     assert_eq!(requests.load(Ordering::Relaxed), 2);
     assert_eq!(
@@ -317,7 +317,7 @@ fn assert_cover_recovery(recover: bool) {
                 .unwrap()
         });
         for _ in 0..3 {
-            draw();
+            draw(250);
         }
     }
     handle
