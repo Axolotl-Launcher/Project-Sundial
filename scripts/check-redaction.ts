@@ -244,7 +244,7 @@ interface Options {
 }
 
 function parseArgs(argv: readonly string[]): Options {
-  let base: string | undefined = process.env.PR_BASE_SHA;
+  let base = process.env.PR_BASE_SHA;
   let root = resolve(import.meta.dirname, "..");
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
