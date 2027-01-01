@@ -81,18 +81,19 @@ impl Accent {
         }
     }
 
-    pub fn install(self, cx: &mut App) {
+    pub fn install(self, cx: &mut App) -> bool {
         if cx
             .try_global::<PalettePair>()
             .is_some_and(|pair| pair.accent == self)
         {
-            return;
+            return false;
         }
         cx.set_global(PalettePair {
             accent: self,
             dark: self.scheme(Palette::Dark),
             light: self.scheme(Palette::Light),
         });
+        true
     }
 
     fn scheme(self, mode: Palette) -> Scheme {

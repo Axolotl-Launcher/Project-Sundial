@@ -90,8 +90,8 @@ pub use checkout::{
     checkout_title, checkout_total, checkout_value,
 };
 pub use controls::{
-    Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, TextField,
-    active_filter_button, active_select, add_button, code_block, code_tag,
+    Button, CheckboxState, ColorPicked, ColorPicker, QuietSwitch, Select, SelectEvent, SelectState,
+    TextField, active_filter_button, active_select, add_button, code_block, code_tag,
     compact_secondary_button, compact_select, detail_header_surface, detail_header_title,
     detail_toolbar_surface, field_row, filled_icon_button, filter_button, glass_button,
     launch_button, menu_option, outlined_button, play_button, prepend_icon_button, primary_button,

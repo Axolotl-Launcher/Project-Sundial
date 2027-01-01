@@ -374,12 +374,17 @@ pub fn appearance_choice(
                 .w_full()
                 .gap_1()
                 .p_2()
-                .child(window_sample(palette, top, cx))
+                .child(window_sample(
+                    palette,
+                    top,
+                    matches!(preview, AppearancePreview::Theme(_)),
+                    cx,
+                ))
                 .child(caption),
         )
 }
 
-fn window_sample(palette: Palette, top: bool, cx: &App) -> Div {
+fn window_sample(palette: Palette, top: bool, theme: bool, cx: &App) -> Div {
     let colors = palette.resolved(cx);
     let accent = rgb(colors.accent_text);
     let muted = rgb(colors.icon_button_foreground);
@@ -392,14 +397,19 @@ fn window_sample(palette: Palette, top: bool, cx: &App) -> Div {
         .px_2()
         .gap_1()
         .rounded_t_md()
-        .bg(rgb(colors.panel_edge))
+        .bg(rgb(if theme {
+            colors.sidebar
+        } else {
+            colors.panel_edge
+        }))
         .children([accent, muted, muted].map(|color| div().size_1().rounded_full().bg(color)));
     let art = div()
         .flex_1()
         .h_full()
         .rounded_md()
         .overflow_hidden()
-        .bg(rgb(colors.workspace));
+        .bg(rgb(colors.workspace))
+        .when(theme, |art| art.child(accent_sample(colors)));
     let body = h_flex().p_1p5().gap_2().h_20();
     let (title, body) = if top {
         (
@@ -414,6 +424,36 @@ fn window_sample(palette: Palette, top: bool, cx: &App) -> Div {
         .bg(rgb(colors.pane))
         .child(title)
         .child(body.child(art))
+}
+
+fn accent_sample(colors: &crate::palette_colors::Colors) -> Div {
+    let tab = div().w_8().h(px(3.)).rounded_full().bg(rgb(colors.focus));
+    let chip = h_flex()
+        .h_4()
+        .px_2()
+        .rounded_full()
+        .bg(rgb(colors.accent_soft))
+        .child(div().w_5().h_1().rounded_full().bg(rgb(colors.accent_text)));
+    let action = h_flex()
+        .h_5()
+        .px_2()
+        .rounded_md()
+        .bg(rgb(colors.primary))
+        .child(div().w_6().h_1().rounded_full().bg(rgb(0xffffff)));
+    v_flex()
+        .size_full()
+        .p_2()
+        .items_start()
+        .justify_between()
+        .child(tab)
+        .child(
+            h_flex()
+                .w_full()
+                .gap_1()
+                .justify_between()
+                .child(chip)
+                .child(action),
+        )
 }
 
 pub fn preference_row(

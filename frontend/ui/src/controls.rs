@@ -3,6 +3,7 @@
 
 mod button;
 mod code;
+mod color_picker;
 mod file_picker;
 mod input;
 mod select;
@@ -16,6 +17,7 @@ mod tests;
 
 pub use button::Button;
 pub use code::{code_block, code_tag, field_row};
+pub use color_picker::{ColorPicked, ColorPicker};
 pub use file_picker::{choose_directory, choose_file, choose_save_path};
 pub(crate) use input::menu_search_box;
 pub use input::{TextField, search_input, text_input};
