@@ -283,7 +283,13 @@ impl QuietMenuItem {
                         .text_size(tokens::TAG_TEXT)
                         .line_height(tokens::MENU_PICKER_SUBTITLE_LINE)
                         .font_weight(tokens::INPUT_WEIGHT)
-                        .text_color(rgb(colors.menu_section))
+                        .text_color(
+                            if cx.theme().is_dark() && (appearance.bg.is_some() || self.disabled) {
+                                appearance.text
+                            } else {
+                                rgb(colors.menu_section).into()
+                            },
+                        )
                         .child(subtitle.clone()),
                 )
                 .into_any_element(),

@@ -93,7 +93,7 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
 #[test]
 fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
-        (Palette::Dark, 0x11101D, 0x283154, 0xDA2576, 0x232230),
+        (Palette::Dark, 0x11101D, 0x3A3550, 0xDA2576, 0x302E41),
         (Palette::Light, 0xFFFFFF, 0xE8EDF2, 0xDA2576, 0xF0F3F6),
     ] {
         let mut base = ThemeConfig::default();
@@ -138,11 +138,37 @@ fn dark_menus_step_up_from_the_page_and_keep_selection_pink() {
     let colors = Palette::Dark.colors();
     assert_eq!(colors.card, 0x292838);
     assert_eq!(colors.menu_bg, 0x312D4E);
-    assert_eq!(colors.menu_hover, 0x403B5FFF);
+    assert_eq!(colors.menu_hover, 0x3F3B5FFF);
     assert_eq!(colors.menu_selected_bg, 0x4B1F32);
     assert_eq!(colors.accent_text, 0xFFAFCE);
     assert!(luminance(rgb(colors.menu_bg)) > luminance(rgb(colors.card)));
     assert!(luminance(rgba(colors.menu_hover)) > luminance(rgb(colors.menu_bg)));
+}
+
+#[test]
+fn dark_status_labels_pair_light_ink_with_their_own_tinted_backgrounds() {
+    let colors = Palette::Dark.colors();
+    for (ink, fill, expected) in [
+        (colors.teal, colors.teal_fill >> 8, (0x8EE0AB, 0x173523)),
+        (colors.amber, colors.amber_fill >> 8, (0xF8C885, 0x402C12)),
+        (colors.danger_text, colors.danger_fill, (0xFDA19A, 0x47211E)),
+    ] {
+        assert_eq!((ink, fill), expected);
+        assert!(contrast(rgb(ink), rgb(fill)) >= 7.);
+    }
+}
+
+#[test]
+fn dark_control_states_keep_the_download_pill_independent() {
+    let colors = Palette::Dark.colors();
+    assert_eq!(colors.secondary_hover, "#3A384E");
+    assert_eq!(colors.secondary_active, colors.secondary_hover);
+    assert_eq!(colors.focus, "#F06AA6");
+    assert_eq!(colors.auxiliary_icon, 0x8F8EA1);
+    assert_eq!(colors.disabled, 0x686774);
+    assert_eq!(colors.download.accent, 0xFF76A7);
+    assert_eq!(colors.download.fill, 0x3D485F);
+    assert_ne!(colors.download.track, colors.progress_track);
 }
 
 #[test]
@@ -221,14 +247,14 @@ fn normal_control_text_has_readable_contrast() {
 }
 
 #[test]
-fn selected_hover_and_pressed_fills_are_independent_in_both_palettes() {
+fn selected_controls_keep_distinct_states_while_plain_icons_share_a_highlight() {
     for palette in [Palette::Dark, Palette::Light] {
         let colors = palette.colors();
         assert_ne!(colors.accent_soft_hover, colors.accent_soft);
         assert_ne!(colors.accent_soft_active, colors.accent_soft);
         assert_ne!(colors.accent_soft_active, colors.accent_soft_hover);
         assert_ne!(colors.accent_soft_hover, colors.icon_button_hover);
-        assert_ne!(colors.icon_button_active, colors.icon_button_hover);
+        assert_eq!(colors.icon_button_active, colors.icon_button_hover);
         assert_ne!(colors.menu_selected_hover, colors.menu_selected_bg);
         assert_ne!(colors.menu_selected_hover, colors.menu_hover);
     }
@@ -325,12 +351,12 @@ fn dialog_smoke_fades_in_and_reverses_on_dismissal() -> kit::Result<()> {
     clock.advance_clock(Duration::from_millis(60));
     let entering = smoke_alpha(&mut window);
     assert!(
-        entering > 0. && entering < 0.30,
+        entering > 0. && entering < 0.55,
         "Smoke alpha at 60ms: {entering}"
     );
     clock.advance_clock(Duration::from_millis(180));
     let rest = smoke_alpha(&mut window);
-    assert!((rest - 77. / 255.).abs() < 0.01);
+    assert!((rest - 140. / 255.).abs() < 0.01);
     window.update(|window, cx| window.close_dialog(cx));
     smoke_alpha(&mut window);
     clock.advance_clock(Duration::from_millis(60));

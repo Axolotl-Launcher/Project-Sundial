@@ -193,7 +193,11 @@ pub fn dialog_smoke(window: &mut Window, cx: &mut App) -> Option<crate::Div> {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            .bg(crate::rgba(0x0000004D))
+            .bg(crate::rgba(if cx.theme().is_dark() {
+                0x0000008C
+            } else {
+                0x0000004D
+            }))
             .opacity(visibility)
     })
 }

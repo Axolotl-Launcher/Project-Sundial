@@ -74,8 +74,8 @@ impl SurfaceLevels {
         }
         crate::linear_gradient(
             90.,
-            crate::linear_color_stop(tint, 0.),
-            crate::linear_color_stop(Hsla::from(rgb(0x513040)).opacity(opacity), 1.),
+            crate::linear_color_stop(Hsla::from(rgb(0x2C304F)).opacity(opacity), 0.),
+            crate::linear_color_stop(Hsla::from(rgb(0x4A304F)).opacity(opacity), 1.),
         )
     }
 

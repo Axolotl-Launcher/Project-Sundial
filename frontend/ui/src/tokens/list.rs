@@ -87,7 +87,7 @@ pub(crate) const DARK: ListColors = ListColors {
     selected: 0x4B1F32,
     rule: 0x383747FF,
     section_rule: 0xCBD3E61C,
-    update: 0x90E6B7,
+    update: 0x8EE0AB,
 };
 
 pub(crate) const LIGHT: ListColors = ListColors {

@@ -196,7 +196,12 @@ fn account_control(
         let button = if placement == Some(AccountPlacement::Home) {
             add_account_button(id, cx)
         } else {
-            library::button((id, 0usize), library::Tone::Subtle, cx)
+            let tone = if placement.is_none() {
+                library::Tone::Chrome
+            } else {
+                library::Tone::Subtle
+            };
+            library::button((id, 0usize), tone, cx)
                 .debug_selector(|| "account-capsule".into())
                 .h(axlauncher_ui::BUTTON_HEIGHT)
                 .icon(DesignIcon::UserPlus)

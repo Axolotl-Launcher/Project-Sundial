@@ -180,11 +180,11 @@ impl Palette {
         theme.button_danger = solid(colors.danger_fill);
         theme.button_danger_foreground = solid(colors.danger_text);
         theme.button_danger_hover = solid(match self {
-            Self::Dark => 0x592B35,
+            Self::Dark => 0x592925,
             Self::Light => 0xFBDCDC,
         });
         theme.button_danger_active = solid(match self {
-            Self::Dark => 0x68333E,
+            Self::Dark => 0x68312D,
             Self::Light => 0xF9CECE,
         });
         theme.warning = solid(colors.amber);

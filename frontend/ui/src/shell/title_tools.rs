@@ -323,9 +323,13 @@ impl RenderOnce for AccountCapsule {
             .gap(PILL_GAP * reveal)
             .flex_shrink_0()
             .rounded_full()
-            .bg(theme
-                .secondary
-                .blend(theme.secondary_hover.opacity(hover.max(active))))
+            .bg(if theme.is_dark() {
+                crate::library::chrome_fill(hover.max(active))
+            } else {
+                theme
+                    .secondary
+                    .blend(theme.secondary_hover.opacity(hover.max(active)))
+            })
             .when(focused, |row| {
                 row.shadow(crate::surfaces::focus_shadows(cx))
             })
@@ -367,7 +371,11 @@ fn account_name(name: String, reveal: f32, open: f32, cx: &App) -> Div {
                 .size(CAPSULE_CHEVRON)
                 .flex_shrink_0()
                 .rotate(percentage(open * 0.5))
-                .text_color(rgb(Palette::current(cx).colors().icon_button_foreground)),
+                .text_color(rgb(if cx.theme().is_dark() {
+                    Palette::Dark.colors().auxiliary_icon
+                } else {
+                    Palette::Light.colors().icon_button_foreground
+                })),
         )
 }
 

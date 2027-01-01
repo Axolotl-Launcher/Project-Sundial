@@ -23,6 +23,7 @@ pub fn tools(_: &App) -> Div {
 pub enum Tone {
     Plain,
     Subtle,
+    Chrome,
     Normal,
     Strong,
     Cover,
@@ -43,7 +44,17 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         Tone::Plain => Button::new(id)
             .ghost()
             .text_color(cx.theme().muted_foreground),
-        Tone::Subtle | Tone::Normal => {
+        Tone::Chrome if cx.theme().is_dark() => {
+            let variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .color(chrome_fill(0.))
+                .foreground(cx.theme().foreground)
+                .hover(chrome_fill(1.))
+                .active(chrome_fill(1.));
+            Button::new(id)
+                .custom(variant)
+                .font_weight(FontWeight::MEDIUM)
+        }
+        Tone::Chrome | Tone::Subtle | Tone::Normal => {
             crate::secondary_button(id, false, cx).font_weight(FontWeight::MEDIUM)
         }
         Tone::Strong => crate::tonal_button(id, false, cx),
@@ -69,6 +80,10 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         .px(BUTTON_INSET)
         .content_gap(LABEL_GAP)
         .icon_size(LEADING_ICON)
+}
+
+pub(super) fn chrome_fill(highlight: f32) -> Hsla {
+    Hsla::from(rgb(0xFFFFFF)).opacity(0.09 + 0.05 * highlight)
 }
 
 pub fn icon_button(
