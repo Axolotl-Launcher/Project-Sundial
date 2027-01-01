@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use crate::{
-    ActiveTheme, AnyElement, App, Bounds, Corners, Div, FontWeight, Icon, Img, IntoElement,
-    ObjectFit, Palette, ParentElement, Pixels, RenderImage, Styled, StyledImage, canvas, div,
-    h_flex, hsla, point, px, rgb, size,
+    ActiveTheme, AnyElement, App, Bounds, Corners, Div, FontWeight, Icon, Img, InteractiveElement,
+    IntoElement, ObjectFit, Palette, ParentElement, Pixels, RenderImage, Styled, StyledImage,
+    canvas, div, h_flex, hsla, point, px, rgb, size,
 };
 use gpui_kit::{component::Colorize, prelude::FluentBuilder};
 
@@ -82,6 +82,7 @@ fn cover(image: Option<Img>, height: Pixels, top: Pixels, bottom: Pixels) -> Div
         .rounded_b(bottom)
         .children(image.map(|image| {
             image
+                .id("project-cover-image")
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .rounded_t(top)
@@ -146,13 +147,16 @@ pub fn cover_fallback(
         None => (frame, None),
     };
     frame.child(
-        result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx).shadow(crate::panel_shadow(cx)),
+        result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx)
+            .id("cover-fallback-icon")
+            .shadow(crate::panel_shadow(cx)),
     )
 }
 
 pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {
     match image {
         Some(image) => image
+            .id("project-icon-image")
             .size_full()
             .object_fit(ObjectFit::Contain)
             .rounded(radius)

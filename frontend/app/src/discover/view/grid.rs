@@ -74,7 +74,12 @@ impl Discover {
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
-        let cover = images.load_cover(project.cover_url.as_deref(), &self.images, window, cx);
+        let cover = images.load_cover(
+            project.cover_url.as_deref(),
+            &self.project_images,
+            window,
+            cx,
+        );
         let cover = card_cover(id, &name, cover, icon.as_ref(), images, window, cx)
             .h(project_cover_height(compact))
             .child(self.card_markers(project, action, cx))

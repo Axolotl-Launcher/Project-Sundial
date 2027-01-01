@@ -66,7 +66,8 @@ impl Grid {
                 .debug_selector(|| "news-placeholder".into())
         }
         .gap(GAP);
-        let card = |slot: usize, width, height| placeholder(slot, active, cx).w(width).h(height);
+        let animate = active && !axlauncher_ui::mode::reduced_motion(cx);
+        let card = |slot: usize, width, height| placeholder(slot, animate, cx).w(width).h(height);
         if first && cols == 3 {
             let hero = self.hero();
             let height = hero / 2.34 + body_height(true);

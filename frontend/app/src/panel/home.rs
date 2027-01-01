@@ -239,13 +239,12 @@ impl RootView {
             geometry,
             progress,
             current,
-            news_visible,
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
             .child(self.home_hero(geometry, progress, browse, window, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(open, geometry, news_visible, window, cx));
+            .child(self.home_news(open, geometry, window, cx));
         div()
             .relative()
             .size_full()

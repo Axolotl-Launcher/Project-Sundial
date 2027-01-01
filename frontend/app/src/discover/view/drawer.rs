@@ -167,11 +167,11 @@ impl Discover {
     ) -> axlauncher_ui::Div {
         let icon = project
             .and_then(|project| project.icon_url.as_deref())
-            .and_then(|url| self.images.load(url, window, cx))
+            .and_then(|url| self.project_images.load(url, window, cx))
             .map(img);
         let cover_url = project.and_then(|project| project.cover_url.as_deref());
         let cover = cover_url
-            .and_then(|url| self.images.load(url, window, cx))
+            .and_then(|url| self.project_images.load(url, window, cx))
             .map(img);
         let icon = drawer_icon(icon, cx).when(cover_url.is_none(), |icon| icon.mt_0().ml_0());
         let name = project.map_or_else(

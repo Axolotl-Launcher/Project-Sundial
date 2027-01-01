@@ -136,6 +136,9 @@ impl Page {
 
 impl RootView {
     fn sync_panel_visibility(&mut self, page: Page, cx: &mut Context<'_, Self>) {
+        if self.home_page_is_open() && self.page != page && page != Page::Home {
+            self.suspend_news_images(cx);
+        }
         if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
             self.set_screenshots_visible(page == Page::Screenshots, cx);
         }
