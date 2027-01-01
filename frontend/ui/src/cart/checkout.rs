@@ -4,9 +4,9 @@
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
-    ActiveTheme, App, Button, Div, ElementId, FontWeight, Icon, IconName, InteractiveElement,
-    IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px, rgb, tokens,
-    v_flex,
+    ActiveTheme, App, Button, CARD_RADIUS, Div, ElementId, FontWeight, Icon, IconName,
+    InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px,
+    rgb, tokens, v_flex,
 };
 
 pub const CHECKOUT_SIDE_WIDTH: crate::Pixels = px(460.);
@@ -20,7 +20,6 @@ const TITLE_TEXT: crate::Pixels = px(32.);
 const TITLE_LINE: crate::Pixels = px(48.);
 const HEADING_TEXT: crate::Pixels = px(19.);
 const HEADING_LINE: crate::Pixels = px(29.);
-const CARD_RADIUS: crate::Pixels = px(20.);
 const CARD_PAD: crate::Pixels = px(24.);
 const ROW_MIN_HEIGHT: crate::Pixels = px(78.);
 const ROW_X: crate::Pixels = px(18.);

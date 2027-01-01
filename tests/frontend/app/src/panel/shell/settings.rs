@@ -5,7 +5,7 @@ use super::*;
 use crate::panel::{RootView, home::home_window};
 use axlauncher_core::desktop::settings::SettingsSnapshot;
 use axlauncher_storage::DataDir;
-use axlauncher_ui::{Accent, AccentPreview, Entity};
+use axlauncher_ui::{Accent, AccentPreview, ActiveTheme, Entity};
 use std::time::Instant;
 
 pub(super) fn with_settings_data(
@@ -203,6 +203,37 @@ fn check_navigation_previews(
     assert!(left.right() < top.left() && top.right() <= px(width));
     assert!(find_element_bounds(window, "default-game-language").is_none());
     element_bounds(window, "game-language-follow");
+    let category = element_bounds(window, "settings.general");
+    window.update(|w, cx| {
+        let scale = w.scale_factor();
+        let quads = w.painted_quads();
+        assert!(
+            quads.iter().any(|quad| {
+                quad.bounds == category.scale(scale)
+                    && quad.background.as_solid() == Some(cx.theme().sidebar_accent)
+                    && quad.corner_radii.top_left == px(8.).scale(scale)
+            }),
+            "selected settings category should use menu corners"
+        );
+        for card in [left, top, dark, light] {
+            let bounds = card.scale(scale);
+            let frame = quads
+                .iter()
+                .find(|quad| quad.bounds == bounds && quad.border_widths.top == px(2.).scale(scale))
+                .unwrap_or_else(|| panic!("missing appearance frame at {bounds:?}"));
+            let radii = frame.corner_radii;
+            assert_eq!(
+                [
+                    radii.top_left,
+                    radii.top_right,
+                    radii.bottom_right,
+                    radii.bottom_left
+                ],
+                [px(20.).scale(scale); 4],
+                "appearance frame at {bounds:?}"
+            );
+        }
+    });
     check_preview_marks(window, left, false);
     check_preview_marks(window, top, true);
     for id in ["settings.navigation.left", "settings.navigation.top"] {

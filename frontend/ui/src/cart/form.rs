@@ -4,8 +4,7 @@
 use gpui_kit::base::LogicalStyledExt;
 
 use crate::cart::{
-    ROW_VERSION_LINE, ROW_VERSION_TEXT, SELECTOR_HEIGHT, SELECTOR_INSET, SELECTOR_RADIUS,
-    selector_body,
+    ROW_VERSION_LINE, ROW_VERSION_TEXT, SELECTOR_HEIGHT, SELECTOR_INSET, selector_body,
 };
 use crate::{
     ActiveTheme, App, Button, Div, ElementId, Hsla, Icon, IconName, IntoElement, Palette,
@@ -92,7 +91,7 @@ pub fn cart_pack_summary(
     h_flex()
         .w_full()
         .h(SELECTOR_HEIGHT)
-        .rounded(SELECTOR_RADIUS)
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(cx.theme().secondary)
         .ps(SELECTOR_INSET, cx)
         .pe(SELECTOR_INSET, cx)

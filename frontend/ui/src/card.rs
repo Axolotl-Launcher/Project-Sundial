@@ -5,15 +5,14 @@ use gpui_kit::component::button::ButtonCustomVariant;
 use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
-    Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div, h_flex, px, rgb,
-    rgba,
+    ActiveTheme, App, Button, ButtonVariants, CARD_RADIUS, Div, ElementId, Icon, IconName,
+    InteractiveElement, Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div,
+    h_flex, px, rgb, rgba,
     tokens::{self, list},
     v_flex,
 };
 
 const CARD_WIDTH: crate::Pixels = px(261.);
-const CARD_RADIUS: crate::Pixels = px(20.);
 const BODY_TOP: crate::Pixels = px(14.);
 const BODY_INSET: crate::Pixels = px(14.);
 const BODY_BOTTOM: crate::Pixels = px(12.);

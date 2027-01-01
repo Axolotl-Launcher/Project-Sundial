@@ -17,7 +17,7 @@ const SECTION_INSET: crate::Pixels = px(16.);
 const SECTION_BOTTOM: crate::Pixels = px(14.);
 const SECTION_GAP: crate::Pixels = px(12.);
 pub(super) const SELECTOR_HEIGHT: crate::Pixels = px(60.);
-pub(super) const SELECTOR_RADIUS: crate::Pixels = px(30.);
+const SELECTOR_RADIUS: crate::Pixels = px(30.);
 pub(super) const SELECTOR_INSET: crate::Pixels = px(10.);
 const SELECTOR_ART: crate::Pixels = px(40.);
 const HEADER_HEIGHT: crate::Pixels = px(44.);
@@ -239,7 +239,7 @@ pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Di
         .pl(ROW_START)
         .pr(ROW_END)
         .gap(ROW_GAP)
-        .rounded(px(14.))
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(rgb(fill))
 }
 

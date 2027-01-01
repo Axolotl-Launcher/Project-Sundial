@@ -7,9 +7,9 @@ use gpui_kit::{
 };
 
 use crate::{
-    ActiveTheme, App, Button, Div, ElementId, FontWeight, Img, InteractiveElement, Palette,
-    ParentElement, Pixels, SharedString, Skeleton, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, h_flex, px, relative, rgb, tokens, v_flex,
+    ActiveTheme, App, Button, CARD_RADIUS, Div, ElementId, FontWeight, Img, InteractiveElement,
+    Palette, ParentElement, Pixels, SharedString, Skeleton, Stateful, StatefulInteractiveElement,
+    Styled, Window, div, h_flex, px, relative, rgb, tokens, v_flex,
 };
 
 #[cfg(all(test, feature = "test-support"))]
@@ -20,7 +20,6 @@ use crate::discover_cover::{
 #[cfg(test)]
 use crate::discover_cover::{COVER_HEIGHT, FALLBACK_ICON, name_color};
 
-const CARD_RADIUS: Pixels = px(20.);
 const CARD_INSET: Pixels = px(6.);
 const BADGE_SIZE: Pixels = px(50.);
 const BADGE_RADIUS: Pixels = px(14.);

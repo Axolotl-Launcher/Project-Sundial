@@ -198,7 +198,7 @@ fn page_item(
                 .min_w(axlauncher_ui::BUTTON_HEIGHT)
                 .h(axlauncher_ui::BUTTON_HEIGHT)
                 .px_1p5()
-                .rounded_full()
+                .rounded_lg()
                 .label(number.to_string())
                 .accessibility_label(label)
                 .toggled(selected)

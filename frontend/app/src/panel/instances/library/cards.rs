@@ -49,7 +49,7 @@ impl RootView {
             .min_w_0()
             .p(px(6.))
             .pb(px(15.))
-            .map(|tile| library::tile_surface(tile, px(20.), cx))
+            .map(|tile| library::tile_surface(tile, axlauncher_ui::CARD_RADIUS, cx))
             .cursor_pointer()
             .hover(|s| s.bg(library::tile_hover(cx)))
             .on_click(
@@ -101,6 +101,7 @@ impl RootView {
         .tooltip(tr(cx, "instances.more"))
         .accessibility_label(tr(cx, "instances.more"))
         .size(axlauncher_ui::BUTTON_HEIGHT)
+        .rounded_full()
         .px_0();
         let view = cx.weak_entity();
         let label = tr(

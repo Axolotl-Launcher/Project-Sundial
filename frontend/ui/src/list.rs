@@ -71,7 +71,7 @@ pub fn list_row(
         .id(id)
         .w_full()
         .flex_shrink_0()
-        .rounded(px(14.))
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(rgb(row_fill(colors, index, selected)));
     match kind {
         ListRowKind::Instance => row

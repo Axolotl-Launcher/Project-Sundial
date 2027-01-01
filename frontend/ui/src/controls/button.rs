@@ -55,7 +55,7 @@ impl Button {
         let id = id.into();
         Self {
             id: id.clone(),
-            inner: KitButton::new(id).rounded(crate::tokens::CONTROL_RADIUS),
+            inner: KitButton::new(id),
             tooltip: None,
             tooltip_placement: None,
             tooltip_show_delay: None,

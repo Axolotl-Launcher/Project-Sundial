@@ -52,6 +52,7 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
                 .active(chrome_fill(1.));
             Button::new(id)
                 .custom(variant)
+                .rounded(crate::tokens::CONTROL_RADIUS)
                 .font_weight(FontWeight::MEDIUM)
         }
         Tone::Chrome | Tone::Subtle | Tone::Normal => {
@@ -73,12 +74,12 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
                 .active(cx.theme().secondary_active);
             Button::new(id)
                 .custom(variant)
+                .rounded(crate::tokens::CONTROL_RADIUS)
                 .font_weight(FontWeight::BOLD)
         }
     };
     button
         .h(crate::BUTTON_HEIGHT)
-        .rounded_full()
         .px(BUTTON_INSET)
         .content_gap(LABEL_GAP)
         .icon_size(LEADING_ICON)
@@ -107,6 +108,7 @@ pub fn icon_button(
 
 pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
     button(id, if selected { Tone::Normal } else { Tone::Plain }, cx)
+        .rounded(crate::tokens::CONTROL_RADIUS)
         .toggled(selected)
         .font_weight(if selected {
             FontWeight::BOLD
@@ -357,7 +359,7 @@ pub fn appearance_choice(
         .px_0()
         .py_0()
         .h_auto()
-        .rounded(px(14.))
+        .rounded(crate::CARD_RADIUS)
         .border_2()
         .border_color(if selected {
             cx.theme().primary

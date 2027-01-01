@@ -321,7 +321,7 @@ fn method_tile(id: &'static str, art: impl IntoElement, cx: &App) -> MethodTile 
         .flex_1()
         .min_w(px(132.))
         .h(px(150.))
-        .rounded(px(16.))
+        .rounded(axlauncher_ui::CARD_RADIUS)
         .bg(SurfaceLevels::current(cx).floor)
         .debug_selector(move || id.into());
     MethodTile {

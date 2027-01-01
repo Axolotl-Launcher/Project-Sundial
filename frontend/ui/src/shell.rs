@@ -130,6 +130,7 @@ fn macos_fullscreen_controls(
         .child(
             Button::new("shell-close")
                 .ghost()
+                .rounded_full()
                 .icon(IconName::WindowClose)
                 .accessibility_label(close_label)
                 .tooltip(close_label)
@@ -138,6 +139,7 @@ fn macos_fullscreen_controls(
         .child(
             Button::new("shell-exit-fullscreen")
                 .ghost()
+                .rounded_full()
                 .icon(IconName::WindowRestore)
                 .accessibility_label(exit_fullscreen_label)
                 .tooltip(exit_fullscreen_label)
