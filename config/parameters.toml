@@ -3756,6 +3756,13 @@ value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
 
 [[parameter]]
+name = "RECENT_ACCENT_LIMIT"
+owner = "frontend/app/src/panel/environment/accent.rs"
+kind = "number"
+value = "6"
+summary = "Number of recently applied custom colors retained in the active launcher session."
+
+[[parameter]]
 name = "SCAN_INTERVAL"
 owner = "frontend/app/src/panel/home/inventory.rs"
 kind = "duration"

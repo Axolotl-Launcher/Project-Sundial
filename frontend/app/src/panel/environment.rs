@@ -13,6 +13,7 @@ use crate::palette_for;
 
 use super::RootView;
 
+mod accent;
 mod language;
 mod minecraft_roots;
 mod navigation;
@@ -57,7 +58,8 @@ impl RootView {
             .child(self.navigation_controls(read_only, cx))
             .child(
                 library::settings_group(tr(cx, "settings.theme"), DesignIcon::Palette, cx)
-                    .child(themes),
+                    .child(themes)
+                    .child(self.accent_controls(read_only, cx)),
             )
             .child(motion)
             .child(

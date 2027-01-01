@@ -63,6 +63,7 @@ impl RootView {
             self.invalidate_inspection();
         }
         self.last_settings_commit = Some((scope, version));
+        self.remember_accent(saved.accent());
         self.sync_download_limits(saved, window, cx);
         if self
             .settings
@@ -95,6 +96,7 @@ impl RootView {
         if !same_data {
             self.ui.cancel_pending();
             self.appearance_saves = super::AppearanceSaves::default();
+            self.recent_accents.clear();
             self.instance_subscriptions.clear();
             self.last_settings_commit = None;
             self.root_editing = false;

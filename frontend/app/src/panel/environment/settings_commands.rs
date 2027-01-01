@@ -4,8 +4,8 @@
 mod state;
 
 use axlauncher_core::desktop::settings::{
-    LauncherLanguage, MotionPreference, NavigationPosition, NavigationPreferences, SettingsRequest,
-    SettingsSnapshot, ThemeChoice,
+    AccentPreferences, LauncherLanguage, MotionPreference, NavigationPosition,
+    NavigationPreferences, SettingsRequest, SettingsSnapshot, ThemeChoice,
 };
 use axlauncher_ui::{
     App, Context, NavigationLayout, NotificationType, Window, WindowExt, quiet_toast,
@@ -17,6 +17,7 @@ use crate::palette_for;
 
 pub(in crate::panel) struct AppearanceSaves {
     pub(super) theme: Pending<ThemeChoice>,
+    pub(super) accent: Pending<AccentPreferences>,
     pub(super) navigation: Pending<NavigationPreferences>,
     pub(super) motion: Pending<MotionPreference>,
     pub(super) language: Pending<LauncherLanguage>,
@@ -25,13 +26,22 @@ pub(in crate::panel) struct AppearanceSaves {
 #[cfg(test)]
 impl AppearanceSaves {
     pub(in crate::panel) fn idle(&self) -> bool {
-        self.theme.idle() && self.navigation.idle() && self.motion.idle() && self.language.idle()
+        self.theme.idle()
+            && self.accent.idle()
+            && self.navigation.idle()
+            && self.motion.idle()
+            && self.language.idle()
     }
 }
 
 impl Default for AppearanceSaves {
     fn default() -> Self {
         Self {
+            accent: Pending::new(
+                "settings.accent",
+                SettingsSnapshot::accent,
+                SettingsRequest::Accent,
+            ),
             theme: Pending::new(
                 "settings.theme",
                 SettingsSnapshot::theme,
@@ -194,8 +204,11 @@ impl RootView {
         let navigation = pending.navigation.value(saved);
         let motion = pending.motion.value(saved);
         let language = pending.language.value(saved);
-        if self.theme != theme {
+        let accent = pending.accent.value(saved);
+        if self.theme != theme || self.accent != accent {
             self.theme = theme;
+            self.accent = accent;
+            crate::accent_for(accent).install(cx);
             palette_for(theme).apply(cx);
         }
         if self.navigation_preferences != navigation {

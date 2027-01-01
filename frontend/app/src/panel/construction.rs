@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_ui::ActiveTheme;
+
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;
@@ -57,8 +59,9 @@ impl RootView {
     }
 
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
+        let accent = startup.accent();
         let Startup {
-            palette: _,
+            palette,
             loaded,
             instances,
             events,
@@ -67,6 +70,9 @@ impl RootView {
             content,
             mode,
         } = startup;
+        if crate::accent_for(accent).install(cx) || cx.theme().mode != palette.mode() {
+            palette.apply(cx);
+        }
         let motion_preference = Self::install_mode(&loaded, mode, cx);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
@@ -91,6 +97,7 @@ impl RootView {
         let content_index = Self::new_content_index(events.clone(), content.clone(), window, cx);
         let mut view = Self::assemble(
             RootInit {
+                accent,
                 loaded,
                 instances,
                 events,
@@ -188,6 +195,8 @@ impl RootView {
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
+            accent: init.accent,
+            recent_accents: Vec::new(),
             motion_preference: init.motion_preference,
             workspace_input: init.workspace_input,
             root_editing: false,

@@ -14,7 +14,7 @@ use axlauncher_core::desktop::events::{
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
+    AccentPreferences, SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
@@ -69,6 +69,14 @@ pub(crate) struct Startup {
 }
 
 impl Startup {
+    fn accent(&self) -> AccentPreferences {
+        self.loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.accent())
+            .unwrap_or_default()
+    }
+
     fn from_snapshot(snapshot: StartupSnapshot) -> Self {
         let palette = snapshot
             .state
@@ -169,6 +177,7 @@ pub fn run(
     let stopping = Rc::clone(&lifecycle);
     let quit_flush = Rc::clone(&flush_logs);
     let palette = startup.palette;
+    let accent = startup.accent();
     let open = move |cx: &mut kit::App| {
         i18n::set_language(
             startup
@@ -197,6 +206,7 @@ pub fn run(
     app.run(move |cx| {
         cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &shutdown, &quit_flush))
             .detach();
+        accent_for(accent).install(cx);
         let ready = palette.install_with_fonts(cx, faces);
         cx.spawn(async move |cx| {
             ready.await;
@@ -330,6 +340,13 @@ fn finish_main_window_opening(
 fn close_previous_window(cx: &mut kit::AsyncApp, previous: kit::AnyWindowHandle) {
     if let Err(error) = previous.update(cx, |_, window, _| window.remove_window()) {
         tracing::warn!(%error, "could not close the previous window after opening the main window");
+    }
+}
+
+pub(crate) fn accent_for(preferences: AccentPreferences) -> axlauncher_ui::Accent {
+    axlauncher_ui::Accent {
+        rgb: preferences.rgb,
+        atmosphere: preferences.atmosphere,
     }
 }
 
