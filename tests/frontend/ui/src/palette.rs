@@ -93,8 +93,8 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
 #[test]
 fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
-        (Palette::Dark, 0x12141D, 0x181E2F, 0xFF76A7, 0x282E40),
-        (Palette::Light, 0xF1F2F5, 0xFFFFFF, 0xC6215D, 0xFFFFFF),
+        (Palette::Dark, 0x11101D, 0x283154, 0xDA2576, 0x232230),
+        (Palette::Light, 0xFFFFFF, 0xE8EDF2, 0xDA2576, 0xF0F3F6),
     ] {
         let mut base = ThemeConfig::default();
         base.mode = palette.mode();
@@ -107,7 +107,7 @@ fn config_applies_the_palette_in_both_modes() {
         assert_eq!(theme.tokens.sidebar.color, theme.tokens.title_bar.color);
         assert_eq!(theme.title_bar_border, theme.sidebar_border);
         assert_ne!(theme.list_hover, theme.group_box);
-        assert!(contrast(rgb(workspace), rgb(palette.colors().pane)) >= 1.1);
+        assert_ne!(theme.background, theme.secondary);
         assert_eq!(
             theme.tokens.group_box.color,
             rgb(palette.colors().pane).into()
@@ -134,41 +134,40 @@ fn config_applies_the_palette_in_both_modes() {
 }
 
 #[test]
-fn dark_surfaces_share_a_muted_blue_base() {
+fn dark_menus_step_up_from_the_page_and_keep_selection_pink() {
     let colors = Palette::Dark.colors();
-    assert_eq!(colors.card, 0x202330);
-    assert_eq!(colors.surface, 0x202330);
-    assert_eq!(colors.workspace, 0x12141D);
-    for (name, color) in [
-        ("workspace", colors.workspace),
-        ("panel edge", colors.panel_edge),
-        ("sidebar", colors.sidebar),
-        ("plate", colors.plate),
-        ("pane", colors.pane),
-        ("card", colors.card),
-        ("project cover", colors.project_cover),
-        ("project selected", colors.project_selected),
-        ("floating toolbar", colors.floating_toolbar),
-        ("toolbar", colors.toolbar),
-        ("tag", colors.tag),
-        ("accent soft", colors.accent_soft),
-        ("nav selected", colors.nav_selected),
-        ("menu background", colors.menu_bg),
-        ("menu selected", colors.menu_selected_bg),
-        ("menu search", colors.menu_search_bg),
-        ("menu picker", colors.menu_picker_well),
-        ("progress track", colors.progress_track),
-        ("progress fill", colors.progress_fill),
+    assert_eq!(colors.card, 0x292838);
+    assert_eq!(colors.menu_bg, 0x312D4E);
+    assert_eq!(colors.menu_hover, 0x403B5FFF);
+    assert_eq!(colors.menu_selected_bg, 0x4B1F32);
+    assert_eq!(colors.accent_text, 0xFFAFCE);
+    assert!(luminance(rgb(colors.menu_bg)) > luminance(rgb(colors.card)));
+    assert!(luminance(rgba(colors.menu_hover)) > luminance(rgb(colors.menu_bg)));
+}
+
+#[test]
+fn light_labels_meet_aaa_on_their_surfaces() {
+    let colors = Palette::Light.colors();
+    for (ink, fill) in [
+        (colors.teal, colors.teal_fill),
+        (colors.amber, colors.amber_fill),
+        (colors.accent_text, (colors.accent_soft << 8) | 0xff),
     ] {
-        let [red, green, blue] = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+        assert!(contrast(rgb(ink), rgba(fill)) >= 7.);
+    }
+    for fill in [
+        colors.workspace,
+        colors.sidebar,
+        colors.tag,
+        colors.progress_track,
+    ] {
         assert!(
-            red < green && green < blue,
-            "{name} should stay on the blue side: #{color:06X}"
+            contrast(
+                rgb(fill),
+                try_parse_color(colors.muted_text).unwrap().into()
+            ) >= 7.
         );
-        assert!(
-            blue < 160,
-            "{name} should remain a dark surface, not a bright blue: #{color:06X}"
-        );
+        assert!(contrast(rgb(fill), try_parse_color(colors.focus).unwrap().into()) >= 3.);
     }
 }
 

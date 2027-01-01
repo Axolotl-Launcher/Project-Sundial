@@ -203,7 +203,11 @@ where
                     el.child(
                         Icon::new(IconName::Check)
                             .size(tokens::MENU_CHECK_SIZE)
-                            .text_color(text_color),
+                            .text_color(if disabled {
+                                text_color
+                            } else {
+                                cx.theme().ring
+                            }),
                     )
                 })
                 .into_any_element(),
@@ -244,14 +248,17 @@ fn row_palette(
     cx: &App,
 ) -> (Option<Hsla>, Hsla, FontWeight) {
     if disabled {
-        return (
-            None,
-            cx.theme().muted_foreground.opacity(0.55),
-            tokens::INPUT_WEIGHT,
-        );
+        return (None, rgb(colors.disabled).into(), tokens::INPUT_WEIGHT);
     }
     let (text, weight) = if checked {
-        (rgb(colors.accent_text).into(), tokens::SELECT_WEIGHT)
+        (
+            if cx.theme().is_dark() {
+                rgb(colors.accent_text).into()
+            } else {
+                cx.theme().foreground
+            },
+            tokens::SELECT_WEIGHT,
+        )
     } else {
         (cx.theme().popover_foreground, tokens::INPUT_WEIGHT)
     };

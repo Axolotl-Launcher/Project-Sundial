@@ -167,7 +167,7 @@ fn item_appearance(
     cx: &App,
 ) -> ItemAppearance {
     if item.disabled {
-        let muted = cx.theme().muted_foreground.opacity(0.55);
+        let muted = rgb(colors.disabled).into();
         return ItemAppearance {
             bg: None,
             text: muted,
@@ -180,7 +180,11 @@ fn item_appearance(
         let accent: Hsla = rgb(colors.accent_text).into();
         return ItemAppearance {
             bg,
-            text: accent,
+            text: if cx.theme().is_dark() {
+                accent
+            } else {
+                cx.theme().foreground
+            },
             icon: accent,
             weight: tokens::SELECT_WEIGHT,
         };
@@ -197,7 +201,7 @@ fn item_appearance(
     ItemAppearance {
         bg,
         text: cx.theme().popover_foreground,
-        icon: rgb(colors.icon_button_foreground).into(),
+        icon: rgb(colors.auxiliary_icon).into(),
         weight: if rich {
             tokens::SELECT_WEIGHT
         } else {
@@ -226,7 +230,11 @@ impl QuietMenuItem {
                 row.child(
                     Icon::new(IconName::Check)
                         .size(tokens::MENU_CHECK_SIZE)
-                        .text_color(appearance.icon),
+                        .text_color(if self.disabled {
+                            appearance.icon
+                        } else {
+                            cx.theme().ring
+                        }),
                 )
             })
             .into_any_element()

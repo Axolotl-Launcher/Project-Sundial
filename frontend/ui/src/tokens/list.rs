@@ -82,19 +82,19 @@ pub(crate) struct ListColors {
 }
 
 pub(crate) const DARK: ListColors = ListColors {
-    odd: 0x1E2230,
-    even: 0x202330,
-    selected: 0x293046,
-    rule: 0x2E3446FF,
+    odd: 0x11101D,
+    even: 0x191825,
+    selected: 0x4B1F32,
+    rule: 0x383747FF,
     section_rule: 0xCBD3E61C,
-    update: 0x72DBAF,
+    update: 0x90E6B7,
 };
 
 pub(crate) const LIGHT: ListColors = ListColors {
     odd: 0xFFFFFF,
-    even: 0xFAFAFC,
-    selected: 0xFFF6F9,
-    rule: 0xEBECEFFF,
+    even: 0xF8FAFC,
+    selected: 0xFCE8F1,
+    rule: 0xE4E9EEFF,
     section_rule: 0x1919291B,
-    update: 0x097953,
+    update: 0x1B5C3C,
 };

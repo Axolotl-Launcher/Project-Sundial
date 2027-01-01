@@ -210,8 +210,8 @@ pub fn quiet_progress(
 ) -> QuietProgress {
     let colors = Palette::current(cx).colors();
     let (value, color) = match state {
-        ProgressState::Determinate(value) => (value, cx.theme().primary),
-        ProgressState::Indeterminate => (0., cx.theme().primary),
+        ProgressState::Determinate(value) => (value, cx.theme().progress_bar),
+        ProgressState::Indeterminate => (0., cx.theme().progress_bar),
         ProgressState::Success => (100., cx.theme().success),
         ProgressState::Error(value) => (value.unwrap_or(0.), rgb(colors.danger_text).into()),
     };

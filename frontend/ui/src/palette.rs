@@ -108,6 +108,7 @@ impl Palette {
             Self::Light => "Axolotl Light",
         }
         .into();
+        config.shadow = Some(false);
         config.radius = Some(8);
         config.radius_lg = Some(14);
         let colors = self.colors();
@@ -132,6 +133,9 @@ impl Palette {
         theme.ring = Some(colors.focus.into());
         theme.selection = Some(format!("#{:06x}55", colors.accent_text).into());
         theme.link = solid(colors.accent_text);
+        theme.link_hover = theme.link.clone();
+        theme.link_active = theme.link.clone();
+        theme.progress_bar = theme.ring.clone();
         theme.primary = Some(colors.primary.into());
         theme.primary_foreground = Some(colors.on_primary.into());
         theme.primary_hover = Some(colors.primary_hover.into());
@@ -169,8 +173,22 @@ impl Palette {
         theme.popover = solid(colors.menu_bg);
         theme.popover_foreground = Some(colors.foreground.into());
         theme.overlay = Some("#00000000".into());
-        theme.accent = solid(colors.menu_selected_bg);
-        theme.accent_foreground = Some(colors.foreground.into());
+        theme.accent = solid(colors.accent_soft);
+        theme.accent_foreground = solid(colors.accent_text);
+        theme.danger = solid(colors.danger_text);
+        theme.danger_foreground = solid(colors.danger_fill);
+        theme.button_danger = solid(colors.danger_fill);
+        theme.button_danger_foreground = solid(colors.danger_text);
+        theme.button_danger_hover = solid(match self {
+            Self::Dark => 0x592B35,
+            Self::Light => 0xFBDCDC,
+        });
+        theme.button_danger_active = solid(match self {
+            Self::Dark => 0x68333E,
+            Self::Light => 0xF9CECE,
+        });
+        theme.warning = solid(colors.amber);
+        theme.warning_foreground = solid(colors.amber_fill >> 8);
         theme.success = solid(colors.teal);
         theme.success_foreground = solid(colors.on_teal);
         theme.list = solid(list.odd);

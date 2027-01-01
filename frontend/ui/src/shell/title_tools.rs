@@ -15,6 +15,7 @@ use crate::{
 use crate::{AnyElement, Window, percentage};
 
 pub(super) const TOOL_HEIGHT: Pixels = px(34.);
+const PILL_RING: Pixels = px(30.);
 const PILL_RADIUS: Pixels = px(12.);
 const PILL_START: Pixels = px(10.);
 const PILL_END: Pixels = px(8.);
@@ -151,29 +152,28 @@ fn download_glyph(shrink: f32) -> Div {
 }
 
 pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {
-    let highlight = cx.theme().primary;
+    let colors = &Palette::current(cx).colors().download;
+    let highlight = rgb(colors.accent);
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
         .justify_center()
-        .text_color(if open {
-            highlight
-        } else {
-            cx.theme().foreground
-        })
+        .text_color(if open { highlight } else { rgb(colors.ink) })
         .hover(move |style| style.text_color(highlight))
         .child(download_glyph(shrink))
 }
 
 fn compact_download(name: SharedString, progress: Option<f32>, shrink: f32, cx: &App) -> Div {
+    let colors = &Palette::current(cx).colors().download;
     h_flex()
+        .text_color(rgb(colors.ink))
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
         .justify_center()
         .child(
             ProgressCircle::new("title-download-progress")
-                .with_size(tokens::SMALL_BUTTON_HEIGHT)
-                .color(cx.theme().primary)
+                .with_size(PILL_RING)
+                .color(rgb(colors.accent))
                 .accessibility_label(name)
                 .loading(progress.is_none())
                 .value(progress.unwrap_or_default())
@@ -192,14 +192,14 @@ pub fn title_download_active(
     if let Some(shrink) = compact_shrink {
         return compact_download(name.into(), progress, shrink, cx);
     }
-    let colors = Palette::current(cx).colors();
+    let colors = &Palette::current(cx).colors().download;
     let indicator = progress.map(|percent| {
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
                 let mut mask = ContentMask { bounds };
                 mask.bounds.size.width *= (percent / 100.).clamp(0., 1.);
-                let highlight = fill(bounds, rgb(colors.progress_fill)).corner_radii(PILL_RADIUS);
+                let highlight = fill(bounds, rgb(colors.fill)).corner_radii(PILL_RADIUS);
                 window.with_content_mask(Some(mask), |window| window.paint_quad(highlight));
             },
         )
@@ -215,7 +215,7 @@ pub fn title_download_active(
         .child(
             Spinner::new()
                 .with_size(PILL_ICON)
-                .color(cx.theme().foreground),
+                .color(rgb(colors.ink).into()),
         )
         .child(
             div()
@@ -223,8 +223,8 @@ pub fn title_download_active(
                 .truncate()
                 .text_size(PILL_NAME_TEXT)
                 .line_height(PILL_LINE)
-                .font_weight(tokens::SELECT_WEIGHT)
-                .text_color(cx.theme().foreground)
+                .font_weight(crate::FontWeight::SEMIBOLD)
+                .text_color(rgb(colors.ink))
                 .child(name.into()),
         )
         .children(speed.map(|speed| {
@@ -232,8 +232,8 @@ pub fn title_download_active(
                 .flex_shrink_0()
                 .text_size(PILL_SPEED_TEXT)
                 .line_height(PILL_LINE)
-                .font_weight(tokens::INPUT_WEIGHT)
-                .text_color(rgb(colors.icon_button_foreground))
+                .font_weight(crate::FontWeight::MEDIUM)
+                .text_color(rgb(colors.speed))
                 .child(speed)
         }))
         .child(title_count_badge(count, cx));
@@ -242,13 +242,13 @@ pub fn title_download_active(
         .h(TOOL_HEIGHT)
         .flex_shrink_0()
         .rounded(PILL_RADIUS)
-        .bg(rgb(colors.toolbar))
+        .bg(rgb(colors.track))
         .children(indicator)
         .child(content)
 }
 
 pub fn title_count_badge(count: usize, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = &Palette::current(cx).colors().download;
     h_flex()
         .h(COUNT_SIZE)
         .min_w(COUNT_SIZE)
@@ -256,10 +256,10 @@ pub fn title_count_badge(count: usize, cx: &App) -> Div {
         .flex_shrink_0()
         .justify_center()
         .rounded_full()
-        .bg(rgb(colors.teal))
+        .bg(rgb(colors.badge))
         .text_size(COUNT_TEXT)
         .font_weight(crate::FontWeight::BOLD)
-        .text_color(rgb(colors.on_teal))
+        .text_color(rgb(colors.count))
         .child(count.min(COUNT_LIMIT).to_string())
 }
 

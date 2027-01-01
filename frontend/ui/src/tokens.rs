@@ -79,7 +79,7 @@ pub(super) const ACTION_WEIGHT: FontWeight = FontWeight::EXTRA_BOLD;
 
 pub(super) const DIALOG_WIDTH: Pixels = px(480.);
 pub(super) const DIALOG_RADIUS: Pixels = px(20.);
-pub(super) const POPUP_RADIUS: Pixels = px(12.);
+pub(super) const POPUP_RADIUS: Pixels = px(14.);
 pub(super) const TOAST_WIDTH: Pixels = px(360.);
 pub(super) const MENU_WIDTH: Pixels = px(224.);
 pub(super) const MENU_PADDING: Pixels = px(6.);
