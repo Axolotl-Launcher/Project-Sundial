@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 #[path = "assets.rs"]
 pub(crate) mod assets;
+pub use assets::minecraft_document;
 
 pub use axlauncher_domain::minecraft_version::{
     Argument, Arguments, Artifact, AssetIndex, DataEntry, Downloads, GameDownload, JavaVersion,

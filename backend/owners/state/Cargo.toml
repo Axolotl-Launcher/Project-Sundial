@@ -17,7 +17,7 @@ axlauncher_domain = { workspace = true }
 axlauncher_mode = { workspace = true }
 axlauncher_storage = { workspace = true }
 dunce = { workspace = true }
-serde = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }

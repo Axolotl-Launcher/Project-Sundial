@@ -31,7 +31,7 @@ const MAX_DROP_FILES: usize = 128;
 
 enum SingleDrop {
     Login(&'static str),
-    Launcher(Option<std::path::PathBuf>),
+    Launcher(axlauncher_core::desktop::settings::LauncherFolders),
 }
 
 #[derive(Default)]

@@ -148,7 +148,7 @@ pub enum SettingsRequest {
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
     AddMinecraftRoot(PathBuf),
-    ImportMinecraftRoot(PathBuf),
+    ImportMinecraftInstances(super::LauncherFolders),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
     MotionPreference(MotionPreference),
@@ -277,7 +277,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::Workspace(path) => Ok(root(RootChange::Workspace(path.clone()))),
         SettingsRequest::CancelWorkspaceChange => Ok(root(RootChange::CancelWorkspace)),
         SettingsRequest::AddMinecraftRoot(path) => Ok(root(RootChange::Add(path.clone()))),
-        SettingsRequest::ImportMinecraftRoot(path) => Ok(root(RootChange::Import(path.clone()))),
+        SettingsRequest::ImportMinecraftInstances(folders) => {
+            Ok(root(RootChange::Import(folders.clone())))
+        }
         SettingsRequest::RemoveMinecraftRoot(id) => Ok(root(RootChange::Remove(*id))),
         SettingsRequest::Home(value) => Ok(single(
             SettingsChangeView::Home,

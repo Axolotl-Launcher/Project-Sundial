@@ -3,6 +3,61 @@
 
 use super::*;
 
+fn instance(root: &Path, name: &str) {
+    let version = root.join("versions").join(name);
+    fs::create_dir_all(&version).unwrap();
+    fs::write(version.join(format!("{name}.json")), "{}").unwrap();
+}
+
+#[test]
+fn launcher_drop_collects_distinct_configured_directories_without_a_sibling_tree() {
+    let folder = tempfile::tempdir().unwrap();
+    let base = folder.path();
+    let first = base.join("One/.minecraft");
+    let second = base.join("Two");
+    instance(&first, "Same");
+    instance(&second, "Same");
+    instance(&second, "Another");
+    fs::create_dir_all(second.join("versions/empty")).unwrap();
+    let first = axlauncher_storage::canonical_game_path(&first).unwrap();
+    let second = axlauncher_storage::canonical_game_path(&second).unwrap();
+    let check = |name: &str| {
+        let source = base.join(name);
+        fs::write(&source, []).unwrap();
+        let DroppedFile::Launcher(found) = inspect_drop(source.clone(), || false).unwrap() else {
+            panic!("expected a launcher");
+        };
+        assert_eq!(found[&first], BTreeSet::from(["Same".into()]));
+        assert_eq!(
+            found[&second],
+            BTreeSet::from(["Same".into(), "Another".into()])
+        );
+        assert!(
+            matches!(inspect_drop(source, || true), Ok(DroppedFile::Launcher(groups)) if groups.is_empty())
+        );
+    };
+    fs::write(
+        base.join("hmcl.json"),
+        serde_json::json!({"configurations":{
+            "one":{"gameDir":"One/.minecraft"}, "two":{"gameDir":second},
+            "duplicate":{"gameDir":first}, "gone":{"gameDir":"Gone"}
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    check("HMCL.jar");
+    fs::create_dir_all(base.join(".hmcl/config")).unwrap();
+    fs::write(
+        base.join(".hmcl/config/game-directories.json"),
+        r#"{"directories":[{"path":"One/.minecraft"},{"path":"Two"}]}"#,
+    )
+    .unwrap();
+    check("HMCL.exe");
+    fs::create_dir(base.join("PCL")).unwrap();
+    fs::write(base.join("PCL/Setup.ini"), "\u{feff}LaunchFolderSelect:One/.minecraft\nLaunchFolders:Second>Two|First>One/.minecraft|Missing>Gone").unwrap();
+    check("PCL.exe");
+}
+
 #[cfg(windows)]
 fn local_link(target: &str, wide: bool) -> Vec<u8> {
     let mut bytes = vec![
@@ -52,8 +107,8 @@ fn launcher_drop_uses_the_shortcut_target_and_rejects_broken_or_unrelated_links(
     let folder = tempfile::tempdir().unwrap();
     let game = folder.path().join("游戏");
     let root = game.join(".minecraft");
-    fs::create_dir_all(root.join("versions")).unwrap();
-    fs::create_dir_all(folder.path().join(".minecraft/versions")).unwrap();
+    instance(&root, "Play");
+    instance(&folder.path().join(".minecraft"), "Wrong");
     let link = folder.path().join("My launcher.LNK");
     let target = game.join("Plain Craft Launcher 2.exe");
     fs::write(&link, local_link(target.to_str().unwrap(), true)).unwrap();
@@ -61,7 +116,10 @@ fn launcher_drop_uses_the_shortcut_target_and_rejects_broken_or_unrelated_links(
     assert!(inspect().is_err());
     fs::write(&target, []).unwrap();
     let expected = axlauncher_storage::canonical_game_path(&root).unwrap();
-    assert!(matches!(inspect(), Ok(DroppedFile::Launcher(Some(found))) if found == expected));
+    assert!(
+        matches!(inspect(), Ok(DroppedFile::Launcher(found)) if found.contains_key(&expected)
+        && !found.values().any(|names| names.contains("Wrong")))
+    );
     let other = game.join("other.exe");
     fs::write(&other, []).unwrap();
     fs::write(&link, local_link(other.to_str().unwrap(), true)).unwrap();
@@ -101,11 +159,11 @@ fn launcher_drop_checks_shell_link_bounds_and_local_paths() {
 fn launcher_drops_find_only_the_local_minecraft_tree() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join(".minecraft");
-    fs::create_dir_all(root.join("versions")).unwrap();
+    instance(&root, "Meadow");
     let expected = axlauncher_storage::canonical_game_path(&root).unwrap();
     let check = |path| {
         assert!(matches!(inspect_drop(path, || false),
-            Ok(DroppedFile::Launcher(Some(found))) if found == expected));
+            Ok(DroppedFile::Launcher(found)) if found.contains_key(&expected)));
     };
     check(folder.path().to_owned());
     check(root.clone());
@@ -139,12 +197,12 @@ fn launcher_drop_rejects_unrelated_files_and_missing_or_fake_versions() {
             Ok(DroppedFile::Launcher(_))
         ));
     }
-    let file = folder.path().join("PCL.exe");
+    let file = folder.path().join("BakaXL.exe");
     fs::write(&file, []).unwrap();
     let missing = || {
         assert!(matches!(
             inspect_drop(file.clone(), || false),
-            Ok(DroppedFile::Launcher(None))
+            Ok(DroppedFile::Launcher(found)) if found.is_empty()
         ))
     };
     missing();

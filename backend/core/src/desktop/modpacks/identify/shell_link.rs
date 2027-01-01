@@ -21,15 +21,14 @@ fn path_part(info: &[u8], header: usize, field: usize, wide: bool) -> Option<Str
     }
     let bytes = info.get(offset..)?;
     if wide {
-        let mut units = Vec::new();
-        for pair in bytes.chunks_exact(2) {
-            let unit = u16::from_le_bytes([pair[0], pair[1]]);
-            if unit == 0 {
-                return String::from_utf16(&units).ok();
-            }
-            units.push(unit);
-        }
-        return None;
+        let (pairs, _) = bytes.as_chunks::<2>();
+        let end = pairs.iter().position(|pair| *pair == [0, 0])?;
+        let units: Vec<_> = pairs[..end]
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
+            .collect();
+        return String::from_utf16(&units).ok();
     }
     let end = bytes.iter().position(|byte| *byte == 0)?;
     let path = bytes.get(..end)?;

@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use crate::desktop::settings::LauncherFolders;
 use axlauncher_content_index::{fingerprint_file, hash_file};
 use axlauncher_domain::{
     content::{Platform, ProjectRef, VersionRef},
@@ -18,6 +19,7 @@ use axlauncher_spi::{
     curseforge::{File, FileHash, MINECRAFT_GAME_ID},
     modrinth::{HashAlgorithm, HashLookup, ProjectKey},
 };
+use axlauncher_storage::launcher_paths::{self, Launcher};
 use axlauncher_worker::Cancellation;
 
 use crate::desktop::modrinth::DesktopModrinth;
@@ -48,48 +50,76 @@ pub enum DroppedFile {
     Pack(ModpackInspectView),
     Resource(crate::desktop::content::LocalArchive),
     Shortcut(&'static str),
-    Launcher(Option<PathBuf>),
+    Launcher(LauncherFolders),
 }
 
-fn launcher_file(path: &Path) -> bool {
-    let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
-        return false;
-    };
-    let stem = stem.to_ascii_lowercase();
+fn launcher_file(path: &Path) -> Option<Launcher> {
+    let stem = path.file_stem()?.to_str()?.to_ascii_lowercase();
     if !path.extension().is_some_and(|ext| {
         ["exe", "jar", "appimage"]
             .iter()
             .any(|kind| ext.eq_ignore_ascii_case(kind))
     }) {
-        return false;
+        return None;
     }
     [
-        "pcl",
-        "plain craft launcher",
-        "plaincraftlauncher",
-        "hmcl",
-        "hello minecraft! launcher",
-        "bakaxl",
-        "minecraftlauncher",
-        "minecraft launcher",
-        "minecraft-launcher",
+        ("pcl", Launcher::Pcl),
+        ("plain craft launcher", Launcher::Pcl),
+        ("plaincraftlauncher", Launcher::Pcl),
+        ("hmcl", Launcher::Hmcl),
+        ("hello minecraft! launcher", Launcher::Hmcl),
+        ("bakaxl", Launcher::Other),
+        ("minecraftlauncher", Launcher::Other),
+        ("minecraft launcher", Launcher::Other),
+        ("minecraft-launcher", Launcher::Other),
     ]
-    .iter()
-    .any(|name| {
-        stem.strip_prefix(name).is_some_and(|suffix| {
-            suffix
-                .chars()
-                .next()
-                .is_none_or(|c| !c.is_ascii_alphabetic())
-        })
+    .into_iter()
+    .find_map(|(name, launcher)| {
+        stem.strip_prefix(name)
+            .is_some_and(|suffix| {
+                suffix
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphabetic())
+            })
+            .then_some(launcher)
     })
 }
 
-fn launcher_root(directory: &Path) -> DroppedFile {
-    let path = axlauncher_storage::GameDir::launcher_root(directory);
-    let root = axlauncher_minecraft_instances::require_version_tree(&path)
-        .and_then(|()| axlauncher_storage::canonical_game_path(&path));
-    DroppedFile::Launcher(root.ok())
+fn launcher_roots(
+    directory: &Path,
+    launcher: Launcher,
+    cancelled: impl Fn() -> bool,
+) -> DroppedFile {
+    let mut groups = LauncherFolders::new();
+    for candidate in launcher_paths::candidates(directory, launcher) {
+        if cancelled() {
+            break;
+        }
+        if !candidate
+            .symlink_metadata()
+            .is_ok_and(|meta| axlauncher_storage::is_real_directory(&meta))
+        {
+            continue;
+        }
+        let Ok(path) = axlauncher_storage::canonical_game_path(&candidate) else {
+            continue;
+        };
+        if groups.contains_key(&path) {
+            continue;
+        }
+        let Ok(entries) = axlauncher_minecraft_instances::import_folders(&path, &cancelled) else {
+            continue;
+        };
+        let names: BTreeSet<_> = entries
+            .into_iter()
+            .filter_map(|(name, ready)| ready.then_some(name))
+            .collect();
+        if !names.is_empty() {
+            groups.insert(path, names);
+        }
+    }
+    DroppedFile::Launcher(groups)
 }
 
 const MAX_SHORTCUT_BYTES: u64 = 8192;
@@ -100,7 +130,7 @@ pub(super) fn inspect_drop(
 ) -> Result<DroppedFile, PackError> {
     use std::io::Read;
     if axlauncher_storage::is_real_directory(&path.symlink_metadata()?) {
-        return Ok(launcher_root(&path));
+        return Ok(launcher_roots(&path, Launcher::Other, cancelled));
     }
     let file = axlauncher_storage::open_selected_file(&path)?;
     #[cfg(windows)]
@@ -113,19 +143,18 @@ pub(super) fn inspect_drop(
         if count as u64 > MAX_SHORTCUT_BYTES {
             return Err(PackError::UnknownFormat);
         }
-        let target = shell_link::local_target(&bytes)
-            .filter(|path| launcher_file(path))
-            .ok_or(PackError::UnknownFormat)?;
+        let target = shell_link::local_target(&bytes).ok_or(PackError::UnknownFormat)?;
+        let launcher = launcher_file(&target).ok_or(PackError::UnknownFormat)?;
         axlauncher_storage::open_selected_file(&target)?;
         return target
             .parent()
-            .map(launcher_root)
+            .map(|directory| launcher_roots(directory, launcher, cancelled))
             .ok_or(PackError::UnknownFormat);
     }
-    if launcher_file(&path)
+    if let Some(launcher) = launcher_file(&path)
         && let Some(directory) = path.parent()
     {
-        return Ok(launcher_root(directory));
+        return Ok(launcher_roots(directory, launcher, cancelled));
     }
     if path.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("url") || extension.eq_ignore_ascii_case("desktop")

@@ -11,7 +11,7 @@ fn native_root_registrations_keep_their_identity_across_updates() {
     let registration = MinecraftRoot::new(path.clone());
     let id = registration.id();
     update_locations(&data, |locations| {
-        locations.add_minecraft_root(registration);
+        locations.save_minecraft_root(registration);
         Ok(())
     })
     .unwrap();
@@ -72,7 +72,7 @@ fn portable_registration_relocations_preserve_ids_and_write_the_new_root() {
     )
     .unwrap();
     update_locations(&data, |locations| {
-        locations.add_minecraft_root(registration);
+        locations.save_minecraft_root(registration);
         locations.set_last_root(Some(previous.clone()));
         Ok(())
     })

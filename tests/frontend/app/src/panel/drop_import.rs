@@ -132,12 +132,13 @@ fn external_drag_animates_once_per_entry_and_respects_motion_settings() -> gpui:
     Ok(())
 }
 
-fn click_review(window: &mut VisualTestContext, id: &'static str) {
+fn click_review(window: &mut VisualTestContext, id: impl Into<ElementId>) {
+    let id = id.into();
     let center = window.update(|w, cx| {
         w.draw(cx).clear(cx);
         accessibility_snapshots(w)
             .into_iter()
-            .find(|node| node.path().last() == Some(&ElementId::from(id)))
+            .find(|node| node.path().contains(&id))
             .unwrap()
             .bounds()
             .center()
@@ -161,7 +162,8 @@ fn drop_launcher(window: &mut VisualTestContext, source: &std::path::Path) {
 }
 
 #[test]
-fn launcher_drop_registers_only_after_confirmation_and_discovers_instances() -> gpui::Result<()> {
+fn launcher_drop_preserves_the_selection_and_marks_previously_imported_instances()
+-> gpui::Result<()> {
     let temp = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(temp.path().join("data"))?.with_isolated_accounts();
     let source = temp.path().join("HMCL-3.6.jar");
@@ -179,7 +181,8 @@ fn launcher_drop_registers_only_after_confirmation_and_discovers_instances() -> 
     let app = TestAppContext::single();
     let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     drop_launcher(&mut window, &source);
-    click_review(&mut window, "quiet-confirmation-cancel");
+    click_review(&mut window, ("launcher-instance", 0usize));
+    click_review(&mut window, "launcher-cancel");
     assert_eq!(
         axlauncher_state::locations::load_locations(&data)?
             .minecraft_roots()
@@ -187,16 +190,70 @@ fn launcher_drop_registers_only_after_confirmation_and_discovers_instances() -> 
         0
     );
     drop_launcher(&mut window, &source);
-    click_review(&mut window, "quiet-confirmation-action");
+    click_review(&mut window, ("launcher-instance", 0usize));
+    click_review(&mut window, "launcher-import");
+    wait_for_import(&app, &mut window, &view, false);
+    let saved = axlauncher_state::locations::load_locations(&data)?;
+    assert_eq!(saved.minecraft_roots().len(), 1);
+    let registered = saved.minecraft_roots().next().unwrap();
+    assert_eq!(
+        registered.path(),
+        axlauncher_storage::canonical_game_path(&root)?
+    );
+    assert!(registered.includes("Meadow") && !registered.includes("Valley"));
+    drop_launcher(&mut window, &source);
+    check_imported_rows(&mut window);
+    click_review(&mut window, ("launcher-group", 0usize));
+    click_review(&mut window, "launcher-import");
+    wait_for_import(&app, &mut window, &view, true);
+    assert!(root.join("versions/Meadow/Meadow.json").is_file());
+    assert!(source.is_file());
+    app.quit();
+    Ok(())
+}
+
+fn check_imported_rows(window: &mut VisualTestContext) {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let nodes = accessibility_snapshots(w);
+        let row = |name| {
+            nodes
+                .iter()
+                .find(|node| node.role() == Some(Role::CheckBox) && node.label() == Some(name))
+                .unwrap()
+        };
+        assert_eq!(row("Meadow").disabled(), Some(true));
+        assert_eq!(row("Meadow").checked(), Some(true));
+        assert_ne!(row("Valley").disabled(), Some(true));
+        assert_eq!(row("Valley").checked(), Some(false));
+        assert!(nodes.iter().any(
+            |node| node.path().contains(&ElementId::from("launcher-import"))
+                && node.disabled() == Some(true)
+        ));
+    });
+}
+
+fn wait_for_import(
+    app: &TestAppContext,
+    window: &mut VisualTestContext,
+    view: &gpui::Entity<super::RootView>,
+    valley: bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         window.run_until_parked();
         if app.read(|cx| {
             let view = view.read(cx);
             view.instances_page_is_open()
-                && ["Meadow", "Valley"]
-                    .iter()
-                    .all(|name| view.instances.entries().any(|entry| entry.name() == *name))
+                && view
+                    .instances
+                    .entries()
+                    .any(|entry| entry.name() == "Meadow")
+                && view
+                    .instances
+                    .entries()
+                    .any(|entry| entry.name() == "Valley")
+                    == valley
         }) {
             break;
         }
@@ -206,16 +263,6 @@ fn launcher_drop_registers_only_after_confirmation_and_discovers_instances() -> 
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    let saved = axlauncher_state::locations::load_locations(&data)?;
-    assert_eq!(saved.minecraft_roots().len(), 1);
-    assert_eq!(
-        saved.minecraft_roots().next().unwrap().path(),
-        axlauncher_storage::canonical_game_path(&root)?
-    );
-    assert!(root.join("versions/Meadow/Meadow.json").is_file());
-    assert!(source.is_file());
-    app.quit();
-    Ok(())
 }
 
 fn wait_for_review(window: &mut VisualTestContext) {

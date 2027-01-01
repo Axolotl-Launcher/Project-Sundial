@@ -31,6 +31,7 @@ pub use account_paths::protocol;
 pub mod rooms;
 pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
+pub use folders::launcher_paths;
 pub use folders::{
     FolderRemoval, is_real_directory, move_file, open_folder, recycle_file, recycle_folder,
     remove_file_permanently, remove_folder,

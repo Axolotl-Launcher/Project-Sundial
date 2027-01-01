@@ -114,6 +114,11 @@ impl GameDir {
         root.join("versions")
     }
 
+    // no-trace: joins the version folder and its expected document name without I/O.
+    pub fn version_document(versions: &Path, id: &str) -> PathBuf {
+        versions.join(id).join(format!("{id}.json"))
+    }
+
     pub fn versions(&self) -> &Path {
         &self.versions
     }
@@ -122,9 +127,10 @@ impl GameDir {
         self.versions().join(id)
     }
 
+    // no-trace: resolves a path in memory without accessing the filesystem.
     pub fn version_path(&self, id: &str, path: VersionPath) -> PathBuf {
         match path {
-            VersionPath::Document => self.version_folder(id).join(format!("{id}.json")),
+            VersionPath::Document => Self::version_document(self.versions(), id),
             VersionPath::ClientJar => self.version_folder(id).join(format!("{id}.jar")),
             VersionPath::LocalNatives if self.is_minecraft() => {
                 self.version_folder(id).join(format!("{id}-natives"))

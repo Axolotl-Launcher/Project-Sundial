@@ -3420,6 +3420,20 @@ value = "Duration::from_secs(24 * 60 * 60)"
 summary = "Age after which an abandoned Lab Minecraft staging directory is removed."
 
 [[parameter]]
+name = "MAX_CONFIG_BYTES"
+owner = "backend/owners/storage/src/folders/launcher_paths.rs"
+kind = "number"
+value = "1_048_576"
+summary = "Maximum size of a dropped launcher's directory configuration in bytes."
+
+[[parameter]]
+name = "MAX_GAME_ROOTS"
+owner = "backend/owners/storage/src/folders/launcher_paths.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of game directory candidates per launcher drop."
+
+[[parameter]]
 name = "MAX_TREE_DEPTH"
 owner = "backend/owners/storage/src/instance_files/tree.rs"
 kind = "number"
@@ -3796,6 +3810,20 @@ owner = "frontend/app/src/panel/drop_import/feedback.rs"
 kind = "number"
 value = "10."
 summary = "Side length of the centered drop prompt in rems."
+
+[[parameter]]
+name = "LIST_HEIGHT_RATIO"
+owner = "frontend/app/src/panel/drop_import/launcher.rs"
+kind = "number"
+value = "0.5"
+summary = "Maximum viewport height fraction used by the launcher instance list."
+
+[[parameter]]
+name = "ROW_HEIGHT_FACTOR"
+owner = "frontend/app/src/panel/drop_import/launcher.rs"
+kind = "number"
+value = "2.25"
+summary = "Estimated height of each launcher import row in rems."
 
 [[parameter]]
 name = "SCAN_INTERVAL"

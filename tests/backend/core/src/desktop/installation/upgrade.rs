@@ -25,7 +25,7 @@ fn external(parent: &Path, isolated: bool) -> (DataDir, Instance) {
     )
     .unwrap();
     update_locations(&data, |locations| {
-        locations.add_minecraft_root(root.clone());
+        locations.save_minecraft_root(root.clone());
         Ok(())
     })
     .unwrap();

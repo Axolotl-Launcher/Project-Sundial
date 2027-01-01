@@ -79,6 +79,11 @@ stores each registration with a stable ID and absolute path in
 - The instance list merges every root's instances with the workspace's
   profiles. Each entry shows its root. The same folder name can appear in
   several roots.
+- Drag import lets users select individual instances across multiple roots.
+  A registration stores unselected folder names in optional `excluded_folders`.
+  Re-importing adds selected folders without replacing the root ID. New folders
+  remain discoverable so installs and renames work in a partially imported root.
+  Registrations without exclusions show all instances.
 
 ## Minecraft layout rules
 
@@ -227,6 +232,10 @@ The test can use an existing Java 17 executable through
 `AXLAUNCHER_FORGE_SMOKE_JAVA`.
 
 ## Policy limits
+
+On an explicit launcher drop, Storage reads directory bindings from PCL and
+HMCL configuration for the import picker. It does not migrate settings, run
+the launcher or modify its files. Normal discovery does not consult these bindings.
 
 The Minecraft layout reads the game's own formats: version documents, asset
 indexes, libraries, and client JARs. It reads and writes `clientVersion`. It
