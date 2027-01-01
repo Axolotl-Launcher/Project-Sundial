@@ -45,11 +45,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Option<(axlauncher_ui::Img, f32)> {
         use axlauncher_ui::kit::base::{Transition, transition};
-        let loaded = self
-            .library
-            .art
-            .state(entry, InstanceArt::Cover)
-            .is_some_and(|state| !state.busy());
+        let loaded = self.library.art.cover_ready(entry);
         let key = axlauncher_ui::ElementId::Name(
             format!("home-cover:{}", entry.location().directory().display()).into(),
         );

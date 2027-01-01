@@ -91,6 +91,11 @@ fn narrow_windows_keep_all_tags_available_without_a_second_row() -> gpui::Result
         assert_eq!(version.origin.y, loader.origin.y);
         assert_eq!(version.origin.y, tags.origin.y, "filter row at {width}");
         assert!(tags.right() <= px(width));
+        if width >= 900. {
+            let sort = super::super::tests::bounds(&mut window, "catalog-sort");
+            assert_eq!(sort.center().y, tags.center().y);
+            assert!(tags.right() <= sort.left());
+        }
     }
     let tags = window.debug_bounds("discover-all-tags").unwrap();
     window.simulate_click(tags.center(), Modifiers::default());

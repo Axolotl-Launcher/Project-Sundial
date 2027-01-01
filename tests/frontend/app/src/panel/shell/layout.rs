@@ -70,7 +70,7 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
-    for width in [720., 899., 900., 1440.] {
+    for width in [720, 899, 900, 1440] {
         assert_page_layout(&mut window, &view, width);
     }
     window.run_until_parked();
@@ -83,7 +83,8 @@ pub(super) fn assert_page_frame(window: &mut VisualTestContext, left: gpui::Pixe
     window.update(|w, _| frame::assert_page_corners(w, left, page));
 }
 
-fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, width: f32) {
+fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, viewport: u16) {
+    let width = f32::from(viewport);
     window.simulate_resize(size(px(width), px(800.)));
     let sidebar = element_bounds(window, "main-sidebar");
     let page_right = px(width) - px(6.);
@@ -121,8 +122,16 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
             continue;
         }
-        let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();
+        assert_eq!(row.left() - sidebar.right(), page_right - row.right());
+        if viewport == 1440 && matches!(page, Page::Discover | Page::Instances) {
+            frame::assert_catalog_layout(window, page, sidebar.right(), page_right, row.bottom());
+        }
+        if page == Page::Discover {
+            assert!(window.debug_bounds("page-title").is_none());
+            continue;
+        }
+        let label = window.debug_bounds("page-title").unwrap();
         let geometry = (label.origin, label.size.height, row.right());
         assert_eq!(
             geometry,
@@ -130,10 +139,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             "{page:?} at {width}"
         );
         assert_eq!(label.left(), row.left());
-        assert_eq!(row.left() - sidebar.right(), page_right - row.right());
-        if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
-            frame::assert_catalog_layout(window, page, sidebar.right(), page_right, row.bottom());
-        }
     }
 }
 

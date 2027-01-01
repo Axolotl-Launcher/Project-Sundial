@@ -142,7 +142,15 @@ impl NavigationFrame {
     }
 }
 
-pub fn title_download_idle(open: bool, cx: &App) -> Div {
+fn download_glyph(shrink: f32) -> Div {
+    let side = PILL_ICON + (tokens::DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
+    div()
+        .size(side)
+        .debug_selector(|| "download-glyph".into())
+        .child(Icon::new(DesignIcon::ArrowDownToLine).size_full())
+}
+
+pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {
     let highlight = cx.theme().primary;
     h_flex()
         .size(TOOL_HEIGHT)
@@ -154,10 +162,10 @@ pub fn title_download_idle(open: bool, cx: &App) -> Div {
             cx.theme().foreground
         })
         .hover(move |style| style.text_color(highlight))
-        .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
+        .child(download_glyph(shrink))
 }
 
-fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div {
+fn compact_download(name: SharedString, progress: Option<f32>, shrink: f32, cx: &App) -> Div {
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
@@ -169,7 +177,7 @@ fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div 
                 .accessibility_label(name)
                 .loading(progress.is_none())
                 .value(progress.unwrap_or_default())
-                .child(Icon::new(DesignIcon::ArrowDownToLine).size(tokens::MENU_ICON_SIZE)),
+                .child(download_glyph(shrink)),
         )
 }
 
@@ -178,11 +186,11 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
-    compact: bool,
+    compact_shrink: Option<f32>,
     cx: &App,
 ) -> Div {
-    if compact {
-        return compact_download(name.into(), progress, cx);
+    if let Some(shrink) = compact_shrink {
+        return compact_download(name.into(), progress, shrink, cx);
     }
     let colors = Palette::current(cx).colors();
     let indicator = progress.map(|percent| {

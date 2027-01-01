@@ -6,7 +6,13 @@ use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
 pub(crate) mod list;
 
 pub(super) const CONTROL_RADIUS: Pixels = px(10.);
-pub(super) const CONTROL_HEIGHT: Pixels = px(36.);
+pub const CONTROL_HEIGHT: Pixels = px(36.);
+pub const TOOLBAR_GAP: Pixels = px(8.);
+pub const LAYOUT_INSET: Pixels = px(3.);
+pub const PINNED_COVER_RADIUS: Pixels = px(14.);
+pub const HOME_PICKER_SIDE: Pixels = px(44.);
+pub const HOME_BADGE_SIDE: Pixels = px(82.);
+pub(super) const DOWNLOAD_RING_ICON: Pixels = px(14.);
 pub const COMPACT_BUTTON_HEIGHT: Pixels = px(34.);
 pub(super) const SMALL_BUTTON_HEIGHT: Pixels = px(30.);
 pub(super) const SMALL_BUTTON_RADIUS: Pixels = px(9.);

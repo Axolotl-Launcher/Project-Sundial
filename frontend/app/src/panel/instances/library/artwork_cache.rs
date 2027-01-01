@@ -33,11 +33,16 @@ fn banner_cover(image: Img) -> Div {
     div()
         .relative()
         .w_full()
-        .rounded(BANNER_RADIUS)
+        .rounded_t(BANNER_RADIUS)
         .overflow_hidden()
         .text_color(library::banner_text())
-        .child(rounded_image(image, BANNER_RADIUS))
-        .child(library::banner_shade().rounded(BANNER_RADIUS))
+        .child(
+            image
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .rounded_t(BANNER_RADIUS),
+        )
+        .child(library::banner_shade().rounded_t(BANNER_RADIUS))
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -271,14 +276,8 @@ impl Artwork {
     }
 
     fn image(&self, entry: &Instance, kind: InstanceArt) -> Option<Arc<RenderImage>> {
-        Some(
-            self.state(entry, kind)?
-                .image
-                .as_ref()?
-                .pixels
-                .image
-                .clone(),
-        )
+        let cached = self.state(entry, kind)?.image.as_ref()?;
+        Some(cached.pixels.image.clone())
     }
 
     pub(super) fn instance_art(&self, entry: &Instance, large: bool, cx: &App) -> (Div, Div) {
@@ -300,12 +299,16 @@ impl Artwork {
             .object_fit(ObjectFit::Cover)
     }
 
+    pub(super) fn cover_ready(&self, entry: &Instance) -> bool {
+        self.state(entry, InstanceArt::Cover)
+            .is_some_and(|state| state.image.is_some() || !state.busy())
+    }
+
     pub(super) fn cover(&self, entry: &Instance) -> Img {
-        let image = self
-            .image(entry, InstanceArt::Cover)
-            .map(img)
-            .unwrap_or_else(|| img(default_cover(entry)));
-        image.size_full().object_fit(ObjectFit::Cover)
+        self.image(entry, InstanceArt::Cover).map_or_else(
+            || Self::fallback(entry),
+            |image| img(image).size_full().object_fit(ObjectFit::Cover),
+        )
     }
 
     pub(super) fn instance_badge(&self, entry: &Instance, large: bool, cx: &App) -> Div {

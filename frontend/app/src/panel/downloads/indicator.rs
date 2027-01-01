@@ -52,10 +52,15 @@ impl DownloadIndicator {
     }
 }
 
-fn trigger(panel: &Entity<DownloadsPanel>, open: bool, compact: bool, cx: &App) -> AnyElement {
+fn trigger(
+    panel: &Entity<DownloadsPanel>,
+    open: bool,
+    compact_shrink: Option<f32>,
+    cx: &App,
+) -> AnyElement {
     let panel = panel.read(cx);
     let Some(task) = panel.featured_task() else {
-        return title_download_idle(open, cx)
+        return title_download_idle(open, compact_shrink.unwrap_or_default(), cx)
             .id("download-center-trigger")
             .debug_selector(|| "download-center-trigger".into())
             .cursor_pointer()
@@ -68,7 +73,7 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, compact: bool, cx: &App) 
         speed,
         panel.unfinished().count(),
         task_percent(task),
-        compact,
+        compact_shrink,
         cx,
     )
     .id("download-center-trigger")
@@ -78,13 +83,16 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, compact: bool, cx: &App) 
 }
 
 impl Render for DownloadIndicator {
-    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let active = self.panel.read(cx).featured_task().is_some();
+        let compact_shrink = self
+            .compact
+            .then(|| axlauncher_ui::motion::swap_progress("download-glyph", active, window, cx));
         let (shown, opened) = (self.panel.clone(), self.panel.clone());
-        let compact = self.compact;
         quiet_view_popover(
             "download-center",
             Anchor::TopRight,
-            move |open, cx| trigger(&shown, open, compact, cx),
+            move |open, cx| trigger(&shown, open, compact_shrink, cx),
             move |_, cx| {
                 let panel = opened.clone();
                 cx.new(|cx| DownloadPopup::new(panel, cx))
