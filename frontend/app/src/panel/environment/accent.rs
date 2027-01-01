@@ -159,7 +159,7 @@ impl RootView {
             .gap_0p5()
             .flex_1()
             .min_w_0()
-            .children(PRESETS.map(|(id, value)| {
+            .children(PRESETS.into_iter().map(|(id, value)| {
                 swatch(id, tr(cx, id), value, selected == value, cx)
                     .debug_selector(move || id.into())
                     .disabled(read_only)

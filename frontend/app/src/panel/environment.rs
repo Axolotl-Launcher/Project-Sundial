@@ -119,7 +119,7 @@ impl RootView {
         h_flex()
             .w_full()
             .gap_3()
-            .children(choices.map(|(choice, key, preview)| {
+            .children(choices.into_iter().map(|(choice, key, preview)| {
                 library::appearance_choice(key, tr(cx, key), preview, selected == choice, cx)
                     .disabled(read_only)
                     .debug_selector(move || key.into())

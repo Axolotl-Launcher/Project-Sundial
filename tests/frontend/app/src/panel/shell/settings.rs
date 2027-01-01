@@ -316,6 +316,15 @@ fn click_accent(window: &mut VisualTestContext, id: &'static str) {
 
 #[test]
 fn accent_presets_tint_and_reset_follow_theme_changes() -> gpui::Result<()> {
+    const WINDOWS_MAIN_STACK: usize = 1024 * 1024;
+    std::thread::Builder::new()
+        .stack_size(WINDOWS_MAIN_STACK)
+        .spawn(exercise_accent_settings)?
+        .join()
+        .expect("settings on the Windows main thread stack")
+}
+
+fn exercise_accent_settings() -> gpui::Result<()> {
     with_settings_data(|app, window, view, data| {
         window.simulate_resize(size(px(720.), px(900.)));
         let custom = element_bounds(window, "settings.accent.custom");
