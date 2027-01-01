@@ -99,7 +99,10 @@ impl IndexSession<'_> {
     }
 
     pub(super) fn prune_project_icons(&self, project: &ProjectRef) {
-        let _ = self.write(|transaction, _| prune_project(transaction, self.icons(), project));
+        axlauncher_expected_discard::discard_expected(
+            self.write(|transaction, _| prune_project(transaction, self.icons(), project)),
+            axlauncher_expected_discard::DiscardReason::CacheWriteBestEffort,
+        );
     }
 }
 

@@ -51,11 +51,13 @@ members = [
   "host/macos",
   "host/windows",
   "shared/attributes",
+  "shared/expected-discard",
   "shared/i18n",
   "shared/lab-minecraft",
   "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
+  "shared/single-flight",
   "tests",
   "tools/mmc-convert",
 ]
@@ -189,6 +191,7 @@ axlauncher_domain = { path = "backend/contracts/domain" }
 axlauncher_download_engine = { path = "backend/owners/download_engine" }
 axlauncher_download_spi = { path = "backend/contracts/download_spi" }
 axlauncher_event = { path = "backend/event" }
+axlauncher_expected_discard = { path = "shared/expected-discard" }
 axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
 axlauncher_i18n = { path = "shared/i18n" }
@@ -215,6 +218,7 @@ axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
 axlauncher_schematic = { path = "backend/owners/lab/schematic" }
 axlauncher_seed_map = { path = "backend/owners/lab/seed_map" }
+axlauncher_single_flight = { path = "shared/single-flight" }
 axlauncher_spi = { path = "backend/contracts/spi" }
 axlauncher_state = { path = "backend/owners/state" }
 axlauncher_storage = { path = "backend/owners/storage" }

@@ -159,16 +159,21 @@ impl Registration {
         self.options
     }
 
+    // no-trace: observer notification inside the dispatch operation span
     pub(crate) fn notify_started(&self, metadata: EventMetadata) {
         let Some(observer) = &self.observer else {
             return;
         };
         let key = self.key();
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            observer.started(metadata, key.stage, key.id);
-        }));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| {
+                observer.started(metadata, key.stage, key.id);
+            })),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 
+    // no-trace: observer notification inside the dispatch operation span
     pub(crate) fn notify_finished(
         &self,
         metadata: EventMetadata,
@@ -178,9 +183,12 @@ impl Registration {
             return;
         };
         let key = self.key();
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            observer.finished(metadata, key.stage, key.id, observation);
-        }));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| {
+                observer.finished(metadata, key.stage, key.id, observation);
+            })),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 
     pub(crate) async fn run_pre(&self, event: &ErasedEnvelope) -> Result<PreOutcome, FailureKind> {

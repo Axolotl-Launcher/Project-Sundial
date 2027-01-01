@@ -26,6 +26,7 @@ axlauncher_domain = { workspace = true }
 axlauncher_download_engine = { workspace = true }
 axlauncher_download_spi = { workspace = true }
 axlauncher_event = { workspace = true }
+axlauncher_expected_discard = { workspace = true }
 axlauncher_install = { workspace = true }
 axlauncher_install_runtime = { workspace = true }
 axlauncher_instance_content = { workspace = true }
@@ -47,6 +48,7 @@ axlauncher_recipe = { workspace = true }
 axlauncher_scheduler_backend = { workspace = true }
 axlauncher_schematic = { workspace = true }
 axlauncher_seed_map = { workspace = true }
+axlauncher_single_flight = { workspace = true }
 axlauncher_spi = { workspace = true }
 axlauncher_state = { workspace = true }
 axlauncher_storage = { workspace = true }

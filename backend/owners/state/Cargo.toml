@@ -14,6 +14,7 @@ license.workspace = true
 axlauncher_attributes = { workspace = true }
 axlauncher_banner = { workspace = true }
 axlauncher_domain = { workspace = true }
+axlauncher_expected_discard = { workspace = true }
 axlauncher_mode = { workspace = true }
 axlauncher_recipe = { workspace = true }
 axlauncher_storage = { workspace = true }

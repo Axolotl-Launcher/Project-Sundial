@@ -107,6 +107,8 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     }
     match owner {
         "axlauncher_attributes"
+        | "axlauncher_expected_discard"
+        | "axlauncher_single_flight"
         | "axlauncher_event"
         | "axlauncher_schematic"
         | "axlauncher_install_marker"
@@ -141,17 +143,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         ),
         "axlauncher_seed_map" => matches!(dependency, "axlauncher_storage" | "axlauncher_worker"),
         "axlauncher_content_render" => dependency == "axlauncher_ui",
-        "axlauncher_lab" | "axlauncher_frontend" => {
-            matches!(
-                dependency,
-                "axlauncher_ui"
-                    | "axlauncher_core"
-                    | "axlauncher_i18n"
-                    | "axlauncher_render"
-                    | "axlauncher_recipe"
-            ) || (owner == "axlauncher_frontend"
-                && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
-        }
+        "axlauncher_lab" | "axlauncher_frontend" => lab_edge(owner, dependency),
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
@@ -161,6 +153,18 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         ),
         _ => implementation_edge(owner, dependency),
     }
+}
+
+fn lab_edge(owner: &str, dependency: &str) -> bool {
+    matches!(
+        dependency,
+        "axlauncher_ui"
+            | "axlauncher_core"
+            | "axlauncher_i18n"
+            | "axlauncher_render"
+            | "axlauncher_recipe"
+    ) || (owner == "axlauncher_frontend"
+        && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
 }
 
 fn minecraft_instances_edge(dependency: &str) -> bool {
@@ -246,8 +250,11 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
 }
 
 fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool {
-    if name == "axlauncher_attributes" {
-        return owner != "axlauncher_attributes";
+    if matches!(
+        name,
+        "axlauncher_attributes" | "axlauncher_expected_discard" | "axlauncher_single_flight"
+    ) {
+        return owner != name;
     }
     if name == "axlauncher_recipe" {
         return matches!(

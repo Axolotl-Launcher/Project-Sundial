@@ -781,6 +781,7 @@ name = "axlauncher_accounts"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_expected_discard",
  "axlauncher_launch",
  "axlauncher_network",
  "axlauncher_network_spi",
@@ -858,6 +859,7 @@ name = "axlauncher_content_index"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
+ "axlauncher_expected_discard",
  "axlauncher_mod_metadata",
  "axlauncher_storage",
  "fastrand",
@@ -890,6 +892,7 @@ name = "axlauncher_content_render"
 version = "2.0.0-beta.0"
 dependencies = [
  "async-lock",
+ "axlauncher_expected_discard",
  "axlauncher_ui",
  "gpui",
  "html5ever 0.40.1",
@@ -917,6 +920,7 @@ dependencies = [
  "axlauncher_download_engine",
  "axlauncher_download_spi",
  "axlauncher_event",
+ "axlauncher_expected_discard",
  "axlauncher_install",
  "axlauncher_install_runtime",
  "axlauncher_instance_content",
@@ -938,6 +942,7 @@ dependencies = [
  "axlauncher_scheduler_backend",
  "axlauncher_schematic",
  "axlauncher_seed_map",
+ "axlauncher_single_flight",
  "axlauncher_spi",
  "axlauncher_state",
  "axlauncher_storage",
@@ -987,6 +992,7 @@ name = "axlauncher_download_engine"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_download_spi",
+ "axlauncher_expected_discard",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_storage",
@@ -1016,6 +1022,7 @@ dependencies = [
 name = "axlauncher_event"
 version = "2.0.0-beta.0"
 dependencies = [
+ "axlauncher_expected_discard",
  "futures",
  "thiserror 2.0.30",
  "tokio",
@@ -1024,12 +1031,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_expected_discard"
+version = "2.0.0-beta.0"
+
+[[package]]
 name = "axlauncher_frontend"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_content_render",
  "axlauncher_core",
  "axlauncher_event",
+ "axlauncher_expected_discard",
  "axlauncher_i18n",
  "axlauncher_lab",
  "axlauncher_launch",
@@ -1143,6 +1155,7 @@ dependencies = [
  "axlauncher_content_index",
  "axlauncher_domain",
  "axlauncher_download_spi",
+ "axlauncher_expected_discard",
  "axlauncher_spi",
  "axlauncher_storage",
  "futures",
@@ -1172,6 +1185,7 @@ name = "axlauncher_lab"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
+ "axlauncher_expected_discard",
  "axlauncher_i18n",
  "axlauncher_lab_minecraft",
  "axlauncher_recipe",
@@ -1357,6 +1371,7 @@ version = "2.0.0-beta.0"
 dependencies = [
  "aws-lc-rs",
  "axlauncher_attributes",
+ "axlauncher_expected_discard",
  "axlauncher_network_spi",
  "axlauncher_observability",
  "bytes",
@@ -1397,6 +1412,8 @@ dependencies = [
 name = "axlauncher_observability"
 version = "2.0.0-beta.0"
 dependencies = [
+ "axlauncher_expected_discard",
+ "axlauncher_single_flight",
  "cap-fs-ext",
  "cap-std",
  "jiff 1.1.1",
@@ -1533,11 +1550,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_single_flight"
+version = "2.0.0-beta.0"
+
+[[package]]
 name = "axlauncher_spi"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
+ "axlauncher_expected_discard",
  "axlauncher_network_spi",
  "jiff 1.1.1",
  "serde",
@@ -1553,6 +1575,7 @@ dependencies = [
  "axlauncher_attributes",
  "axlauncher_banner",
  "axlauncher_domain",
+ "axlauncher_expected_discard",
  "axlauncher_mode",
  "axlauncher_recipe",
  "axlauncher_storage",
@@ -1629,6 +1652,7 @@ dependencies = [
 name = "axlauncher_worker"
 version = "2.0.0-beta.0"
 dependencies = [
+ "axlauncher_expected_discard",
  "axlauncher_observability",
  "axlauncher_spi",
  "axlauncher_storage",
