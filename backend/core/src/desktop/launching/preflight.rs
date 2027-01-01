@@ -1,9 +1,8 @@
 use axlauncher_domain::memory::{MaximumHeap, MemoryAllocation};
-use axlauncher_domain::normalize_game_language;
 use axlauncher_launch::HeapPolicy;
 
-use super::{DEFAULT_GAME_LANGUAGE, LoaderKind};
-use crate::desktop::settings::SettingsSnapshot;
+use super::LoaderKind;
+use crate::desktop::settings::{LauncherLanguage, SettingsSnapshot};
 
 #[cfg(feature = "dev-tools")]
 pub use diagnostics::{LaunchPreflight, LaunchQueryError, preflight};
@@ -146,11 +145,14 @@ mod diagnostics {
     }
 }
 
-pub(super) fn preferred_game_language(settings: Option<&SettingsSnapshot>) -> String {
-    settings
-        .and_then(|settings| normalize_game_language(settings.default_game_language()))
-        .filter(|language| !language.is_empty())
-        .unwrap_or_else(|| DEFAULT_GAME_LANGUAGE.to_owned())
+pub(super) fn preferred_game_language(settings: Option<&SettingsSnapshot>) -> &'static str {
+    match settings
+        .map(SettingsSnapshot::launcher_language)
+        .unwrap_or_default()
+    {
+        LauncherLanguage::English => "en_us",
+        LauncherLanguage::SimplifiedChinese => "zh_cn",
+    }
 }
 
 pub(super) fn heap_policy(

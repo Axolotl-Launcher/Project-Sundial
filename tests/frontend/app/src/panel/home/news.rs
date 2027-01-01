@@ -134,6 +134,39 @@ pub(in crate::panel::home) fn long_feed(view: &mut RootView) {
 
 #[cfg(debug_assertions)]
 #[test]
+fn leaving_home_releases_news_pixels_and_preserves_the_feed() -> gpui::Result<()> {
+    use crate::panel::shell::Page;
+    use axlauncher_storage::DataDir;
+
+    let temp = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let mut app = gpui::TestAppContext::single();
+    let (mut window, view) =
+        super::super::home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    let images = view.update(&mut window, |root, cx| {
+        long_feed(root);
+        let renderer = axlauncher_content_render::ContentRenderer::new(|_| async {
+            Ok(include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png").to_vec())
+        });
+        root.home.news.images = renderer.images(cx);
+        root.home.news.images.clone()
+    });
+    let banner =
+        crate::tests::watch_image(&mut app, images, "https://example.org/banner.png".into());
+    assert!(banner.upgrade().is_some());
+    window.update(|window, cx| {
+        view.update(cx, |root, cx| root.navigate(Page::Instances, window, cx));
+    });
+    app.run_until_parked();
+    assert!(banner.upgrade().is_none());
+    app.read(|cx| assert_eq!(view.read(cx).home.news.stories.len(), 18));
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
 fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui::Result<()> {
     use super::super::{Section, launch::Phase};
     use axlauncher_state::profile::{self, Profile};
@@ -185,6 +218,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
         placeholder.size,
         test.debug_bounds("news-loading").unwrap().size
     );
+    check_news_loading_states(&view, &mut test, &app);
     go_to(&view, &mut test, Section::Instance);
     for _ in 0..4 {
         frame(&mut test, &app);
@@ -192,6 +226,48 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     assert_eq!(frame(&mut test, &app), 0);
     app.quit();
     Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn check_news_loading_states(
+    view: &axlauncher_ui::Entity<RootView>,
+    test: &mut gpui::VisualTestContext,
+    app: &gpui::TestAppContext,
+) {
+    app.update(crate::enable_reduced_motion);
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert_eq!(frame(test, app), 0);
+    app.update(crate::enable_standard_balanced_motion);
+    frame(test, app);
+    assert!(frame(test, app) > 0);
+    view.update(&mut *test, |root, cx| {
+        long_feed(root);
+        root.home.news.next = Some(2);
+        assert_eq!(root.home.news.begin_load(), Some(2));
+        cx.notify();
+    });
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert_eq!(frame(test, app), 0, "page two is below the viewport");
+    view.update(&mut *test, |root, cx| {
+        root.home.news.accept(2, Err(NewsError::Unavailable));
+        cx.notify();
+    });
+    frame(test, app);
+    assert_eq!(frame(test, app), 0);
+    view.update(&mut *test, |root, cx| {
+        root.home.news.retry();
+        root.home.news.stories.clear();
+        assert_eq!(root.home.news.begin_load(), Some(2));
+        cx.notify();
+    });
+    for _ in 0..3 {
+        frame(test, app);
+    }
+    assert!(frame(test, app) > 0);
 }
 
 #[cfg(debug_assertions)]
@@ -216,7 +292,7 @@ fn go_to(
         view.update(cx, |root, cx| {
             root.home_scroll(
                 super::super::scroll::Input::Section(section),
-                Geometry::new(window, cx),
+                Geometry::new(window),
                 cx,
             )
         });

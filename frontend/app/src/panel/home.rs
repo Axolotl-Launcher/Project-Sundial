@@ -38,7 +38,7 @@ const SWITCHER_END: Pixels = px(14.);
 const NAME_TEXT_MIN: Pixels = px(30.);
 const NAME_TEXT_MAX: Pixels = px(56.);
 const TITLE_GUTTER: Pixels = px(16.);
-const TITLE_WIDTH_EM: f32 = 12.;
+const TITLE_ARROW: Pixels = axlauncher_ui::HOME_PICKER_SIDE;
 const SWITCHER_CELL: Pixels = px(42.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,15 +165,15 @@ impl Geometry {
         (section, width)
     }
 
-    fn new(window: &Window, cx: &axlauncher_ui::App) -> Self {
-        let size = window.viewport_size();
+    fn new(window: &Window) -> Self {
+        let size = axlauncher_ui::window_content_size(window);
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
         } else {
             INSET
         };
         Self {
-            page: axlauncher_ui::NavigationLayout::current(cx).page_height(window),
+            page: axlauncher_ui::PageLayout::height(window),
             inset,
             name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
         }
@@ -184,13 +184,11 @@ impl RootView {
     pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
         let opacity = page.style().opacity.take().unwrap_or(1.);
         let shade = cx.theme().background.opacity(1. - opacity);
-        let (left, right) = axlauncher_ui::NavigationLayout::current(cx).page_top_corners();
         page.child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded_tl(left)
-                .rounded_tr(right)
+                .rounded(axlauncher_ui::PAGE_RADIUS)
                 .bg(shade),
         )
     }
@@ -241,13 +239,12 @@ impl RootView {
             geometry,
             progress,
             current,
-            news_visible,
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
             .child(self.home_hero(geometry, progress, browse, window, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(open, geometry, news_visible, window, cx));
+            .child(self.home_news(open, geometry, window, cx));
         div()
             .relative()
             .size_full()

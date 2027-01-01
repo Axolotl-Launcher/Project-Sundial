@@ -101,6 +101,7 @@ impl Discover {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.dismiss_preview(cx);
         let loading = matches!(details, PreviewDetails::Loading);
         self.preview = Some(Preview {
             origin,
@@ -216,6 +217,7 @@ impl Discover {
     pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
         if self.preview.take().is_some() {
             self.preview_scheduler.cancel_pending();
+            self.project_images.suspend(cx);
             cx.notify();
         }
     }

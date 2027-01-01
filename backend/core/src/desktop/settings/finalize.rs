@@ -164,7 +164,6 @@ fn error_kind(error: &SettingsCommandError) -> &'static str {
         SettingsCommandError::Scheduler(_) => "scheduler",
         SettingsCommandError::Settings(_) => "storage",
         SettingsCommandError::HeapEdit(_) => "heap_edit",
-        SettingsCommandError::InvalidGameLanguage => "invalid_game_language",
     }
 }
 

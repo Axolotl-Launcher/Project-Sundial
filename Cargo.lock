@@ -178,6 +178,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "adler32furious"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50728490b66730cd4c31f60e94bcc7e28cbbecd088a0896fa4356eae549dbcaf"
+
+[[package]]
 name = "aes"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -459,7 +465,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "time",
 ]
 
@@ -601,7 +607,7 @@ checksum = "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -636,7 +642,7 @@ checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -720,7 +726,7 @@ dependencies = [
  "num-traits",
  "pastey 0.1.1",
  "rayon",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "v_frame",
  "y4m",
 ]
@@ -772,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_accounts"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_launch",
@@ -788,7 +794,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
  "url",
@@ -797,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_ai_server"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "axlauncher_storage",
@@ -808,18 +814,18 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
 ]
 
 [[package]]
 name = "axlauncher_attributes"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 
 [[package]]
 name = "axlauncher_banner"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "base64 0.23.1",
@@ -830,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_catalog"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network",
  "axlauncher_network_spi",
@@ -849,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_index"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
  "axlauncher_mod_metadata",
@@ -860,20 +866,20 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tracing",
 ]
 
 [[package]]
 name = "axlauncher_content_names"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
  "axlauncher_storage",
  "hex",
  "rusqlite",
  "sha2",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tracing",
  "unicode-normalization",
  "xz2",
@@ -881,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_content_render"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "async-lock",
  "axlauncher_ui",
@@ -897,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_core"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_accounts",
  "axlauncher_ai_server",
@@ -945,7 +951,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tokio-util",
  "tracing",
@@ -956,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_crash_analysis"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_mod_metadata",
  "axlauncher_spi",
@@ -968,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_domain"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "serde",
@@ -977,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_download_engine"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_download_spi",
  "axlauncher_network",
@@ -995,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_download_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "futures",
@@ -1007,10 +1013,10 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_event"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "futures",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
  "uuid",
@@ -1018,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_frontend"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_content_render",
  "axlauncher_core",
@@ -1048,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_game_window"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "objc2-core-foundation",
@@ -1060,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_host"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_frontend",
@@ -1070,7 +1076,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_i18n"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "rust-embed",
  "serde_json",
@@ -1078,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1097,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install_marker"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1105,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_install_runtime"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_download_engine",
@@ -1130,7 +1136,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_instance_content"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_content_index",
@@ -1143,7 +1149,7 @@ dependencies = [
  "jiff 1.1.1",
  "serde_json",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tokio-util",
  "tracing",
@@ -1152,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_java_discovery"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_launch",
  "axlauncher_storage",
@@ -1162,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_lab"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
@@ -1182,7 +1188,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_lab_minecraft"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "flate2",
  "image",
@@ -1195,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_launch"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1216,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_loader"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1232,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_log_share"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_network_spi",
  "serde",
@@ -1243,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mc_version"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_spi",
@@ -1251,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_minecraft_instances"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1267,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mmc_convert"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_download_engine",
@@ -1289,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mod_metadata"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "hex",
  "serde",
@@ -1302,14 +1308,14 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_mode"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "axlauncher_modpack"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1321,7 +1327,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "unicode-normalization",
  "url",
  "zip",
@@ -1329,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_multiplayer"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_launch",
  "axlauncher_network",
@@ -1344,7 +1350,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_network"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "aws-lc-rs",
  "axlauncher_attributes",
@@ -1378,7 +1384,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_network_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "bytes",
  "serde",
@@ -1386,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_observability"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -1402,21 +1408,21 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_platform_linux"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
 ]
 
 [[package]]
 name = "axlauncher_platform_macos"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
 ]
 
 [[package]]
 name = "axlauncher_platform_windows"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
  "embed-resource",
@@ -1424,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_policy_tests"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_core",
@@ -1445,7 +1451,7 @@ dependencies = [
  "proc-macro2",
  "serde",
  "serde_json",
- "syn 3.0.10",
+ "syn 3.0.15",
  "tempfile",
  "tokio",
  "zip",
@@ -1453,7 +1459,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_render"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "bytemuck",
  "pollster 1.0.3",
@@ -1463,18 +1469,18 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_scheduler"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_event",
  "futures",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
 ]
 
 [[package]]
 name = "axlauncher_scheduler_backend"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_event",
  "axlauncher_scheduler",
@@ -1486,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_schematic"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "fastnbt",
@@ -1495,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_seed_map"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_storage",
@@ -1511,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_spi"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
@@ -1519,13 +1525,13 @@ dependencies = [
  "jiff 1.1.1",
  "serde",
  "serde_json",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
 ]
 
 [[package]]
 name = "axlauncher_state"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_banner",
@@ -1536,13 +1542,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "uuid",
 ]
 
 [[package]]
 name = "axlauncher_storage"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "atomicwrites",
  "axlauncher_attributes",
@@ -1577,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_storage_layout"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "dirs 7.0.0",
@@ -1590,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_ui"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_mode",
  "gpui-component",
@@ -1603,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "axlauncher_worker"
-version = "0.1.0"
+version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_observability",
  "axlauncher_spi",
@@ -1778,7 +1784,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1821,7 +1827,7 @@ checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -2556,7 +2562,7 @@ checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -2845,9 +2851,9 @@ checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 
 [[package]]
 name = "fastnbt"
-version = "2.6.3"
+version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9dcc36fee27b17c9c183294d6e739cf218b01ce0fc545c31d8be3913d961731"
+checksum = "8a2c188da1edcbe4399942b6bd85345e209463064bfa6a310cb1036a2cfb9e39"
 dependencies = [
  "byteorder",
  "cesu8",
@@ -2954,12 +2960,13 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
 name = "flate2"
-version = "1.1.11"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
+ "sirocco",
  "zlib-rs",
 ]
 
@@ -3079,7 +3086,7 @@ checksum = "ea5190182e6915eb873ddbc16e23b711b6eb1f9c00a0d0a3a91b5f6228475225"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -3211,7 +3218,7 @@ checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -3382,7 +3389,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "windows 0.62.2",
 ]
 
@@ -3444,7 +3451,7 @@ dependencies = [
  "spin 0.10.1",
  "strum",
  "taffy",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tiny-skia-path",
  "ttf-parser",
  "unicode-segmentation",
@@ -3621,7 +3628,7 @@ dependencies = [
  "spin 0.10.1",
  "strum",
  "taffy",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tiny-skia-path",
  "ttf-parser",
  "unicode-segmentation",
@@ -3668,7 +3675,7 @@ dependencies = [
  "parking_lot",
  "pathfinder_geometry",
  "smallvec",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "zed-font-kit 0.14.1-zed",
 ]
 
@@ -4082,7 +4089,7 @@ dependencies = [
  "pathfinder_geometry",
  "serde_json",
  "smallvec",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "zed-font-kit 0.3.0",
 ]
 
@@ -4525,7 +4532,7 @@ dependencies = [
  "once_cell",
  "rand 0.10.4",
  "ring",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tinyvec",
  "tracing",
  "url",
@@ -5136,7 +5143,7 @@ dependencies = [
  "jiff-core 1.1.1",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -5181,7 +5188,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "walkdir",
  "windows-link 0.2.1",
 ]
@@ -5815,7 +5822,7 @@ dependencies = [
  "once_cell",
  "rustc-hash 1.1.0",
  "spirv",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "unicode-ident",
 ]
 
@@ -6823,7 +6830,7 @@ checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -7010,9 +7017,9 @@ dependencies = [
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.107"
+version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+checksum = "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229"
 dependencies = [
  "unicode-ident",
 ]
@@ -7066,7 +7073,7 @@ dependencies = [
  "convert_case 0.11.0",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -7129,7 +7136,7 @@ dependencies = [
  "rustc-hash 2.1.3",
  "rustls",
  "socket2",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
  "web-time",
@@ -7152,7 +7159,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "tinyvec",
  "tracing",
  "web-time",
@@ -7329,7 +7336,7 @@ dependencies = [
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "simd_helpers",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "v_frame",
  "wasm-bindgen",
 ]
@@ -7464,7 +7471,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -7484,7 +7491,7 @@ checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8001,7 +8008,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "serde_derive_internals",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8134,7 +8141,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8145,7 +8152,7 @@ checksum = "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8171,7 +8178,7 @@ checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8310,6 +8317,16 @@ name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
+
+[[package]]
+name = "sirocco"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
+dependencies = [
+ "adler32furious",
+ "crc32fast",
+]
 
 [[package]]
 name = "skrifa"
@@ -8572,9 +8589,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.10"
+version = "3.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+checksum = "6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8609,7 +8626,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8704,7 +8721,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -8716,7 +8733,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.7",
  "windows-sys 0.61.2",
@@ -8762,11 +8779,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.24"
+version = "2.0.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
+checksum = "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
 dependencies = [
- "thiserror-impl 2.0.24",
+ "thiserror-impl 2.0.30",
 ]
 
 [[package]]
@@ -8782,13 +8799,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.24"
+version = "2.0.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
+checksum = "8ae202eebd806adbad2b4f062a93543f8994f95f6fb710b3a6a57b4b1a3f6b38"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -8908,9 +8926,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.55.0"
+version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
+checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
  "bytes",
  "libc",
@@ -9140,7 +9158,7 @@ checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -9670,7 +9688,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "wasm-bindgen-shared",
 ]
 
@@ -9921,7 +9939,7 @@ dependencies = [
  "rustc-hash 1.1.0",
  "scopeguard",
  "smallvec",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-linux-android-bsd",
@@ -10020,7 +10038,7 @@ dependencies = [
  "scopeguard",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "wasm-bindgen",
  "wayland-sys",
  "web-sys",
@@ -10156,7 +10174,7 @@ checksum = "3a4df73e95feddb9ec1a7e9c2ca6323b8c97d5eeeff78d28f1eccdf19c882b24"
 dependencies = [
  "parking_lot",
  "rayon",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "windows 0.61.3",
  "windows-future 0.2.1",
 ]
@@ -10723,7 +10741,7 @@ dependencies = [
  "oid-registry",
  "ring",
  "rusticata-macros",
- "thiserror 2.0.24",
+ "thiserror 2.0.30",
  "time",
 ]
 
@@ -10874,7 +10892,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "synstructure 0.14.0",
 ]
 
@@ -10986,7 +11004,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "zbus_names",
  "zvariant",
  "zvariant_utils",
@@ -11000,7 +11018,7 @@ checksum = "bb4adef236520c0d218d9fa3bb383b48298a1b7e4985adca4c1645abf30065c5"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "zbus_utils",
 ]
 
@@ -11024,7 +11042,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "serde",
- "syn 3.0.10",
+ "syn 3.0.15",
  "winnow 1.0.5",
 ]
 
@@ -11190,7 +11208,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "synstructure 0.14.0",
 ]
 
@@ -11246,7 +11264,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -11272,7 +11290,7 @@ checksum = "df55932184f645d5ae17102286d2a5bd5716388d5e91d836eae92faacbd1214c"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "zbus_utils",
 ]
 
@@ -11403,7 +11421,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
  "zvariant_utils",
 ]
 
@@ -11416,6 +11434,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "serde",
- "syn 3.0.10",
+ "syn 3.0.15",
  "winnow 1.0.5",
 ]

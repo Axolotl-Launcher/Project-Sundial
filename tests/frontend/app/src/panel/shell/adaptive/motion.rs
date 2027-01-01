@@ -26,31 +26,15 @@ fn menu_layout_motion_reverses_and_can_settle_immediately() -> gpui::Result<()> 
         assert!(leaving > px(0.) && leaving < px(72.), "{leaving:?}");
         assert!(bounds(window, "navigate-settings").bottom() <= TITLE_BAR_HEIGHT);
         advance(app, window, 300);
-        click(window, "navigation-separate");
-        advance(app, window, 64);
-        let moved = bounds(window, "top-navigation").top();
-        assert!(moved > px(0.) && moved < TITLE_BAR_HEIGHT);
-        click(window, "navigation-separate");
-        advance(app, window, 300);
         assert_eq!(bounds(window, "top-navigation").top(), px(0.));
         app.update(crate::enable_reduced_motion);
-        click(window, "navigation-separate");
-        assert_eq!(bounds(window, "top-navigation").top(), TITLE_BAR_HEIGHT);
-        app.read(|cx| assert_eq!(NavigationLayout::current(cx), NavigationLayout::SeparateRow));
-        let expanded = bounds(window, "top-navigation").bottom();
-        app.update(crate::enable_standard_balanced_motion);
         position(window, false);
-        advance(app, window, 48);
-        let collapsing = element_bounds(window, "main-sidebar").top();
-        assert!(
-            collapsing > TITLE_BAR_HEIGHT && collapsing < expanded,
-            "{collapsing:?}"
-        );
-        advance(app, window, 300);
-        assert_eq!(
-            element_bounds(window, "main-sidebar").top(),
-            TITLE_BAR_HEIGHT
-        );
+        let rail = element_bounds(window, "main-sidebar");
+        assert_eq!(rail.top(), TITLE_BAR_HEIGHT);
+        assert_eq!(rail.size.width, px(72.));
+        position(window, true);
+        assert!(find_element_bounds(window, "main-sidebar").is_none());
+        assert_eq!(bounds(window, "top-navigation").bottom(), TITLE_BAR_HEIGHT);
     })
 }
 
@@ -126,7 +110,6 @@ fn top_underline_stretches_from_the_old_item_then_retracts_to_the_new_one() -> g
 fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        click(window, "navigation-separate");
         window.simulate_resize(size(px(1600.), px(760.)));
         draw(window);
         app.update(crate::enable_standard_balanced_motion);
@@ -154,22 +137,20 @@ fn the_underline_changes_course_in_flight_and_follows_the_last_click() -> gpui::
 }
 
 #[test]
-fn reversing_labels_or_row_does_not_cover_title_tools() -> gpui::Result<()> {
+fn reversing_labels_does_not_cover_title_tools() -> gpui::Result<()> {
     with_shell(|app, window, _| {
         position(window, true);
         window.simulate_resize(size(px(800.), px(640.)));
         draw(window);
         app.update(crate::enable_standard_balanced_motion);
-        for control in ["navigation-labels", "navigation-separate"] {
-            click(window, control);
-            advance(app, window, 42);
-            assert_clear(window);
-            click(window, control);
-            advance(app, window, 30);
-            assert_clear(window);
-            advance(app, window, 300);
-            check_title_fit(window, 800.);
-        }
+        click(window, "navigation-labels");
+        advance(app, window, 42);
+        assert_clear(window);
+        click(window, "navigation-labels");
+        advance(app, window, 30);
+        assert_clear(window);
+        advance(app, window, 300);
+        check_title_fit(window, 800.);
     })
 }
 
@@ -231,15 +212,18 @@ fn brand_caption_reverses_without_moving_the_logo_or_blocking_drag() -> gpui::Re
         let menu = bounds(window, "top-navigation");
         assert!(drag.right() <= menu.left() && drag.size.width >= px(54.));
         resize(window, 1800.);
-        advance(app, window, 48);
+        advance(app, window, 24);
         let returning = bounds(window, "title-brand-name").size.width;
-        assert!(returning > partial && returning < full);
+        assert!(
+            returning > partial && returning < full,
+            "{partial:?} -> {returning:?} / {full:?}"
+        );
         advance(app, window, 300);
         assert_eq!(bounds(window, "title-brand-name").size.width, full);
         app.update(crate::enable_reduced_motion);
         resize(window, 640.);
         assert!(window.debug_bounds("title-brand-name").is_none());
-        click(window, "navigation-separate");
+        position(window, false);
         assert_eq!(bounds(window, "title-brand-name").size.width, full);
     })
 }
@@ -319,51 +303,4 @@ fn title_account_keeps_its_anchor_and_collapses_before_menu_labels() -> gpui::Re
         }
         assert!(menu_first);
     })
-}
-
-#[test]
-fn both_top_menus_round_the_page_and_full_width_backgrounds() -> gpui::Result<()> {
-    with_shell(|_, window, view| {
-        position(window, true);
-        check_page_corners(window, view, NavigationLayout::TitleBar);
-        click(window, "navigation-separate");
-        check_page_corners(window, view, NavigationLayout::SeparateRow);
-    })
-}
-
-fn check_page_corners(
-    window: &mut VisualTestContext,
-    view: &Entity<RootView>,
-    layout: NavigationLayout,
-) {
-    for page in [Page::Home, Page::Discover, Page::Settings] {
-        view.update(window, |root, cx| {
-            root.page = page;
-            cx.notify();
-        });
-        draw(window);
-        assert_top_corners(window, page, layout);
-    }
-}
-
-fn assert_top_corners(window: &mut VisualTestContext, page: Page, layout: NavigationLayout) {
-    window.update(|w, cx| {
-        assert_eq!(NavigationLayout::current(cx), layout);
-        let scale = w.scale_factor();
-        let top = (TITLE_BAR_HEIGHT + layout.row_height(w)).scale(scale);
-        let width = w.viewport_size().width.scale(scale);
-        let layers = w.painted_quads().into_iter().filter(|quad| {
-            quad.bounds.top() == top
-                && quad.bounds.size.width == width
-                && quad.content_mask.bounds.contains(&quad.bounds.origin)
-        });
-        let mut count = 0;
-        for quad in layers {
-            count += 1;
-            let corners = quad.corner_radii;
-            assert_eq!(corners.top_left, px(28.).scale(scale), "{page:?}");
-            assert_eq!(corners.top_right, corners.top_left, "{page:?}");
-        }
-        assert!(count >= 2, "{page:?}");
-    });
 }

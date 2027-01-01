@@ -90,13 +90,12 @@ pub(super) struct Frame {
     pub(super) geometry: Geometry,
     pub(super) progress: f32,
     pub(super) current: Section,
-    pub(super) news_visible: bool,
     pub(super) sections: Stateful<Div>,
 }
 
 impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
-        let geometry = Geometry::new(window, cx);
+        let geometry = Geometry::new(window);
         self.advance(window, cx);
         let stops = self.stops(geometry);
         let offset = self.offset();
@@ -112,7 +111,6 @@ impl Scroll {
             geometry,
             progress: self.progress(geometry),
             current,
-            news_visible: offset + geometry.page > stops.news,
             sections: self.sections(),
         }
     }
@@ -144,7 +142,11 @@ impl Scroll {
     }
 
     fn progress(&self, geometry: Geometry) -> f32 {
-        (self.offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
+        let distance = geometry.page - sticky::HEIGHT;
+        if distance <= Pixels::ZERO {
+            return 0.;
+        }
+        (self.offset() / distance).clamp(0., 1.)
     }
 
     pub(super) fn navigate(

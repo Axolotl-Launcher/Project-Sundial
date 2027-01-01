@@ -10,6 +10,7 @@ use axlauncher_event::{
     LifecyclePhase,
 };
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
+pub use axlauncher_storage::FontFaces;
 use axlauncher_storage::{DataDir, DataPath};
 
 use super::composition::{DesktopComposition, DesktopDrivers};
@@ -44,15 +45,12 @@ pub struct StartupState {
 }
 
 impl StartupState {
-    pub fn load_fonts(
+    pub fn load_fonts<'a>(
         &self,
-        digests: &[[u8; 32]],
-        unpack: impl FnOnce() -> io::Result<Vec<Vec<u8>>>,
-    ) -> io::Result<Vec<Vec<u8>>> {
-        match &self.paths {
-            Some(paths) => axlauncher_storage::cached_fonts(&paths.0, digests, unpack),
-            None => unpack(),
-        }
+        digests: &'a [[u8; 32]],
+        unpack: impl Fn(&mut [&mut dyn io::Write]) -> io::Result<()> + Send + 'a,
+    ) -> io::Result<FontFaces<'a>> {
+        axlauncher_storage::cached_fonts(self.paths.as_ref().map(|paths| &paths.0), digests, unpack)
     }
 }
 

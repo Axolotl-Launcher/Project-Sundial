@@ -67,7 +67,7 @@ fn classify_directory(data: &DataDir, path: &Path) -> io::Result<WorkspaceDestin
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "Choose an empty directory or an existing Axolotl-2.0 workspace.",
+        "Choose an empty directory or an existing Axolotl workspace.",
     ))
 }
 

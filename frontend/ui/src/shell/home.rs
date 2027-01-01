@@ -28,12 +28,12 @@ const DARK_WASH: &[(f32, f32)] = &[
     (0.86, 0.),
 ];
 const LIGHT_WASH: &[(f32, f32)] = &[
-    (0., 0.95),
-    (0.16, 0.88),
-    (0.28, 0.76),
-    (0.44, 0.56),
-    (0.60, 0.50),
-    (0.70, 0.24),
+    (0., 0.92),
+    (0.16, 0.84),
+    (0.28, 0.71),
+    (0.44, 0.51),
+    (0.60, 0.45),
+    (0.70, 0.21),
     (0.83, 0.),
 ];
 const DARK_FADE: &[(f32, f32)] = &[
@@ -45,10 +45,10 @@ const DARK_FADE: &[(f32, f32)] = &[
 ];
 const LIGHT_FADE: &[(f32, f32)] = &[
     (0.65, 0.),
-    (0.72, 0.07),
-    (0.79, 0.40),
-    (0.86, 0.86),
-    (0.94, 0.98),
+    (0.72, 0.06),
+    (0.79, 0.36),
+    (0.86, 0.82),
+    (0.94, 0.97),
     (1., 1.),
 ];
 
@@ -71,7 +71,6 @@ pub fn home_backdrop(
     empty_library: bool,
     cx: &App,
 ) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let dark = cx.theme().is_dark();
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {
         return home_gradient(cx);
@@ -87,7 +86,7 @@ pub fn home_backdrop(
         div()
             .w(relative(end - start))
             .h_full()
-            .when(start == 0., |strip| strip.rounded_tl(left))
+            .when(start == 0., |strip| strip.rounded_l(crate::PAGE_RADIUS))
             .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
@@ -99,6 +98,7 @@ pub fn home_backdrop(
         div()
             .w_full()
             .h(relative(end - start))
+            .when(end == 1., |strip| strip.rounded_b(crate::PAGE_RADIUS))
             .bg(gradient(180., fade.opacity(a), to))
     });
     div()
@@ -109,31 +109,24 @@ pub fn home_backdrop(
                 .absolute()
                 .inset_0()
                 .debug_selector(move || selector.into())
-                .child(image.rounded_tl(left).rounded_tr(right)),
+                .child(image.rounded(crate::PAGE_RADIUS)),
         )
         .when_some(previous, |layer, (old, opacity)| {
             let overlay = div().absolute().inset_0().opacity(opacity);
-            layer.child(overlay.child(old.rounded_tl(left).rounded_tr(right)))
+            layer.child(overlay.child(old.rounded(crate::PAGE_RADIUS)))
         })
         .child(h_flex().absolute().inset_0().children(side))
         .child(v_flex().absolute().inset_0().justify_end().children(bottom))
 }
 
 fn home_gradient(cx: &App) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let top = if cx.theme().is_dark() {
         0x151923
     } else {
         0xFFFFFF
     };
     let middle = SurfaceLevels::current(cx).plate;
-    let surface = || {
-        div()
-            .absolute()
-            .inset_0()
-            .rounded_tl(left)
-            .rounded_tr(right)
-    };
+    let surface = || div().absolute().inset_0().rounded(crate::PAGE_RADIUS);
     surface()
         .bg(gradient(180., rgb(top).into(), middle))
         .child(surface().bg(linear_gradient(

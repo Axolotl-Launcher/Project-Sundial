@@ -147,7 +147,6 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.idle_release = None;
         self.clear_results(cx);
         let scope = match self.scope {
             super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::Primary,
@@ -180,12 +179,7 @@ impl Discover {
             self.restore_catalog(cx);
         }
         self.open_catalog(cx);
-        let delay = cx.background_executor().timer(super::CACHE_GRACE);
-        self.idle_release = Some(cx.spawn(async move |view, cx| {
-            delay.await;
-            view.update(cx, Self::release_idle_cache)
-                .unwrap_or_else(|error| tracing::debug!(%error, "Discover closed"));
-        }));
+        self.suspend_images(cx);
     }
 
     pub(crate) fn window_activated(&mut self, cx: &mut Context<'_, Self>) {
@@ -193,7 +187,6 @@ impl Discover {
     }
 
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.idle_release = None;
         self.open_catalog(cx);
         if self.stashed.is_none() && self.output.is_none() && self.request.is_none() {
             self.submit(window, cx);

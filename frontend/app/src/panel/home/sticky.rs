@@ -4,7 +4,7 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, Div, NavigationLayout, Pixels, div, h_flex, linear_color_stop,
+    ActiveTheme, App, Context, Div, PAGE_RADIUS, Pixels, div, h_flex, linear_color_stop,
     linear_gradient, px, v_flex,
 };
 
@@ -25,19 +25,26 @@ pub(super) fn reveal(progress: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
+fn cover_opacity(shown: f32, edge: f32) -> f32 {
+    shown * (1. - edge) / (1. - shown * edge)
+}
+
 impl RootView {
-    fn pinned_cover(&self, instance: &Instance, cx: &App) -> Div {
-        let (left, right) = NavigationLayout::current(cx).page_top_corners();
+    fn pinned_cover(&self, instance: &Instance, shown: f32, cx: &App) -> Div {
         let image = self.instance_cover(instance);
         let base = cx.theme().background;
         let edge = base.opacity(0.94);
         let center = base.opacity(if cx.theme().is_dark() { 0.56 } else { 0.75 });
+        let opacity = cover_opacity(shown, edge.a);
         self.track_cover(div(), instance)
             .absolute()
             .inset_0()
+            .rounded_t(PAGE_RADIUS)
+            .bg(base.opacity(opacity))
             .debug_selector(|| "home-pinned-cover".into())
             .child(
                 image
+                    .opacity(opacity)
                     .absolute()
                     .inset_0()
                     .size_full()
@@ -45,8 +52,7 @@ impl RootView {
                     .max_w_full()
                     .min_h_full()
                     .max_h_full()
-                    .rounded_tl(left)
-                    .rounded_tr(right),
+                    .rounded_t(PAGE_RADIUS),
             )
             .child(
                 h_flex().absolute().inset_0().children(
@@ -57,12 +63,12 @@ impl RootView {
                             div()
                                 .flex_1()
                                 .h_full()
-                                .when(index == 0, |v| v.rounded_tl(left))
-                                .when(index == 1, |v| v.rounded_tr(right))
+                                .when(index == 0, |v| v.rounded_tl(PAGE_RADIUS))
+                                .when(index == 1, |v| v.rounded_tr(PAGE_RADIUS))
                                 .bg(linear_gradient(
                                     90.,
-                                    linear_color_stop(from, 0.),
-                                    linear_color_stop(to, 1.),
+                                    linear_color_stop(from.opacity(shown), 0.),
+                                    linear_color_stop(to.opacity(shown), 1.),
                                 ))
                         }),
                 ),
@@ -79,8 +85,6 @@ impl RootView {
         if shown <= 0. {
             return None;
         }
-        let layout = NavigationLayout::current(cx);
-        let (left, right) = layout.page_top_corners();
         let Some(instance) = self.instances.selected() else {
             return Some(
                 h_flex()
@@ -89,7 +93,7 @@ impl RootView {
                     .left_0()
                     .right_0()
                     .h(HEIGHT)
-                    .rounded_t(right)
+                    .rounded_t(PAGE_RADIUS)
                     .bg(cx.theme().background)
                     .px(geometry.inset)
                     .justify_end()
@@ -97,8 +101,10 @@ impl RootView {
                     .occlude(),
             );
         };
-        let identity = self.pinned_identity(instance, cx);
+        let rise = -RISE * (1. - shown);
+        let identity = self.pinned_identity(instance, cx).opacity(shown);
         let actions = h_flex()
+            .opacity(shown)
             .flex_shrink_0()
             .gap_5()
             .children(account_block(&self.accounts, AccountPlacement::Pinned, cx))
@@ -109,20 +115,17 @@ impl RootView {
                 .absolute()
                 .left_0()
                 .right_0()
-                .top(-RISE * (1. - shown))
+                .top_0()
                 .h(HEIGHT)
-                .rounded_tl(left)
-                .rounded_tr(right)
+                .rounded_t(PAGE_RADIUS)
                 .px(geometry.inset)
                 .gap_6()
-                .bg(cx.theme().background)
                 .border_b_1()
-                .border_color(cx.theme().border)
-                .opacity(shown)
+                .border_color(cx.theme().border.opacity(shown))
                 .occlude()
-                .child(self.pinned_cover(instance, cx))
-                .child(identity)
-                .child(actions),
+                .child(self.pinned_cover(instance, shown, cx))
+                .child(identity.relative().top(rise))
+                .child(actions.relative().top(rise)),
         )
     }
 }

@@ -9,7 +9,7 @@ use super::{NavigationFrame, layout::title_reveal};
 use crate::gpui::{ContentMask, RenderOnce, canvas, fill};
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, SharedString, div,
+    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, Role, SharedString, div,
     h_flex, px, rgb, tokens,
 };
 use crate::{AnyElement, Window, percentage};
@@ -84,7 +84,7 @@ impl AccountSlot {
         TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
     }
 
-    pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
+    fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
         let expand =
             self.action.requires_label || (!self.avatar_only && self.action.width <= available);
         self.reveal = title_reveal("title-account-expansion", expand, window, cx);
@@ -93,11 +93,19 @@ impl AccountSlot {
 }
 
 impl NavigationFrame {
+    pub(super) fn fit_account(
+        &mut self,
+        space: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Pixels {
+        self.account.fit(space, window, cx)
+    }
+
     pub fn prepare_account(
         &mut self,
         account: Option<TitleAccount>,
         avatar_only: bool,
-        top: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -109,8 +117,8 @@ impl NavigationFrame {
             presence: title_reveal("title-account-presence", visible, window, cx),
             reveal: 1.,
         };
-        if !top {
-            self.account.fit(window.viewport_size().width, window, cx);
+        if !self.shows_top_menu() {
+            self.fit_account(window.viewport_size().width, window, cx);
         }
     }
 
@@ -134,7 +142,15 @@ impl NavigationFrame {
     }
 }
 
-pub fn title_download_idle(open: bool, cx: &App) -> Div {
+fn download_glyph(shrink: f32) -> Div {
+    let side = PILL_ICON + (tokens::DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
+    div()
+        .size(side)
+        .debug_selector(|| "download-glyph".into())
+        .child(Icon::new(DesignIcon::ArrowDownToLine).size_full())
+}
+
+pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {
     let highlight = cx.theme().primary;
     h_flex()
         .size(TOOL_HEIGHT)
@@ -146,10 +162,10 @@ pub fn title_download_idle(open: bool, cx: &App) -> Div {
             cx.theme().foreground
         })
         .hover(move |style| style.text_color(highlight))
-        .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
+        .child(download_glyph(shrink))
 }
 
-fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div {
+fn compact_download(name: SharedString, progress: Option<f32>, shrink: f32, cx: &App) -> Div {
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
@@ -161,7 +177,7 @@ fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div 
                 .accessibility_label(name)
                 .loading(progress.is_none())
                 .value(progress.unwrap_or_default())
-                .child(Icon::new(DesignIcon::ArrowDownToLine).size(tokens::MENU_ICON_SIZE)),
+                .child(download_glyph(shrink)),
         )
 }
 
@@ -170,10 +186,11 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
+    compact_shrink: Option<f32>,
     cx: &App,
 ) -> Div {
-    if crate::NavigationLayout::current(cx).is_top() {
-        return compact_download(name.into(), progress, cx);
+    if let Some(shrink) = compact_shrink {
+        return compact_download(name.into(), progress, shrink, cx);
     }
     let colors = Palette::current(cx).colors();
     let indicator = progress.map(|percent| {
@@ -275,6 +292,13 @@ struct AccountCapsule {
 impl RenderOnce for AccountCapsule {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let hovered = window.use_keyed_state("title-account-hover", cx, |_, _| false);
+        let focus = window
+            .use_keyed_state("title-account-focus", cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let focused = focus.contains_focused(window, cx);
         let over = *hovered.read(cx);
         let hover = title_reveal("title-account-tint", over, window, cx);
         let open = title_reveal("title-account-open", self.open, window, cx);
@@ -291,6 +315,9 @@ impl RenderOnce for AccountCapsule {
         h_flex()
             .id("account-capsule")
             .debug_selector(|| "account-capsule".into())
+            .role(Role::Button)
+            .aria_label(self.name.clone())
+            .track_focus(&focus)
             .cursor_pointer()
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
             .h(TOOL_HEIGHT)
@@ -302,7 +329,11 @@ impl RenderOnce for AccountCapsule {
             .rounded(CAPSULE_RADIUS)
             .bg(theme.title_bar.blend(theme.secondary_hover.opacity(hover)))
             .border_1()
-            .border_color(theme.title_bar_border.blend(theme.primary.opacity(active)))
+            .border_color(
+                theme
+                    .title_bar_border
+                    .blend(theme.primary.opacity(if focused { 1. } else { active })),
+            )
             .child(
                 h_flex()
                     .size(CAPSULE_AVATAR)

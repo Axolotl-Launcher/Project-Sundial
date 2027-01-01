@@ -36,11 +36,20 @@ fn fixture<View: 'static>(cx: &mut Context<'_, View>) -> Gallery {
     gallery
 }
 
+fn install_gallery(view: &mut RootView, cx: &mut Context<'_, RootView>) -> (ContentImages, String) {
+    let gallery = fixture(cx);
+    let url = gallery.items[0].preview().to_owned();
+    let images = gallery.images.clone();
+    view.library.wallpapers = gallery;
+    cx.notify();
+    (images, url)
+}
+
 #[test]
 fn picker_shows_official_names_at_bottom_right_and_escape_cancels_the_selection() {
     let temp = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(temp.path(), &lifecycle);
+    let (mut app, view, mut window) = library_window(temp.path(), &lifecycle);
     window.simulate_resize(size(px(1080.), px(980.)));
     click(&mut window, "tile-cover:Alpha");
     click(&mut window, "instance-detail-settings");
@@ -57,11 +66,10 @@ fn picker_shows_official_names_at_bottom_right_and_escape_cancels_the_selection(
         "wallpaper-placeholder:0",
         "wallpaper-placeholder:3",
     );
-    view.update(&mut window, |view, cx| {
-        view.library.wallpapers = fixture(cx);
-        cx.notify();
-    });
+    let (images, url) = view.update(&mut window, install_gallery);
     wait_for(&mut window, "wallpaper-image:Deep Freeze");
+    let thumb = crate::tests::watch_image(&mut app, images, url);
+    assert!(thumb.upgrade().is_some());
     assert!(window.debug_bounds("wallpaper-placeholder:0").is_none());
     assert_eq!(
         pending,
@@ -81,6 +89,7 @@ fn picker_shows_official_names_at_bottom_right_and_escape_cancels_the_selection(
     window.simulate_keystrokes("escape");
     wait_for(&mut window, "instance-settings");
     assert!(window.debug_bounds("wallpapers-grid").is_none());
+    assert!(thumb.upgrade().is_none());
     app.read(|cx| {
         let view = view.read(cx);
         assert!(!view.library.wallpapers.busy());

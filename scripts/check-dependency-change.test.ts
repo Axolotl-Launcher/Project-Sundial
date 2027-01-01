@@ -56,6 +56,25 @@ void test("requires a dependency change section when manifests change", () => {
   }
 });
 
+void test("waives the body evaluation requirement for Dependabot-authored pull requests", () => {
+  const report = checkDependencyChange(
+    input({ files: ["Cargo.lock"], author: "dependabot[bot]", body: "Bumps tokio from 1.55.0 to 1.55.1." }),
+  );
+  assert.deepEqual(report.problems, []);
+});
+
+void test("still requires policy reasons on Dependabot-authored pull requests", () => {
+  const report = checkDependencyChange(
+    input({
+      files: ["Cargo.toml"],
+      added: [line("#" + "[allow(deprecated)]")],
+      author: "dependabot[bot]",
+    }),
+  );
+  assert.equal(report.problems.length, 1);
+  assert.match(report.problems[0] ?? "", /allow\(deprecated\)/);
+});
+
 void test("treats a comment-only section as missing", () => {
   const report = checkDependencyChange(
     input({ files: ["package.json"], body: "## Dependency change\n\n<!-- placeholder -->\n" }),

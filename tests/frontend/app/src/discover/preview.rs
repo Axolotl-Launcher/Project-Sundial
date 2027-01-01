@@ -53,6 +53,58 @@ fn with_discover(run: impl FnOnce(&mut Discover, &mut Window, &mut Context<'_, D
     app.quit();
 }
 
+fn show_drawer(id: &str, discover: &gpui::Entity<Discover>, window: &mut VisualTestContext) {
+    window.update(|window, cx| {
+        discover.update(cx, |view, cx| {
+            view.show_preview(
+                origin(Provider::Modrinth, id),
+                PreviewDetails::Failed("Offline".into()),
+                window,
+                cx,
+            );
+        })
+    });
+}
+
+#[test]
+fn replacing_or_closing_a_drawer_keeps_visible_icons_until_discover_closes() -> gpui::Result<()> {
+    let mut app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start()?;
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(events, window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let (shared, project) = discover.update(&mut window, |view, cx| {
+        let renderer = axlauncher_content_render::ContentRenderer::new(|_| async {
+            Ok(include_bytes!("../../../../../frontend/ui/assets/loaders/fabric.png").to_vec())
+        });
+        view.images = renderer.cover_images(cx);
+        view.project_images = renderer.cover_images(cx);
+        (view.images.clone(), view.project_images.clone())
+    });
+    let url = "https://example.org/icon.png";
+    let cart = crate::tests::watch_image(&mut app, shared, url.into());
+    show_drawer("first", &discover, &mut window);
+    let first = crate::tests::watch_image(&mut app, project.clone(), url.into());
+    assert!(first.upgrade().is_some());
+    show_drawer("second", &discover, &mut window);
+    assert!(first.upgrade().is_none());
+    assert!(cart.upgrade().is_some());
+    let second = crate::tests::watch_image(&mut app, project, url.into());
+    assert!(second.upgrade().is_some());
+    discover.update(&mut window, Discover::dismiss_preview);
+    assert!(second.upgrade().is_none());
+    assert!(cart.upgrade().is_some());
+    discover.update(&mut window, Discover::leave_discover);
+    assert!(cart.upgrade().is_none());
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn expanding_a_loading_preview_then_returning_cancels_the_lookup() {
     with_discover(|view, window, cx| {

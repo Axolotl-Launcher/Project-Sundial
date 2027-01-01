@@ -103,7 +103,7 @@ fn browser_targets_the_selected_catalog_and_encodes_the_search_term() {
     );
 }
 
-fn bounds(window: &mut VisualTestContext, name: &'static str) -> gpui::Bounds<Pixels> {
+pub(super) fn bounds(window: &mut VisualTestContext, name: &'static str) -> gpui::Bounds<Pixels> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         let id = ElementId::from(name);

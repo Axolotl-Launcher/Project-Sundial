@@ -63,14 +63,14 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
         cx.set_reduce_motion(true);
         let options = crate::main_window_options(cx);
         let titlebar = options.titlebar.as_ref().unwrap();
-        assert_eq!(titlebar.title.as_deref(), Some("Axolotl 2"));
+        assert_eq!(titlebar.title.as_deref(), Some("Axolotl"));
         kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     app.update(|cx| axlauncher_ui::NavigationLayout::Sidebar.apply(cx));
-    for width in [720., 899., 900., 1440.] {
+    for width in [720, 899, 900, 1440] {
         assert_page_layout(&mut window, &view, width);
     }
     window.run_until_parked();
@@ -79,9 +79,15 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
     Ok(())
 }
 
-fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, width: f32) {
+pub(super) fn assert_page_frame(window: &mut VisualTestContext, left: gpui::Pixels, page: Page) {
+    window.update(|w, _| frame::assert_page_corners(w, left, page));
+}
+
+fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, viewport: u16) {
+    let width = f32::from(viewport);
     window.simulate_resize(size(px(width), px(800.)));
     let sidebar = element_bounds(window, "main-sidebar");
+    let page_right = px(width) - px(6.);
     let mut title = None;
     for page in [
         Page::Home,
@@ -97,11 +103,11 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             cx.notify();
         });
         window.update(|w, cx| w.draw(cx).clear(cx));
-        frame::assert_page_corner(window, sidebar, page);
+        assert_page_frame(window, sidebar.right(), page);
         frame::assert_root_trail(window, page);
         assert!(find_element_bounds(window, "reload-all").is_none());
         if page == Page::Settings {
-            assert_settings_layout(window, sidebar.right(), px(width));
+            frame::assert_settings_layout(window, sidebar.right(), page_right);
             continue;
         }
         if page == Page::Home {
@@ -116,8 +122,16 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
             continue;
         }
-        let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();
+        assert_eq!(row.left() - sidebar.right(), page_right - row.right());
+        if viewport == 1440 && matches!(page, Page::Discover | Page::Instances) {
+            frame::assert_catalog_layout(window, page, sidebar.right(), page_right, row.bottom());
+        }
+        if page == Page::Discover {
+            assert!(window.debug_bounds("page-title").is_none());
+            continue;
+        }
+        let label = window.debug_bounds("page-title").unwrap();
         let geometry = (label.origin, label.size.height, row.right());
         assert_eq!(
             geometry,
@@ -125,45 +139,7 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             "{page:?} at {width}"
         );
         assert_eq!(label.left(), row.left());
-        assert_eq!(row.left() - sidebar.right(), px(width) - row.right());
-        if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
-            frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
-        }
     }
-}
-
-fn assert_settings_layout(window: &mut VisualTestContext, left: gpui::Pixels, right: gpui::Pixels) {
-    assert_settings_platform(window);
-    let nav = window.debug_bounds("settings-sidebar").unwrap();
-    let heading = window.debug_bounds("settings-heading").unwrap();
-    assert_eq!(nav.left() - left, right - heading.right());
-    assert_eq!(nav.top(), heading.top());
-    assert!(nav.right() < heading.left());
-    let total = nav.size.width + heading.size.width;
-    assert!((nav.size.width - total * 0.3).abs() <= px(1.));
-    let dark = element_bounds(window, "settings.theme.dark");
-    let light = element_bounds(window, "settings.theme.light");
-    assert_eq!(dark.top(), light.top());
-    assert!(dark.right() < light.left() && light.right() < heading.right());
-    assert!(light.size.height > px(100.));
-}
-
-fn assert_settings_platform(window: &mut VisualTestContext) {
-    let version = axlauncher_core::desktop::settings::SettingsClient::os_version();
-    window.update(|w, _| {
-        let snapshots = axlauncher_ui::accessibility_snapshots(w);
-        let id = axlauncher_ui::ElementId::from("settings-platform");
-        let platform = snapshots
-            .iter()
-            .find(|node| node.path().last() == Some(&id))
-            .and_then(|node| node.value())
-            .unwrap();
-        assert!(!platform.contains('·'));
-        assert!(platform.to_lowercase().starts_with(std::env::consts::OS));
-        if let Some(version) = version {
-            assert!(platform.contains(&version));
-        }
-    });
 }
 
 #[test]
@@ -357,11 +333,11 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Enti
     window.simulate_keystrokes("z z");
     assert!(find_element_bounds(window, "download-speed-limit").is_none());
     window.simulate_keystrokes("secondary-a backspace");
-    element_bounds(window, "settings-save");
+    element_bounds(window, "settings.theme.dark");
     assert!(find_element_bounds(window, "settings.network").is_none());
 
     window.simulate_keystrokes("z z");
-    assert!(find_element_bounds(window, "settings-save").is_none());
+    assert!(find_element_bounds(window, "settings.theme.dark").is_none());
     view.update_in(window, |root, w, cx| {
         root.select_page(Page::Downloads, w, cx)
     });

@@ -16,7 +16,7 @@ use crate::panel::instances::{loader_kind, loader_label};
 
 use super::launch::{self, HERO};
 use super::picker::Placement;
-use super::{Geometry, RootView};
+use super::{Geometry, RootView, TITLE_ARROW, TITLE_GUTTER};
 
 pub(in crate::panel) type BrowseResources<V> =
     fn(&mut V, &mut axlauncher_ui::Window, &mut Context<'_, V>);
@@ -57,6 +57,15 @@ impl RootView {
             .progress
     }
 
+    fn hero_frame(height: Pixels) -> Div {
+        div()
+            .relative()
+            .w_full()
+            .h(height)
+            .flex_shrink_0()
+            .overflow_hidden()
+    }
+
     pub(super) fn home_hero(
         &mut self,
         geometry: Geometry,
@@ -67,12 +76,6 @@ impl RootView {
     ) -> Div {
         let titles = self.title_frame(window, cx);
         let art = self.previous_art(window, cx);
-        let frame = div()
-            .relative()
-            .w_full()
-            .h(geometry.page)
-            .flex_shrink_0()
-            .overflow_hidden();
         let instance = self.instances.selected();
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
@@ -83,15 +86,18 @@ impl RootView {
         let overlay = previous
             .map(|(old, opacity)| (self.instance_cover(old), opacity))
             .or_else(|| self.loading_cover(instance?, window, cx));
-        let frame = frame
+        let backdrop = home_backdrop(
+            instance.map(|entry| self.instance_cover(entry)),
+            overlay,
+            empty_library,
+            cx,
+        )
+        .top(self.home.scroll.offset().clamp(px(0.), geometry.page))
+        .min_h(super::sticky::HEIGHT);
+        let frame = Self::hero_frame(geometry.page)
             .when_some(instance, |frame, entry| self.track_cover(frame, entry))
             .when_some(previous, |frame, (old, _)| self.track_cover(frame, old))
-            .child(home_backdrop(
-                instance.map(|entry| self.instance_cover(entry)),
-                overlay,
-                empty_library,
-                cx,
-            ));
+            .child(backdrop);
         if leaving == 0. {
             return frame;
         }
@@ -120,12 +126,21 @@ impl RootView {
             .gap(gap)
             .child(self.hero_heading(instance, geometry.name, titles.reveal, previous, cx))
             .child(quick_play)
-            .child(self.title_column(geometry, &titles, cx));
+            .child(Self::title_slot().child(self.title_column(geometry, &titles, cx)));
         let content = content
             .gap(gap)
             .child(body)
             .child(self.hero_dock(instance, compact, cx));
         frame.child(content)
+    }
+
+    fn title_slot() -> Div {
+        div()
+            .absolute()
+            .top_0()
+            .left(axlauncher_ui::HOME_BADGE_SIDE - TITLE_GUTTER)
+            .ml_5()
+            .right(TITLE_ARROW + TITLE_GUTTER)
     }
 
     fn hero_quick_play(&self, compact: bool, reveal: f32, cx: &mut Context<'_, Self>) -> Div {

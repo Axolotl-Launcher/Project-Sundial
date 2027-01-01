@@ -33,7 +33,6 @@ pub enum NavigationPosition {
 pub struct NavigationPreferences {
     pub position: NavigationPosition,
     pub show_labels: bool,
-    pub separate_row: bool,
 }
 
 impl Default for NavigationPreferences {
@@ -41,7 +40,6 @@ impl Default for NavigationPreferences {
         Self {
             position: NavigationPosition::default(),
             show_labels: true,
-            separate_row: false,
         }
     }
 }
@@ -79,7 +77,6 @@ pub enum SettingsChange {
     Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadSource(DownloadSource, SourcePreference),
     FallenProxy(bool),
     Doh(bool),
@@ -103,8 +100,6 @@ pub struct SettingsData {
     home: axlauncher_domain::home::Preferences,
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
-    #[serde(default)]
-    default_game_language: String,
     #[serde(
         default = "default_download_connections",
         deserialize_with = "read_download_connections"
@@ -199,9 +194,6 @@ impl SettingsData {
     pub const fn motion_preference(&self) -> MotionPreference {
         self.motion_preference
     }
-    pub fn default_game_language(&self) -> &str {
-        &self.default_game_language
-    }
 
     pub const fn download_limits(&self) -> (NonZeroU32, Option<NonZeroU64>) {
         (self.download_connections, self.download_speed_limit)
@@ -240,7 +232,6 @@ impl SettingsData {
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
             }
-            SettingsChange::DefaultGameLanguage(language) => self.default_game_language = language,
             SettingsChange::DownloadSource(source, preference) => {
                 self.set_download_source(source, preference);
             }
@@ -285,7 +276,6 @@ impl Default for SettingsData {
             navigation: NavigationDocument::default(),
             motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),
-            default_game_language: String::new(),
             download_connections: default_download_connections(),
             download_speed_limit: None,
             minecraft_metadata_source: SourcePreference::default(),

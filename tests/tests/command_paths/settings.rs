@@ -94,13 +94,14 @@ fn instance_settings_do_not_write_global_preferences() {
 fn settings_controls_submit_through_the_panel_without_blocking() {
     let panel = repository_root().join("frontend/app/src/panel");
     for (file, submit) in [
-        ("environment.rs", Some("submit_settings")),
-        ("environment/language.rs", Some("submit_settings")),
+        ("environment.rs", Some("autosave")),
+        ("environment/language.rs", Some("autosave")),
+        ("environment/navigation.rs", Some("autosave")),
         ("environment/minecraft_roots.rs", Some("submit_settings")),
         ("environment/workspace.rs", Some("submit_settings")),
         ("service_sources.rs", Some("submit_settings")),
         ("java/memory.rs", Some("submit_global_heap")),
-        ("environment/settings_commands.rs", None),
+        ("environment/settings_commands.rs", Some("submit_settings")),
         ("environment/settings_commands/state.rs", None),
     ] {
         let path = panel.join(file);

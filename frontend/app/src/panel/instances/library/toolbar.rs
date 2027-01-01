@@ -78,13 +78,14 @@ impl RootView {
                     .on_click(Self::change(cx, move |f| f.favorites = fav)),
             );
         }
-        let mut layout = library::track(cx);
+        let mut layout = library::track(cx).rounded_full();
         for (list, icon, key) in [
             (true, DesignIcon::List, "instances.view-list"),
             (false, DesignIcon::LayoutGrid, "instances.view-grid"),
         ] {
             layout = layout.child(
                 choice(key, list == mode.list, cx)
+                    .rounded_full()
                     .debug_selector(move || key.into())
                     .px_0()
                     .w(px(30.))
@@ -161,10 +162,11 @@ impl RootView {
 
     fn library_sort(&self, count: usize, width: f32, cx: &Context<'_, Self>) -> Div {
         let f = &self.library.filters;
-        let mut modes = library::track(cx);
+        let mut modes = library::track(cx).rounded_full();
         for (group, key) in [(false, "library.flat"), (true, "library.grouped")] {
             modes = modes.child(
                 choice(key, f.grouped == group, cx)
+                    .rounded_full()
                     .label(tr(cx, key))
                     .on_click(Self::change(cx, move |f| f.grouped = group)),
             );

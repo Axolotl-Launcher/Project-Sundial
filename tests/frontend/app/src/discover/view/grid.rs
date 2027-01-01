@@ -1,24 +1,20 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::future::pending;
-use std::sync::Arc;
 use std::time::Duration;
 
-use axlauncher_content_render::{ContentImages, ContentRenderer, ImageFetchError};
 use axlauncher_core::desktop::content_catalog::{Provider, SearchScope};
 use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Context, IntoElement, Palette, Render, RenderImage, Window, WindowOptions,
-    cover_fallback_background, kit, project_cover_height, px, size,
+    Context, IntoElement, Palette, Render, Window, WindowOptions, kit, project_cover_height, px,
+    size,
 };
 use gpui::{
     Bounds, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
 };
-use image::{Frame, RgbaImage};
 
-use super::{card_cover, visible_loaders, visible_source};
+use super::{visible_loaders, visible_source};
 use crate::discover::presentation::{LIST_ROW_HEIGHT, ResultLayout};
 use crate::discover::tests::{pending_lookup, test_discover};
 
@@ -165,80 +161,6 @@ fn card_info_omits_only_facts_already_known_from_filters() {
     assert!(visible_loaders(&loaders, Some("fabric")).is_empty());
 }
 
-struct Cover {
-    images: ContentImages,
-    icon: Arc<RenderImage>,
-    url: Option<&'static str>,
-    inspect: bool,
-    backdrop: Option<Arc<RenderImage>>,
-}
-
-impl Render for Cover {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let state = self.images.load_state(self.url, window, cx);
-        let cover = card_cover("Example", state, Some(&self.icon), &self.images, window, cx);
-        if std::mem::take(&mut self.inspect) {
-            self.backdrop =
-                self.images
-                    .blurred_backdrop(&self.icon, cover_fallback_background(cx), window, cx);
-        }
-        cover
-    }
-}
-
-#[test]
-fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
-    for (url, expected) in [
-        (Some("https://example.com/loading"), false),
-        (Some("https://example.com/cover"), false),
-        (Some("https://example.com/failed"), true),
-        (None, true),
-    ] {
-        let mut app = TestAppContext::single();
-        app.update(|cx| Palette::Dark.install(cx));
-        let renderer = ContentRenderer::new(|url| async move {
-            match url.as_str() {
-                "https://example.com/loading" => pending().await,
-                "https://example.com/cover" => Ok(
-                    br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>"#.to_vec(),
-                ),
-                _ => Err(ImageFetchError::permanent("missing cover")),
-            }
-        });
-        let handle = app.add_window(|_, cx| Cover {
-            images: renderer.images(cx),
-            icon: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(32, 32))])),
-            url,
-            inspect: false,
-            backdrop: None,
-        });
-        let mut window = VisualTestContext::from_window(*handle, &app);
-        for width in [320., 480.] {
-            window.simulate_resize(size(px(width), px(160.)));
-            window.update(|window, cx| window.draw(cx).clear(cx));
-            app.run_until_parked();
-        }
-        handle
-            .update(&mut app, |view, _, _| view.inspect = true)
-            .unwrap();
-        window.update(|window, cx| window.draw(cx).clear(cx));
-        let (images, backdrop) = handle
-            .update(&mut app, |view, _, _| {
-                assert!(!view.inspect);
-                (view.images.clone(), view.backdrop.take())
-            })
-            .unwrap();
-        assert_eq!(backdrop.is_some(), expected, "{url:?}");
-        if let Some(backdrop) = backdrop {
-            window.update(|window, _| assert!(window.has_image_atlas_entry(&backdrop)));
-            app.update(|cx| images.clear(cx));
-            window.update(|window, cx| window.draw(cx).clear(cx));
-            window.update(|window, _| assert!(!window.has_image_atlas_entry(&backdrop)));
-        }
-        app.quit();
-    }
-}
-
 #[test]
 fn grid_loading_cards_align_the_badge_title_and_metadata_with_the_cover() -> gpui::Result<()> {
     let app = TestAppContext::single();
@@ -300,3 +222,6 @@ fn grid_loading_cards_align_the_badge_title_and_metadata_with_the_cover() -> gpu
     app.quit();
     Ok(())
 }
+
+#[path = "grid/cover.rs"]
+mod cover;

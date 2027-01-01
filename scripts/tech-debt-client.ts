@@ -92,7 +92,7 @@ export class GitHub {
       if (!response.ok) {
         throw new Error(`GitHub returned ${String(response.status)} for ${path}`);
       }
-      const data: unknown = await response.json();
+      const data = await response.json();
       if (!Array.isArray(data)) {
         throw new Error(`Expected a GitHub list for ${path}`);
       }

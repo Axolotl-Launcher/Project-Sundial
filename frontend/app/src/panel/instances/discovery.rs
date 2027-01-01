@@ -27,6 +27,10 @@ pub(in crate::panel) struct InstancesState {
 
 type ScanVersions = Vec<(InstanceRoot, Option<NonZeroU64>)>;
 
+#[cfg(all(test, debug_assertions))]
+#[path = "../../../../../tests/frontend/app/src/panel/instances/discovery.rs"]
+mod tests;
+
 impl RootView {
     pub(super) fn read_directories(
         events: &DesktopEvents,
@@ -60,7 +64,7 @@ impl RootView {
             self.record_instance_scans(scans);
             self.directory_snapshot_changed(previous, cx);
         }
-        if pending && self.instances_page_is_open() {
+        if pending && (self.instances_page_is_open() || self.home_page_is_open()) {
             self.check_instance_directories(cx);
         }
     }

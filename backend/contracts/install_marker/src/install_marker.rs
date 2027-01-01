@@ -127,7 +127,7 @@ fn valid_token(value: &str) -> bool {
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        "Invalid Axolotl-2.0 installation marker.",
+        "Invalid Axolotl installation marker.",
     )
 }
 
