@@ -48,18 +48,22 @@ impl DesktopAiServer {
         options.network(&self.drivers).map_err(AiError::Network)
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn status(&self) -> ServerStatus {
         self.inner.status()
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn providers(&self) -> Result<Vec<ProviderSummary>, AiError> {
         self.inner.providers()
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn provider(&self, id: &str) -> Result<ProviderDocument, AiError> {
         self.inner.provider(id)
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn model(
         &self,
         provider_id: &str,
@@ -68,10 +72,12 @@ impl DesktopAiServer {
         self.inner.model(provider_id, model_id)
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn models(&self, filter: &ModelFilter) -> Result<Vec<ModelRecord>, AiError> {
         self.inner.models(filter)
     }
 
+    // no-trace: delegates to the inner AiServer query; the catalog operation owns its span.
     pub fn select_provider(
         &self,
         key: &ApiKeyInput,

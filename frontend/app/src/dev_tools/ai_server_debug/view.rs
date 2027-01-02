@@ -272,6 +272,7 @@ impl Render for AiServerDebug {
             .child(self.render_search(cx))
             .child(self.render_models(cx))
             .child(self.render_selection(cx))
+            .child(self.render_client(cx))
     }
 }
 

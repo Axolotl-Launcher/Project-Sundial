@@ -390,9 +390,15 @@ status = "wired"
 residency = "transient"
 
 [[excluded]]
+name = "ai-client"
+modules = ["ai/client"]
+owner = "backend/core/src/ai/client.rs"
+reason = "Desktop AI inference facade re-exported by desktop.rs; it caches an HTTP transport per DNS mode in its own handle and owns no desktop events, background task or shutdown hook."
+
+[[excluded]]
 name = "ai-server"
-modules = ["ai_server"]
-owner = "backend/core/src/ai_server.rs"
+modules = ["ai/server"]
+owner = "backend/core/src/ai/server.rs"
 reason = "Desktop AI catalog facade re-exported by desktop.rs; it caches provider data and has no desktop events, cancellation or shutdown hook."
 
 [[excluded]]

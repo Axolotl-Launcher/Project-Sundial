@@ -14,8 +14,23 @@ pub enum Method {
     Delete,
 }
 
+use bytes::Bytes;
+use futures::stream::BoxStream;
+
+pub type ByteStream = BoxStream<'static, Result<Bytes, TransportError>>;
+
 pub trait AuthNetwork {
     fn send(&self, request: Request<'_>) -> impl Future<Output = Result<Response, TransportError>>;
+
+    fn send_stream(
+        &self,
+        request: Request<'_>,
+    ) -> impl Future<Output = Result<StreamResponse, TransportError>> {
+        async move {
+            let _ = request;
+            Err(TransportError::InvalidResponse)
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -38,11 +53,18 @@ impl fmt::Debug for ApiKey {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct RequestOptions<'a> {
+    pub headers: &'a [(&'a str, &'a str)],
+    pub http_allowed: bool,
+}
+
 #[non_exhaustive]
 pub struct Request<'a> {
     pub url: &'a str,
     pub user_agent: &'a str,
     pub bearer: Option<&'a str>,
+    pub options: RequestOptions<'a>,
     body: Option<Body>,
     api_key: Option<&'a ApiKey>,
     minecraft_service: bool,
@@ -52,11 +74,13 @@ pub struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
+    // no-trace: pure request builder or in-memory accessor; no I/O or span context.
     pub fn new(url: &'a str, user_agent: &'a str) -> Self {
         Self {
             url,
             user_agent,
             bearer: None,
+            options: RequestOptions::default(),
             body: None,
             api_key: None,
             minecraft_service: false,
@@ -68,6 +92,12 @@ impl<'a> Request<'a> {
 
     pub fn with_bearer(mut self, token: &'a str) -> Self {
         self.bearer = Some(token);
+        self
+    }
+
+    // no-trace: pure request builder or in-memory accessor; no I/O or span context.
+    pub fn with_options(mut self, options: RequestOptions<'a>) -> Self {
+        self.options = options;
         self
     }
 
@@ -156,6 +186,8 @@ pub struct Response {
     pub body: Vec<u8>,
     pub retry_after_seconds: Option<u32>,
 }
+
+pub type StreamResponse = (u16, Option<u32>, ByteStream);
 
 impl Response {
     pub fn new(status: u16, body: Vec<u8>) -> Self {
