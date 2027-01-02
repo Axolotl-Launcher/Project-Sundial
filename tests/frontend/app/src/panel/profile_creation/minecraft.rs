@@ -350,17 +350,13 @@ fn a_released_name_is_generated_again_after_a_failure() -> gpui::Result<()> {
 fn a_name_released_while_creating_is_generated_again() -> gpui::Result<()> {
     with_catalog(|app, window, form| {
         let releasing = form.clone();
-        let _subscription = app.update(|cx| {
-            cx.subscribe(
-                &form,
-                move |_: Entity<ProfileCreation>,
-                      request: &ProfileRequested,
-                      cx: &mut axlauncher_ui::App| {
-                    let name = request.name.clone();
-                    releasing.update(cx, |form, cx| form.release_name(&name, cx));
-                },
-            )
-        });
+        let listener = move |_: Entity<ProfileCreation>,
+                             request: &ProfileRequested,
+                             cx: &mut axlauncher_ui::App| {
+            let name = request.name.clone();
+            releasing.update(cx, |form, cx| form.release_name(&name, cx));
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, listener));
         click(window, "creation-version-1.20.1");
         click(window, "new-profile-create");
         app.read(|cx| {
