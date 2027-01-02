@@ -13,12 +13,13 @@ pub use axlauncher_domain::home::{Preferences as HomePreferences, Server, Widget
 pub use axlauncher_domain::memory::{MaximumHeap, MemoryAllocation};
 pub use axlauncher_state::locations::{PendingWorkspace, WorkspaceAction, WorkspaceStage};
 pub use axlauncher_state::{
-    AccentPreferences, DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference,
-    NavigationPosition, NavigationPreferences, SourcePreference, ThemeChoice,
+    AccentEdit, AccentPreferences, DownloadSource, HomeEdit, LauncherLanguage, MinecraftRoot,
+    MotionPreference, NavigationEdit, NavigationPosition, NavigationPreferences, SourcePreference,
+    ThemeChoice,
 };
 pub use command::{
-    SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome, SettingsReply,
-    SettingsRequest, SettingsRequestSettled,
+    DownloadLimitEdit, SettingsChangeView, SettingsCommandError, SettingsCommitted,
+    SettingsOutcome, SettingsReply, SettingsRequest, SettingsRequestSettled,
 };
 pub use configuration::{ServiceSourceOptions, SettingsOriginView, SettingsSnapshot};
 pub use facade::{SettingsCancellation, SettingsClient, fallen_proxy};

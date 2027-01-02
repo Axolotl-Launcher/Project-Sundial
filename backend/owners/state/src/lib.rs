@@ -19,8 +19,8 @@ mod settings_patch;
 mod test_support;
 
 pub use settings::{
-    AccentPreferences, DownloadSource, LauncherLanguage, LoadedSettings, MinecraftRoot,
-    MotionPreference, NavigationPosition, NavigationPreferences, SettingsChange, SettingsData,
-    SettingsError, SettingsOrigin, SettingsWrite, SourcePreference, ThemeChoice, load_settings,
-    save_settings, try_update_settings, update_settings,
+    AccentEdit, AccentPreferences, DownloadSource, HomeEdit, LauncherLanguage, LoadedSettings,
+    MinecraftRoot, MotionPreference, NavigationEdit, NavigationPosition, NavigationPreferences,
+    SettingsChange, SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference,
+    ThemeChoice, load_settings, save_settings, try_update_settings, update_settings,
 };

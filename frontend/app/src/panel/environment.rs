@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::{MotionPreference, ThemeChoice};
+use axlauncher_core::desktop::settings::{MotionPreference, SettingsRequest, ThemeChoice};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, Palette,
@@ -82,7 +82,15 @@ impl RootView {
                 (ThemeChoice::System, "settings.theme.system", System),
             ],
             read_only,
-            |view, choice, window, cx| view.autosave(choice, |s| &mut s.theme, window, cx),
+            |view, choice, window, cx| {
+                view.autosave(
+                    choice,
+                    SettingsRequest::Theme(choice),
+                    |s| &mut s.theme,
+                    window,
+                    cx,
+                )
+            },
             cx,
         );
         library::settings_group_with_actions(
@@ -168,7 +176,14 @@ impl RootView {
             return tabs;
         }
         tabs.on_change(cx.listener(move |view, index: &usize, window, cx| {
-            view.autosave(options[*index].0, |s| &mut s.motion, window, cx);
+            let preference = options[*index].0;
+            view.autosave(
+                preference,
+                SettingsRequest::MotionPreference(preference),
+                |s| &mut s.motion,
+                window,
+                cx,
+            );
         }))
     }
 }

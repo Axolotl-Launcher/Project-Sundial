@@ -92,9 +92,10 @@ fn invalid_values_do_not_poison_neighbors_and_survive_unrelated_writes() {
     apply(&paths, SettingsChange::FallenProxy(true));
     raw["use_fallen_proxy"] = true.into();
     assert_eq!(local(&paths), raw);
-    let mut navigation = data.navigation();
-    navigation.show_labels = true;
-    apply(&paths, SettingsChange::Navigation(navigation));
+    apply(
+        &paths,
+        SettingsChange::Navigation(NavigationEdit::ShowLabels(true)),
+    );
     raw["navigation"]
         .as_object_mut()
         .unwrap()
@@ -142,10 +143,7 @@ fn nested_preferences_inherit_independently_and_unlimited_can_override_a_limit()
     );
     apply(
         &paths,
-        SettingsChange::Accent(AccentPreferences {
-            atmosphere: false,
-            ..data.accent()
-        }),
+        SettingsChange::Accent(AccentEdit::Atmosphere(false)),
     );
     assert_eq!(local(&paths), json!({"theme":"bad","accent":{"future":9}}));
 }
@@ -206,7 +204,7 @@ fn malformed_handwritten_config_blocks_edits_without_replacing_either_file() {
 }
 
 #[test]
-fn a_combined_limits_edit_preserves_the_unmodified_invalid_half() {
+fn a_speed_edit_preserves_the_unmodified_invalid_half() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
     seed(
@@ -215,9 +213,6 @@ fn a_combined_limits_edit_preserves_the_unmodified_invalid_half() {
     );
     let speed = std::num::NonZeroU64::new(8192);
     update_settings(&paths, |data| {
-        data.apply_change(SettingsChange::DownloadConnections(
-            data.download_limits().0,
-        ));
         data.apply_change(SettingsChange::DownloadSpeedLimit(speed));
     })
     .unwrap();
@@ -228,5 +223,70 @@ fn a_combined_limits_edit_preserves_the_unmodified_invalid_half() {
     assert_eq!(
         load_settings(&paths).unwrap().data.download_limits().1,
         speed
+    );
+}
+
+#[test]
+fn explicit_limit_resets_clear_only_the_selected_invalid_override() {
+    let temp = TempRoot::new();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    configure(&paths, r#"{"download_connections":42}"#);
+    seed(
+        &paths,
+        r#"{"download_connections":0,"download_speed_limit":"auto"}"#,
+    );
+    let (count, speed) = load_settings(&paths).unwrap().data.download_limits();
+    assert!(apply(&paths, SettingsChange::DownloadConnections(count)).changed);
+    assert_eq!(local(&paths), json!({"download_speed_limit":"auto"}));
+    assert!(apply(&paths, SettingsChange::DownloadSpeedLimit(speed)).changed);
+    assert_eq!(local(&paths), json!({}));
+    assert!(!apply(&paths, SettingsChange::DownloadSpeedLimit(speed)).changed);
+}
+
+#[test]
+fn local_migration_retires_only_reserved_schema_metadata() {
+    let temp = TempRoot::new();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    let original =
+        r#"{"schema":"old","$schema":"editor","schema_version":2,"future":{"schema":3}}"#;
+    let config = configure(&paths, original);
+    let gui = seed(&paths, original);
+    load_settings(&paths).unwrap();
+    assert_eq!(fs::read_to_string(gui).unwrap(), original);
+    apply(&paths, SettingsChange::Doh(false));
+    assert_eq!(
+        local(&paths),
+        json!({"future":{"schema":3},"use_doh":false})
+    );
+    assert_eq!(fs::read_to_string(config).unwrap(), original);
+}
+
+#[test]
+fn explicit_group_edits_remove_only_the_targeted_invalid_leaf() {
+    let temp = TempRoot::new();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    configure(
+        &paths,
+        r#"{"navigation":{"position":"left"},"accent":{"rgb":[1,2,3]}}"#,
+    );
+    seed(
+        &paths,
+        r#"{"accent":{"rgb":false,"atmosphere":3},"navigation":{"position":"bottom","show_labels":0},"home":{"challenge":"bad","widgets":true}}"#,
+    );
+    let initial = load_settings(&paths).unwrap().data;
+    let edits = [
+        SettingsChange::Home(HomeEdit::Challenge(initial.home().challenge)),
+        SettingsChange::Navigation(NavigationEdit::Position(initial.navigation().position)),
+        SettingsChange::Accent(AccentEdit::Rgb(initial.accent().rgb)),
+    ];
+    for edit in edits {
+        let saved = apply(&paths, edit.clone());
+        assert!(saved.changed);
+        assert_eq!(saved.data, load_settings(&paths).unwrap().data);
+        assert!(!apply(&paths, edit).changed);
+    }
+    assert_eq!(
+        local(&paths),
+        json!({"accent":{"atmosphere":3},"navigation":{"show_labels":0},"home":{"widgets":true}})
     );
 }

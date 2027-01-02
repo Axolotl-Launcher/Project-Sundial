@@ -3,7 +3,7 @@
 
 use super::RootView;
 use crate::i18n::tr;
-use axlauncher_core::desktop::settings::{NavigationPosition, NavigationPreferences};
+use axlauncher_core::desktop::settings::{NavigationEdit, NavigationPosition, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, Window, library,
@@ -12,13 +12,22 @@ use axlauncher_ui::{
 impl RootView {
     fn update_navigation(
         &mut self,
-        edit: impl FnOnce(&mut NavigationPreferences),
+        edit: NavigationEdit,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let mut next = self.navigation_preferences;
-        edit(&mut next);
-        self.autosave(next, |s| &mut s.navigation, window, cx);
+        match edit {
+            NavigationEdit::ShowLabels(value) => next.show_labels = value,
+            NavigationEdit::Position(value) => next.position = value,
+        }
+        self.autosave(
+            next,
+            SettingsRequest::Navigation(edit),
+            |s| &mut s.navigation,
+            window,
+            cx,
+        );
     }
 
     pub(super) fn navigation_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
@@ -29,7 +38,7 @@ impl RootView {
             .hide_label()
             .disabled(read_only)
             .on_change(cx.listener(|view, enabled, window, cx| {
-                view.update_navigation(|nav| nav.show_labels = *enabled, window, cx);
+                view.update_navigation(NavigationEdit::ShowLabels(*enabled), window, cx);
             }));
         library::settings_group_with_actions(
             tr(cx, "settings.navigation.title"),
@@ -57,7 +66,7 @@ impl RootView {
             ],
             read_only,
             |view, position, window, cx| {
-                view.update_navigation(|nav| nav.position = position, window, cx);
+                view.update_navigation(NavigationEdit::Position(position), window, cx);
             },
             cx,
         )

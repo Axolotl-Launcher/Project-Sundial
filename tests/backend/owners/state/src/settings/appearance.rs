@@ -13,7 +13,8 @@ fn system_theme_and_accent_edits_unpack_old_documents() {
     };
     for change in [
         SettingsChange::Theme(ThemeChoice::System),
-        SettingsChange::Accent(accent),
+        SettingsChange::Accent(AccentEdit::Rgb(accent.rgb)),
+        SettingsChange::Accent(AccentEdit::Atmosphere(accent.atmosphere)),
     ] {
         let temp = TempRoot::new();
         let paths = DataDir::isolated(temp.path()).unwrap();
@@ -31,7 +32,7 @@ fn system_theme_and_accent_edits_unpack_old_documents() {
         assert_eq!(fs::read(&path).unwrap(), written);
         update_settings(&paths, |current| {
             current.apply_change(SettingsChange::Theme(ThemeChoice::Light));
-            current.apply_change(SettingsChange::Accent(AccentPreferences::default()));
+            current.apply_change(SettingsChange::Accent(AccentEdit::Reset));
         })
         .unwrap();
         let reset: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();

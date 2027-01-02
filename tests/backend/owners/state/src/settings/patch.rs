@@ -21,7 +21,10 @@ fn accent_defaults_are_sparse_and_invalid_channels_do_not_reset_other_settings()
             atmosphere: rgb != [218, 37, 118],
         };
         update_settings(&paths, |data| {
-            data.apply_change(SettingsChange::Accent(choice));
+            data.apply_change(SettingsChange::Accent(AccentEdit::Rgb(choice.rgb)));
+            data.apply_change(SettingsChange::Accent(AccentEdit::Atmosphere(
+                choice.atmosphere,
+            )));
         })
         .unwrap();
         assert_eq!(load_settings(&paths).unwrap().data.accent(), choice);
@@ -44,7 +47,7 @@ fn accent_edits_keep_unknown_keys_in_the_same_document() {
     assert_eq!(choice.rgb, [218, 37, 118]);
     choice.rgb = [33, 120, 170];
     update_settings(&paths, |data| {
-        data.apply_change(SettingsChange::Accent(choice));
+        data.apply_change(SettingsChange::Accent(AccentEdit::Rgb(choice.rgb)));
     })
     .unwrap();
     let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -67,7 +70,12 @@ fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
     navigation.position = NavigationPosition::Left;
     navigation.show_labels = false;
     update_settings(&paths, |data| {
-        data.apply_change(SettingsChange::Navigation(navigation));
+        data.apply_change(SettingsChange::Navigation(NavigationEdit::Position(
+            navigation.position,
+        )));
+        data.apply_change(SettingsChange::Navigation(NavigationEdit::ShowLabels(
+            navigation.show_labels,
+        )));
     })
     .unwrap();
     let saved = load_settings(&paths).unwrap().data;
@@ -91,7 +99,9 @@ fn navigation_ignores_the_retired_row_preference_and_keeps_unknown_data() {
         let mut navigation = data.navigation();
         assert_eq!(navigation, NavigationPreferences::default());
         navigation.show_labels = false;
-        data.apply_change(SettingsChange::Navigation(navigation));
+        data.apply_change(SettingsChange::Navigation(NavigationEdit::ShowLabels(
+            navigation.show_labels,
+        )));
     })
     .unwrap();
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::LauncherLanguage;
+use axlauncher_core::desktop::settings::{LauncherLanguage, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, Context, Entity, IndexPath, IntoElement, SelectEvent, SelectItem, SelectState,
@@ -61,7 +61,13 @@ impl RootView {
         let SelectEvent::Confirm(Some(selected)) = event else {
             return;
         };
-        self.autosave(*selected, |s| &mut s.language, window, cx);
+        self.autosave(
+            *selected,
+            SettingsRequest::LauncherLanguage(*selected),
+            |s| &mut s.language,
+            window,
+            cx,
+        );
     }
 
     pub(in crate::panel) fn render_language_picker(&self, cx: &App) -> impl IntoElement + use<> {

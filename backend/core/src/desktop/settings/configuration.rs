@@ -95,6 +95,20 @@ impl SettingsSnapshot {
         self.data.accent()
     }
 
+    // no-trace: Checks the current accent without submitting a settings command.
+    pub fn accent_needs_reset(&self) -> bool {
+        self.data.accent_needs_reset()
+    }
+
+    // no-trace: Simulates the selected fields on a snapshot without submitting a command.
+    pub(super) fn would_change(&self, changes: Vec<state::SettingsChange>) -> bool {
+        let mut edited = self.data.clone();
+        for change in changes {
+            edited.apply_change(change);
+        }
+        edited != self.data
+    }
+
     // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
     pub fn navigation(&self) -> super::NavigationPreferences {
         self.data.navigation()

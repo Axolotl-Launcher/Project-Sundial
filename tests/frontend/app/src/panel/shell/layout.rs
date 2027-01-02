@@ -216,9 +216,10 @@ fn download_limits_commit_on_confirmation_and_keep_the_latest_step() -> gpui::Re
     }
     assert!(find_element_bounds(&mut window, "save-download-limits").is_none());
     let connections = window.debug_bounds("download-connections").unwrap();
-    let speed = window.debug_bounds("download-speed-limit").unwrap();
     window.update(|w, _| w.activate_window());
     app.run_until_parked();
+    let path = data.document(axlauncher_storage::Document::Settings);
+    std::fs::write(&path, r#"{"download_speed_limit":"future"}"#)?;
     click_point(&mut window, connections.center());
     window.simulate_keystrokes("secondary-a 0 enter");
     element_bounds(&mut window, "download-limit-error");
@@ -229,7 +230,7 @@ fn download_limits_commit_on_confirmation_and_keep_the_latest_step() -> gpui::Re
     );
     window.simulate_keystrokes("enter");
     wait_for_limits(&app, &view, 12, 0);
-    click_point(&mut window, speed.center());
+    check_limit_reset(&app, &mut window, &view, &path);
     window.simulate_keystrokes("secondary-a 8 1 9 2");
     window.update(|w, cx| {
         w.draw(cx).clear(cx);
@@ -250,6 +251,32 @@ fn download_limits_commit_on_confirmation_and_keep_the_latest_step() -> gpui::Re
     assert_eq!(persisted.download_speed_limit().unwrap().get(), 8192);
     app.quit();
     Ok(())
+}
+
+fn check_limit_reset(
+    app: &TestAppContext,
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    path: &std::path::Path,
+) {
+    let connections = window.debug_bounds("download-connections").unwrap();
+    let speed = window.debug_bounds("download-speed-limit").unwrap();
+    let read =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(read()["download_speed_limit"], "future");
+    click_point(window, speed.center());
+    click_point(window, connections.center());
+    app.run_until_parked();
+    assert_eq!(read()["download_speed_limit"], "future");
+    click_point(window, speed.center());
+    window.simulate_keystrokes("enter");
+    use axlauncher_core::desktop::settings::{DownloadLimitEdit, SettingsRequest};
+    let reset = SettingsRequest::DownloadLimits(DownloadLimitEdit {
+        connections: None,
+        bytes_per_second: Some(0),
+    });
+    super::settings::wait_for_save(app, view, |saved| !reset.would_change_preferences(saved));
+    assert!(read().get("download_speed_limit").is_none());
 }
 
 fn wait_for_limits(app: &TestAppContext, view: &Entity<RootView>, count: u32, bytes: u64) {

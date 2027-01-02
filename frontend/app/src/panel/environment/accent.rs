@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::AccentPreferences;
+use axlauncher_core::desktop::settings::{AccentEdit, AccentPreferences, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Accent, ActiveTheme, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Div,
@@ -19,7 +19,13 @@ mod editor;
 impl RootView {
     fn choose_color(&mut self, rgb: [u8; 3], window: &mut Window, cx: &mut Context<'_, Self>) {
         let choice = AccentPreferences { rgb, ..self.accent };
-        self.autosave(choice, |s| &mut s.accent, window, cx);
+        self.autosave(
+            choice,
+            SettingsRequest::Accent(AccentEdit::Rgb(rgb)),
+            |s| &mut s.accent,
+            window,
+            cx,
+        );
     }
 
     pub(super) fn accent_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
@@ -53,9 +59,22 @@ impl RootView {
                     .accessibility_label(reset)
                     .tooltip(reset)
                     .debug_selector(|| "settings.accent.reset".into())
-                    .disabled(read_only || self.accent == AccentPreferences::default())
+                    .disabled(
+                        read_only
+                            || (self.accent == AccentPreferences::default()
+                                && !self
+                                    .settings
+                                    .as_ref()
+                                    .is_some_and(|saved| saved.accent_needs_reset())),
+                    )
                     .on_click(cx.listener(|view, _, window, cx| {
-                        view.autosave(AccentPreferences::default(), |s| &mut s.accent, window, cx);
+                        view.autosave(
+                            AccentPreferences::default(),
+                            SettingsRequest::Accent(AccentEdit::Reset),
+                            |s| &mut s.accent,
+                            window,
+                            cx,
+                        );
                     })),
             );
         v_flex()
@@ -112,7 +131,13 @@ impl RootView {
             atmosphere: *index == 1,
             ..self.accent
         };
-        self.autosave(choice, |s| &mut s.accent, window, cx);
+        self.autosave(
+            choice,
+            SettingsRequest::Accent(AccentEdit::Atmosphere(choice.atmosphere)),
+            |s| &mut s.accent,
+            window,
+            cx,
+        );
     }
 
     fn open_color_editor(&self, window: &mut Window, cx: &mut Context<'_, Self>) {

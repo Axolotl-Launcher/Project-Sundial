@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
 
+use axlauncher_domain::home::{Preferences, Server, Widget};
 use axlauncher_domain::memory::MemoryAllocation;
 use axlauncher_mode::MotionPreference;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::settings_patch::{Patch, Setting, overlay, store};
+use super::settings_patch::{Patch, Setting, preferences, store};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -81,12 +82,32 @@ pub enum DownloadSource {
 }
 
 #[derive(Debug, Clone)]
+pub enum HomeEdit {
+    Widgets(Vec<Widget>),
+    Servers(BTreeMap<String, Vec<Server>>),
+    Challenge(usize),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum AccentEdit {
+    Rgb([u8; 3]),
+    Atmosphere(bool),
+    Reset,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum NavigationEdit {
+    Position(NavigationPosition),
+    ShowLabels(bool),
+}
+
+#[derive(Debug, Clone)]
 pub enum SettingsChange {
-    Home(axlauncher_domain::home::Preferences),
+    Home(HomeEdit),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
-    Accent(AccentPreferences),
-    Navigation(NavigationPreferences),
+    Accent(AccentEdit),
+    Navigation(NavigationEdit),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
     DownloadSource(DownloadSource, SourcePreference),
@@ -97,14 +118,43 @@ pub enum SettingsChange {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+struct HomeSettings {
+    widgets: Setting<Vec<Widget>>,
+    servers: Setting<BTreeMap<String, Vec<Server>>>,
+    challenge: Setting<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct AccentSettings {
+    rgb: Setting<[u8; 3]>,
+    atmosphere: Setting<bool>,
+}
+
+impl Default for AccentSettings {
+    fn default() -> Self {
+        let accent = AccentPreferences::default();
+        Self {
+            rgb: Setting::new(accent.rgb),
+            atmosphere: Setting::new(accent.atmosphere),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct NavigationSettings {
+    position: Setting<NavigationPosition>,
+    show_labels: Setting<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct SettingsData {
     memory: Setting<MemoryAllocation>,
     theme: Setting<ThemeChoice>,
-    accent: AccentPreferences,
-    navigation: NavigationPreferences,
+    accent: AccentSettings,
+    navigation: NavigationSettings,
     motion_preference: Setting<MotionPreference>,
     favorite_instances: Setting<BTreeSet<String>>,
-    home: axlauncher_domain::home::Preferences,
+    home: HomeSettings,
     launcher_language: Setting<LauncherLanguage>,
     download_connections: Setting<NonZeroU32>,
     download_speed_limit: Setting<Option<NonZeroU64>>,
@@ -150,11 +200,15 @@ impl SettingsData {
     }
 
     pub fn home(&self) -> axlauncher_domain::home::Preferences {
-        self.home.clone()
+        Preferences {
+            widgets: self.home.widgets.get().clone(),
+            servers: self.home.servers.get().clone(),
+            challenge: *self.home.challenge.get(),
+        }
     }
 
     pub fn pinned_servers(&self, key: &str) -> &[axlauncher_domain::home::Server] {
-        self.home.servers.get(key).map_or(&[], Vec::as_slice)
+        self.home.servers.entries(key)
     }
 
     // no-trace: Looks up an instance key in the cached favorites set.
@@ -169,12 +223,23 @@ impl SettingsData {
 
     // no-trace: Reads the parsed accent preference without dispatch or I/O.
     pub const fn accent(&self) -> AccentPreferences {
-        self.accent
+        AccentPreferences {
+            rgb: *self.accent.rgb.get(),
+            atmosphere: *self.accent.atmosphere.get(),
+        }
+    }
+
+    // no-trace: Compares local accent values and override validity without reading storage.
+    pub fn accent_needs_reset(&self) -> bool {
+        self.accent != AccentSettings::default()
     }
 
     // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
-        self.navigation
+        NavigationPreferences {
+            position: *self.navigation.position.get(),
+            show_labels: *self.navigation.show_labels.get(),
+        }
     }
 
     // no-trace: pure preference accessor on parsed settings data.
@@ -216,10 +281,23 @@ impl SettingsData {
             SettingsChange::InstanceFavorite(key, enabled) => {
                 self.favorite_instances.set_member(key, enabled);
             }
-            SettingsChange::Home(value) => self.home = value,
+            SettingsChange::Home(edit) => match edit {
+                HomeEdit::Widgets(value) => self.home.widgets = Setting::new(value),
+                HomeEdit::Servers(value) => self.home.servers = Setting::new(value),
+                HomeEdit::Challenge(value) => self.home.challenge = Setting::new(value),
+            },
             SettingsChange::Theme(theme) => self.theme = Setting::new(theme),
-            SettingsChange::Accent(accent) => self.accent = accent,
-            SettingsChange::Navigation(preferences) => self.navigation = preferences,
+            SettingsChange::Accent(edit) => match edit {
+                AccentEdit::Rgb(value) => self.accent.rgb = Setting::new(value),
+                AccentEdit::Atmosphere(value) => self.accent.atmosphere = Setting::new(value),
+                AccentEdit::Reset => self.accent = AccentSettings::default(),
+            },
+            SettingsChange::Navigation(edit) => match edit {
+                NavigationEdit::Position(value) => self.navigation.position = Setting::new(value),
+                NavigationEdit::ShowLabels(value) => {
+                    self.navigation.show_labels = Setting::new(value)
+                }
+            },
             SettingsChange::MotionPreference(preference) => {
                 self.motion_preference = Setting::new(preference)
             }
@@ -232,10 +310,10 @@ impl SettingsData {
             SettingsChange::FallenProxy(enabled) => self.use_fallen_proxy = Setting::new(enabled),
             SettingsChange::Doh(enabled) => self.use_doh = Setting::new(enabled),
             SettingsChange::DownloadConnections(maximum) => {
-                self.download_connections.update_if_changed(maximum)
+                self.download_connections = Setting::new(maximum)
             }
             SettingsChange::DownloadSpeedLimit(value) => {
-                self.download_speed_limit.update_if_changed(value)
+                self.download_speed_limit = Setting::new(value)
             }
         }
         true
@@ -264,11 +342,16 @@ fn default_download_connections() -> NonZeroU32 {
 
 impl Default for SettingsData {
     fn default() -> Self {
+        let navigation = NavigationPreferences::default();
+        let home = Preferences::default();
         Self {
             memory: Setting::new(MemoryAllocation::default()),
             theme: Setting::new(ThemeChoice::default()),
-            accent: AccentPreferences::default(),
-            navigation: NavigationPreferences::default(),
+            accent: AccentSettings::default(),
+            navigation: NavigationSettings {
+                position: Setting::new(navigation.position),
+                show_labels: Setting::new(navigation.show_labels),
+            },
             motion_preference: Setting::new(MotionPreference::default()),
             launcher_language: Setting::new(LauncherLanguage::default()),
             download_connections: Setting::new(default_download_connections()),
@@ -280,59 +363,13 @@ impl Default for SettingsData {
             use_fallen_proxy: Setting::new(false),
             use_doh: Setting::new(default_use_doh()),
             favorite_instances: Setting::new(BTreeSet::new()),
-            home: axlauncher_domain::home::Preferences::default(),
+            home: HomeSettings {
+                widgets: Setting::new(home.widgets),
+                servers: Setting::new(home.servers),
+                challenge: Setting::new(home.challenge),
+            },
         }
     }
-}
-
-macro_rules! preferences {
-    ($($field:ident),+; $($group:ident { $($leaf:ident),+ }),+ $(,)?) => {
-        impl SettingsData {
-            // no-trace: Pure in-memory resolution of a single JSON layer.
-            pub(crate) fn overlay(&mut self, patch: &Patch, local: bool) {
-                $(
-                    self.$field.apply(patch, stringify!($field), local);
-                )+
-                $(
-                    if let Some(Value::Object(group)) = patch.get(stringify!($group)) {
-                        $(overlay(&mut self.$group.$leaf, group, stringify!($leaf));)+
-                    }
-                )+
-            }
-
-            // no-trace: Computes a JSON patch in memory before the settings.commit write.
-            pub(crate) fn write_changes(
-                &self,
-                before: &Self,
-                inherited: &Self,
-                patch: &mut Patch,
-            ) -> serde_json::Result<()> {
-                $(
-                    if self.$field != before.$field {
-                        store(patch, stringify!($field), self.$field.get(), inherited.$field.get())?;
-                    }
-                )+
-                $(
-                    if self.$group != before.$group {
-                        let key = stringify!($group);
-                        let mut group = match patch.remove(key) {
-                            Some(Value::Object(raw)) => raw,
-                            _ => Patch::new(),
-                        };
-                        $(
-                            if self.$group.$leaf != before.$group.$leaf {
-                                store(&mut group, stringify!($leaf), &self.$group.$leaf, &inherited.$group.$leaf)?;
-                            }
-                        )+
-                        if !group.is_empty() {
-                            patch.insert(key.into(), Value::Object(group));
-                        }
-                    }
-                )+
-                Ok(())
-            }
-        }
-    };
 }
 
 preferences!(

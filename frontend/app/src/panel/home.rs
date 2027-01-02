@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::{HomePreferences, SettingsRequest};
+use axlauncher_core::desktop::settings::{HomeEdit, HomePreferences, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, ButtonVariants, Context, DesignIcon, Div, Icon, IntoElement,
@@ -197,7 +197,7 @@ impl RootView {
         self.settings.as_ref().map(|s| s.home()).unwrap_or_default()
     }
 
-    fn save_home(&mut self, value: HomePreferences, window: &Window, cx: &mut Context<'_, Self>) {
+    fn save_home(&mut self, value: HomeEdit, window: &Window, cx: &mut Context<'_, Self>) {
         let Some(service) = self.settings_client.as_ref() else {
             return;
         };

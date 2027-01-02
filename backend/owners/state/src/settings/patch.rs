@@ -20,15 +20,6 @@ impl<T> Setting<T> {
         }
     }
 
-    pub(super) fn update_if_changed(&mut self, value: T)
-    where
-        T: PartialEq,
-    {
-        if self.value != value {
-            *self = Self::new(value);
-        }
-    }
-
     pub(super) const fn get(&self) -> &T {
         &self.value
     }
@@ -39,6 +30,12 @@ impl<T> Setting<T> {
     {
         let invalid = overlay(&mut self.value, patch, key);
         self.invalid_local = local && invalid;
+    }
+}
+
+impl<T> Setting<std::collections::BTreeMap<String, Vec<T>>> {
+    pub(super) fn entries(&self, key: &str) -> &[T] {
+        self.value.get(key).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -57,7 +54,7 @@ impl Setting<std::collections::BTreeSet<String>> {
     }
 }
 
-pub(super) fn overlay<T: DeserializeOwned>(value: &mut T, patch: &Patch, key: &str) -> bool {
+fn overlay<T: DeserializeOwned>(value: &mut T, patch: &Patch, key: &str) -> bool {
     let Some(raw) = patch.get(key) else {
         return false;
     };
@@ -83,3 +80,55 @@ pub(super) fn store<T: Serialize + PartialEq>(
     }
     Ok(())
 }
+
+macro_rules! preferences {
+    ($($field:ident),+; $($group:ident { $($leaf:ident),+ }),+ $(,)?) => {
+        impl SettingsData {
+            // no-trace: Pure in-memory resolution of a single JSON layer.
+            pub(crate) fn overlay(&mut self, patch: &Patch, local: bool) {
+                $(
+                    self.$field.apply(patch, stringify!($field), local);
+                )+
+                $(
+                    if let Some(Value::Object(group)) = patch.get(stringify!($group)) {
+                        $(self.$group.$leaf.apply(group, stringify!($leaf), local);)+
+                    }
+                )+
+            }
+
+            // no-trace: Computes a JSON patch in memory before the settings.commit write.
+            pub(crate) fn write_changes(
+                &self,
+                before: &Self,
+                inherited: &Self,
+                patch: &mut Patch,
+            ) -> serde_json::Result<()> {
+                $(
+                    if self.$field != before.$field {
+                        store(patch, stringify!($field), self.$field.get(), inherited.$field.get())?;
+                    }
+                )+
+                $(
+                    if self.$group != before.$group {
+                        let key = stringify!($group);
+                        let mut group = match patch.remove(key) {
+                            Some(Value::Object(raw)) => raw,
+                            _ => Patch::new(),
+                        };
+                        $(
+                            if self.$group.$leaf != before.$group.$leaf {
+                                store(&mut group, stringify!($leaf), self.$group.$leaf.get(), inherited.$group.$leaf.get())?;
+                            }
+                        )+
+                        if !group.is_empty() {
+                            patch.insert(key.into(), Value::Object(group));
+                        }
+                    }
+                )+
+                Ok(())
+            }
+        }
+    };
+}
+
+pub(super) use preferences;

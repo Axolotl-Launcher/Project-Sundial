@@ -11,8 +11,9 @@ use serde_json::Value;
 mod update;
 
 pub use super::settings_data::{
-    AccentPreferences, DownloadSource, LauncherLanguage, NavigationPosition, NavigationPreferences,
-    SettingsChange, SettingsData, SourcePreference, ThemeChoice,
+    AccentEdit, AccentPreferences, DownloadSource, HomeEdit, LauncherLanguage, NavigationEdit,
+    NavigationPosition, NavigationPreferences, SettingsChange, SettingsData, SourcePreference,
+    ThemeChoice,
 };
 pub use axlauncher_mode::MotionPreference;
 

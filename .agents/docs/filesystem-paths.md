@@ -158,7 +158,12 @@ and the Home server map are individual values. An explicit JSON `null` for
 `download_speed_limit` requests unlimited speed even with a configured limit.
 
 State reads both layers on each locked update and never writes the handwritten
-file. Unknown keys and invalid values survive unrelated edits. For a new
+file. Commands name the edited fields so a stale client cannot restore older
+siblings. Reselecting the inherited value clears an invalid local override for
+that field. The accent reset explicitly targets both color and tint.
+Top-level `schema`, `$schema` and `schema_version` are retired metadata and
+are removed on the next local write. Other unknown keys and invalid values
+survive unrelated edits. For a new
 preference register the field in `settings_data.rs`. For a rename or
 format change, extend `normalize_keys` with an idempotent transformation that
 prefers an existing destination key. Test repeat reads and interrupted writes.

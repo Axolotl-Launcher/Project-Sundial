@@ -4,15 +4,15 @@
 use super::*;
 use std::fs;
 
-#[test]
-fn portable_sources_require_a_user_initiated_import() {
+#[tokio::test]
+async fn portable_sources_require_a_user_initiated_import() {
     let root = TempRoot::new();
     let portable = fixture_store(&root);
     let user = portable
         .clone()
         .with_account_home(root.path().join("user"))
         .unwrap();
-    let (input, _, _) = legacy_document(3);
+    let (input, id, _) = legacy_document(3);
     let bytes = serde_json::to_vec(&input).unwrap();
     seed_file(&portable, &bytes);
     let store = CredentialMemory::default();
@@ -27,6 +27,9 @@ fn portable_sources_require_a_user_initiated_import() {
     assert!(service.notice().is_some());
     assert!(service.file.read().unwrap().minecraft.accounts.is_empty());
     assert!(service.import(&previous).unwrap());
+    let snapshot = service.snapshot().await.unwrap();
+    assert_eq!(snapshot.iter().len(), 3);
+    assert!(snapshot.iter().any(|account| account.id() == id));
     assert_eq!(fs::read(previous).unwrap(), bytes);
 }
 
