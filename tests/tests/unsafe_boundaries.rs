@@ -87,7 +87,7 @@ impl Boundary<'_> {
                         | "assign"
                         | "terminate"
                         | "active_processes"
-                        | "process_ids",
+                        | "process_ids_with_capacity",
                 )
             ) | (
                 "backend/owners/game_window/src/macos.rs",
