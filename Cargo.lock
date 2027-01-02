@@ -1444,6 +1444,7 @@ name = "axlauncher_platform_linux"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
+ "raw-window-handle",
 ]
 
 [[package]]

@@ -241,3 +241,6 @@ async fn resource_and_shader_plans_publish_only_into_their_reviewed_folders() {
     }
     assert!(!fixture.mods().join("pack.zip").exists());
 }
+
+#[path = "install/drops.rs"]
+mod drops;

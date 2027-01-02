@@ -180,3 +180,19 @@ fn method_placeholders(cx: &App) -> AnyElement {
         .children(methods)
         .into_any_element()
 }
+
+impl AccountsPanel {
+    pub(in crate::panel) fn offer_server(
+        &mut self,
+        url: &'static str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.is_busy() || self.service.is_none() || self.dialog_step().is_some() {
+            return false;
+        }
+        self.begin_adding(cx);
+        self.open_third_party((None, url.into()), window, cx);
+        true
+    }
+}

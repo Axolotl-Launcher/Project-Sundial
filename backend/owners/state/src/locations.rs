@@ -46,8 +46,17 @@ impl Locations {
         self.minecraft_roots.iter()
     }
 
-    pub fn add_minecraft_root(&mut self, root: MinecraftRoot) {
-        self.minecraft_roots.push(root);
+    // no-trace: stores an in-memory registration inside the settings transaction.
+    pub fn save_minecraft_root(&mut self, root: MinecraftRoot) {
+        if let Some(existing) = self
+            .minecraft_roots
+            .iter_mut()
+            .find(|item| item.id() == root.id())
+        {
+            *existing = root;
+        } else {
+            self.minecraft_roots.push(root);
+        }
     }
 
     pub fn remove_minecraft_root(&mut self, id: Uuid) {

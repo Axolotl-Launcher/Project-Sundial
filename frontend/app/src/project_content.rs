@@ -57,3 +57,17 @@ pub(crate) fn provider_label(provider: Provider) -> &'static str {
         Provider::BbsMc => "BBSMC",
     }
 }
+
+pub(crate) fn kind_label(
+    kind: axlauncher_core::desktop::content::ResourceKind,
+    cx: &App,
+) -> &'static str {
+    use axlauncher_core::desktop::content::ResourceKind;
+    match kind {
+        ResourceKind::Mod => crate::i18n::tr(cx, "discover.kind.mod"),
+        ResourceKind::ResourcePack => crate::i18n::tr(cx, "discover.kind.resource-pack"),
+        ResourceKind::ShaderPack => crate::i18n::tr(cx, "discover.kind.shader"),
+        ResourceKind::DataPack => crate::i18n::tr(cx, "discover.kind.data-pack"),
+        ResourceKind::Schematic | ResourceKind::World | ResourceKind::Screenshot => "—",
+    }
+}

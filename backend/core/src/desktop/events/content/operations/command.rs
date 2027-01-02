@@ -20,6 +20,7 @@ use super::super::{
 use super::{
     download_task::PendingDownload,
     install::{ContentInstallReport, StagedInstall, prepare_install},
+    local::{self, LocalInstall, LocalReport, StagedLocal},
     plan::ContentPlan,
     switch::stage_switch,
     upgrade::{self, StagedItem},
@@ -41,6 +42,7 @@ pub(super) const CONTENT_HANDLER: CallbackOptions =
     CallbackOptions::new("content-mutation", 0, CONTENT_HANDLER_TIMEOUT);
 
 pub(super) enum ContentRequest {
+    Local(Vec<LocalInstall>),
     Install(ContentPlan, std::sync::Mutex<Option<oneshot::Sender<()>>>),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -102,7 +104,7 @@ impl ContentRequest {
 
     pub(super) fn kind(&self) -> ContentOperationKind {
         match self {
-            Self::Install(..) => ContentOperationKind::Install,
+            Self::Local(..) | Self::Install(..) => ContentOperationKind::Install,
             Self::Remove(..) => ContentOperationKind::Remove,
             Self::SetEnabled(..) => ContentOperationKind::SetEnabled,
             Self::Switch(..) => ContentOperationKind::Switch,
@@ -133,6 +135,7 @@ impl Command for ContentCommand {
 }
 
 pub(in crate::desktop::events::content) enum Prepared {
+    Local(StagedLocal),
     Install(PendingDownload, StagedInstall),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -141,6 +144,7 @@ pub(in crate::desktop::events::content) enum Prepared {
 }
 
 pub(in crate::desktop::events::content) enum Report {
+    Local(LocalReport),
     Install(ContentInstallReport),
     Remove(RemovalReport),
     SetEnabled(SetEnabledOutcome),
@@ -160,13 +164,15 @@ impl ContentHandler {
 
     async fn prepare(
         &self,
-        command: &ContentCommand,
+        event: &EventEnvelope<ContentCommand>,
         context: &CommandContext<()>,
     ) -> Result<Prepared, OperationError> {
+        let command = event.payload();
         self.tasks
             .quiesce(command.instance.game_directory())
             .await?;
         match &command.request {
+            ContentRequest::Local(items) => Self::stage_local(event, items, context).await,
             ContentRequest::Install(..) => {
                 self.stage(command, context, DownloadTaskKind::ContentInstall)
                     .await
@@ -184,6 +190,24 @@ impl ContentHandler {
                     .await
             }
         }
+    }
+
+    async fn stage_local(
+        event: &EventEnvelope<ContentCommand>,
+        items: &[LocalInstall],
+        context: &CommandContext<()>,
+    ) -> Result<Prepared, OperationError> {
+        let trace = crate::desktop::events::trace(*event.metadata());
+        let command = event.payload();
+        let data = command.data.clone();
+        let instance = command.instance.clone();
+        let items = items.to_vec();
+        let cancel = context.cancellation().clone();
+        let stage = move || local::stage(&data, &instance, items, || cancel.is_cancelled());
+        tokio::task::spawn_blocking(move || local::traced("content.stage_local", trace, stage))
+            .await
+            .map_err(|_| OperationError::Runtime)?
+            .map(Prepared::Local)
     }
 
     async fn stage(
@@ -276,7 +300,7 @@ impl Handler<ContentCommand> for ContentHandler {
                 biased;
                 () = context.cancellation().cancelled() => return Err(OperationError::Cancelled),
                 () = shutdown.cancelled() => return Err(OperationError::Cancelled),
-                result = self.prepare(command.payload(), &context) => result?,
+                result = self.prepare(command, &context) => result?,
             });
             Ok(HandlerOutcome::Continue)
         })

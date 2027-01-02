@@ -114,7 +114,9 @@ impl AccountsPanel {
         .label_text(tr(cx, "accounts.third-party.account"), cx)
         .track_focus(&self.third_party_trigger())
         .disabled(disabled)
-        .on_click(cx.listener(move |view, _, window, cx| view.open_third_party(None, window, cx)));
+        .on_click(cx.listener(move |view, _, window, cx| {
+            view.open_third_party((None, String::new()), window, cx)
+        }));
         let offline = method_tile(
             "add-offline-account",
             Icon::new(DesignIcon::UserRound).size(px(24.)),

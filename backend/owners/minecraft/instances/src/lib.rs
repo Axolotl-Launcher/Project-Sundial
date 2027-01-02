@@ -15,7 +15,7 @@ pub use discovery::{Discovery, Instance, SettingsState, discover, discover_candi
 pub use identification::{Game, Loader, LoaderKind};
 pub use mutations::{FolderEdits, record_playtime, record_session};
 pub use publication::{StagedInstance, check_writable_tree};
-pub use root::{validate_root, validate_workspace};
+pub use root::{import_folders, require_version_tree, validate_root, validate_workspace};
 pub use sidecar::{Playtime, SettingChange, Settings, SidecarError};
 pub use upgrade::{NativePackSource, NativePackUpgrade};
 

@@ -71,10 +71,11 @@ impl GameDir {
         )
     }
 
+    // no-trace: constructs paths without accessing the filesystem.
     pub fn new(root: impl Into<PathBuf>, layout: GameLayout) -> Self {
         let root = root.into();
         Self {
-            versions: root.join("versions"),
+            versions: Self::versions_path(&root),
             libraries: root.join("libraries"),
             assets: root.join("assets"),
             root,
@@ -82,7 +83,8 @@ impl GameDir {
         }
     }
 
-    fn is_minecraft(&self) -> bool {
+    // no-trace: tests the in-memory layout variant without I/O.
+    pub fn is_minecraft(&self) -> bool {
         matches!(self.layout, GameLayout::Minecraft { .. })
     }
 
@@ -94,6 +96,29 @@ impl GameDir {
         &self.root
     }
 
+    // no-trace: resolves the conventional game folder without accessing the filesystem.
+    pub fn launcher_root(directory: &Path) -> PathBuf {
+        const MINECRAFT: &str = ".minecraft";
+        if directory
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(MINECRAFT))
+        {
+            directory.to_owned()
+        } else {
+            directory.join(MINECRAFT)
+        }
+    }
+
+    // no-trace: joins a fixed layout component without accessing the filesystem.
+    pub fn versions_path(root: &Path) -> PathBuf {
+        root.join("versions")
+    }
+
+    // no-trace: joins the version folder and its expected document name without I/O.
+    pub fn version_document(versions: &Path, id: &str) -> PathBuf {
+        versions.join(id).join(format!("{id}.json"))
+    }
+
     pub fn versions(&self) -> &Path {
         &self.versions
     }
@@ -102,9 +127,10 @@ impl GameDir {
         self.versions().join(id)
     }
 
+    // no-trace: resolves a path in memory without accessing the filesystem.
     pub fn version_path(&self, id: &str, path: VersionPath) -> PathBuf {
         match path {
-            VersionPath::Document => self.version_folder(id).join(format!("{id}.json")),
+            VersionPath::Document => Self::version_document(self.versions(), id),
             VersionPath::ClientJar => self.version_folder(id).join(format!("{id}.jar")),
             VersionPath::LocalNatives if self.is_minecraft() => {
                 self.version_folder(id).join(format!("{id}-natives"))

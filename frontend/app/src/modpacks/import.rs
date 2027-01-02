@@ -11,8 +11,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, AppContext, Context, DesignIcon, DialogFooter, Div, Entity, Icon,
     IconName, InputState, NoteTone, QuietMenuItem, WeakEntity, Window, WindowExt, cart_field,
-    cart_field_trigger, cart_instance_meta, cart_note, cart_pack_summary, open_quiet_dialog,
-    primary_button, quiet_checkbox, quiet_dropdown, rems, secondary_button, text_input, v_flex,
+    cart_field_trigger, cart_instance_meta, cart_note, cart_pack_summary, primary_button,
+    quiet_checkbox, quiet_dropdown, rems, secondary_button, text_input, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -41,22 +41,27 @@ pub(crate) fn open_import(
     submit: Submit,
     window: &mut Window,
     cx: &mut App,
-) {
+) -> Entity<ImportForm> {
     let form = cx.new(|cx| ImportForm::new(pack, roots, folders, window, cx));
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let submit = submit.clone();
-        let (body, footer) = form.update(cx, |form, cx| {
-            (form.body(window, cx), form.footer(submit, cx))
-        });
-        dialog
-            .title(tr(cx, "modpack-import.title"))
-            .child(body)
-            .footer(footer)
-    });
+    let handle = form.clone();
+    crate::import_dialog::open(
+        "modpack-import.title",
+        window,
+        cx,
+        move |dialog, window, cx| {
+            let submit = submit.clone();
+            let (body, footer) = form.update(cx, |form, cx| {
+                (form.body(window, cx), form.footer(submit, cx))
+            });
+            dialog.child(body).footer(footer)
+        },
+    );
+    handle
 }
 
-struct ImportForm {
+pub(crate) struct ImportForm {
     pack: ModpackInspectView,
+    submitted: Option<String>,
     name: Entity<InputState>,
     roots: Vec<MinecraftRoot>,
     folders: install_folder::TakenFolders,
@@ -80,6 +85,7 @@ impl ImportForm {
         let available = pack.options();
         Self {
             pack,
+            submitted: None,
             name,
             roots,
             folders,
@@ -262,10 +268,20 @@ impl ImportForm {
         DialogFooter::new().child(cancel).child(confirm)
     }
 
-    fn submit(&self, submit: &Submit, window: &mut Window, cx: &mut App) {
+    pub(crate) fn reserve_submitted(
+        &mut self,
+        reserved: &mut Vec<(Option<MinecraftRoot>, String)>,
+    ) {
+        if let Some(folder) = self.submitted.take() {
+            reserved.push((self.destination.take(), folder));
+        }
+    }
+
+    fn submit(&mut self, submit: &Submit, window: &mut Window, cx: &mut App) {
         let Ok(folder) = self.folder(cx) else {
             return;
         };
+        self.submitted = Some(folder.clone());
         let request = ImportRequest {
             folder,
             pack: self.pack.clone(),

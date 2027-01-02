@@ -104,6 +104,7 @@ png = "0.18.1"
 pollster = "1.0.3"
 proc-macro2 = "1.0.107"
 qrcodegen = "1.8.0"
+raw-window-handle = "0.6.2"
 regex = "1.13.2"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 serde = { version = "1", features = ["derive"] }

@@ -19,3 +19,26 @@ pub(crate) fn check_install() -> Result<(), String> {
     }
     Err("Game installation is not enabled in this process.".into())
 }
+
+#[cfg(target_os = "linux")]
+pub use axlauncher_launch::take_drop_text;
+
+pub fn dropped_server(read: impl FnOnce() -> Option<String>) -> Option<&'static str> {
+    use axlauncher_observability::{OperationGuard, Outcome, TraceContext};
+    if !enabled() {
+        return None;
+    }
+    let guard = OperationGuard::new("accounts.inspect_drop", TraceContext::root());
+    let server = {
+        let _entered = guard.enter();
+        read()
+            .as_deref()
+            .and_then(axlauncher_accounts::dropped_server)
+    };
+    guard.finish(if server.is_some() {
+        Outcome::Success
+    } else {
+        Outcome::Rejected
+    });
+    server
+}

@@ -46,6 +46,7 @@ mod download_debug;
 mod download_limits;
 #[path = "panel/downloads/page.rs"]
 mod downloads;
+mod drop_import;
 mod environment;
 mod home;
 mod instances;

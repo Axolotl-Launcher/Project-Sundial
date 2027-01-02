@@ -276,3 +276,34 @@ async fn rejects_insecure_or_credential_bearing_urls_before_sending_passwords() 
     }
     provider.complete();
 }
+
+#[test]
+fn dropped_server_only_accepts_an_explicit_littleskin_endpoint() {
+    let encoded = "authlib-injector:yggdrasil-server:https%3A%2F%2Flittleskin.cn%2Fapi%2Fyggdrasil";
+    for input in [
+        encoded,
+        LITTLE_SKIN_API,
+        "https://littleskin.cn/api/yggdrasil/",
+    ] {
+        assert_eq!(dropped_server(input), Some(LITTLE_SKIN_API));
+    }
+}
+
+#[test]
+fn dropped_server_rejects_untrusted_and_multi_value_links() {
+    let encoded = "authlib-injector:yggdrasil-server:https%3A%2F%2Flittleskin.cn%2Fapi%2Fyggdrasil";
+    for input in [
+        "https://littleskin.cn/",
+        "http://littleskin.cn/api/yggdrasil",
+        "https://littleskin.cn.example.com/api/yggdrasil",
+        "https://user@littleskin.cn/api/yggdrasil",
+        "https://littleskin.cn/api/yggdrasil?token=secret",
+        "https://littleskin.cn/api/yggdrasil#fragment",
+        "https://littleskin.cn/api/yggdrasil\nhttps://example.com",
+        &format!("{encoded}%3Ftoken%3Dsecret"),
+        &format!("{encoded}&server=other"),
+        &format!("{encoded}%00"),
+    ] {
+        assert_eq!(dropped_server(input), None);
+    }
+}

@@ -21,6 +21,21 @@ pub struct ContentBasis {
     directory_exists: bool,
 }
 
+impl ContentBasis {
+    // no-trace: pure projection of the captured directory snapshot.
+    pub fn occupied_names(&self) -> BTreeSet<String> {
+        self.entries
+            .iter()
+            .map(|(name, _)| {
+                let name = name.to_string_lossy().to_lowercase();
+                super::toggle_state(self.destination.kind(), &name)
+                    .filter(|state| !state.enabled)
+                    .map_or(name, |state| state.counterpart)
+            })
+            .collect()
+    }
+}
+
 pub struct ContentAddition<'a> {
     pub staged: &'a Path,
     pub file_name: &'a str,

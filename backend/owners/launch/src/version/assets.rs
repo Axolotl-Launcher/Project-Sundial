@@ -67,7 +67,8 @@ pub(crate) fn flat_assets(
     }
     None
 }
-pub(super) fn minecraft_document(expected: &Path) -> io::Result<PathBuf> {
+// no-trace: callers trace local version discovery and drop inspection without paths.
+pub fn minecraft_document(expected: &Path) -> io::Result<PathBuf> {
     let folder = expected.parent().ok_or(io::ErrorKind::InvalidInput)?;
     if !axlauncher_storage::is_real_directory(&folder.symlink_metadata()?) {
         return Err(io::ErrorKind::NotADirectory.into());

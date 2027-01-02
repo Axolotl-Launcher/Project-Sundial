@@ -48,13 +48,33 @@ impl DesktopContent {
             instance: instance.clone(),
             request,
         };
-        self.pipeline.try_submit_cancellable(
-            EventEnvelope::new(
-                self.tasks.scope(instance.game_directory()),
-                EventOrigin::User,
-                command,
-            ),
-            cancellation,
+        let event = EventEnvelope::new(
+            self.tasks.scope(instance.game_directory()),
+            EventOrigin::User,
+            command,
+        );
+        if !matches!(&event.payload().request, ContentRequest::Local(_)) {
+            return self.pipeline.try_submit_cancellable(event, cancellation);
+        }
+        let trace = crate::desktop::events::trace(*event.metadata());
+        super::local::traced("content.admit_local", trace, || {
+            self.pipeline.try_submit_cancellable(event, cancellation)
+        })
+    }
+
+    // no-trace: typed reply adapter. submit_request traces admission with the command's identity.
+    pub fn install_local(
+        &self,
+        instance: &ContentInstance,
+        items: Vec<super::LocalInstall>,
+    ) -> Result<ContentOperation<super::LocalReport>, OperationError> {
+        self.submit(
+            instance,
+            ContentRequest::Local(items),
+            |report| match report {
+                Report::Local(report) => Some(report),
+                _ => None,
+            },
         )
     }
 
