@@ -7,7 +7,7 @@ use axlauncher_domain::{is_version_id, is_visible_instance_name};
 use axlauncher_instance_content::operations::override_upgrade_blocker;
 use axlauncher_minecraft_instances::NativeUpgradeSource;
 use axlauncher_state::profile::{Game, InstanceUpgradeSnapshot, Profile, StagedProfile};
-use axlauncher_storage::{DataDir, DataPath};
+use axlauncher_storage::{DataDir, DataPath, ManagedFile};
 
 use crate::desktop::{
     content::{
@@ -19,6 +19,7 @@ use crate::desktop::{
     events::DesktopEvents,
     instance_model::{Instance, InstanceId},
     instances::{CommitSelection, DesktopInstances, InstanceChange, InstanceCreation},
+    loader_support,
     settings::DownloadOptions,
 };
 
@@ -124,6 +125,7 @@ impl DesktopInstanceUpgrade {
         (!game.is_runtime_isolated()).then(|| game.clone().into())
     }
 
+    // no-trace: reports its timing to the upgrade flow that traces the operation
     pub fn preview_upgrade(
         &self,
         source: ContentInstance,
@@ -135,6 +137,7 @@ impl DesktopInstanceUpgrade {
         let _hold = content.hold_upgrade_source(&source).map_err(message)?;
         let expected = UpgradeSource::capture(content, &source)?;
         validate_target(&expected, &target)?;
+        let target = carry_adjuncts(expected.game().as_ref(), target);
         let (mods, catalog_incomplete) = self
             .events
             .runtime()
@@ -208,7 +211,9 @@ impl DesktopInstanceUpgrade {
             .drive_owner_work(apply_upgrade_mods(&self.data, &staged, &plan.mods, stages))
             .map_err(message)?;
         progress(InstanceUpgradeProgress::InstallingGame);
-        let target = validate_target(&plan.expected, &plan.target)?;
+        validate_target(&plan.expected, &plan.target)?;
+        let target = InstallTarget::build(&plan.target, true)
+            .ok_or_else(|| "The target loader is not supported.".to_owned())?;
         let instance = matches!(&mode, InstanceUpgradeMode::InPlace { .. })
             .then(|| plan.source.key().map(|key| key.id()))
             .flatten();
@@ -216,6 +221,7 @@ impl DesktopInstanceUpgrade {
             .map_err(message)?
             .with_instance(instance)
             .with_task(stages.clone())
+            .with_mods_directory(ManagedFile::InstanceMods.path(staged.directory()))
             .prepare(|_| {})?;
         if !stages.begin_commit() {
             return Err("Upgrade cancelled.".into());
@@ -311,6 +317,52 @@ impl DesktopInstanceUpgrade {
         commits.publish(Some(id), InstanceChange::Upgraded);
         Ok(plan.source.directory().to_path_buf())
     }
+}
+
+fn carry_adjuncts(source: Option<&Game>, mut target: Game) -> Game {
+    let Some(source) = source else {
+        return target;
+    };
+    let same_version = source.minecraft == target.minecraft;
+    let primary = target
+        .loader
+        .as_ref()
+        .and_then(|loader| axlauncher_spi::LoaderKind::parse(&loader.kind));
+    for adjunct in source.adjuncts() {
+        if let Some(version) = carried_adjunct(adjunct, primary, same_version) {
+            target = target.with_adjunct(adjunct.kind.clone(), version);
+        }
+    }
+    target
+}
+
+fn carried_adjunct(
+    adjunct: &axlauncher_state::profile::Loader,
+    primary: Option<axlauncher_spi::LoaderKind>,
+    same_version: bool,
+) -> Option<Option<String>> {
+    let Some(kind) = axlauncher_spi::LoaderKind::parse(&adjunct.kind) else {
+        return (same_version && carries_companion(&adjunct.kind, primary))
+            .then(|| adjunct.version.clone());
+    };
+    (loader_support::is_adjunct(kind)
+        && primary.is_some_and(|primary| loader_support::supports_adjunct(primary, kind)))
+    .then(|| match same_version {
+        true => adjunct.version.clone(),
+        false => None,
+    })
+}
+
+fn carries_companion(kind: &str, primary: Option<axlauncher_spi::LoaderKind>) -> bool {
+    let fabric = primary.is_some_and(|primary| primary == axlauncher_spi::LoaderKind::Fabric);
+    if kind == super::fabric_api::KIND {
+        return fabric;
+    }
+    kind == super::optifabric::kind_name()
+        && matches!(
+            primary,
+            Some(axlauncher_spi::LoaderKind::Fabric | axlauncher_spi::LoaderKind::LegacyFabric)
+        )
 }
 
 fn validate_target(expected: &UpgradeSource, game: &Game) -> Result<InstallTarget, String> {

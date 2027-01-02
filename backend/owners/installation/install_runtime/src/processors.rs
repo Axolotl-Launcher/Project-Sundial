@@ -142,7 +142,8 @@ async fn execute(
     }
 }
 
-fn read_diagnostics(mut stderr: impl Read) -> String {
+// no-trace: helper of the traced loader processor flow
+pub(crate) fn read_diagnostics(mut stderr: impl Read) -> String {
     const MAX_ERROR_BYTES: usize = 4096;
     let mut buffer = [0; MAX_ERROR_BYTES];
     let mut bytes = Vec::new();
@@ -153,7 +154,11 @@ fn read_diagnostics(mut stderr: impl Read) -> String {
     String::from_utf8_lossy(&bytes).trim().to_owned()
 }
 
-async fn wait(child: &mut ContainedChild, cancel: &Cancellation) -> std::io::Result<ExitStatus> {
+// no-trace: helper of the traced loader processor flow
+pub(crate) async fn wait(
+    child: &mut ContainedChild,
+    cancel: &Cancellation,
+) -> std::io::Result<ExitStatus> {
     const POLL_INTERVAL: Duration = Duration::from_millis(20);
     loop {
         if let Some(status) = child.try_wait()? {

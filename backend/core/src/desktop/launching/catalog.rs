@@ -35,14 +35,14 @@ pub struct MinecraftCatalog {
     entries: Vec<(String, MinecraftVersionKind)>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MinecraftVersionKind {
     Release,
     Snapshot,
     PreRelease,
     ReleaseCandidate,
-    OldBeta,
-    OldAlpha,
+    AprilFools,
+    Ancient,
     Other,
 }
 
@@ -72,13 +72,15 @@ impl MinecraftCatalog {
 }
 
 fn display_kind(id: &str, manifest_kind: &str) -> MinecraftVersionKind {
+    if axlauncher_mc_version::april_fools(id) {
+        return MinecraftVersionKind::AprilFools;
+    }
     match classify_java(id, Some(manifest_kind)).map(|version| version.kind()) {
         Some(JavaVersionKind::Release) => MinecraftVersionKind::Release,
         Some(JavaVersionKind::Snapshot) => MinecraftVersionKind::Snapshot,
         Some(JavaVersionKind::PreRelease) => MinecraftVersionKind::PreRelease,
         Some(JavaVersionKind::ReleaseCandidate) => MinecraftVersionKind::ReleaseCandidate,
-        Some(JavaVersionKind::OldBeta) => MinecraftVersionKind::OldBeta,
-        Some(JavaVersionKind::OldAlpha) => MinecraftVersionKind::OldAlpha,
+        Some(JavaVersionKind::OldBeta | JavaVersionKind::OldAlpha) => MinecraftVersionKind::Ancient,
         None => MinecraftVersionKind::Other,
     }
 }
@@ -179,6 +181,65 @@ async fn read_loader_builds(
         Err(LoaderError::NoVersions { .. }) => Ok(Vec::new()),
         Err(error) => Err(error.to_string()),
     }
+}
+
+// no-trace: submits a traced desktop event query for an additional loader's releases.
+pub fn adjunct_versions(
+    events: &DesktopEvents,
+    options: DownloadOptions,
+    kind: LoaderKind,
+    game_version: String,
+) -> Reply<Vec<LoaderBuild>, CatalogQueryError> {
+    let query = catalog_envelope(CatalogQuery((options, kind, game_version)));
+    let drivers = events.session_drivers();
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_adjunct_builds(query.0, drivers))
+    })
+}
+
+async fn read_adjunct_builds(
+    (options, kind, game_version): (DownloadOptions, LoaderKind, String),
+    drivers: DesktopDrivers,
+) -> Result<Vec<LoaderBuild>, String> {
+    if !crate::desktop::loader_support::is_adjunct(kind) {
+        return Err(format!("{kind} is not an additional loader."));
+    }
+    if options.mirrors().files == axlauncher_network::MirrorPreference::OfficialOnly {
+        return Err(format!(
+            "{kind} downloads use a download mirror. Allow mirrors in the download source settings to continue."
+        ));
+    }
+    match kind {
+        LoaderKind::OptiFine => {
+            let network = options.network(&drivers)?;
+            match axlauncher_loader::optifine::releases(&network, &game_version).await {
+                Ok(releases) => Ok(releases
+                    .into_iter()
+                    .map(|release| LoaderBuild::new(release.version, release.stable))
+                    .collect()),
+                Err(LoaderError::NoVersions { .. }) => Ok(Vec::new()),
+                Err(error) => Err(error.to_string()),
+            }
+        }
+        other => Err(format!("{other} is not an additional loader.")),
+    }
+}
+
+// no-trace: submits a traced desktop event query for the OptiFabric companion mod.
+pub fn optifabric_file(
+    events: &DesktopEvents,
+    game_version: String,
+) -> Reply<Option<String>, CatalogQueryError> {
+    let query = catalog_envelope(CatalogQuery(game_version));
+    events.query(query, CATALOG_QUERY, move |query| {
+        blocking_catalog(move || read_optifabric_file(query.0))
+    })
+}
+
+async fn read_optifabric_file(game_version: String) -> Result<Option<String>, String> {
+    crate::desktop::installation::optifabric::resolve(&game_version)
+        .await
+        .map(|file| file.map(|file| file.file_name))
 }
 
 fn catalog_envelope<T: Send + Sync + 'static>(

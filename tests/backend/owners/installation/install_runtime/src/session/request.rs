@@ -35,10 +35,13 @@ fn a_minecraft_install_runs_under_the_callers_tree_lock() {
     assert_eq!(staged.staging(), Some(stage.path()));
     let mut unlocked = command("1.20.1");
     unlocked.minecraft = Some(staged);
-    assert!(unlocked.lock(&data).is_err());
+    assert!(unlocked.lock(&data, &Cancellation::default()).is_err());
     let staged = MinecraftInstall::staged(&game, "name".into(), stage.path().to_owned());
     let mut locked = command("1.20.1").with_minecraft(staged, guard);
-    assert_eq!(locked.lock(&data).unwrap().len(), 1);
+    assert_eq!(
+        locked.lock(&data, &Cancellation::default()).unwrap().len(),
+        1
+    );
 }
 
 #[test]
@@ -55,12 +58,16 @@ fn the_install_lock_preserves_workspace_access_after_the_caller_drops_it() {
         root.join("scratch"),
     )
     .unwrap();
-    assert!(command("1.21.11").lock(&data).is_err());
+    assert!(
+        command("1.21.11")
+            .lock(&data, &Cancellation::default())
+            .is_err()
+    );
     let workspace = lock_workspace(&data, WorkspaceAccess::Shared).unwrap();
     let held = command("1.21.11")
         .with_workspace_lock(Some(&workspace))
         .unwrap()
-        .lock(&data)
+        .lock(&data, &Cancellation::default())
         .unwrap();
     drop(workspace);
     assert!(lock_workspace(&data, WorkspaceAccess::Relocate).is_err());
@@ -74,6 +81,10 @@ fn a_java_only_install_can_run_while_shared_game_files_are_locked_for_launch() {
     let data = DataDir::isolated(root.path()).unwrap();
     let game_lock = data.game().lock(GameAccess::Launch).unwrap();
     let mut java = command("fabric-loader-1.21.11").with_required_java(21);
-    assert!(java.lock(&data).unwrap().is_empty());
+    assert!(
+        java.lock(&data, &Cancellation::default())
+            .unwrap()
+            .is_empty()
+    );
     drop(game_lock);
 }

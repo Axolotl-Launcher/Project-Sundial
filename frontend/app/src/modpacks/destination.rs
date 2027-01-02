@@ -13,7 +13,7 @@ use crate::i18n::tr;
 type Picker = SelectState<SearchableVec<Choice>>;
 
 #[derive(Clone)]
-struct Choice {
+pub(crate) struct Choice {
     id: SharedString,
     label: SharedString,
 }
@@ -131,6 +131,15 @@ impl Destination {
 
     pub(crate) fn observe<View: 'static>(&self, cx: &mut Context<'_, View>) {
         cx.observe(&self.picker, |_, _, cx| cx.refresh_windows())
+            .detach();
+    }
+
+    pub(crate) fn observe_selection<View: 'static>(
+        &self,
+        cx: &mut Context<'_, View>,
+        on_change: impl Fn(&mut View, &mut Context<'_, View>) + 'static,
+    ) {
+        cx.observe(&self.picker, move |view, _, cx| on_change(view, cx))
             .detach();
     }
 }

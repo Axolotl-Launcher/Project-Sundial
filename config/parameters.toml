@@ -438,6 +438,13 @@ value = "Duration::from_millis(250)"
 summary = "Progress update interval while observing an installation."
 
 [[parameter]]
+name = "FILE_PAGE_SIZE"
+owner = "backend/core/src/desktop/installation/optifabric.rs"
+kind = "number"
+value = "50"
+summary = "Largest CurseForge file page requested when resolving OptiFabric."
+
+[[parameter]]
 name = "MAX_BYTES"
 owner = "backend/core/src/desktop/instance_settings/artwork.rs"
 kind = "number"
@@ -1829,6 +1836,13 @@ owner = "backend/owners/installation/loader/src/maven_metadata.rs"
 kind = "url"
 value = "\"https://maven.neoforged.net/releases/net/neoforged/forge\""
 summary = "NeoForge 1.20.1 version metadata URL."
+
+[[parameter]]
+name = "BASE"
+owner = "backend/owners/installation/loader/src/optifine.rs"
+kind = "url"
+value = "\"https://bmclapi2.bangbang93.com/optifine\""
+summary = "BMCLAPI OptiFine release index and installer origin."
 
 [[parameter]]
 name = "SEARCH_DEPTH"
@@ -3350,6 +3364,13 @@ value = "256"
 summary = "The download connection count used when the setting is missing or invalid."
 
 [[parameter]]
+name = "INSTALL_LOCK_POLL_INTERVAL"
+owner = "backend/owners/storage/layout/src/game_dir.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "How often a queued install retries the shared game file lock."
+
+[[parameter]]
 name = "MAX"
 owner = "backend/owners/storage/src/account_paths.rs"
 kind = "number"
@@ -3880,6 +3901,13 @@ owner = "frontend/app/src/panel/instances/content_index/reload.rs"
 kind = "duration"
 value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
+
+[[parameter]]
+name = "INSTANCE_INSTALL_STACK_SIZE"
+owner = "frontend/app/src/panel/instances/creating.rs"
+kind = "number"
+value = "32 * 1024 * 1024"
+summary = "Stack reserved for the thread that installs a new instance."
 
 [[parameter]]
 name = "FRESH_WINDOW"
@@ -4728,6 +4756,11 @@ reason = "Unit conversion factor, not a tunable."
 [[excluded]]
 name = "CREATE_NO_WINDOW"
 owner = "backend/owners/installation/install_runtime/src/processors.rs"
+reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "CREATE_NO_WINDOW"
+owner = "backend/owners/installation/install_runtime/src/session/adjunct.rs"
 reason = "Win32 process creation flag, fixed by the platform."
 
 [[excluded]]

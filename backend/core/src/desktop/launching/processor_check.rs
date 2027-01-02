@@ -15,15 +15,14 @@ pub(super) struct ProcessorCheck {
 
 impl ProcessorCheck {
     pub(super) fn new(game: &GameDescriptor<'_>) -> Option<Self> {
-        let loader = game.loader()?;
-        let kind = LoaderKind::parse(loader.kind())?;
+        let kind = LoaderKind::parse(game.loader_kind()?)?;
         if !matches!(kind, LoaderKind::Forge | LoaderKind::NeoForge) {
             return None;
         }
         Some(Self {
             minecraft: game.base()?.to_owned(),
             kind,
-            build: loader.build()?.to_owned(),
+            build: game.loader_build()?.to_owned(),
         })
     }
 

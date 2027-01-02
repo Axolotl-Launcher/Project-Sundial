@@ -45,7 +45,7 @@ pub use preflight::{LaunchPreflight, LaunchQueryError, preflight};
 mod catalog;
 pub use catalog::{
     CatalogQueryError, LoaderBuild, LoaderKind, MinecraftCatalog, MinecraftVersionKind,
-    loader_versions, minecraft_versions, supported_loaders,
+    adjunct_versions, loader_versions, minecraft_versions, optifabric_file, supported_loaders,
 };
 
 #[derive(Debug)]
@@ -127,7 +127,7 @@ impl LaunchJob {
                 java_preference: None,
                 player_name,
                 game_language: Some(GameLanguage::new(game.base().unwrap_or(version), language)),
-                heap: Some(heap_policy(game.memory(), game.loader(), settings)),
+                heap: Some(heap_policy(game.memory(), game.loader_kind(), settings)),
             },
             preference,
             data: data.clone(),

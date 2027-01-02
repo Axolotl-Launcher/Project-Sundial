@@ -3,37 +3,84 @@ use std::time::Instant;
 use axlauncher_event::EventMetadata;
 use axlauncher_observability::{Metrics, TraceContext, metric, operation_span};
 
+use crate::desktop::loader_support;
+
 use super::{
     DataDir, DownloadOptions, InstallCancellation, InstallStages, InstallTarget, Progress,
-    StagedMinecraftPack, TaskStages, java, session,
+    TaskStages, java, session,
 };
+
+pub(in crate::desktop) trait PreparationStage {
+    fn configure_stage(
+        &self,
+        data: &DataDir,
+        command: session::Command,
+    ) -> Result<session::Command, String>;
+}
 
 impl InstallTarget {
     // no-trace: projects a game into an install target; installation owns the operation span.
     pub fn for_game(game: &super::Game) -> Option<Self> {
+        Self::build(game, false)
+    }
+
+    pub(super) fn build(game: &super::Game, with_adjuncts: bool) -> Option<Self> {
         if game.is_runtime_isolated() {
             return None;
         }
         let game_version = game.minecraft.clone();
-        if game.is_vanilla() {
-            return Some(Self(session::Target::new(game_version, None), None));
+        let loader = primary_loader(game)?;
+        let target = session::Target::new(game_version, loader);
+        if !with_adjuncts {
+            return Some(Self(target, None));
         }
-        let loader = game.loader.as_ref()?;
-        let kind = super::LoaderKind::parse(&loader.kind)?;
-        if !crate::desktop::loader_support::loader_availability(kind).is_available() {
+        let adjuncts = adjunct_loaders(game, loader_kind(&target))?;
+        Some(Self(target.with_adjuncts(adjuncts), None))
+    }
+}
+
+fn loader_kind(target: &session::Target) -> Option<super::LoaderKind> {
+    target.loader().map(|(kind, _)| kind)
+}
+
+fn primary_loader(game: &super::Game) -> Option<Option<(super::LoaderKind, Option<String>)>> {
+    if game.is_vanilla() {
+        return Some(None);
+    }
+    let loader = game.loader.as_ref()?;
+    let kind = super::LoaderKind::parse(&loader.kind)?;
+    if !crate::desktop::loader_support::loader_availability(kind).is_available() {
+        return None;
+    }
+    let version = loader
+        .version
+        .as_deref()
+        .map(str::trim)
+        .filter(|version| !version.is_empty())
+        .map(str::to_owned);
+    Some(Some((kind, version)))
+}
+
+fn adjunct_loaders(
+    game: &super::Game,
+    primary: Option<super::LoaderKind>,
+) -> Option<Vec<axlauncher_spi::AdjunctLoader>> {
+    let mut loaders = Vec::new();
+    for adjunct in game.adjuncts() {
+        let Some(kind) = super::LoaderKind::parse(&adjunct.kind) else {
+            continue;
+        };
+        let supported = loader_support::is_adjunct(kind)
+            && primary.is_some_and(|primary| loader_support::supports_adjunct(primary, kind));
+        if !supported {
             return None;
         }
-        let version = loader
-            .version
-            .as_deref()
-            .map(str::trim)
-            .filter(|version| !version.is_empty())
-            .map(str::to_owned);
-        Some(Self(
-            session::Target::new(game_version, Some((kind, version))),
-            None,
-        ))
+        loaders.push(axlauncher_spi::AdjunctLoader {
+            kind,
+            version: adjunct.version.clone(),
+        });
     }
+    Some(loaders)
 }
 
 pub(in crate::desktop) struct Preparation<'a> {
@@ -42,7 +89,7 @@ pub(in crate::desktop) struct Preparation<'a> {
     pub options: DownloadOptions,
     pub cause: &'a EventMetadata,
     pub cancellation: InstallCancellation,
-    pub stage: Option<&'a StagedMinecraftPack>,
+    pub stage: Option<&'a dyn PreparationStage>,
     pub task: &'a TaskStages,
 }
 
@@ -78,7 +125,7 @@ pub(in crate::desktop) fn prepare_shared(
     )
     .with_workspace_lock(workspace.as_ref())?;
     let command = match stage {
-        Some(stage) => stage.configure(data, command),
+        Some(stage) => stage.configure_stage(data, command),
         None => Ok(command),
     };
     let result = command.and_then(|command| {
@@ -149,3 +196,7 @@ fn preparation_outcome(
         (result, metric::INSTALL_FAILED)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/installation/preparation.rs"]
+mod tests;

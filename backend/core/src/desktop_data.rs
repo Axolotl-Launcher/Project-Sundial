@@ -39,6 +39,16 @@ pub(super) fn profile_game(
     })
 }
 
+pub(super) fn content_target(
+    minecraft: Option<&str>,
+    loader: Option<&str>,
+) -> Option<axlauncher_instance_content::targets::GameTarget> {
+    Some(axlauncher_instance_content::targets::GameTarget {
+        minecraft: minecraft?.to_owned(),
+        loader: loader.map(str::to_owned),
+    })
+}
+
 pub(super) fn loader_kind(kind: minecraft::LoaderKind) -> LoaderKind {
     match kind {
         minecraft::LoaderKind::Fabric => LoaderKind::Fabric,
@@ -62,15 +72,26 @@ impl GameSelection {
         Self(self.0.with_loader(kind, version))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
+    pub fn with_adjunct(self, kind: &str, version: Option<String>) -> Self {
+        Self(self.0.with_adjunct(kind, version))
+    }
+
     pub fn minecraft(&self) -> &str {
         &self.0.minecraft
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn loader(&self) -> Option<(&str, Option<&str>)> {
         self.0
             .loader
             .as_ref()
             .map(|loader| (loader.kind.as_str(), loader.version.as_deref()))
+    }
+
+    // no-trace: lightweight value or path helper owned by the traced caller
+    pub fn adjuncts(&self) -> &[profile::Loader] {
+        self.0.adjuncts()
     }
 }
 

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub struct Game {
     pub minecraft: String,
     pub loader: Option<Loader>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adjuncts: Vec<Loader>,
     pub version_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     isolated_runtime: bool,
@@ -35,10 +37,12 @@ impl Game {
             .or_else(|| self.is_vanilla().then_some(self.minecraft.as_str()))
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
     pub fn new(minecraft: impl Into<String>) -> Self {
         Self {
             minecraft: minecraft.into(),
             loader: None,
+            adjuncts: Vec::new(),
             version_id: None,
             isolated_runtime: false,
         }
@@ -52,6 +56,20 @@ impl Game {
         self
     }
 
+    // no-trace: lightweight value or path helper owned by the traced caller
+    pub fn with_adjunct(mut self, kind: impl Into<String>, version: Option<String>) -> Self {
+        self.adjuncts.push(Loader {
+            kind: kind.into(),
+            version,
+        });
+        self
+    }
+
+    // no-trace: lightweight value or path helper owned by the traced caller
+    pub fn adjuncts(&self) -> &[Loader] {
+        &self.adjuncts
+    }
+
     pub fn with_isolated_runtime(mut self) -> Self {
         self.isolated_runtime = true;
         self
@@ -61,3 +79,7 @@ impl Game {
         self.isolated_runtime
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/state/src/profile/game.rs"]
+mod tests;

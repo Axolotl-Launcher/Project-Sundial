@@ -27,7 +27,6 @@ mod discover;
 mod event_subscriptions;
 mod features;
 mod i18n;
-mod installation_progress;
 mod launches;
 mod modpacks;
 mod panel;

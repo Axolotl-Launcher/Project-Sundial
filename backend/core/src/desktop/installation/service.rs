@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
+use axlauncher_event::{EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
 use axlauncher_install_runtime::session;
 use axlauncher_observability::record_error;
@@ -24,8 +24,12 @@ use super::{
 pub use super::downloads::InstallPurpose;
 pub(super) use axlauncher_worker::Cancellation as InstallCancellation;
 
+pub use creation::{CompanionMod, CreationArtwork};
+mod creation;
+mod fabric_api;
 mod minecraft;
 mod observe;
+pub(in crate::desktop) mod optifabric;
 mod preparation;
 mod stages;
 mod upgrade;
@@ -38,7 +42,7 @@ use stages::InstallStages;
 pub use minecraft::StagedMinecraftPack;
 use observe::Observation;
 pub use observe::{InstallEvent, InstallOutcome, InstallRetry, InstallState, InstallTerminal};
-pub(in crate::desktop) use preparation::{Preparation, prepare_shared};
+pub(in crate::desktop) use preparation::{Preparation, PreparationStage, prepare_shared};
 pub use upgrade::{
     DesktopInstanceUpgrade, InstanceUpgradeMode, InstanceUpgradePlan, InstanceUpgradeProgress,
 };
@@ -50,23 +54,21 @@ impl InstallTarget {
         Self(session::Target::new(version.to_owned(), None), None)
     }
 
-    pub fn for_creation(game: &super::data::GameSelection) -> Option<Self> {
-        Self::for_game(&game.0)
-    }
-
+    // no-trace: pure projection of a profile into an install target
     pub fn for_profile(instance: &Instance) -> Option<Self> {
         instance.profile()?.map_game(Self::for_game).flatten()
     }
 
+    // no-trace: pure projection of an instance into an install target
     pub fn for_instance(instance: &Instance) -> Option<Self> {
         if let Some(profile) = instance.profile() {
             return profile.map_game(Self::for_game).flatten();
         }
         let game = instance.game()?;
         let base = game.base().or_else(|| game.version())?;
-        let loader = game.loader().and_then(|loader| {
-            let kind = LoaderKind::parse(loader.kind())?;
-            let build = loader.build()?.to_owned();
+        let loader = game.loader_kind().and_then(|kind| {
+            let kind = LoaderKind::parse(kind)?;
+            let build = game.loader_build()?.to_owned();
             (game.base().is_some() && matches!(kind, LoaderKind::Forge | LoaderKind::NeoForge))
                 .then_some((kind, Some(build)))
         });
@@ -105,6 +107,10 @@ pub struct InstallRequest {
     task: Option<TaskStages>,
     scope: EventScope,
     instance: Option<InstanceId>,
+    mods: Option<PathBuf>,
+    artwork: CreationArtwork,
+    companions: Vec<CompanionMod>,
+    label: Option<String>,
     cancellation: InstallCancellation,
     _shutdown: ShutdownHook,
 }
@@ -141,6 +147,10 @@ impl InstallRequest {
             task: None,
             scope,
             instance: None,
+            mods: None,
+            artwork: CreationArtwork::default(),
+            companions: Vec::new(),
+            label: None,
             cancellation,
             _shutdown: shutdown,
         })
@@ -162,27 +172,6 @@ impl InstallRequest {
         self.cancellation.cancel();
     }
 
-    fn with_task(mut self, task: TaskStages) -> Self {
-        self.task = Some(task);
-        self
-    }
-
-    pub fn scope(&self) -> EventScope {
-        self.scope
-    }
-
-    pub fn terminal_id(&self) -> EventId {
-        self.terminal
-            .as_ref()
-            .expect("install terminal reservation")
-            .id()
-    }
-
-    pub fn with_instance(mut self, instance: Option<InstanceId>) -> Self {
-        self.instance = instance;
-        self
-    }
-
     pub fn install(self, directory: &Path) -> Result<Option<String>, String> {
         if self.events.services_shutdown().is_cancelled() {
             self.shutdown();
@@ -200,6 +189,7 @@ impl InstallRequest {
         )
     }
 
+    // no-trace: delegates to InstallRequest::run, which opens the install operation span.
     pub fn prepare(self, report: impl FnMut(Progress)) -> Result<String, String> {
         self.run(
             InstallPurpose::GamePreparation,
@@ -301,11 +291,13 @@ impl InstallRequest {
         ) {
             planned.push(StageKind::Publish);
         }
+        let key = self.target.key();
+        let label = self.label.as_deref().unwrap_or(&key);
         self.events
             .download_center()
             .begin_cancellable(
                 DownloadTaskKind::Install { purpose },
-                &self.target.key(),
+                label,
                 &planned,
                 self.cancellation.clone(),
             )
@@ -332,6 +324,10 @@ impl InstallRequest {
             java::install_snapshot(&self.data),
         ))?
         .with_workspace_lock(workspace)?;
+        let command = match &self.mods {
+            Some(mods) => command.with_mods_directory(mods.clone()),
+            None => command,
+        };
         crate::desktop::system_access::check_install()?;
         self.events.runtime().drive_owner_work(session::install(
             &self.data,

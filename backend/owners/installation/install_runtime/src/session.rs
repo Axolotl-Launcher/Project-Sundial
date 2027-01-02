@@ -20,6 +20,9 @@ mod request;
 
 pub use request::{Command, JavaPaths, MinecraftInstall, Target, Update};
 
+mod adjunct;
+
+// no-trace: driven by InstallRequest::run, which opens the install operation span
 pub async fn install<D: FileDownloader>(
     data: &DataDir,
     mut command: Command,
@@ -28,7 +31,7 @@ pub async fn install<D: FileDownloader>(
     register: impl FnMut(PathBuf, u32) -> Result<JavaPaths, String>,
     report: impl FnMut(Update),
 ) -> Result<String, String> {
-    let _locks = command.lock(data)?;
+    let _locks = command.lock(data, &cancel)?;
     let host = Host {
         downloader: RefCell::new(Box::new(downloader)),
         register: RefCell::new(Box::new(register)),
@@ -98,6 +101,7 @@ async fn run<'a, D: FileDownloader>(
     cancel: &'a Cancellation,
 ) -> Result<String, String> {
     let target = command.target;
+    let mods = command.mods_directory;
     let install = Install {
         data,
         network: command.network,
@@ -116,7 +120,7 @@ async fn run<'a, D: FileDownloader>(
         return install.minecraft(stage, &target, &java).await;
     }
     let minecraft = target.game_version();
-    match target.loader() {
+    let version = match target.loader() {
         Some((kind, version)) => {
             install
                 .loader(
@@ -127,10 +131,15 @@ async fn run<'a, D: FileDownloader>(
                     },
                     &java,
                 )
-                .await
+                .await?
         }
-        None => install.vanilla(minecraft, &java).await,
+        None => install.vanilla(minecraft, &java).await?,
+    };
+    if !cancel.is_pending() {
+        return Err("Installation cancelled.".into());
     }
+    install.adjuncts(&target, &java, mods.as_deref()).await?;
+    Ok(version)
 }
 
 struct Install<'a, D> {

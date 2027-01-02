@@ -14,6 +14,7 @@ use axlauncher_ui::{
     px, text_input,
 };
 
+use super::widgets::field;
 use super::{CatalogStatus, LoaderCatalog, ProfileCreation};
 
 enum LoaderNotice<'a> {
@@ -233,13 +234,6 @@ impl ProfileCreation {
             .disabled(disabled || !self.loader_catalog.is_ready())
             .into_any_element()
     }
-}
-
-pub(super) fn field(label_id: &'static str, label: &'static str, control: impl IntoElement) -> Div {
-    v_flex()
-        .gap_1()
-        .child(Label::new(label).id(label_id).text_sm())
-        .child(control)
 }
 
 fn retry_row(label_id: &'static str, message: String, button: Button, cx: &App) -> AnyElement {

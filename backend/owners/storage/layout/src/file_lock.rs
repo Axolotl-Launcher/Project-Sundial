@@ -89,6 +89,25 @@ impl LockError {
     pub fn into_parts(self) -> (PathBuf, io::Error) {
         (self.path, self.source)
     }
+
+    // no-trace: pure error accessor
+    pub fn kind(&self) -> io::ErrorKind {
+        self.source.kind()
+    }
+
+    pub(super) fn contended(&self) -> bool {
+        self.kind() == io::ErrorKind::WouldBlock
+    }
+}
+
+pub(super) fn cancelled(path: PathBuf) -> LockError {
+    LockError {
+        path,
+        source: io::Error::new(
+            io::ErrorKind::Interrupted,
+            "cancelled while waiting for the shared game files",
+        ),
+    }
 }
 
 impl fmt::Display for LockError {

@@ -12,7 +12,8 @@ use futures::future::BoxFuture;
 
 use crate::desktop::downloads::TaskStages;
 use crate::desktop::installation::{
-    InstallCancellation, InstallTarget, Preparation, StagedMinecraftPack, prepare_shared,
+    InstallCancellation, InstallTarget, Preparation, PreparationStage, StagedMinecraftPack,
+    prepare_shared,
 };
 use crate::desktop::modpacks::{
     ModpackGameStage, ModpackGameState, ModpackProgressEvent, blocking,
@@ -160,7 +161,9 @@ pub(in crate::desktop::modpacks) fn prepare_game(
                 options,
                 cause: &metadata,
                 cancellation: signal,
-                stage: minecraft.as_deref(),
+                stage: minecraft
+                    .as_deref()
+                    .map(|stage| stage as &dyn PreparationStage),
                 task: &task,
             },
             report,

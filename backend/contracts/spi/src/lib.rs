@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 mod loader;
 pub use loader::{
-    LaunchProfile, LoaderCapabilities, LoaderError, LoaderFile, LoaderInstaller, LoaderKind,
-    LoaderProfile, LoaderRequest, LoaderResolution, LoaderVersion, ModLoader,
+    AdjunctLoader, LaunchProfile, LoaderCapabilities, LoaderError, LoaderFile, LoaderInstaller,
+    LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, LoaderVersion, ModLoader,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

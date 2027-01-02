@@ -9,7 +9,6 @@ use super::identify::{Identity, LocalFile, LocalSources};
 use super::scan::Candidate;
 use super::{ModpackExportError, ModpackExportFormat, ModpackExportRequest};
 use crate::desktop::content::ContentInstance;
-use crate::desktop::instance_model::LoaderDescriptor;
 
 pub(super) fn identities(
     data: &DataDir,
@@ -52,7 +51,7 @@ pub(super) fn pack(
         .base()
         .ok_or(ModpackExportError::InstanceChanged)?
         .to_owned();
-    let loader = loader(game.loader())?;
+    let loader = loader(game.loader_kind(), game.loader_build())?;
     let mut unlisted = 0;
     let mut export_files = Vec::with_capacity(files.len());
     for (file, identity) in files.iter().zip(identities) {
@@ -97,15 +96,15 @@ fn references(
 }
 
 fn loader(
-    loader: Option<&LoaderDescriptor<'_>>,
+    kind: Option<&str>,
+    build: Option<&str>,
 ) -> Result<Option<(LoaderKind, String)>, ModpackExportError> {
-    let Some(loader) = loader else {
+    let Some(kind) = kind else {
         return Ok(None);
     };
-    let kind = LoaderKind::parse(loader.kind()).ok_or_else(|| {
-        ModpackExportError::Preparation(format!("unknown mod loader {:?}", loader.kind()))
-    })?;
-    let version = loader.build().ok_or_else(|| {
+    let kind = LoaderKind::parse(kind)
+        .ok_or_else(|| ModpackExportError::Preparation(format!("unknown mod loader {kind:?}")))?;
+    let version = build.ok_or_else(|| {
         ModpackExportError::Preparation("the instance records no mod loader version".into())
     })?;
     Ok(Some((kind, version.to_owned())))

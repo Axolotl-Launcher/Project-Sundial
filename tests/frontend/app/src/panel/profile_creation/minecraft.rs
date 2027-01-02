@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::choices::VersionCategory;
 use super::super::{CatalogStatus, ProfileRequested};
 use super::{LauncherLanguage, MinecraftCatalog, ProfileCreation, choices, initial_value};
-use axlauncher_core::desktop::{events::DesktopLifecycle, settings::SettingsSnapshot};
+use axlauncher_core::desktop::{
+    events::DesktopLifecycle, installation::CompanionMod, settings::SettingsSnapshot,
+};
 use axlauncher_ui::{
-    AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString,
+    AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString, WindowExt,
     WindowOptions, accessibility_snapshots, kit, px, size,
 };
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -69,6 +72,17 @@ fn click(window: &mut VisualTestContext, name: &'static str) {
     window.run_until_parked();
 }
 
+fn set_release_category(
+    form: &Entity<ProfileCreation>,
+    window: &mut axlauncher_ui::Window,
+    cx: &mut axlauncher_ui::App,
+) {
+    let category = VersionCategory::Release;
+    form.update(cx, |form, cx| {
+        form.set_version_category(category, window, cx)
+    });
+}
+
 fn with_catalog(
     check: impl FnOnce(&TestAppContext, &mut VisualTestContext, Entity<ProfileCreation>),
 ) -> gpui::Result<()> {
@@ -116,7 +130,9 @@ fn browsing_filters_without_changing_the_game_until_the_user_selects() -> gpui::
         assert_eq!(selected(), "26.3");
         click(window, "creation-version-1.20.1");
         assert_eq!(selected(), "1.20.1");
-        click(window, "instances.create.minecraft.type.release");
+        assert!(window.debug_bounds("creation-version-category").is_some());
+        window.update(|win, cx| set_release_category(&form, win, cx));
+        window.run_until_parked();
         assert_eq!(selected(), "1.20.1");
         let search = window.debug_bounds("creation-version-search").unwrap();
         window.simulate_click(search.center(), Modifiers::default());
@@ -216,5 +232,139 @@ fn manual_loader_and_workspace_name_reach_the_create_request() -> gpui::Result<(
         click(window, "creation-loader-forge");
         let game = app.read(|cx| form.read(cx).game_selection(cx).unwrap());
         assert_eq!(game.loader(), Some(("forge", None)));
+    })
+}
+
+#[test]
+fn choosing_fabric_offers_fabric_api_until_another_loader_is_chosen() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        click(window, "creation-version-1.20.1");
+        click(window, "creation-loader-fabric");
+        app.read(|cx| {
+            assert_eq!(form.read(cx).companions(cx), vec![CompanionMod::FabricApi]);
+        });
+        click(window, "creation-loader-forge");
+        app.read(|cx| {
+            assert!(form.read(cx).companions(cx).is_empty());
+        });
+    })
+}
+
+#[test]
+fn the_name_follows_the_selected_version_and_loader() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        click(window, "creation-version-1.20.1");
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1"));
+        click(window, "creation-loader-fabric");
+        app.read(|cx| {
+            assert_eq!(
+                form.read(cx).name.read(cx).value().as_ref(),
+                "1.20.1 Fabric"
+            )
+        });
+    })
+}
+
+#[test]
+fn creating_an_instance_keeps_the_form_ready_for_the_next_name() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let record = move |_: Entity<ProfileCreation>,
+                           request: &ProfileRequested,
+                           _: &mut axlauncher_ui::App| {
+            send.send(request.name.clone()).unwrap();
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, record));
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        assert_eq!(
+            window.update(|window, cx| window.notifications(cx).len()),
+            1,
+            "the started creation is announced"
+        );
+        app.read(|cx| {
+            let form = form.read(cx);
+            assert_eq!(form.name.read(cx).value().as_ref(), "1.20.1 2");
+            assert!(
+                !form.disabled(),
+                "the form stays ready for another instance"
+            );
+        });
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1 2");
+        assert_eq!(
+            window.update(|window, cx| window.notifications(cx).len()),
+            2
+        );
+    })
+}
+
+#[test]
+fn a_typed_manual_version_updates_the_generated_name() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        window.simulate_resize(size(px(1080.), px(820.)));
+        click(window, "new-profile-version-mode");
+        window.update(|win, cx| {
+            let manual = form.read(cx).manual_game.clone();
+            manual.update(cx, |input, cx| input.set_value("", win, cx));
+        });
+        window.simulate_input("1.20.1");
+        window.run_until_parked();
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1"));
+        window.update(|win, cx| {
+            let manual = form.read(cx).manual_game.clone();
+            manual.update(cx, |input, cx| input.set_value("", win, cx));
+        });
+        window.simulate_input("1.21");
+        window.run_until_parked();
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.21"));
+    })
+}
+
+#[test]
+fn a_released_name_is_generated_again_after_a_failure() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let record = move |_: Entity<ProfileCreation>,
+                           request: &ProfileRequested,
+                           _: &mut axlauncher_ui::App| {
+            send.send(request.name.clone()).unwrap();
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, record));
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        app.update(|cx| form.update(cx, |form, cx| form.release_name("1.20.1", cx)));
+        window.update(|win, cx| {
+            let name = form.read(cx).name.clone();
+            name.update(cx, |input, cx| input.set_value("1.20.1", win, cx));
+        });
+        click(window, "new-profile-create");
+        assert_eq!(receive.try_recv().unwrap(), "1.20.1");
+        app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1 2"));
+    })
+}
+
+#[test]
+fn a_name_released_while_creating_is_generated_again() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let releasing = form.clone();
+        let listener = move |_: Entity<ProfileCreation>,
+                             request: &ProfileRequested,
+                             cx: &mut axlauncher_ui::App| {
+            let name = request.name.clone();
+            releasing.update(cx, |form, cx| form.release_name(&name, cx));
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, listener));
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        app.read(|cx| {
+            assert_eq!(
+                form.read(cx).name.read(cx).value().as_ref(),
+                "1.20.1",
+                "a name released during the request is free for the next creation"
+            );
+        });
     })
 }

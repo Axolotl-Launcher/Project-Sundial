@@ -127,6 +127,12 @@ pub struct LoaderVersion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjunctLoader {
+    pub kind: LoaderKind,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoaderRequest {
     pub game_version: String,
     pub loader_version: Option<String>,

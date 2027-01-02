@@ -11,7 +11,8 @@ mod credentials;
 mod frontend_boundary;
 
 const LAUNCHES: &str = include_str!("../../frontend/app/src/launches.rs");
-const INSTALLS: &str = include_str!("../../frontend/app/src/panel/profile_creation/destination.rs");
+const INSTALLS: &str = include_str!("../../frontend/app/src/panel/instances/creating.rs");
+const CREATION_SUBSCRIPTIONS: &str = include_str!("../../frontend/app/src/panel/construction.rs");
 const ACTIONS: &str = include_str!("../../frontend/app/src/panel/instances/actions.rs");
 const LAUNCH_SESSION: &str =
     include_str!("../../frontend/app/src/panel/instances/launch_session.rs");
@@ -78,8 +79,10 @@ fn launch_state_comes_from_the_event_stream() {
 
 #[test]
 fn install_state_comes_from_the_event_stream() {
-    assert!(INSTALLS.contains("InstallEvent"));
     assert!(INSTALLS.contains("InstallTerminal"));
+    assert!(INSTALLS.contains("subscribe_event::<InstallTerminal>"));
+    assert!(INSTALLS.contains("DownloadTasksChanged"));
+    assert!(CREATION_SUBSCRIPTIONS.contains("creation-tasks"));
     assert!(!INSTALLS.contains("watch::channel"));
     assert!(!INSTALLS.contains("report_progress"));
 }
@@ -104,7 +107,7 @@ fn panels_own_their_subscription_lifecycle() {
 
 #[test]
 fn progress_uses_bounded_latest_value_delivery() {
-    assert!(INSTALLS.contains("subscribe_latest"));
+    assert!(CREATION_SUBSCRIPTIONS.contains("subscribe_latest"));
     assert!(LAUNCHES.contains("subscribe_latest"));
     assert!(!INSTALLS.contains("subscribe_lossy"));
     assert!(!LAUNCHES.contains("subscribe_lossy"));

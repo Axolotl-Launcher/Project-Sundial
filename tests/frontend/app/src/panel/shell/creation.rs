@@ -76,5 +76,7 @@ fn check_cards(window: &mut VisualTestContext) {
         }
     }
     assert!(cards[0].bottom() < cards[3].top());
-    assert!(cards[5].bottom() < create.top(), "{cards:?} {create:?}");
+    let scroll = window.debug_bounds("creation-fields-scroll").unwrap();
+    assert!(cards[0].top() >= scroll.top(), "{cards:?} {scroll:?}");
+    assert!(scroll.bottom() <= create.top(), "{scroll:?} {create:?}");
 }

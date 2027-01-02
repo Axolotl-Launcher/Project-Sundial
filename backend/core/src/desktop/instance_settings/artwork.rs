@@ -57,6 +57,24 @@ fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option
     }
 }
 
+// no-trace: delegates to the traced browser query
+pub fn preview_artwork(
+    kind: InstanceArt,
+    source: PathBuf,
+    events: &DesktopEvents,
+) -> Reply<Vec<u8>, BrowseError> {
+    browser::query(events, move || normalize(kind, open_for_read(&source)?))
+}
+
+pub(in crate::desktop) fn write_creation(
+    kind: InstanceArt,
+    source: &Path,
+    directory: &Path,
+) -> io::Result<()> {
+    let bytes = normalize(kind, open_for_read(source)?)?;
+    InstanceFiles::new(directory).set_artwork(kind, Some(&bytes))
+}
+
 pub fn save_artwork(
     kind: InstanceArt,
     events: &DesktopEvents,
@@ -174,3 +192,7 @@ pub(super) fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
         .map_err(io::Error::other)?;
     Ok(output.into_inner())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/instance_settings/artwork.rs"]
+mod tests;

@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, fs};
 use axlauncher_domain::content::{Platform, ProjectRef, VersionRef};
 use axlauncher_storage::VersionPath;
 
+use super::super::workspace::repair_command;
 use super::*;
 use crate::desktop::events::DesktopLifecycle;
 use crate::desktop::instance_discovery::discover_root;

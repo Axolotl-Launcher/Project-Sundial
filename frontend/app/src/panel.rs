@@ -87,6 +87,7 @@ pub(crate) struct RootView {
     accounts: Entity<accounts::AccountsPanel>,
     profile_creation: Entity<profile_creation::ProfileCreation>,
     instances: instances::InstancesState,
+    creating: instances::Creating,
     instance_operations: instances::InstanceOperations,
     instance_subscriptions: instances::InstanceBindings,
     java: Entity<java::JavaPanel>,
@@ -215,7 +216,11 @@ impl RootView {
             Ok(directory) => {
                 self.show_operation_success(format!("Created {name} at {}", directory.display()))
             }
-            Err(error) => self.show_operation_error(error),
+            Err(error) => {
+                self.profile_creation
+                    .update(cx, |form, cx| form.release_name(name, cx));
+                self.show_operation_error(error);
+            }
         }
         cx.notify();
     }
@@ -230,6 +235,7 @@ impl RootView {
         self.invalidate_inspection();
         self.defer_content_index(cx);
         self.sync_content_destinations(cx);
+        self.sync_creation_names(cx);
         self.instance_selection_changed(cx);
     }
 

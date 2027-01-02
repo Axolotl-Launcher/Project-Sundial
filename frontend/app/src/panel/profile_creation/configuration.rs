@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
-    BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested, choices::loader_options,
-    nonempty, versions::meadow, view::field,
+    BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested,
+    choices::loader_options,
+    nonempty,
+    widgets::{field, meadow},
 };
-use crate::i18n::{language, tr};
+use crate::i18n::{interpolate, language, tr};
 use axlauncher_core::desktop::{
-    data::GameSelection,
-    instances::{is_version_id, is_visible_instance_name},
+    data::GameSelection, installation::CreationArtwork, launching::LoaderKind,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
-    FontWeight, Icon, Image, ImageFormat, IntoElement, Label, LoaderMark, ObjectFit, Pixels,
-    SelectItem, SharedString, Sizable, Window, div, h_flex, img,
+    FontWeight, Icon, Image, ImageFormat, IntoElement, Label, LoaderMark, NotificationType,
+    ObjectFit, Pixels, SelectItem, SharedString, Sizable, Window, WindowExt, div, h_flex, img,
     library::{self, Tone},
-    loader_mark, px, text_input, v_flex,
+    loader_mark, px, quiet_toast, text_input, v_flex,
 };
 use std::sync::{Arc, LazyLock};
 
@@ -41,39 +42,11 @@ fn loader_icon(id: &str, size: Pixels, cx: &App) -> AnyElement {
 }
 
 impl ProfileCreation {
-    pub(super) fn name_error(&self, cx: &App) -> Option<&'static str> {
-        let input = self.name.read(cx).value();
-        let name = nonempty(&input)?;
-        if !is_visible_instance_name(name) {
-            return Some("instances.create.name.invalid");
-        }
-        if self.destination.selected(cx).is_some() && !is_version_id(name) {
-            return Some("instances.create.name.folder");
-        }
-        None
-    }
-
-    fn minecraft_value(&self, cx: &App) -> Option<SharedString> {
-        if self.manual {
-            Some(self.manual_game.read(cx).value())
-        } else {
-            self.minecraft.read(cx).selected_value().cloned()
-        }
-    }
-
     fn version_label(&self, cx: &App) -> String {
         self.minecraft_value(cx)
             .filter(|id| !id.trim().is_empty())
             .map(|id| format!("Minecraft {}", id.trim()))
             .unwrap_or_else(|| tr(cx, "instances.create.minecraft.choose").to_owned())
-    }
-
-    fn loader_build(&self, cx: &App) -> Option<SharedString> {
-        if self.manual {
-            Some(self.manual_build.read(cx).value())
-        } else {
-            self.loader_version.read(cx).selected_value().cloned()
-        }
     }
 
     fn summary(&self, compact: bool, cx: &App) -> Div {
@@ -147,26 +120,68 @@ impl ProfileCreation {
             return Some(game);
         };
         let build = self.loader_build(cx)?;
-        Some(game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)))
+        let game = game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned));
+        Some(self.with_adjuncts(game, cx))
     }
 
-    fn submit(&self, cx: &mut Context<'_, Self>) {
-        if !self.disabled()
-            && !self.directory_editing
-            && let Some((name, game)) = self.profile(cx)
-        {
-            cx.emit(ProfileRequested {
-                name,
-                game,
-                root: self.destination.selected(cx),
-            });
+    fn creation_artwork(&self, cx: &App) -> CreationArtwork {
+        if self.destination.selected(cx).is_some() {
+            return CreationArtwork::default();
         }
+        self.artwork.selection()
+    }
+
+    fn with_adjuncts(&self, mut game: GameSelection, cx: &App) -> GameSelection {
+        if self.upgrading {
+            return game;
+        }
+        for kind in self.adjuncts.selected() {
+            game = self.with_adjunct(game, kind, cx);
+        }
+        game
+    }
+
+    fn with_adjunct(&self, game: GameSelection, kind: LoaderKind, cx: &App) -> GameSelection {
+        if self.adjunct_enabled(kind, cx) {
+            return game.with_adjunct(kind.as_str(), None);
+        }
+        game
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.disabled() || self.directory_editing {
+            return;
+        }
+        let Some((name, game)) = self.profile(cx) else {
+            return;
+        };
+        self.pending_names.push(name.clone());
+        cx.emit(ProfileRequested {
+            name: name.clone(),
+            game,
+            root: self.destination.selected(cx),
+            artwork: self.creation_artwork(cx),
+            companions: self.companions(cx),
+        });
+        window.push_notification(
+            quiet_toast(
+                NotificationType::Info,
+                interpolate(tr(cx, "instances.create.started"), &[("name", &name)]),
+                cx,
+            ),
+            cx,
+        );
+        self.name_edited = false;
+        cx.defer_in(window, |form, window, cx| {
+            form.refresh_auto_name(window, cx);
+        });
+        cx.notify();
     }
 
     pub(super) fn creation_fields(
         &self,
         disabled: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let has_loader = self.loader_kind(cx).is_some();
@@ -189,6 +204,7 @@ impl ProfileCreation {
                             .text_color(cx.theme().danger)
                     })),
             )
+            .child(self.artwork_fields(disabled, cx).w_full())
             .child(self.destination_field(disabled, cx).w_full())
             .child(
                 field(
@@ -208,6 +224,8 @@ impl ProfileCreation {
                     .w_full(),
                 )
             })
+            .children(self.fabric_api_field(disabled, window, cx))
+            .children(self.adjunct_section(disabled, window, cx))
             .when(!self.manual, |column| {
                 column.children(Self::loader_feedback(&self.loader_catalog, cx))
             })
@@ -291,11 +309,6 @@ impl ProfileCreation {
             .py_4()
             .border_t_1()
             .border_color(cx.theme().border)
-            .children(self.install_progress.map(|progress| {
-                Label::new(crate::installation_progress::state_message(progress, cx))
-                    .id("new-instance-progress")
-                    .text_sm()
-            }))
             .child(
                 h_flex()
                     .gap_3()
@@ -334,6 +347,6 @@ impl ProfileCreation {
             .label(tr(cx, label))
             .flex_shrink_0()
             .disabled(disabled || self.directory_editing || self.profile(cx).is_none())
-            .on_click(cx.listener(|form, _, _, cx| form.submit(cx)))
+            .on_click(cx.listener(|form, _, window, cx| form.submit(window, cx)))
     }
 }
