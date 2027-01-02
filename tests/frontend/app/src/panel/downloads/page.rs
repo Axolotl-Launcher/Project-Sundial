@@ -90,6 +90,16 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(root.path()).unwrap().into();
     let center = events.download_center();
+    let (old, previous) = debug::probe(
+        &center,
+        &data,
+        &SettingsSnapshot::download_options(None),
+        "Previous",
+        "http://127.0.0.1:1/file".into(),
+    )
+    .unwrap();
+    assert!(center.cancel(old));
+    assert!(matches!(previous(), Err(debug::ProbeError::Cancelled)));
     let (id, transfer) = debug::probe(
         &center,
         &data,
@@ -102,6 +112,10 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     let (_window, panel) = open_panel(&app, &events);
     app.update(|cx| {
         panel.update(cx, |view, cx| {
+            assert_eq!(view.tasks.len(), 2);
+            view.clear_finished(cx);
+            assert_eq!(view.tasks.len(), 1);
+            assert_eq!(view.tasks[0].id(), id);
             assert!(view.sampler.is_some());
             assert!(view.sources.is_empty());
             view.set_visible(true, cx);

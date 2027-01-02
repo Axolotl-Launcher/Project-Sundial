@@ -8,6 +8,10 @@ use axlauncher_core::desktop::downloads::{
 use super::MIB;
 use axlauncher_core::desktop::installation::InstallPurpose;
 
+pub(super) fn task_title(task: &TaskSnapshot, cx: &axlauncher_ui::App) -> String {
+    task.display_label(crate::i18n::tr(cx, "discover.list-separator"))
+}
+
 pub(super) fn active_stage(task: &TaskSnapshot) -> Option<StageSnapshot> {
     task.stages()
         .iter()
@@ -98,6 +102,23 @@ pub(super) fn stage_key(stage: StageKind) -> &'static str {
         StageKind::LoaderProcessors => "downloads.stage.processors",
         StageKind::ContentFiles => "downloads.stage.content",
         StageKind::Publish => "downloads.stage.publish",
+    }
+}
+
+pub(super) fn description(
+    kind: DownloadTaskKind,
+    target: Option<&str>,
+    cx: &axlauncher_ui::App,
+) -> String {
+    let label = crate::i18n::tr(cx, kind_key(kind));
+    match (target, kind) {
+        (
+            Some(name),
+            DownloadTaskKind::ContentInstall
+            | DownloadTaskKind::ContentSwitch
+            | DownloadTaskKind::ContentUpgrade,
+        ) => format!("{label} · {name}"),
+        _ => label.to_owned(),
     }
 }
 

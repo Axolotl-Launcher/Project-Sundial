@@ -25,18 +25,21 @@ pub(in crate::panel) struct InstanceHeader {
 
 pub(super) struct Artwork {
     images: ContentImages,
+    viewport: u64,
     instance: Box<InstanceArt>,
 }
 
 impl Artwork {
     pub(super) fn new(instance: Box<InstanceArt>, cx: &mut App) -> Self {
         Self {
+            viewport: 0,
             images: crate::project_content::renderer().download_images(cx),
             instance,
         }
     }
 
-    pub(super) fn suspend(&self, cx: &mut App) {
+    pub(super) fn suspend(&mut self, cx: &mut App) {
+        self.viewport = self.viewport.wrapping_add(1);
         self.images.suspend(cx);
     }
 
@@ -62,7 +65,7 @@ impl Artwork {
         cx: &mut App,
     ) -> HeaderArt {
         let art = task.artwork();
-        let key = axlauncher_ui::SharedString::from(task.id().to_string());
+        let key = axlauncher_ui::SharedString::from(format!("{}-{}", task.id(), self.viewport));
         let id = axlauncher_ui::ElementId::Name(key.clone());
         let visible = window.use_keyed_state((id.clone(), "download-art"), cx, |_, _| false);
         let mut result = HeaderArt {

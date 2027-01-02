@@ -64,6 +64,15 @@ impl ContentRequest {
             Self::Upgrade(items) => items.as_slice(),
             _ => return artwork,
         };
+        artwork.set_names(selected.iter().map(|item| {
+            entries
+                .iter()
+                .find(|entry| entry.relative_path == item.relative_path)
+                .and_then(|entry| entry.project.as_ref())
+                .map(|project| project.name.trim())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| item.relative_path.rsplit('/').next().unwrap_or_default())
+        }));
         artwork.local_icons = selected
             .iter()
             .filter_map(|item| {
@@ -183,13 +192,11 @@ impl ContentHandler {
         context: &CommandContext<()>,
         kind: DownloadTaskKind,
     ) -> Result<Prepared, OperationError> {
-        let (title, artwork) = match &command.request {
-            ContentRequest::Install(plan, _) => {
-                let (title, artwork) = plan.download_summary();
-                (Some(title), artwork)
-            }
-            request => (None, request.artwork(&command.instance, &[])),
+        let artwork = match &command.request {
+            ContentRequest::Install(plan, _) => plan.download_summary(),
+            request => request.artwork(&command.instance, &[]),
         };
+        let title = artwork.item_names.first().cloned();
         let pending = PendingDownload::begin(
             &self.downloads,
             kind,

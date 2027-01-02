@@ -126,24 +126,21 @@ impl super::ContentPlan {
 
     pub(in crate::desktop::events::content::operations) fn download_summary(
         &self,
-    ) -> (String, crate::desktop::downloads::TaskArtwork) {
-        (
-            format_item_names(self.item_names()),
-            self.download_artwork(),
-        )
-    }
-
-    fn download_artwork(&self) -> crate::desktop::downloads::TaskArtwork {
+    ) -> crate::desktop::downloads::TaskArtwork {
         use crate::desktop::downloads::{TASK_ICON_LIMIT, TaskArtwork};
-        TaskArtwork {
+        let mut artwork = TaskArtwork {
             instance: Some(self.0.instance.directory().to_owned()),
             icons: self
-                .icons()
+                .installs()
+                .map(|(project, _, _)| project)
+                .chain(self.enables().map(|(project, _)| project))
+                .filter_map(|project| self.0.projects.get(project)?.icon.clone())
                 .take(TASK_ICON_LIMIT)
-                .map(str::to_owned)
                 .collect(),
             ..TaskArtwork::default()
-        }
+        };
+        artwork.set_names(self.item_names());
+        artwork
     }
 
     fn item_names(&self) -> impl Iterator<Item = &str> {
@@ -154,18 +151,8 @@ impl super::ContentPlan {
                     .map(|(project, path)| self.item_name(project, path)),
             )
     }
-
-    fn icons(&self) -> impl Iterator<Item = &str> {
-        self.downloads()
-            .iter()
-            .filter_map(|item| self.0.projects.get(&item.record.project)?.icon.as_deref())
-    }
 }
 
-fn format_item_names<'a>(mut names: impl Iterator<Item = &'a str>) -> String {
-    let mut label = names.by_ref().take(3).collect::<Vec<_>>().join("、");
-    if names.next().is_some() {
-        label.push('…');
-    }
-    label
-}
+#[cfg(test)]
+#[path = "../../../../../../../tests/backend/core/src/desktop/events/content/operations/project_details.rs"]
+mod tests;

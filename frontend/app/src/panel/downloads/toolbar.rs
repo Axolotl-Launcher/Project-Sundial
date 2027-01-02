@@ -35,21 +35,14 @@ impl DownloadsPanel {
         );
         collapsed
     }
-    fn clear_finished(
-        &mut self,
-        _: &axlauncher_ui::ClickEvent,
-        _: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(super) fn clear_finished(&mut self, cx: &mut Context<'_, Self>) {
         self.center.clear_finished();
         self.folds.retain(|id, _| {
             self.tasks
                 .iter()
                 .any(|task| task.id() == *id && !task.state().is_finished())
         });
-        if !self.running() {
-            self.artwork.clear(cx);
-        }
+        self.artwork.clear(cx);
         self.refresh(cx);
     }
 
@@ -90,7 +83,7 @@ impl DownloadsPanel {
             .ghost()
             .icon(DesignIcon::Trash)
             .tooltip(tr(cx, "downloads.clear"))
-            .on_click(cx.listener(Self::clear_finished));
+            .on_click(cx.listener(|view, _, _, cx| view.clear_finished(cx)));
         let limits = Button::new("download-limits")
             .small()
             .ghost()

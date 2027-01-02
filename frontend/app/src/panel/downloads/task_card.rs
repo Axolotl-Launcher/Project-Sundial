@@ -14,7 +14,7 @@ use axlauncher_ui::{
 };
 
 use super::artwork::{HeaderArt, INNER_RADIUS};
-use super::summary::{byte_label, kind_key, speed_label, stage_key, stage_percent};
+use super::summary::{byte_label, speed_label, stage_key, stage_percent};
 use crate::i18n::{interpolate, tr};
 
 const STAGE_NAME_WIDTH: Pixels = px(156.);
@@ -80,13 +80,10 @@ impl TaskCard {
                 .truncate()
                 .text_base()
                 .font_weight(FontWeight::BOLD)
-                .child(self.task.label().to_owned()),
+                .child(super::summary::task_title(&self.task, cx)),
         );
-        let kind = tr(cx, kind_key(self.task.kind()));
-        let description = match (&self.artwork.target, self.task.kind()) {
-            (Some(name), DownloadTaskKind::ContentInstall) => format!("{kind} · {name}"),
-            _ => kind.to_owned(),
-        };
+        let description =
+            super::summary::description(self.task.kind(), self.artwork.target.as_deref(), cx);
         let status = h_flex()
             .min_w_0()
             .child(

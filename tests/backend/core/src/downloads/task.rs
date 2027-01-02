@@ -105,6 +105,7 @@ async fn artwork_stays_with_the_right_task_after_completion() {
     let stages = first.stages();
     let before = center.snapshot();
     stages.set_artwork(TaskArtwork {
+        item_names: vec!["One、A".into(), "Two".into(), "Three…".into()],
         cover: Some("cover".into()),
         icons: vec!["icon".into()],
         ..Default::default()
@@ -114,7 +115,10 @@ async fn artwork_stays_with_the_right_task_after_completion() {
     first.finish(TaskOutcome::Completed);
     stages.set_artwork(TaskArtwork::default());
     let tasks = center.snapshot().1;
-    let art = tasks.iter().find(|t| t.id() == id).unwrap().artwork();
+    let task = tasks.iter().find(|t| t.id() == id).unwrap();
+    assert_eq!(task.display_label(", "), "One、A, Two, Three…");
+    assert_eq!(task.display_label("、"), "One、A、Two、Three…");
+    let art = task.artwork();
     assert_eq!(art.cover.as_deref(), Some("cover"));
     assert_eq!(art.icons, ["icon"]);
     assert!(
