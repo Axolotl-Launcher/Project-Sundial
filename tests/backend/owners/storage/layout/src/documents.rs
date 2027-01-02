@@ -19,6 +19,11 @@ fn scoped_documents_lock_beside_their_files() {
             "banner-designer.json",
             "banner-designer.lock",
         ),
+        (
+            Document::RecipeGenerator,
+            "recipe-generator.json",
+            "recipe-generator.lock",
+        ),
     ] {
         let directory = match document {
             Document::Settings | Document::Locations | Document::JavaCatalog => "settings",

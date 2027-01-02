@@ -45,6 +45,7 @@ axlauncher_multiplayer = { workspace = true }
 axlauncher_network = { workspace = true }
 axlauncher_network_spi = { workspace = true }
 axlauncher_observability = { workspace = true }
+axlauncher_recipe = { workspace = true }
 axlauncher_scheduler_backend = { workspace = true }
 axlauncher_schematic = { workspace = true }
 axlauncher_seed_map = { workspace = true }

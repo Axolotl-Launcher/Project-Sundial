@@ -13,7 +13,7 @@ use super::command::{ModpackCommand, ModpackHandler};
 use super::finalize::ModpackFinalizer;
 use super::suspended::Suspended;
 use super::{
-    ModpackCancellation, ModpackInspectError, ModpackInspectView, ModpackInstallError,
+    DroppedFile, ModpackCancellation, ModpackInspectError, ModpackInspectView, ModpackInstallError,
     ModpackInstallResult, ModpackRequest, blocking,
 };
 use crate::desktop::content::ContentClient;
@@ -79,6 +79,22 @@ impl ModpackClient {
         })
     }
 
+    pub fn inspect_drop(&self, path: PathBuf) -> Reply<DroppedFile, ModpackInspectError> {
+        let query = EventEnvelope::new(
+            EventScope::Installation(Uuid::new_v4()),
+            EventOrigin::User,
+            Inspect(path),
+        );
+        let trace = crate::desktop::events::trace(*query.metadata());
+        self.events.query(query, INSPECT_QUERY, move |query| {
+            axlauncher_observability::instrument_result(
+                "content.inspect_drop",
+                trace,
+                query.drop_result(trace.child()),
+            )
+        })
+    }
+
     pub fn submit(
         &self,
         request: ModpackRequest,
@@ -115,6 +131,37 @@ impl ModpackClient {
 
 #[derive(Clone)]
 struct Inspect(PathBuf);
+
+impl Inspect {
+    async fn drop_result(
+        self,
+        trace: axlauncher_observability::TraceContext,
+    ) -> Result<DroppedFile, ModpackInspectError> {
+        let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
+        let result = blocking(move || self.read_drop(trace, || sender.is_closed())).await?;
+        drop(receiver);
+        result
+    }
+
+    fn read_drop(
+        self,
+        trace: axlauncher_observability::TraceContext,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<DroppedFile, ModpackInspectError> {
+        use axlauncher_observability::OperationGuard;
+        let guard = OperationGuard::new("content.read_drop", trace);
+        let result = {
+            let _entered = guard.enter();
+            super::identify::inspect_drop(self.0, cancelled)
+        };
+        if result.is_ok() {
+            guard.success();
+        } else {
+            guard.record_error("unsupported_or_unreadable");
+        }
+        result.map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
+    }
+}
 
 impl EventPayload for Inspect {
     const PROCESSORS: axlauncher_event::EventProcessors<Self> =

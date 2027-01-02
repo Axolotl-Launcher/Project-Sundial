@@ -30,7 +30,7 @@ const COMMIT_IDENTITY = [
   "commit.gpgsign=false",
 ] as const;
 
-function git(root: string, ...args: readonly string[]): string {
+export function git(root: string, ...args: readonly string[]): string {
   return execFileSync("git", [...COMMIT_IDENTITY, ...args], {
     cwd: root,
     encoding: "utf8",

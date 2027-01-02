@@ -68,7 +68,13 @@ impl AccountsPanel {
         }
         match key.id() {
             AccountId::Microsoft(_) => self.sign_in(Method::Browser, Some(key), cx),
-            AccountId::Yggdrasil { .. } => self.open_third_party(server, window, cx),
+            AccountId::Yggdrasil { .. } => self.open_third_party(
+                server
+                    .map(|(key, url)| (Some(key), url))
+                    .unwrap_or_default(),
+                window,
+                cx,
+            ),
             AccountId::Offline(_) => return,
         }
         if self.dialog_step().is_some() {

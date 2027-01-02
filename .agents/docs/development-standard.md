@@ -349,6 +349,14 @@ this checklist and P-22 in [review-lessons.md](review-lessons.md).
 
 This checklist is P2 priority.
 
+Supporting an older Minecraft release is a product requirement. Minecraft's
+versioned identifiers, serialization, game rules and pack formats do not count
+toward `compat_branches`. Express them as named capabilities of the target
+version and test the versions on both sides of a format change. For example,
+Java 1.12 item damage and the Java 26.3 cooking time scale are recipe formats.
+Launcher schema migrations and temporary upstream workarounds still require
+`#[compat]`, even in a Minecraft tool. A version name alone grants no exemption.
+
 - [ ] Every new flag, `#[compat]` branch, or compatibility branch states `reason` and `remove_when`, plus its owner and default value.
 - [ ] Flag defaults and tunable values are registered in `config/parameters.toml`.
 - [ ] Each compatibility branch has tests covering both paths, or the PR explains why one path needs no test.

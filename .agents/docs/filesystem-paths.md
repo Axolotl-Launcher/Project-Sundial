@@ -129,6 +129,7 @@ inside a particular instance or runtime directory and carry their own lock.
 | `Document::SeedMap` | `data/seed-map.json` | `data/seed-map.lock` |
 | `Document::Schematics` | `data/schematics.json` | `data/schematics.lock` |
 | `Document::BannerDesigner` | `data/banner-designer.json` | `data/banner-designer.lock` |
+| `Document::RecipeGenerator` | `data/recipe-generator.json` | `data/recipe-generator.lock` |
 | `Document::PartialDownloads` | `<cache>/partial-downloads.json` | `partial-downloads.lock` beside it |
 | `DirectoryDocument::Profile` | `.axlprofile` in the instance directory | `.profile-lock-*` beside the instance |
 | `DirectoryDocument::RuntimeReceipt` | `.axlauncher-complete` in the runtime directory | `.axlauncher-install.lock` beside it |
@@ -138,8 +139,9 @@ inside a particular instance or runtime directory and carry their own lock.
 ### Data directory adoption
 
 Close older builds before switching. Under the destination and previous
-writer locks, Storage moves each Lab history from `settings/` on first use
-with an atomic rename that cannot replace a destination. Account storage
+writer locks, Storage moves each Lab history and the Recipe Generator project
+from `settings/` to `data/` on first read or save. The atomic rename cannot
+replace a destination. Account storage
 uses the same rule within the user home. It moves the pre-v5 backup and
 recovery journal before the main account file so an interrupted move can
 resume. A conflicting companion stops adoption. An existing primary file

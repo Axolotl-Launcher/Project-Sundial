@@ -3,6 +3,7 @@ mod cover;
 mod i18n;
 mod lab_home;
 mod picker;
+mod recipe_generator;
 mod seed_map;
 mod vector;
 mod workshop;

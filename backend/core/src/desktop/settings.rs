@@ -6,6 +6,7 @@ pub(crate) mod configuration;
 mod facade;
 mod finalize;
 mod roots;
+pub use roots::LauncherFolders;
 
 pub use super::downloads::DownloadOptions;
 pub use super::instance_settings::GlobalHeap;

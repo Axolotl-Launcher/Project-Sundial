@@ -89,12 +89,16 @@ fn discover_with_directories(
         InstanceRoot::Minecraft(root) => {
             let tree = minecraft_tree(data, root);
             let result = match directory_snapshot.candidates() {
-                Some(names) => minecraft::discover_candidates(&tree, names),
+                Some(names) => minecraft::discover_candidates(
+                    &tree,
+                    names.filter(|name| name.to_str().is_some_and(|name| root.includes(name))),
+                ),
                 None => minecraft::discover(&tree),
             };
             match result {
                 Ok(discovery) => {
-                    let (rows, mut issues) = discovery.into_parts();
+                    let (mut rows, mut issues) = discovery.into_parts();
+                    rows.retain(|entry| root.includes(entry.folder()));
                     issues.extend(rows.iter().flat_map(|entry| entry.issues().iter().cloned()));
                     let instances = rows
                         .into_iter()

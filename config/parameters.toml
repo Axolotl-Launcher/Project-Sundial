@@ -606,6 +606,13 @@ value = "Duration::from_secs(12)"
 summary = "Timeout for modpack identification lookups."
 
 [[parameter]]
+name = "MAX_SHORTCUT_BYTES"
+owner = "backend/core/src/desktop/modpacks/identify.rs"
+kind = "number"
+value = "8192"
+summary = "Maximum accepted size of a dropped browser or launcher shortcut in bytes."
+
+[[parameter]]
 name = "HASH_LOOKUP_TIMEOUT"
 owner = "backend/core/src/desktop/modpacks/identify/files.rs"
 kind = "duration"
@@ -1649,6 +1656,13 @@ value = "Duration::from_secs(3)"
 summary = "Window of the transfer watchdog."
 
 [[parameter]]
+name = "MAX_DROP_WORDS"
+owner = "backend/owners/game_window/src/x11.rs"
+kind = "number"
+value = "1024"
+summary = "Maximum number of 32-bit units read from the native drop property."
+
+[[parameter]]
 name = "ASSET_OBJECT_BASE"
 owner = "backend/owners/installation/install/src/assets.rs"
 kind = "url"
@@ -1892,6 +1906,34 @@ owner = "backend/owners/lab/banner/src/serialization/snbt.rs"
 kind = "number"
 value = "64"
 summary = "Maximum nesting depth accepted while parsing untrusted SNBT item data."
+
+[[parameter]]
+name = "TWO_BY_TWO_DISABLED_INDICES"
+owner = "backend/owners/lab/recipe/src/engine/crafting.rs"
+kind = "array"
+value = "[2, 5, 6, 7, 8]"
+summary = "Crafting grid cells hidden while the 2x2 grid option is on."
+
+[[parameter]]
+name = "MAX_HISTORY"
+owner = "backend/owners/lab/recipe/src/history.rs"
+kind = "number"
+value = "50"
+summary = "Maximum undo and redo steps kept for a recipe project."
+
+[[parameter]]
+name = "PREVIEW_EXPORT_SCALE"
+owner = "backend/owners/lab/recipe/src/preview.rs"
+kind = "number"
+value = "4"
+summary = "Export scale of a recipe preview PNG relative to its 696x292 layout."
+
+[[parameter]]
+name = "DEFAULT_COOKING_TIME"
+owner = "backend/owners/lab/recipe/src/versions.rs"
+kind = "array"
+value = "[200, 100, 100, 100]"
+summary = "Legacy cooking times for smelting, blasting, smoking and campfire cooking."
 
 [[parameter]]
 name = "CHUNK_SIZE"
@@ -2543,6 +2585,13 @@ owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
 kind = "duration"
 value = "Duration::from_secs(300)"
 summary = "Lifetime of a Yggdrasil account choice."
+
+[[parameter]]
+name = "LITTLE_SKIN_API"
+owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
+kind = "url"
+value = "\"https://littleskin.cn/api/yggdrasil\""
+summary = "Official LittleSkin API offered by the browser drag button."
 
 [[parameter]]
 name = "SESSION_TTL"
@@ -3368,7 +3417,7 @@ name = "MAX_NAME_BYTES"
 owner = "backend/owners/state/src/profile/folders.rs"
 kind = "number"
 value = "255"
-summary = "Maximum folder name bytes."
+summary = "Maximum bytes in an instance folder or a resource file name, including its extension."
 
 [[parameter]]
 name = "HISTORY_LIMIT"
@@ -3481,6 +3530,20 @@ owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
 kind = "duration"
 value = "Duration::from_secs(24 * 60 * 60)"
 summary = "Age after which an abandoned Lab Minecraft staging directory is removed."
+
+[[parameter]]
+name = "MAX_CONFIG_BYTES"
+owner = "backend/owners/storage/src/folders/launcher_paths.rs"
+kind = "number"
+value = "1_048_576"
+summary = "Maximum size of a dropped launcher's directory configuration in bytes."
+
+[[parameter]]
+name = "MAX_GAME_ROOTS"
+owner = "backend/owners/storage/src/folders/launcher_paths.rs"
+kind = "number"
+value = "64"
+summary = "Maximum number of game directory candidates per launcher drop."
 
 [[parameter]]
 name = "MAX_TREE_DEPTH"
@@ -3831,6 +3894,48 @@ owner = "frontend/app/src/panel/downloads/page.rs"
 kind = "duration"
 value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
+
+[[parameter]]
+name = "MAX_DROP_FILES"
+owner = "frontend/app/src/panel/drop_import.rs"
+kind = "number"
+value = "128"
+summary = "Maximum number of local files inspected in a single drop."
+
+[[parameter]]
+name = "DROP_EXPAND_RATIO"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "0.08"
+summary = "Fraction of the prompt side length added during drop entry."
+
+[[parameter]]
+name = "DROP_MASK_RATIO"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "0.8"
+summary = "Opacity of the window background while hovering with an external drop."
+
+[[parameter]]
+name = "DROP_SQUARE_SIZE"
+owner = "frontend/app/src/panel/drop_import/feedback.rs"
+kind = "number"
+value = "10."
+summary = "Side length of the centered drop prompt in rems."
+
+[[parameter]]
+name = "LIST_HEIGHT_RATIO"
+owner = "frontend/app/src/panel/drop_import/launcher.rs"
+kind = "number"
+value = "0.5"
+summary = "Maximum viewport height fraction used by the launcher instance list."
+
+[[parameter]]
+name = "ROW_HEIGHT_FACTOR"
+owner = "frontend/app/src/panel/drop_import/launcher.rs"
+kind = "number"
+value = "2.25"
+summary = "Estimated height of each launcher import row in rems."
 
 [[parameter]]
 name = "RECENT_ACCENT_LIMIT"
@@ -4195,6 +4300,41 @@ owner = "frontend/lab/src/lab_home.rs"
 kind = "number"
 value = "224."
 summary = "Minimum width of the lab search field before filters wrap."
+
+[[parameter]]
+name = "DRAG_THRESHOLD"
+owner = "frontend/lab/src/recipe_generator/drag.rs"
+kind = "number"
+value = "4."
+summary = "Pointer travel before a press on a filled recipe slot becomes a drag."
+
+[[parameter]]
+name = "CUSTOM_TAG_LINES"
+owner = "frontend/lab/src/recipe_generator/inputs.rs"
+kind = "number"
+value = "3"
+summary = "Visible lines in the custom tag editor for items and nested tags."
+
+[[parameter]]
+name = "FIELD_MIN_WIDTH"
+owner = "frontend/lab/src/recipe_generator/options.rs"
+kind = "number"
+value = "140."
+summary = "Smallest width of an option field before the row wraps."
+
+[[parameter]]
+name = "PALETTE_RENDER_LIMIT"
+owner = "frontend/lab/src/recipe_generator/palette.rs"
+kind = "number"
+value = "400"
+summary = "Palette rows rendered at once before search narrows the list."
+
+[[parameter]]
+name = "ICON_SCALE"
+owner = "frontend/lab/src/recipe_generator/stage.rs"
+kind = "number"
+value = "0.9"
+summary = "Slot icon side relative to its layout box on the recipe stage."
 
 [[parameter]]
 name = "LOOT_MAX_CHUNKS"

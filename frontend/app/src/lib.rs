@@ -18,6 +18,8 @@ use axlauncher_core::desktop::settings::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
+#[cfg(target_os = "linux")]
+pub use axlauncher_ui::{DropRead, Window as DropWindow, install_drop_reader};
 
 use crate::i18n::tr;
 
@@ -27,6 +29,8 @@ mod discover;
 mod event_subscriptions;
 mod features;
 mod i18n;
+#[path = "panel/drop_import/dialog.rs"]
+mod import_dialog;
 mod installation_progress;
 mod launches;
 mod modpacks;
@@ -40,9 +44,7 @@ use panel::RootView;
 pub use startup_probe::StartupProbe;
 
 #[cfg(test)]
-use tempfile as test_tempfile;
-#[cfg(test)]
-use zip as test_zip;
+use {tempfile as test_tempfile, zip as test_zip};
 
 const WINDOW_WIDTH: f32 = 1260.;
 const WINDOW_HEIGHT: f32 = 840.;

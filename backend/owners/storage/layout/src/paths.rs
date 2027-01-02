@@ -260,9 +260,10 @@ impl DataDir {
     fn document_directory(&self, document: Document) -> &Path {
         match document {
             Document::PartialDownloads => self.path(DataPath::Cache),
-            Document::BannerDesigner | Document::Schematics | Document::SeedMap => {
-                &self.config.records
-            }
+            Document::BannerDesigner
+            | Document::RecipeGenerator
+            | Document::Schematics
+            | Document::SeedMap => &self.config.records,
             Document::Settings
             | Document::SettingsConfig
             | Document::Locations

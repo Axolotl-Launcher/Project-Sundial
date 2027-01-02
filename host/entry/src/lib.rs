@@ -16,6 +16,10 @@ use std::sync::atomic::Ordering;
 
 use axlauncher_worker::Images;
 
+#[cfg(target_os = "linux")]
+pub use axlauncher_core::desktop::system_access::take_drop_text;
+#[cfg(target_os = "linux")]
+pub use axlauncher_frontend::{DropRead, DropWindow, install_drop_reader};
 pub use axlauncher_host_shell as shell;
 
 pub fn run() -> std::process::ExitCode {

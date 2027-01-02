@@ -16,8 +16,13 @@ pub struct ModManifest {
     pub mixin_configs: Vec<String>,
 }
 
+// no-trace: descriptor decoder over a caller-supplied reader, invoked per archive during scans.
 pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
     let mut archive = zip::ZipArchive::new(jar).map_err(io::Error::other)?;
+    descriptors(&mut archive)
+}
+
+fn descriptors<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) -> io::Result<Vec<ModManifest>> {
     let mut manifests = Vec::new();
     for (file, loader) in [
         ("fabric.mod.json", Loader::Fabric),
@@ -25,7 +30,7 @@ pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
         ("META-INF/mods.toml", Loader::Forge),
         ("META-INF/neoforge.mods.toml", Loader::NeoForge),
     ] {
-        let Some(text) = entry(&mut archive, file)? else {
+        let Some(text) = entry(archive, file)? else {
             continue;
         };
         let mut parsed = match loader {
@@ -34,7 +39,9 @@ pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
         };
         manifests.append(&mut parsed);
     }
-    if let Some(text) = entry(&mut archive, "META-INF/MANIFEST.MF")? {
+    if !manifests.is_empty()
+        && let Some(text) = entry(archive, "META-INF/MANIFEST.MF")?
+    {
         let mixins = manifest_mixins(&text);
         for manifest in &mut manifests {
             manifest.mixin_configs.extend(mixins.iter().cloned());
@@ -43,6 +50,68 @@ pub fn read_manifest(jar: impl Read + Seek) -> io::Result<Vec<ModManifest>> {
         }
     }
     Ok(manifests)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveKind {
+    Mod,
+    Resources,
+    Shaders,
+    Data,
+}
+
+// no-trace: the caller traces inspection or staging around this archive decoder.
+pub fn archive_kinds(input: impl Read + Seek) -> io::Result<Vec<ArchiveKind>> {
+    let mut zip = zip::ZipArchive::new(input).map_err(io::Error::other)?;
+    let mut kinds = Vec::new();
+    if descriptors(&mut zip)?
+        .iter()
+        .any(|item| !item.id.trim().is_empty())
+    {
+        return Ok(vec![ArchiveKind::Mod]);
+    }
+    let mut assets = false;
+    let mut data = false;
+    let mut shaders = false;
+    let mut classes = false;
+    for name in zip.file_names() {
+        let name = name.map_err(io::Error::other)?;
+        if name.ends_with('/') || name.split('/').any(|part| matches!(part, "" | "." | "..")) {
+            continue;
+        }
+        if name == "mcmod.info" {
+            return Ok(vec![ArchiveKind::Mod]);
+        }
+        classes |= name.ends_with(".class");
+        assets |= name.starts_with("assets/");
+        data |= name.starts_with("data/");
+        shaders |= name.starts_with("shaders/")
+            && matches!(
+                name.rsplit_once('.'),
+                Some((_, "vsh" | "fsh" | "gsh" | "csh" | "glsl" | "properties"))
+            );
+    }
+    if classes
+        && let Some(text) = entry(&mut zip, "META-INF/MANIFEST.MF")?
+        && declares_mod_entrypoint(&text)
+    {
+        return Ok(vec![ArchiveKind::Mod]);
+    }
+    if shaders {
+        kinds.push(ArchiveKind::Shaders);
+    }
+    if let Some(text) = entry(&mut zip, "pack.mcmeta")?
+        && serde_json::from_str::<serde_json::Value>(&text)
+            .is_ok_and(|meta| meta["pack"].is_object())
+    {
+        if assets {
+            kinds.push(ArchiveKind::Resources);
+        }
+        if data {
+            kinds.push(ArchiveKind::Data);
+        }
+    }
+    Ok(kinds)
 }
 
 fn entry<R: Read + Seek>(
@@ -127,6 +196,18 @@ fn toml_manifests(text: &str, loader: Loader) -> io::Result<Vec<ModManifest>> {
             mixin_configs: Vec::new(),
         })
         .collect())
+}
+
+fn declares_mod_entrypoint(text: &str) -> bool {
+    text.lines()
+        .take_while(|line| !line.is_empty())
+        .any(|line| {
+            line.split_once(':').is_some_and(|(key, value)| {
+                !value.trim().is_empty()
+                    && (key.eq_ignore_ascii_case("FMLCorePlugin")
+                        || key.eq_ignore_ascii_case("TweakClass"))
+            })
+        })
 }
 
 fn manifest_mixins(text: &str) -> Vec<String> {

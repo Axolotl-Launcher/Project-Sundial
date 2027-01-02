@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "axlauncher_recipe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Recipe generator domain: Java recipe JSON, naming, validation and datapack encoding"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+axlauncher_domain = { workspace = true }
+axlauncher_lab_minecraft = { workspace = true }
+image = { workspace = true }
+jiff = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
+
+[lints]
+workspace = true

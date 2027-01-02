@@ -8,6 +8,7 @@ pub mod locations;
 #[path = "settings/minecraft_root.rs"]
 mod minecraft_root;
 pub mod profile;
+pub mod recipe_generator;
 pub mod schematics;
 pub mod seed_map;
 mod settings;

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use axlauncher_core::desktop::{
     bootstrap::DataRoot,
     modpacks::{ModpackClient, ModpackInspectView, ModpackRequest},
-    settings::SettingsSnapshot,
+    settings::{MinecraftRoot, SettingsSnapshot},
 };
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::{
@@ -92,13 +92,63 @@ impl RootView {
                 return;
             }
         };
-        let (roots, folders) = self.pack_destinations();
+        self.review_packs(data, [pack].into(), window, cx);
+    }
+
+    pub(in crate::panel) fn review_packs(
+        &self,
+        data: &DataRoot,
+        packs: std::collections::VecDeque<ModpackInspectView>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.review_next_pack(data, packs, Vec::new(), window, cx);
+    }
+
+    fn review_next_pack(
+        &self,
+        data: &DataRoot,
+        mut packs: std::collections::VecDeque<ModpackInspectView>,
+        mut reserved: Vec<(Option<MinecraftRoot>, String)>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(pack) = packs.pop_front() else {
+            return;
+        };
+        if self
+            .paths
+            .as_ref()
+            .is_none_or(|current| !current.same_content_scope(data))
+        {
+            return;
+        }
+        tracing::debug!(remaining = packs.len(), "Reviewing local modpack");
+        let (roots, mut folders) = self.pack_destinations();
+        for (destination, name) in &reserved {
+            crate::modpacks::install_folder::reserve(&mut folders, destination.as_ref(), name);
+        }
         let view = cx.entity().downgrade();
-        let data = data.clone();
+        let scope = data.clone();
         let submit = Rc::new(move |request, window: &mut Window, cx: &mut App| {
-            Self::submit_local(&view, &data, request, window, cx)
+            Self::submit_local(&view, &scope, request, window, cx)
         });
-        open_import(pack, roots, folders, submit, window, cx);
+        let form = open_import(pack, roots, folders, submit, window, cx);
+        if packs.is_empty() {
+            return;
+        }
+        let data = data.clone();
+        cx.observe_release_in(&form, window, move |view, form, window, cx| {
+            form.reserve_submitted(&mut reserved);
+            view.review_next_pack(
+                &data,
+                std::mem::take(&mut packs),
+                std::mem::take(&mut reserved),
+                window,
+                cx,
+            );
+        })
+        .detach();
     }
 
     fn install_local_pack(

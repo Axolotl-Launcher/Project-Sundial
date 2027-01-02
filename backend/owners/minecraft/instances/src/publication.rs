@@ -6,8 +6,8 @@ use std::{fs, io};
 
 use axlauncher_domain::pack::{PackLink, PackLock};
 use axlauncher_storage::{
-    GameDir, GameLayout, ManagedFile, MinecraftStaging, VersionPath, is_real_directory,
-    move_instance_folder, write_atomic,
+    GameDir, ManagedFile, MinecraftStaging, VersionPath, is_real_directory, move_instance_folder,
+    write_atomic,
 };
 
 pub struct StagedInstance {
@@ -162,10 +162,9 @@ fn check_destination(game: &GameDir, name: &str, upgrade: bool) -> io::Result<()
     }
 }
 
+// no-trace: installation and upgrade operations trace this preflight without game paths.
 pub fn check_writable_tree(game: &GameDir) -> io::Result<()> {
-    if !matches!(game.layout(), GameLayout::Minecraft { .. })
-        || !is_real_directory(&game.root().symlink_metadata()?)
-    {
+    if !game.is_minecraft() || !is_real_directory(&game.root().symlink_metadata()?) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "A real Minecraft root directory is required.",
