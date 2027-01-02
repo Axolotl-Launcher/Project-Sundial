@@ -66,7 +66,7 @@ impl RootView {
         );
     }
 
-    pub(in crate::panel) fn show_local_pack(
+    fn show_local_pack(
         &self,
         data: &DataRoot,
         outcome: Result<Option<ModpackInspectView>, String>,
@@ -92,13 +92,26 @@ impl RootView {
                 return;
             }
         };
+        self.review_packs(data, vec![pack], window, cx);
+    }
+
+    pub(in crate::panel) fn review_packs(
+        &self,
+        data: &DataRoot,
+        packs: Vec<ModpackInspectView>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if packs.is_empty() {
+            return;
+        }
         let (roots, folders) = self.pack_destinations();
         let view = cx.entity().downgrade();
         let data = data.clone();
         let submit = Rc::new(move |request, window: &mut Window, cx: &mut App| {
             Self::submit_local(&view, &data, request, window, cx)
         });
-        open_import(pack, roots, folders, submit, window, cx);
+        open_import(packs, roots, folders, submit, window, cx);
     }
 
     fn install_local_pack(

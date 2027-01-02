@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Batch, MAX_DROP_FILES, Review, Row, SingleDrop};
+use super::{Batch, MAX_DROP_FILES, Review, Row, SingleDrop, Skipped};
 use crate::ui_scheduler::submit_window_reply;
 use axlauncher_core::desktop::modpacks::{DroppedFile, ModpackClient};
 use axlauncher_ui::{Context, ExternalPaths, Window};
@@ -12,47 +12,66 @@ impl Batch {
         paths: Vec<PathBuf>,
         inspector: ModpackClient,
     ) -> Result<Self, SingleDrop> {
-        let mut batch = Batch::default();
-        let single = paths.len() == 1;
-        for path in paths {
-            batch.inspect_path(path, &inspector, single).await?;
+        let [path] = paths.as_slice() else {
+            return Ok(Self::additions(paths, inspector).await);
+        };
+        match inspector.inspect_drop(path.clone()).await {
+            Ok(DroppedFile::Shortcut(server)) => Err(SingleDrop::Login(server)),
+            Ok(DroppedFile::Launcher(roots)) => Err(SingleDrop::Launcher(roots)),
+            file => {
+                let mut batch = Self::default();
+                batch.add(path.clone(), file.ok());
+                Ok(batch)
+            }
         }
-        Ok(batch)
     }
 
-    async fn inspect_path(
-        &mut self,
-        path: PathBuf,
-        inspector: &ModpackClient,
-        single: bool,
-    ) -> Result<(), SingleDrop> {
-        if self.contains(&path) {
-            return Ok(());
+    async fn additions(paths: Vec<PathBuf>, inspector: ModpackClient) -> Self {
+        let mut batch = Self::default();
+        for path in paths {
+            batch.inspect_addition(path, &inspector).await;
         }
+        batch
+    }
+
+    async fn inspect_addition(&mut self, path: PathBuf, inspector: &ModpackClient) {
+        if self.contains(&path) {
+            return;
+        }
+        let file = inspector.inspect_drop(path.clone()).await;
+        self.add(path, file.ok());
+    }
+
+    fn add(&mut self, path: PathBuf, file: Option<DroppedFile>) {
         let name = path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        match inspector.inspect_drop(path.clone()).await {
-            Ok(DroppedFile::Pack(pack)) => self.packs.push((path, pack)),
-            Ok(DroppedFile::Resource(archive)) => self.resources.push(Row {
+        match file {
+            Some(DroppedFile::Pack(pack)) => self.packs.push((path, pack)),
+            Some(DroppedFile::Resource(archive)) => self.resources.push(Row {
                 source: path,
                 name,
                 kind: archive.unambiguous_kind(),
                 archive,
             }),
-            Ok(DroppedFile::Shortcut(server)) if single => return Err(SingleDrop::Login(server)),
-            Ok(DroppedFile::Launcher(root)) if single => return Err(SingleDrop::Launcher(root)),
-            _ => self.skipped.push((path, name)),
+            other => self.skipped.push(Skipped {
+                source: path,
+                name,
+                reason: if other.is_some() {
+                    "drop.separate"
+                } else {
+                    "drop.skipped"
+                },
+            }),
         }
-        Ok(())
     }
 
     fn contains(&self, path: &Path) -> bool {
         self.resources.iter().any(|row| row.source == path)
             || self.packs.iter().any(|(source, _)| source == path)
-            || self.skipped.iter().any(|(source, _)| source == path)
+            || self.skipped.iter().any(|item| item.source == path)
     }
 }
 
@@ -75,23 +94,16 @@ impl Review {
         submit_window_reply(
             &self.ui,
             "append-drop",
-            Batch::inspect(paths_to_inspect, self.inspector.clone()),
+            Batch::additions(paths_to_inspect, self.inspector.clone()),
             Self::finish_append,
             window,
             cx,
         );
     }
 
-    fn finish_append(
-        &mut self,
-        result: Result<Batch, SingleDrop>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn finish_append(&mut self, extra: Batch, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.inspecting = false;
-        if let Ok(extra) = result {
-            self.extend(extra, window, cx);
-        }
+        self.extend(extra, window, cx);
         cx.refresh_windows();
     }
 

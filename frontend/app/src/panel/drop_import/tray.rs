@@ -138,8 +138,8 @@ impl Review {
         if !self.batch.skipped.is_empty() {
             rows = rows.child(group("drop.skip", self.batch.skipped.len(), cx));
         }
-        for (i, (_, name)) in self.batch.skipped.iter().enumerate() {
-            let item = file(name, tr(cx, "drop.skipped"), DesignIcon::Files, cx);
+        for (i, skipped) in self.batch.skipped.iter().enumerate() {
+            let item = file(&skipped.name, tr(cx, skipped.reason), DesignIcon::Files, cx);
             rows = rows.child(self.row(Item::Skipped(i), item, cx));
         }
         rows

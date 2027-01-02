@@ -80,6 +80,45 @@ fn drop_classification_uses_root_content_and_preserves_ambiguous_packs() {
 }
 
 #[test]
+fn drop_classification_prioritizes_forge_mods_over_assets() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":3}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let info = (
+        "mcmod.info",
+        r#"[{"modid":"example","mcversion":"1.12.2"}]"#,
+    );
+    let class = ("example/Mod.class", "class");
+    let manifest = "META-INF/MANIFEST.MF";
+    for entries in [
+        vec![info],
+        vec![info, assets, meta],
+        vec![
+            class,
+            (manifest, "FMLCorePlugin: example.Mod\r\n"),
+            assets,
+            meta,
+        ],
+        vec![class, (manifest, "TweakClass: example.Mod\n")],
+    ] {
+        assert_eq!(
+            archive_kinds(archive(&entries)).unwrap(),
+            [ArchiveKind::Mod]
+        );
+    }
+    for entries in [
+        vec![("assets/mcmod.info", "[]")],
+        vec![(manifest, "FMLCorePlugin: example.Mod")],
+        vec![class, (manifest, "TweakClass: ")],
+        vec![
+            class,
+            (manifest, "Manifest-Version: 1.0\n\nTweakClass: example.Mod"),
+        ],
+    ] {
+        assert!(archive_kinds(archive(&entries)).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn drop_classification_rejects_unrelated_and_invalid_archives() {
     let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":15}}"#);
     let assets = ("assets/example/texture.png", "texture");

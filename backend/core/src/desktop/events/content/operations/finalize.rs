@@ -102,7 +102,11 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
         let event = terminal.envelope(metadata.origin, payload, Some(metadata));
         let delivery = publish_reserved(terminal, event);
         drop(hold);
-        if matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0) {
+        let failed_local = matches!(request, super::command::ContentRequest::Local(_))
+            && matches!(outcome, OperationOutcome::Failed(_));
+        if failed_local
+            || matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0)
+        {
             self.events.publish(EventEnvelope::caused_by(
                 payload.subject,
                 metadata.origin,

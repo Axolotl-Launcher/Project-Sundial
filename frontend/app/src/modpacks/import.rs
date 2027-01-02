@@ -35,21 +35,38 @@ pub(crate) struct ImportRequest {
 type Submit = Rc<dyn Fn(ImportRequest, &mut Window, &mut App)>;
 
 pub(crate) fn open_import(
-    pack: ModpackInspectView,
+    packs: Vec<ModpackInspectView>,
     roots: Vec<MinecraftRoot>,
     folders: install_folder::TakenFolders,
     submit: Submit,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let form = cx.new(|cx| ImportForm::new(pack, roots, folders, window, cx));
+    let total = packs.len();
+    let mut remaining = packs.into_iter();
+    let Some(pack) = remaining.next() else { return };
+    let form = cx.new(|cx| ImportForm::new(pack, remaining, roots, folders, window, cx));
     open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let submit = submit.clone();
+        let form = form.clone();
+        let title = tr(cx, "modpack-import.title");
+        let title = if total > 1 {
+            let current = total - form.read(cx).remaining.len();
+            format!("{title} · {current}/{total}")
+        } else {
+            title.to_owned()
+        };
         let (body, footer) = form.update(cx, |form, cx| {
-            (form.body(window, cx), form.footer(submit, cx))
+            (form.body(window, cx), form.footer(submit.clone(), cx))
         });
+        let confirm = form.clone();
+        let submit = submit.clone();
         dialog
-            .title(tr(cx, "modpack-import.title"))
+            .title(title)
+            .on_cancel(move |_, window, cx| !form.update(cx, |form, cx| form.advance(window, cx)))
+            .on_ok(move |_, window, cx| {
+                confirm.update(cx, |form, cx| form.submit(&submit, window, cx));
+                false
+            })
             .child(body)
             .footer(footer)
     });
@@ -57,6 +74,7 @@ pub(crate) fn open_import(
 
 struct ImportForm {
     pack: ModpackInspectView,
+    remaining: std::vec::IntoIter<ModpackInspectView>,
     name: Entity<InputState>,
     roots: Vec<MinecraftRoot>,
     folders: install_folder::TakenFolders,
@@ -69,6 +87,7 @@ struct ImportForm {
 impl ImportForm {
     fn new(
         pack: ModpackInspectView,
+        remaining: std::vec::IntoIter<ModpackInspectView>,
         roots: Vec<MinecraftRoot>,
         folders: install_folder::TakenFolders,
         window: &mut Window,
@@ -80,6 +99,7 @@ impl ImportForm {
         let available = pack.options();
         Self {
             pack,
+            remaining,
             name,
             roots,
             folders,
@@ -132,7 +152,7 @@ impl ImportForm {
         let optional = self.options(window, cx);
         let restricted = self.restricted(window, cx);
         v_flex()
-            .id("modpack-import-body")
+            .id(("modpack-import-body", self.remaining.len()))
             .gap(GROUP_GAP)
             .max_h(FORM_HEIGHT)
             .overflow_y_scroll()
@@ -256,13 +276,40 @@ impl ImportForm {
         let confirm = primary_button("modpack-import-install", self.folder(cx).is_err(), cx)
             .label(tr(cx, "modpacks.install"))
             .on_click(cx.listener(move |form, _, window, cx| form.submit(&submit, window, cx)));
+        let action = if self.remaining.len() > 0 {
+            "modpack-import.skip"
+        } else {
+            "modpacks.cancel"
+        };
         let cancel = secondary_button("modpack-import-cancel", false, cx)
-            .label(tr(cx, "modpacks.cancel"))
-            .on_click(|_, window, cx| window.close_dialog(cx));
+            .label(tr(cx, action))
+            .on_click(cx.listener(|form, _, window, cx| form.finish(window, cx)));
         DialogFooter::new().child(cancel).child(confirm)
     }
 
-    fn submit(&self, submit: &Submit, window: &mut Window, cx: &mut App) {
+    fn advance(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        let Some(pack) = self.remaining.next() else {
+            return false;
+        };
+        *self = Self::new(
+            pack,
+            std::mem::take(&mut self.remaining),
+            std::mem::take(&mut self.roots),
+            std::mem::take(&mut self.folders),
+            window,
+            cx,
+        );
+        cx.refresh_windows();
+        true
+    }
+
+    fn finish(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.advance(window, cx) {
+            window.close_dialog(cx);
+        }
+    }
+
+    fn submit(&mut self, submit: &Submit, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Ok(folder) = self.folder(cx) else {
             return;
         };
@@ -273,7 +320,12 @@ impl ImportForm {
             automatic: self.automatic,
             destination: self.destination.clone(),
         };
-        window.close_dialog(cx);
+        install_folder::reserve(
+            &mut self.folders,
+            self.destination.as_ref(),
+            &request.folder,
+        );
+        self.finish(window, cx);
         submit(request, window, cx);
     }
 }

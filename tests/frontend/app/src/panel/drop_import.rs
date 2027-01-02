@@ -324,16 +324,52 @@ fn check_actions(window: &mut VisualTestContext, language: LauncherLanguage, wid
     }
 }
 
+fn archive(path: &std::path::Path, entry: &str, body: &[u8]) -> gpui::Result<()> {
+    let mut archive = zip::ZipWriter::new(std::fs::File::create(path)?);
+    archive.start_file(entry, zip::write::SimpleFileOptions::default())?;
+    archive.write_all(body)?;
+    archive.finish()?;
+    Ok(())
+}
+
+#[test]
+fn pack_only_and_mixed_drops_review_every_pack_once() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    profile::create(data.path(DataPath::Profiles), "Meadow", Game::new("1.21.1"))?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    let packs = ["a.mrpack", "b.mrpack"].map(|name| root.path().join(name));
+    let index = br#"{"formatVersion":1,"game":"minecraft","name":"Pack","versionId":"1","dependencies":{"minecraft":"1.21.1"},"files":[]}"#;
+    for path in &packs {
+        archive(path, "modrinth.index.json", index)?;
+    }
+    let jar = root.path().join("lantern.jar");
+    archive(&jar, "fabric.mod.json", br#"{"id":"lantern"}"#)?;
+    for mixed in [false, true] {
+        let extra = mixed.then_some(jar.clone());
+        let paths = ExternalPaths(packs.iter().cloned().chain(extra).collect());
+        window.update(|w, cx| view.update(cx, |view, cx| view.receive_drop(&paths, w, cx)));
+        wait_for_review(&mut window);
+        if mixed {
+            click_review(&mut window, "drop-import");
+        }
+        click_review(&mut window, "modpack-import-cancel");
+        click_review(&mut window, "modpack-import-cancel");
+        assert!(!window.update(|w, cx| w.has_active_dialog(cx)));
+    }
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn drop_review_keeps_both_actions_visible_when_resized() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     profile::create(data.path(DataPath::Profiles), "Meadow", Game::new("1.21.1"))?;
     let source = root.path().join("lantern.jar");
-    let mut archive = zip::ZipWriter::new(std::fs::File::create(&source)?);
-    archive.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())?;
-    archive.write_all(br#"{"id":"lantern"}"#)?;
-    archive.finish()?;
+    archive(&source, "fabric.mod.json", br#"{"id":"lantern"}"#)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;

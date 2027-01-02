@@ -38,7 +38,13 @@ enum SingleDrop {
 struct Batch {
     resources: Vec<Row>,
     packs: Vec<(std::path::PathBuf, ModpackInspectView)>,
-    skipped: Vec<(std::path::PathBuf, String)>,
+    skipped: Vec<Skipped>,
+}
+
+struct Skipped {
+    source: std::path::PathBuf,
+    name: String,
+    reason: &'static str,
 }
 
 struct Row {
@@ -133,7 +139,7 @@ impl RootView {
         };
         if batch.resources.is_empty() {
             self.show_skipped(
-                batch.skipped.into_iter().map(|(_, name)| name).collect(),
+                batch.skipped.into_iter().map(|item| item.name).collect(),
                 cx,
             );
             self.review_packs(
@@ -243,18 +249,6 @@ impl RootView {
             .update(cx, |panel, cx| panel.offer_server(server, window, cx))
         {
             self.show_operation_error(tr(cx, "drop.account-busy"));
-        }
-    }
-
-    fn review_packs(
-        &self,
-        data: &DataRoot,
-        packs: Vec<ModpackInspectView>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        for pack in packs.into_iter().rev() {
-            self.show_local_pack(data, Ok(Some(pack)), window, cx);
         }
     }
 

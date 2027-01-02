@@ -13,7 +13,10 @@ use std::{
 };
 
 use super::super::{ContentInstance, ResourceKind};
-use super::{ContentWriter, OperationError, OperationOutcome, install::file_failure};
+use super::{
+    ContentWriter, OperationError, OperationOutcome,
+    install::{change_failure, file_failure},
+};
 
 #[derive(Clone)]
 pub struct LocalArchive {
@@ -148,6 +151,7 @@ pub(in crate::desktop::events::content) struct StagedLocal {
 
 struct Group {
     destination: ContentDestination,
+    target: axlauncher_content_index::Target,
     basis: ContentBasis,
     files: Vec<(String, PathBuf)>,
 }
@@ -159,16 +163,26 @@ impl LocalInstall {
         index: usize,
         taken: &mut std::collections::BTreeSet<String>,
         cancelled: impl Fn() -> bool,
-    ) -> Result<(String, PathBuf), String> {
+    ) -> Result<(String, Option<PathBuf>), OperationError> {
         let key = self.name.to_lowercase();
-        if !taken.contains(&key)
-            && let Ok(path) = self.copy(stage, index, cancelled)
-        {
-            taken.insert(key);
-            Ok((self.name, path))
-        } else {
-            Err(self.name)
+        if taken.contains(&key) {
+            return Ok((self.name, None));
         }
+        let path = match self.copy(stage, index, &cancelled) {
+            Ok(path) => path,
+            Err(_) if cancelled() => return Err(OperationError::Cancelled),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+                ) =>
+            {
+                return Ok((self.name, None));
+            }
+            Err(error) => return Err(file_failure(profile::ContentFileError::Io(error))),
+        };
+        taken.insert(key);
+        Ok((self.name, Some(path)))
     }
 
     fn copy(
@@ -177,7 +191,12 @@ impl LocalInstall {
         index: usize,
         cancelled: impl Fn() -> bool,
     ) -> io::Result<PathBuf> {
-        let mut file = open_selected_file(&self.archive.source)?;
+        let mut file = match open_selected_file(&self.archive.source) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            result => result?,
+        };
         if stamp(&file)? != self.archive.stamp {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -240,23 +259,33 @@ pub(super) fn stage(
     let mut index = 0;
     while let Some(last) = items.last() {
         let destination = last.destination.clone();
+        check_cancelled(&cancelled)?;
+        let Some(target) = instance.target_for(destination.kind())? else {
+            report.skipped.extend(
+                items
+                    .extract_if(.., |item| item.destination == destination)
+                    .map(|item| item.name),
+            );
+            continue;
+        };
         let basis = profile::content_basis(instance.game_directory(), &destination)
-            .map_err(|_| OperationError::Stale)?;
+            .map_err(change_failure)?;
         let mut taken = basis.occupied_names();
         let mut files = Vec::new();
         for item in items.extract_if(.., |item| item.destination == destination) {
             check_cancelled(&cancelled)?;
             index += 1;
-            let result = item.stage_file(&stage, index, &mut taken, &cancelled);
+            let (name, path) = item.stage_file(&stage, index, &mut taken, &cancelled)?;
             check_cancelled(&cancelled)?;
-            match result {
-                Ok(file) => files.push(file),
-                Err(name) => report.skipped.push(name),
+            match path {
+                Some(path) => files.push((name, path)),
+                None => report.skipped.push(name),
             }
         }
         if !files.is_empty() {
             groups.push(Group {
                 destination,
+                target,
                 basis,
                 files,
             });
@@ -276,6 +305,9 @@ impl ContentWriter {
         staged: StagedLocal,
     ) -> Result<(LocalReport, OperationOutcome), OperationError> {
         let _hold = self.tasks.hold_mutation(instance.game_directory())?;
+        for group in &staged.groups {
+            ensure_target(instance, group)?;
+        }
         let files = instance.files(&self.data).map_err(file_failure)?;
         let mut report = staged.report;
         for group in staged.groups {
@@ -294,9 +326,10 @@ impl ContentWriter {
                 enables: &[],
             }) {
                 Ok(()) => report.installed += additions.len(),
-                Err(_) => report
+                Err(profile::ContentChangeError::TargetExists) => report
                     .skipped
                     .extend(group.files.into_iter().map(|(name, _)| name)),
+                Err(error) => return Err(change_failure(error)),
             }
         }
         let outcome = OperationOutcome::Completed {
@@ -305,4 +338,11 @@ impl ContentWriter {
         };
         Ok((report, outcome))
     }
+}
+
+fn ensure_target(instance: &ContentInstance, group: &Group) -> Result<(), OperationError> {
+    if instance.target_for(group.destination.kind())?.as_ref() != Some(&group.target) {
+        return Err(OperationError::Stale);
+    }
+    Ok(())
 }
