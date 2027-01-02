@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Event, Output, State};
@@ -22,7 +22,10 @@ impl<Reply> Pending<Reply> {
     }
 
     pub(super) fn deliver(&mut self, event: Event<Reply>) {
-        let _ = self.sender.send(event);
+        axlauncher_expected_discard::discard_expected(
+            self.sender.send(event),
+            axlauncher_expected_discard::DiscardReason::ReceiverGone,
+        );
     }
 }
 

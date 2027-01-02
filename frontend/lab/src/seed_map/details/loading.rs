@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{DataRoot, Inspector, Layout, QueryError, Tab, World};
@@ -35,7 +35,10 @@ impl Inspector {
         });
         self.loading = Some(cx.spawn(async move |view, cx| {
             let result = job.await;
-            let _ = view.update(cx, |panel, cx| panel.loaded(result, cx));
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |panel, cx| panel.loaded(result, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
 

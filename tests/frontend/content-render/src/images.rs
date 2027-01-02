@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::io::Cursor;
@@ -14,10 +14,17 @@ use image::{Delay, DynamicImage, Frame, ImageError, ImageFormat, Rgba, RgbaImage
 use axlauncher_ui::RenderImage;
 
 use super::{
-    BACKDROP_BRIGHTNESS, BACKDROP_GUTTER, BACKDROP_HEIGHT, BACKDROP_WIDTH, MAX_DECODED_BYTES,
-    SKELETON_HEIGHT, SKELETON_WIDTH, backdrop_gain, backdrop_raster, blur_icon_backdrop, decode,
-    log_target, make_skeleton,
+    BACKDROP_BRIGHTNESS, BACKDROP_GUTTER, BACKDROP_HEIGHT, BACKDROP_WIDTH, Frames,
+    MAX_DECODED_BYTES, SKELETON_HEIGHT, SKELETON_WIDTH, backdrop_gain, backdrop_raster,
+    blur_icon_backdrop, log_target, make_skeleton,
 };
+
+fn decode(bytes: &[u8], budget: &mut usize) -> image::ImageResult<std::sync::Arc<RenderImage>> {
+    super::decode(bytes, Frames::All, budget)
+}
+
+#[path = "images/retention.rs"]
+mod retention;
 
 #[test]
 fn skeleton_pulses_without_varying_size_or_hue() {

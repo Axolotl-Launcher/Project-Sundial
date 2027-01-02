@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [package]
@@ -13,10 +13,12 @@ license.workspace = true
 [features]
 dev-tools = ["axlauncher_frontend/dev-tools"]
 logging-smoke = []
+startup-probe = ["axlauncher_frontend/startup-probe"]
 
 [dependencies]
 axlauncher_core = { workspace = true }
 axlauncher_frontend = { workspace = true }
+axlauncher_host_shell = { workspace = true }
 axlauncher_worker = { workspace = true }
 tracing = { workspace = true }
 

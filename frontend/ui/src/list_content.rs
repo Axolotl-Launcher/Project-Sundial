@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{
@@ -48,7 +48,10 @@ pub fn list_meta(icon: Option<Icon>, text: impl Into<SharedString>, cx: &App) ->
     h_flex()
         .min_w_0()
         .gap(list::META_GAP)
-        .children(icon.map(|icon| icon.size(list::META_ICON).text_color(muted)))
+        .children(icon.map(|icon| {
+            icon.size(list::META_ICON)
+                .text_color(Palette::current(cx).supporting_icon())
+        }))
         .child(meta_text(text, muted))
 }
 
@@ -81,12 +84,16 @@ pub fn list_stat(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let muted = cx.theme().muted_foreground;
     h_flex()
         .flex_shrink_0()
         .gap(list::META_GAP)
-        .child(icon.into().size(list::VALUE_TEXT).text_color(muted))
+        .child(
+            icon.into()
+                .size(list::VALUE_TEXT)
+                .text_color(Palette::current(cx).supporting_icon()),
+        )
         .child(
             meta_text(value, rgb(colors.icon_button_foreground).into())
                 .font_weight(tokens::ACTION_WEIGHT),
@@ -124,12 +131,12 @@ pub fn list_version(
 }
 
 pub fn list_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let mark = match crate::LoaderMark::for_kind(kind) {
         Some(mark) => crate::loader_mark(mark, list::LABEL_ICON, cx).into_any_element(),
         None => Icon::new(crate::DesignIcon::Layers)
             .size(list::LABEL_ICON)
-            .text_color(cx.theme().muted_foreground)
+            .text_color(Palette::current(cx).supporting_icon())
             .into_any_element(),
     };
     ListColumn::Loader.sized(
@@ -165,7 +172,7 @@ pub fn list_game_version(version: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn list_badge(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .flex_shrink_0()
         .h(list::BADGE_HEIGHT)

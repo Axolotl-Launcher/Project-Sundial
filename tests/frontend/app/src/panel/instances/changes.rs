@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
@@ -33,7 +33,6 @@ fn desktop_window(
     let (loaded, settings) =
         axlauncher_core::desktop::bootstrap::load_startup_with_events(data.clone(), &events);
     let startup = Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,

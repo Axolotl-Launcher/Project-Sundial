@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::io;
@@ -22,7 +22,10 @@ pub use x11::take_drop_text;
 pub struct GameWindow {
     pid: u32,
     title: Option<String>,
+    #[cfg(not(windows))]
     id: usize,
+    #[cfg(windows)]
+    token: axlauncher_host_shell::windows::WindowToken,
 }
 impl GameWindow {
     pub fn pid(&self) -> u32 {

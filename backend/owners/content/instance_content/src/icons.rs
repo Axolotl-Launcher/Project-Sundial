@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_domain::content::ProjectRef;
@@ -90,10 +90,13 @@ async fn cache_icon(
     let (project, url) = project;
     if let Ok(icon) = fetch(source, url, stop).await {
         let (project, url) = (project.clone(), url.clone());
-        let _ = database(index.clone(), move |session| {
-            session.store_icon(&project, &url, icon)
-        })
-        .await;
+        axlauncher_expected_discard::discard_expected(
+            database(index.clone(), move |session| {
+                session.store_icon(&project, &url, icon)
+            })
+            .await,
+            axlauncher_expected_discard::DiscardReason::CacheWriteBestEffort,
+        );
     }
 }
 

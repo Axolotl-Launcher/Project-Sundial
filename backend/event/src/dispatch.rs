@@ -83,9 +83,13 @@ impl Job {
         .await
     }
 
+    // no-trace: delivers the dispatch report through the existing receipt channel
     pub(crate) fn finish(mut self, report: DispatchReport) {
         self.reliable.0 = None;
-        let _ = self.receipt.send(report);
+        axlauncher_expected_discard::discard_expected(
+            self.receipt.send(report),
+            axlauncher_expected_discard::DiscardReason::ReceiverGone,
+        );
     }
 }
 

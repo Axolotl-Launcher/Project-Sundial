@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Geometry, RootView, info};
@@ -37,7 +37,7 @@ impl RootView {
                 Kind::Calendar => self.calendar(today, cx),
                 Kind::Insights => self.insights(today, cx),
                 Kind::Challenge => self.challenge(today, prefs.challenge, cx),
-                Kind::Instances => self.pinned_instances(size, cx),
+                Kind::Instances => self.pinned_instances(size, window, cx),
                 Kind::Servers => self.server_card(cx),
             };
             let tools = self
@@ -71,7 +71,7 @@ impl RootView {
         let add = library::button("widget-slot", library::Tone::Plain, cx)
             .w_full()
             .h(px(330.))
-            .rounded(px(18.))
+            .rounded(axlauncher_ui::CARD_RADIUS)
             .border_1()
             .border_color(cx.theme().border)
             .accessibility_label(text)

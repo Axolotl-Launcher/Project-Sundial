@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
@@ -11,7 +11,10 @@ use axlauncher_ui::{
     div, px,
 };
 
-use super::{Geometry, RootView, TITLE_GUTTER, TITLE_WIDTH_EM};
+use super::{Geometry, RootView, TITLE_GUTTER};
+use viewport::TitleViewport;
+
+mod viewport;
 
 const TITLE_REVEAL_SPRING: std::time::Duration = Duration::from_millis(320);
 const TITLE_POSITION_SPRING: std::time::Duration = Duration::from_millis(300);
@@ -21,6 +24,7 @@ const MAX_BELOW: f32 = 5.;
 
 #[derive(Default)]
 pub(super) struct Titles {
+    pub(super) hover: Option<axlauncher_ui::Task<()>>,
     pub(super) open: bool,
     pub(super) confirmed: bool,
     pub(super) height: Rc<Cell<Pixels>>,
@@ -60,6 +64,7 @@ impl Titles {
 impl RootView {
     pub(super) fn close_titles(&mut self, cx: &mut Context<'_, Self>) {
         let titles = &mut self.home.titles;
+        titles.hover = None;
         if titles.open {
             titles.open = false;
             titles.pixels = 0.;
@@ -149,7 +154,7 @@ impl RootView {
         let size = geometry.name;
         let height = (size * 1.2).max(px(44.));
         let pitch = size * 1.56;
-        let mut column = Self::title_area(size, cx);
+        let mut column = Self::title_area(cx);
         if frame.reveal <= 0. && !self.home.titles.open {
             return column.top_0().size_0();
         }
@@ -168,8 +173,8 @@ impl RootView {
         };
         let measured = self.home.titles.height.get();
         let available = measured.clamp(height, height + pitch * MAX_BELOW);
-        let viewport = TitleViewport::new(available, height, pitch);
-        let visible = viewport.visible_end(position, entries.len());
+        let (viewport, visible, approach) =
+            TitleViewport::layout(available, height, pitch, above, position, entries.len());
         let open = self.home.titles.open;
         if open {
             let end = visible.clamp(index + 2, index + 5).min(entries.len());
@@ -182,13 +187,14 @@ impl RootView {
             .h(above + available.min(height + below))
             .pl(TITLE_GUTTER)
             .font_weight(FontWeight::EXTRA_BOLD)
-            .child(title_sizer(&self.home.titles.start_name, size))
-            .children(
-                entries[first..visible]
-                    .iter()
-                    .map(|entry| title_sizer(entry.name(), size * 0.76)),
-            );
-        let approach = above + (pitch * viewport.clear_until()).max(height);
+            .children(title_widths(
+                &self.home.titles.start_name,
+                &entries,
+                first..visible,
+                index,
+                position,
+                size,
+            ));
         let rows = entries
             .into_iter()
             .enumerate()
@@ -207,14 +213,13 @@ impl RootView {
         place_titles(column, approach, choices)
     }
 
-    fn title_area(size: Pixels, cx: &Context<'_, Self>) -> axlauncher_ui::Stateful<Div> {
+    fn title_area(cx: &Context<'_, Self>) -> axlauncher_ui::Stateful<Div> {
         div()
             .id("home-title-column")
             .debug_selector(|| "home-title-column".into())
             .absolute()
-            .left(px(82.) - TITLE_GUTTER)
-            .ml_5()
-            .max_w(size * TITLE_WIDTH_EM + TITLE_GUTTER)
+            .left_0()
+            .max_w_full()
             .overflow_hidden()
             .on_hover(cx.listener(Self::hover_titles))
             .on_scroll(cx.listener(|view, event, _, cx| view.wheel_titles(event, cx)))
@@ -243,6 +248,10 @@ impl RootView {
             }))
             .into_any_element()
     }
+}
+
+fn row_size(size: Pixels, distance: f32) -> Pixels {
+    size * (1. - 0.24 * distance.abs().min(1.))
 }
 
 fn title_sizer(name: &str, size: Pixels) -> Div {
@@ -293,12 +302,11 @@ impl Frame {
         } else {
             (0.08 * (1. - self.reveal)).max(depth * 0.05)
         };
-        let label = title_text(name, size * (0.76 + 0.24 * focus), blur, depth > 0.);
+        let label = title_text(name, row_size(size, distance), blur, depth > 0.);
         div()
             .absolute()
             .left(TITLE_GUTTER)
-            .when(!keep_sharp, |row| row.right_0())
-            .when(keep_sharp, |row| row.max_w(size * TITLE_WIDTH_EM))
+            .right_0()
             .top(y)
             .h((size * 1.2).max(px(44.)))
             .flex()
@@ -314,36 +322,24 @@ impl Frame {
     }
 }
 
-struct TitleViewport {
-    bottom: f32,
-}
-
-impl TitleViewport {
-    fn new(available: Pixels, height: Pixels, pitch: Pixels) -> Self {
-        Self {
-            bottom: ((available - height * 0.5) / pitch).clamp(0., MAX_BELOW + 0.5),
-        }
-    }
-
-    fn visible_end(&self, position: f32, count: usize) -> usize {
-        let last = (position + self.bottom).floor() as usize;
-        (last + 1).min(count)
-    }
-
-    fn clear_until(&self) -> f32 {
-        (self.bottom.floor() - 2.).max(0.)
-    }
-
-    fn fade_at(&self, row: f32) -> f32 {
-        ((row - self.clear_until()) / 2.5).clamp(0., 1.)
-    }
-
-    fn row(&self, distance: f32, above: Pixels, pitch: Pixels, approach: Pixels) -> (Pixels, f32) {
-        let y = above + above * distance.min(0.) + pitch * distance.max(0.);
-        let depth = self.fade_at(distance);
-        let top = if depth > 0. { y - approach } else { y };
-        (top, depth)
-    }
+fn title_widths<'a>(
+    start: &str,
+    entries: &'a [&Instance],
+    range: std::ops::Range<usize>,
+    index: usize,
+    position: f32,
+    size: Pixels,
+) -> impl Iterator<Item = Div> + 'a {
+    [
+        title_sizer(start, size),
+        title_sizer(entries[index].name(), size),
+    ]
+    .into_iter()
+    .chain(
+        range
+            .filter(move |&i| i != index)
+            .map(move |i| title_sizer(entries[i].name(), row_size(size, i as f32 - position))),
+    )
 }
 
 fn title_text(name: &str, size: Pixels, blur: f32, soft: bool) -> Div {

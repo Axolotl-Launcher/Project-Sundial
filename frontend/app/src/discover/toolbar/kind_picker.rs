@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::rc::Rc;
@@ -6,10 +6,9 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    ElementId, Entity, FontWeight, IndexPath, IntoElement, QuietMenu, QuietMenuItem, SelectEvent,
-    SelectItem, SelectState, SharedString, SurfaceLevels, Window, control_shadow, div,
-    drawer_icon_button, h_flex, quiet_dropdown,
+    Anchor, AnyElement, App, Context, DesignIcon, Disableable, ElementId, Entity, IndexPath,
+    IntoElement, QuietMenu, QuietMenuItem, SelectEvent, SelectItem, SelectState, SharedString,
+    Window, div, drawer_icon_button, h_flex, quiet_dropdown,
 };
 
 use super::presentation::{CONTROL_HEIGHT, CONTROL_TEXT};
@@ -166,21 +165,9 @@ impl Discover {
     ) -> AnyElement {
         let id = ElementId::Name(format!("catalog-kind-{}", kind_slug(kind)).into());
         let label = kind_label(kind, cx);
-        Button::new(id)
-            .ghost()
-            .h(CONTROL_HEIGHT)
-            .px_3()
-            .rounded_full()
-            .text_color(cx.theme().sidebar_foreground)
-            .when(selected, |tab| {
-                tab.bg(SurfaceLevels::current(cx).card)
-                    .text_color(cx.theme().foreground)
-                    .font_weight(FontWeight::BOLD)
-                    .shadow(control_shadow(cx))
-            })
+        axlauncher_ui::library::choice(id, selected, cx)
             .child(div().text_size(CONTROL_TEXT).child(label))
             .accessibility_label(label)
-            .toggled(selected)
             .disabled(disabled)
             .on_click(cx.listener(move |view, _, window, cx| view.select_kind(kind, window, cx)))
             .into_any_element()

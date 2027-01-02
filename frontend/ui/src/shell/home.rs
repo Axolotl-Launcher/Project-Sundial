@@ -1,14 +1,13 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::{Arc, LazyLock};
 
 use crate::prelude::FluentBuilder;
 use crate::{
-    ActiveTheme, App, Div, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement,
-    IntoElement, ObjectFit, Palette, ParentElement, SharedString, Styled, StyledImage as _,
-    SurfaceLevels, div, h_flex, img, linear_color_stop, linear_gradient, px, relative, rgb, tokens,
-    v_flex,
+    ActiveTheme, App, Div, FontWeight, Hsla, Image, ImageFormat, ImageSource, InteractiveElement,
+    IntoElement, Palette, ParentElement, SharedString, Styled, SurfaceLevels, div, h_flex,
+    linear_color_stop, linear_gradient, px, relative, rgb, tokens, v_flex,
 };
 
 static WELCOME_COVER: LazyLock<Arc<Image>> = LazyLock::new(|| {
@@ -28,12 +27,12 @@ const DARK_WASH: &[(f32, f32)] = &[
     (0.86, 0.),
 ];
 const LIGHT_WASH: &[(f32, f32)] = &[
-    (0., 0.95),
-    (0.16, 0.88),
-    (0.28, 0.76),
-    (0.44, 0.56),
-    (0.60, 0.50),
-    (0.70, 0.24),
+    (0., 0.92),
+    (0.16, 0.84),
+    (0.28, 0.71),
+    (0.44, 0.51),
+    (0.60, 0.45),
+    (0.70, 0.21),
     (0.83, 0.),
 ];
 const DARK_FADE: &[(f32, f32)] = &[
@@ -45,39 +44,35 @@ const DARK_FADE: &[(f32, f32)] = &[
 ];
 const LIGHT_FADE: &[(f32, f32)] = &[
     (0.65, 0.),
-    (0.72, 0.07),
-    (0.79, 0.40),
-    (0.86, 0.86),
-    (0.94, 0.98),
+    (0.72, 0.06),
+    (0.79, 0.36),
+    (0.86, 0.82),
+    (0.94, 0.97),
     (1., 1.),
 ];
 
-fn home_artwork(artwork: Option<Img>, empty_library: bool) -> Option<(Img, &'static str)> {
+fn home_artwork(
+    artwork: Option<ImageSource>,
+    empty_library: bool,
+) -> Option<(ImageSource, &'static str)> {
     if empty_library {
-        Some((
-            img(WELCOME_COVER.clone())
-                .size_full()
-                .object_fit(ObjectFit::Cover),
-            "home-welcome-cover",
-        ))
+        Some((WELCOME_COVER.clone().into(), "home-welcome-cover"))
     } else {
         artwork.map(|image| (image, "home-instance-cover"))
     }
 }
 
 pub fn home_backdrop(
-    artwork: Option<Img>,
-    previous: Option<(Img, f32)>,
+    artwork: Option<ImageSource>,
+    previous: Option<(ImageSource, f32)>,
     empty_library: bool,
     cx: &App,
 ) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
     let dark = cx.theme().is_dark();
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {
         return home_gradient(cx);
     };
-    let wash: Hsla = rgb(if dark { 0x0F1119 } else { 0xFFFFFF }).into();
-    let fade: Hsla = rgb(if dark { 0x12141D } else { 0xFFFFFF }).into();
+    let paper = cx.theme().background;
     let (horizontal, vertical) = if dark {
         (DARK_WASH, DARK_FADE)
     } else {
@@ -87,19 +82,20 @@ pub fn home_backdrop(
         div()
             .w(relative(end - start))
             .h_full()
-            .when(start == 0., |strip| strip.rounded_tl(left))
-            .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
+            .when(start == 0., |strip| strip.rounded_l(crate::PAGE_RADIUS))
+            .bg(gradient(90., paper.opacity(a), paper.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
-        let to = if end == 1. {
-            cx.theme().background
-        } else {
-            fade.opacity(b)
-        };
+        let to = paper.opacity(b);
         div()
             .w_full()
             .h(relative(end - start))
-            .bg(gradient(180., fade.opacity(a), to))
+            .when(end == 1., |strip| {
+                strip
+                    .min_h(crate::PAGE_RADIUS * 2.)
+                    .rounded_b(crate::PAGE_RADIUS)
+            })
+            .bg(gradient(180., paper.opacity(a), to))
     });
     div()
         .absolute()
@@ -108,32 +104,39 @@ pub fn home_backdrop(
             div()
                 .absolute()
                 .inset_0()
+                .id(selector)
                 .debug_selector(move || selector.into())
-                .child(image.rounded_tl(left).rounded_tr(right)),
+                .child(crate::cover_art(
+                    image,
+                    crate::PAGE_RADIUS,
+                    crate::PAGE_RADIUS,
+                    cx,
+                )),
         )
         .when_some(previous, |layer, (old, opacity)| {
-            let overlay = div().absolute().inset_0().opacity(opacity);
-            layer.child(overlay.child(old.rounded_tl(left).rounded_tr(right)))
+            let overlay = div()
+                .id("home-previous-cover")
+                .absolute()
+                .inset_0()
+                .opacity(opacity);
+            layer.child(overlay.child(crate::cover_art(
+                old,
+                crate::PAGE_RADIUS,
+                crate::PAGE_RADIUS,
+                cx,
+            )))
         })
         .child(h_flex().absolute().inset_0().children(side))
         .child(v_flex().absolute().inset_0().justify_end().children(bottom))
 }
 
 fn home_gradient(cx: &App) -> Div {
-    let (left, right) = super::NavigationLayout::current(cx).page_top_corners();
-    let top = if cx.theme().is_dark() {
-        0x151923
-    } else {
-        0xFFFFFF
-    };
+    if cx.theme().is_dark() {
+        return div().absolute().inset_0();
+    }
+    let top = 0xFFFFFF;
     let middle = SurfaceLevels::current(cx).plate;
-    let surface = || {
-        div()
-            .absolute()
-            .inset_0()
-            .rounded_tl(left)
-            .rounded_tr(right)
-    };
+    let surface = || div().absolute().inset_0().rounded(crate::PAGE_RADIUS);
     surface()
         .bg(gradient(180., rgb(top).into(), middle))
         .child(surface().bg(linear_gradient(
@@ -191,6 +194,10 @@ pub fn home_dock(cx: &App) -> Div {
         .bg(surfaces.card)
         .border_1()
         .border_color(surfaces.border)
+        .when(cx.theme().is_dark(), |dock| {
+            crate::surfaces::tile_surface(dock, DOCK_RADIUS, cx)
+                .border_color(cx.theme().transparent)
+        })
 }
 
 pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
@@ -215,7 +222,7 @@ pub fn home_account(
     provider: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .gap_3()
         .child(
@@ -249,7 +256,7 @@ pub fn home_stat(
     caption: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .gap_0p5()
         .child(

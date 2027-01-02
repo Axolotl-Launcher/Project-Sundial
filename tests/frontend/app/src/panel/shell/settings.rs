@@ -1,42 +1,65 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::panel::RootView;
-use axlauncher_ui::Entity;
+use crate::panel::{RootView, home::home_window};
+use axlauncher_core::desktop::settings::{AccentPreferences, SettingsSnapshot};
+use axlauncher_storage::DataDir;
+use axlauncher_ui::{Accent, AccentPreview, ActiveTheme, Entity};
+use std::time::Instant;
 
-#[test]
-fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Result<()> {
+pub(super) fn with_settings_data(
+    run: impl FnOnce(&TestAppContext, &mut VisualTestContext, &Entity<RootView>, &DataDir),
+) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone()))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| {
-                crate::panel::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx)
-            })
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(720.), px(560.)));
+    let (mut window, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    window.simulate_resize(size(px(1128.), px(760.)));
     let settings = element_bounds(&mut window, "navigate-settings");
     click_point(&mut window, settings.center());
-    assert!(motion_override_bounds(&mut window).is_none());
-    check_motion_widths(&mut window);
-    select_standard_motion(&app, &mut window);
-    select_light_theme(&mut window);
-    visit_settings_tabs(&mut window);
-    #[cfg(debug_assertions)]
-    layout::assert_settings_motion(&app, &mut window);
-    assert_motion_linkage(&app, &mut window);
-    #[cfg(debug_assertions)]
-    layout::assert_settings_search(&mut window, &view);
-    assert_saved_drafts(&app, &view);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    run(&app, &mut window, &view, &data);
     app.quit();
     Ok(())
+}
+
+pub(super) fn wait_for_save(
+    app: &TestAppContext,
+    view: &Entity<RootView>,
+    saved: impl Fn(&SettingsSnapshot) -> bool,
+) {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        if app.read(|cx| {
+            let root = view.read(cx);
+            root.appearance_saves.idle() && saved(root.settings.as_ref().unwrap())
+        }) {
+            break;
+        }
+        assert!(Instant::now() < end, "settings were not committed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn settings_categories_persist_appearance_and_fit_narrow_windows() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, _| {
+        window.simulate_resize(size(px(720.), px(560.)));
+        assert!(motion_override_bounds(window).is_none());
+        check_motion_widths(window);
+        select_standard_motion(app, window);
+        select_light_theme(window);
+        visit_settings_tabs(window);
+        #[cfg(debug_assertions)]
+        layout::assert_settings_motion(app, window);
+        assert_motion_linkage(app, window);
+        #[cfg(debug_assertions)]
+        layout::assert_settings_search(window, view);
+        assert_saved_appearance(app, view);
+    })
 }
 
 fn motion_override_bounds(window: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
@@ -44,13 +67,24 @@ fn motion_override_bounds(window: &mut VisualTestContext) -> Option<Bounds<Pixel
     window.debug_bounds("settings.motion.overridden")
 }
 
+fn appearance_tab(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let label = crate::i18n::tr(cx, key);
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
+            .unwrap_or_else(|| panic!("missing appearance tab {label}"))
+            .bounds()
+    })
+}
+
 fn check_motion_widths(window: &mut VisualTestContext) {
     for width in [640., 1128.] {
         window.simulate_resize(size(px(width), px(560.)));
-        let motion = element_bounds(window, "settings.motion.standard");
-        let save = element_bounds(window, "settings-save");
+        let motion = appearance_tab(window, "settings.motion.standard");
+        assert!(find_element_bounds(window, "settings-save").is_none());
         assert!(motion.right() <= px(width));
-        assert!(save.right() <= px(width));
         if let Some(notice) = motion_override_bounds(window) {
             assert!(notice.right() <= px(width));
         }
@@ -59,7 +93,8 @@ fn check_motion_widths(window: &mut VisualTestContext) {
 }
 
 fn select_standard_motion(app: &TestAppContext, window: &mut VisualTestContext) {
-    let motion_standard = element_bounds(window, "settings.motion.standard");
+    let motion_standard = appearance_tab(window, "settings.motion.standard");
+    assert!(motion_standard.bottom() <= px(800.), "{motion_standard:?}");
     click_point(window, motion_standard.center());
     app.read(|cx| {
         assert_eq!(
@@ -82,7 +117,7 @@ fn visit_settings_tabs(window: &mut VisualTestContext) {
         ("settings.directories", "minecraft-roots-status"),
         ("connections.title", "connections.sakura"),
         ("settings.network", "download-connections"),
-        ("settings.general", "settings-save"),
+        ("settings.general", "settings.theme.dark"),
     ] {
         let category = element_bounds(window, tab);
         assert!(category.right() <= px(720.));
@@ -122,7 +157,11 @@ fn assert_motion_linkage(app: &TestAppContext, window: &mut VisualTestContext) {
     });
 }
 
-fn assert_saved_drafts(app: &TestAppContext, view: &Entity<RootView>) {
+fn assert_saved_appearance(app: &TestAppContext, view: &Entity<RootView>) {
+    wait_for_save(app, view, |saved| {
+        saved.theme() == axlauncher_core::desktop::settings::ThemeChoice::Light
+            && saved.motion_preference() == axlauncher_mode::MotionPreference::Standard
+    });
     app.read(|cx| {
         assert_eq!(
             view.read(cx).theme,
@@ -133,4 +172,192 @@ fn assert_saved_drafts(app: &TestAppContext, view: &Entity<RootView>) {
             axlauncher_mode::MotionPreference::Standard
         );
     });
+}
+
+#[path = "settings/previews.rs"]
+mod previews;
+
+#[test]
+fn read_only_appearance_prevents_edits_and_keeps_the_selected_motion_tab() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        window.simulate_resize(size(px(1128.), px(1024.)));
+        view.update(window, |root, cx| {
+            root.settings_client = None;
+            cx.notify();
+        });
+        let tab = appearance_tab(window, "settings.motion.reduced");
+        click_point(window, tab.center());
+        let light = element_bounds(window, "settings.theme.light");
+        click_point(window, light.center());
+        click_accent(window, "settings.theme.system");
+        click_accent(window, "settings.accent.violet");
+        click_accent(window, "settings.accent.custom");
+        assert!(find_element_bounds(window, "accent-apply").is_none());
+        assert_eq!(
+            app.read(|cx| view.read(cx).accent),
+            AccentPreferences::default()
+        );
+        check_disabled_motion_tabs(window);
+        app.read(|cx| {
+            let root = view.read(cx);
+            assert!(root.appearance_saves.idle());
+            assert_eq!(
+                root.theme,
+                axlauncher_core::desktop::settings::ThemeChoice::Dark
+            );
+            assert_eq!(
+                root.motion_preference,
+                axlauncher_mode::MotionPreference::System
+            );
+        });
+        let saved = axlauncher_core::desktop::settings::SettingsClient::load(data).unwrap();
+        assert_eq!(
+            saved.theme(),
+            axlauncher_core::desktop::settings::ThemeChoice::Dark
+        );
+    })
+}
+
+fn check_disabled_motion_tabs(window: &mut VisualTestContext) {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let nodes = accessibility_snapshots(w);
+        for key in [
+            "settings.motion.system",
+            "settings.motion.reduced",
+            "settings.motion.standard",
+        ] {
+            let label = crate::i18n::tr(cx, key);
+            let tab = nodes
+                .iter()
+                .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
+                .unwrap();
+            assert_eq!(tab.disabled(), Some(true));
+            assert_eq!(tab.selected(), Some(key == "settings.motion.system"));
+        }
+    });
+}
+
+fn click_accent(window: &mut VisualTestContext, id: &'static str) {
+    let bounds = element_bounds(window, id);
+    click_point(window, bounds.center());
+    window.run_until_parked();
+}
+
+#[test]
+fn accent_presets_tint_and_reset_follow_theme_changes() -> gpui::Result<()> {
+    const WINDOWS_MAIN_STACK: usize = 1024 * 1024;
+    std::thread::Builder::new()
+        .stack_size(WINDOWS_MAIN_STACK)
+        .spawn(exercise_accent_settings)?
+        .join()
+        .expect("settings on the Windows main thread stack")
+}
+
+fn exercise_accent_settings() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        window.simulate_resize(size(px(720.), px(900.)));
+        let custom = element_bounds(window, "settings.accent.custom");
+        assert!(custom.right() <= px(720.));
+        click_accent(window, "settings.accent.teal");
+        let tab = appearance_tab(window, "settings.accent.atmosphere");
+        click_point(window, tab.center());
+        let choice = Accent {
+            rgb: [0, 135, 127],
+            atmosphere: true,
+        };
+        assert_eq!(
+            app.read(AccentPreview::current),
+            choice.preview(Palette::Dark)
+        );
+        select_light_theme(window);
+        assert_eq!(
+            app.read(AccentPreview::current),
+            choice.preview(Palette::Light)
+        );
+        wait_for_save(app, view, |s| {
+            s.accent().atmosphere && s.accent().rgb == choice.rgb
+        });
+        let saved = axlauncher_core::desktop::settings::SettingsClient::load(data).unwrap();
+        assert_eq!(crate::accent_for(saved.accent()), choice);
+        click_accent(window, "settings.accent.reset");
+        wait_for_save(app, view, |s| s.accent() == AccentPreferences::default());
+        assert_eq!(
+            app.read(AccentPreview::current),
+            Accent::default().preview(Palette::Light)
+        );
+    })
+}
+
+#[test]
+fn accent_dialog_keeps_drafts_local_and_commits_only_valid_input() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, _| {
+        let initial = app.read(AccentPreview::current);
+        click_accent(window, "settings.accent.custom");
+        element_bounds(window, "accent-apply");
+        window.simulate_keystrokes("secondary-a 1 2 3 4 5 6");
+        assert_eq!(app.read(AccentPreview::current), initial);
+        click_accent(window, "accent-cancel");
+        assert!(app.read(|cx| view.read(cx).appearance_saves.idle()));
+        assert_eq!(app.read(AccentPreview::current), initial);
+        click_accent(window, "settings.accent.custom");
+        element_bounds(window, "accent-apply");
+        window.simulate_keystrokes("secondary-a 0 0 x enter");
+        click_accent(window, "accent-apply");
+        assert_eq!(app.read(AccentPreview::current), initial);
+        element_bounds(window, "accent-apply");
+        window.simulate_keystrokes("secondary-a 1 2 3 4 5 6");
+        click_accent(window, "accent-apply");
+        let value = [0x12, 0x34, 0x56];
+        assert_eq!(app.read(|cx| view.read(cx).accent.rgb), value);
+        wait_for_save(app, view, |s| s.accent().rgb == value);
+        app.read(|cx| assert_eq!(view.read(cx).recent_accents, [value]));
+        assert_ne!(app.read(AccentPreview::current), initial);
+    })
+}
+
+#[test]
+fn accent_picker_drag_updates_both_axes_and_escape_discards_changes() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, _| {
+        click_accent(window, "settings.accent.custom");
+        element_bounds(window, "accent-apply");
+        let hue = window.debug_bounds("color-hue").unwrap();
+        click_point(window, hue.center());
+        let plane = window.debug_bounds("color-saturation").unwrap();
+        window.simulate_event(MouseDownEvent {
+            position: plane.origin + gpui::point(px(10.), px(10.)),
+            button: MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        });
+        window.simulate_event(MouseMoveEvent {
+            position: plane.center(),
+            pressed_button: Some(MouseButton::Left),
+            ..Default::default()
+        });
+        window.simulate_event(MouseUpEvent {
+            position: plane.center(),
+            button: MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        });
+        assert_eq!(
+            app.read(|cx| view.read(cx).accent),
+            AccentPreferences::default()
+        );
+        click_accent(window, "accent-apply");
+        let choice = app.read(|cx| view.read(cx).accent);
+        assert_eq!(choice.rgb, [64, 128, 128]);
+        wait_for_save(app, view, |s| s.accent() == choice);
+        click_accent(window, "settings.accent.custom");
+        element_bounds(window, "accent-apply");
+        window.simulate_resize(size(px(720.), px(560.)));
+        let apply = element_bounds(window, "accent-apply");
+        assert!(apply.bottom() < px(560.), "{apply:?}");
+        assert!(window.debug_bounds("recent-accent-0").is_some());
+        window.simulate_keystrokes("secondary-a a a b b c c escape");
+        window.run_until_parked();
+        assert!(find_element_bounds(window, "accent-apply").is_none());
+        assert_eq!(app.read(|cx| view.read(cx).accent), choice);
+    })
 }

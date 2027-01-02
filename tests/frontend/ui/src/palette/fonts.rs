@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -9,6 +9,24 @@ use skrifa::{
     string::StringId,
 };
 use std::collections::BTreeSet;
+
+#[test]
+fn long_literals_are_streamed_and_truncation_fails() -> io::Result<()> {
+    let len = WRITE_CHUNK_SIZE * 2 + 1;
+    let mut encoded = (len as u32).to_le_bytes().to_vec();
+    encoded.extend((0..len).map(|i| i as u8));
+    let mut face = Vec::new();
+    let mut output = Vec::new();
+    let mut input = BufReader::with_capacity(1024, encoded.as_slice());
+    copy_literal(&mut input, &mut face, &mut output)?;
+    assert!(output.len() >= WRITE_CHUNK_SIZE);
+    assert!(face.len() < WRITE_CHUNK_SIZE);
+    output.extend_from_slice(&face);
+    assert_eq!(output, encoded[4..]);
+    encoded.pop();
+    assert!(copy_literal(&mut encoded.as_slice(), &mut Vec::new(), &mut io::sink()).is_err());
+    Ok(())
+}
 
 #[test]
 fn all_weights_cover_the_ui_and_have_distinct_latin_and_chinese_outlines() {
@@ -61,8 +79,10 @@ fn native_layout_keeps_mixed_text_in_one_face_per_weight() -> crate::kit::Result
 
     let platform = kit::platform::current_platform(cfg!(target_os = "linux"));
     let backend = platform.text_system();
-    TextSystem::new(backend.clone())
-        .add_fonts(decode()?.into_iter().map(std::borrow::Cow::Owned).collect())?;
+    let system = TextSystem::new(backend.clone());
+    for face in decode()? {
+        system.add_fonts(vec![std::borrow::Cow::Owned(face)])?;
+    }
     let text = "Axolotl 启动器";
     let mut latin = HashSet::new();
     let mut chinese = HashSet::new();

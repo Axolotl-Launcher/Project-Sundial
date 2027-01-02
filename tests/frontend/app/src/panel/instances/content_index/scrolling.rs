@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::content_with_rows;
@@ -22,7 +22,6 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
         &lifecycle.events(),
     );
     let startup = crate::Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
@@ -105,7 +104,7 @@ fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
     for action in actions {
         assert_eq!(
             action.size,
-            axlauncher_ui::size(axlauncher_ui::px(38.), axlauncher_ui::px(38.))
+            axlauncher_ui::size(axlauncher_ui::px(36.), axlauncher_ui::px(36.))
         );
     }
     let [folder, settings] = actions;

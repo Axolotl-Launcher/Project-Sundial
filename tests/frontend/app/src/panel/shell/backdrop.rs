@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui::WindowBackgroundAppearance::{Blurred, MicaAltBackdrop, Opaque};
@@ -12,12 +12,8 @@ fn only_macos_uses_blur_and_it_keeps_a_theme_tint() {
         super::shell_backdrop("windows", Some("10.0.22621")),
         MicaAltBackdrop
     );
-    for dark in [false, true] {
-        for appearance in [gpui::WindowAppearance::Light, gpui::WindowAppearance::Dark] {
-            let tint = super::chrome_opacity(Blurred, dark, appearance);
-            assert!(tint > 0. && tint < 1.);
-        }
-    }
+    let tint = super::chrome_opacity(Blurred);
+    assert!(tint > 0. && tint < 1.);
 }
 
 #[test]
@@ -35,13 +31,8 @@ fn mica_alt_requires_the_windows_system_backdrop_api() {
 }
 
 #[test]
-fn native_chrome_preserves_contrast_across_theme_changes() {
-    use gpui::WindowAppearance::{Dark, Light};
-
-    for (dark, matching, opposite) in [(true, Dark, Light), (false, Light, Dark)] {
-        assert_eq!(super::chrome_opacity(Opaque, dark, matching), 1.);
-        assert_eq!(super::chrome_opacity(MicaAltBackdrop, dark, matching), 0.);
-        let tint = super::chrome_opacity(MicaAltBackdrop, dark, opposite);
-        assert!(tint > 0. && tint < 1.);
-    }
+fn native_chrome_keeps_the_theme_visible_over_mica() {
+    assert_eq!(super::chrome_opacity(Opaque), 1.);
+    let tint = super::chrome_opacity(MicaAltBackdrop);
+    assert!(tint > 0. && tint < 1.);
 }

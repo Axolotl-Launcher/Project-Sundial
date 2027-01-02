@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::base::{Transition, transition};
@@ -198,7 +198,11 @@ pub fn dialog_smoke(window: &mut Window, cx: &mut App) -> Option<crate::Div> {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            .bg(crate::rgba(0x0000004D))
+            .bg(crate::rgba(if cx.theme().is_dark() {
+                0x0000008C
+            } else {
+                0x0000004D
+            }))
             .opacity(visibility)
     })
 }
@@ -216,7 +220,9 @@ pub fn open_quiet_dialog(
             .p_5()
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
-            .rounded(tokens::DIALOG_RADIUS);
+            .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
+            .rounded(tokens::DIALOG_RADIUS)
+            .children(crate::material::grain(tokens::DIALOG_RADIUS, cx));
         build(QuietDialog::new(dialog), window, cx).finish()
     });
 }
@@ -247,11 +253,19 @@ pub fn open_quiet_confirmation(
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let action = action.clone();
         let cancel = secondary_button("quiet-confirmation-cancel", false, cx)
+            .when(destructive, |button| {
+                button
+                    .h(tokens::CONTROL_HEIGHT)
+                    .rounded(tokens::CONTROL_RADIUS)
+                    .icon(crate::DesignIcon::X)
+            })
             .label(cancel.clone())
             .on_click(|_, window, cx| window.close_dialog(cx));
         let confirm_button = if destructive {
             Button::new("quiet-confirmation-action")
                 .danger()
+                .icon(crate::DesignIcon::Trash)
+                .font_weight(tokens::ACTION_WEIGHT)
                 .h(tokens::CONTROL_HEIGHT)
                 .rounded(tokens::CONTROL_RADIUS)
         } else {
@@ -272,7 +286,9 @@ pub fn open_quiet_confirmation(
             .p_5()
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
+            .shadow(crate::SurfaceLevels::current(cx).float_shadow(cx))
             .rounded(tokens::DIALOG_RADIUS)
+            .children(crate::material::grain(tokens::DIALOG_RADIUS, cx))
             .when(destructive, |dialog| dialog.icon(danger_icon(cx)))
             .title(title.clone())
             .description(description.clone())
@@ -288,7 +304,7 @@ fn danger_icon(cx: &App) -> impl IntoElement + use<> {
         .justify_center()
         .size(tokens::CONTROL_HEIGHT)
         .rounded_full()
-        .bg(red.opacity(0.16))
+        .bg(cx.theme().button_danger)
         .child(Icon::new(IconName::TriangleAlert).text_color(red))
 }
 

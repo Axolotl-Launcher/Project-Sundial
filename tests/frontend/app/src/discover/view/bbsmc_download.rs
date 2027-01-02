@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::{content_catalog::Provider, events::DesktopLifecycle};
@@ -28,6 +28,7 @@ fn the_bbsmc_download_dialog_renders_the_shared_version_picker() {
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let project = CatalogProject {
+            artwork: axlauncher_core::desktop::downloads::TaskArtwork::default(),
             alternatives: None,
             provider: Provider::BbsMc,
             project_id: "fixture".into(),

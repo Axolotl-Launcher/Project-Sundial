@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::{
@@ -69,6 +69,11 @@ impl Discover {
         );
         let name = primary_name(project, cx).to_owned();
         let pack = CatalogProject {
+            artwork: axlauncher_core::desktop::downloads::TaskArtwork {
+                icons: project.icon_url.clone().into_iter().collect(),
+                cover: project.cover_url.clone(),
+                ..Default::default()
+            },
             provider: project.source,
             project_id: project.id.clone(),
             preferred: version.cloned(),

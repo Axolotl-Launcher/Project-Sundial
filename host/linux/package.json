@@ -1,10 +1,11 @@
 {
   "name": "@axlauncher/platform-linux",
-  "version": "0.1.0",
+  "version": "2.0.0-beta.0",
   "private": true,
   "scripts": {
-    "build": "node ../../scripts/desktop.ts build",
-    "dev": "node ../../scripts/desktop.ts dev"
+    "build": "node ../../scripts/desktop.ts build:release",
+    "dev": "node ../../scripts/desktop.ts dev",
+    "dev:verify": "node ../../scripts/desktop.ts dev:verify"
   },
   "os": [
     "linux"

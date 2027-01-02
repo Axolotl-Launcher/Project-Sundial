@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Special development standard
 
@@ -65,6 +65,7 @@ the shutdown broadcast.
 - [ ] All five required hook phases are attached on the real path, even when the feature is unused: `startup`, `run`, `cancel`, `shutdown`, and `terminal`.
 - [ ] `startup` constructs or registers the service, `run` accepts work, `cancel` stops admission and signals cancellation, `shutdown` joins or reaps without waiting on another service, and `terminal` publishes or releases terminal events and reservations.
 - [ ] Every wait in a hook is bounded by a `duration` parameter from `config/parameters.toml`; no unbounded `.await`, `join`, or `wait_while` is introduced.
+- [ ] Every new wait point outside a hook (a single-flight coalesced wait, a cross-process cache lock wait, a worker or IPC wait) declares its deadline as a named `duration` parameter registered in `config/parameters.toml` and takes a typed busy or timeout fallback when the deadline expires; an unbounded `join`, `wait_while`, or `await` is registered honestly as `[[unbounded_wait]]` in `config/lifecycle.toml` with its owning service, and a blocking wait on any other primitive (a lock, a condition variable, a channel receive) must be bounded, because the registry cannot record it and an unregistered unbounded wait is never acceptable.
 - [ ] A slow, stuck, or buggy service fails or times out on its own budget and never blocks a higher-level event, another service, or the shutdown broadcast. For example, a download service that cannot cancel a task must not keep the rest of the desktop waiting for its hook or prevent the shutdown broadcast from unlocking.
 - [ ] Backend/core and frontend scope isolation is preserved: frontend views bind exact scopes or terminal event IDs and drop their registrations with the view, while desktop services publish typed events through the bus and do not keep desktop service state in the frontend.
 - [ ] Event names have production `struct` or `enum` declarations and scopes use valid `EventScope` variants; terminal events and reservations are released on the terminal path.
@@ -153,12 +154,15 @@ downgrading, replacing, or removing a Cargo crate, npm package, toolchain, or
 external service client. A dependency is not upgraded blindly, and a broken
 upstream refactor must stop at this repository's adapter boundary.
 
-For a manifest or lockfile change, put the evaluation in the PR's
-`## Dependency change` section on a line starting with `Evaluation:`.
-Give reasons for deprecated allowances and patches on their own lines
-starting with `allow(deprecated):` and `patch:` when applicable. Keep these
-entries outside code blocks so reviewers can distinguish decisions from
-examples.
+For a manifest or lockfile change in a human-authored PR, put the evaluation in
+the PR's `## Dependency change` section on a line starting with `Evaluation:`.
+For a PR opened by an automated dependency bot such as Dependabot, the reviewing
+maintainer evaluates the linked upstream release notes and records the
+conclusion in the review; the bot's generated update report is the standard
+body for that PR. Give reasons for deprecated allowances and patches on their
+own lines starting with `allow(deprecated):` and `patch:` when applicable on
+every PR, including bot-authored PRs. Keep these entries outside code blocks so
+reviewers can distinguish decisions from examples.
 
 - [ ] I identified every dependency change in this PR (add, upgrade, downgrade, replace, or remove; Cargo crate, npm package, toolchain, or external service client), or marked this checklist `N/A: <reason>` when the PR has no dependency change.
 - [ ] Before changing a dependency, I evaluated the dependency's own changes by reading its changelog, release notes, upgrade guide, or migration documentation and comparing API and behaviour between versions: renames, moves, deprecations, semantic changes, default feature changes, and MSRV or engine requirements.
@@ -200,6 +204,7 @@ result.
 - [ ] Error mapping happens at the boundary (worker, IPC, or command layer), and upstream error types do not leak into the UI or business layer.
 - [ ] Errors are recorded with `record_error` and a bounded `error_kind` through `axlauncher_observability`, without payloads, credentials, or URLs; failed operations still release locks, reservations, and subscriptions.
 - [ ] Error classification and the cause chain survive every layer: parse errors are not all folded into one input error, non-HTTP errors are not all reported as network errors, an install or rollback failure keeps its category, a poller does not treat a permanent error as retryable, and one corrupt row or value does not block startup or a whole read; panic logs have a size limit and rotate.
+- [ ] An intentionally unhandled error uses the one sanctioned form, `axlauncher_expected_discard::discard_expected(result, DiscardReason::…)`, counted under a typed reason code registered in P-08; no `let _ =` on a `Result`, no statement `.ok();`, and no empty `is_err()` branch silently drops an error, and a new reason variant records its cause and deciding condition in P-08 in the same change.
 
 ## Removal checklist
 
@@ -278,10 +283,11 @@ that a test ran. When skipping a check, explain the reason in the section.
 - [ ] Tests avoid fixed sleeps and use bounded waits or explicit synchronization for timing-sensitive behavior.
 - [ ] Regression tests keep the reproduction case alongside the fix so the bug cannot return silently.
 - [ ] Evidence is reported in three parts: what was executed with its command and exit code, what was checked by `file:line`, commit, or `remote SHA`, and what is `unverified` with its reason and impact; a command that was not run is never listed, attribution separates this change from baseline or another author's work, and a failure is compared with an unchanged baseline.
+- [ ] A change to platform-conditional code (`#[cfg(windows)]`, `#[cfg(target_os = "macos")]`, a platform-specific module, or FFI) carries compile or test evidence for that target platform, from the matching CI job or a cross-compilation check; a Linux-only pass never counts as verification of platform-specific code, and because CI prunes jobs by path and platform, the PR Testing section names the target-platform job that ran or lists the unrun target check as `unverified` with its impact. Review checks a new platform-specific file against its matching CI result.
 - [ ] Every new test, guard, gate, policy test, lint, or ratchet rule ships with `mutation verification`: temporarily break the protected behavior or input, observe the expected failure, restore it, and observe a pass; the temporary break is never committed.
 - [ ] A focused test pass is reported as a focused pass, not as a full suite or CI pass; focused tests, package suites, and unrun checks are reported separately, and a defect is only claimed prevented when its negative case failed before the fix or under mutation verification.
 - [ ] A test for a new or changed behavior includes an assertion that fails on the old implementation (revert or `mutation verification`); tautological assertions, wrong expected values, and a copy of the tested logic inside the test are forbidden, tests cross the real persistence or IPC boundary instead of bypassing storage to build state, and timing-sensitive tests use a deterministic clock.
-- [ ] Tests never modify or delete real user data, a test setup failure is not hidden, Rust changes ship with tests, test code passes formatting, and the coverage script neither drops nor double-counts.
+- [ ] Tests never modify or delete real user data, a test setup failure is not hidden, Rust changes ship with tests, test code passes formatting, and the coverage script neither drops nor double-counts. The coverage gate rejects a partial or truncated report instead of trusting its summary: every LCOV record's `DA` detail must account for its `LF` and `LH` totals, the covered scope is checked against an independently exported test profile or file list, and a missing record, truncated file, or unknown function section fails the gate rather than shrinking the denominator; the gate script carries negative tests for partial and truncated reports.
 
 ## Delivery and review checklist
 
@@ -332,9 +338,12 @@ this checklist and P-22 in [review-lessons.md](review-lessons.md).
 - [ ] Positive and negative tests are independent: each test sets up its own state, can run alone, and fails for its own assertion rather than because a shared setup or fixture was omitted.
 - [ ] Tests assert observable behavior through public or boundary outcomes rather than implementation details, and do not rely on comments to describe the expected behavior.
 - [ ] A requirement currently carried by a comment is moved into a type, a test, or the owning document in the same change, and the comment is deleted instead of updated.
+- [ ] Before a comment is deleted, the non-explanatory information it carries is migrated to a durable home in the same change: copyright and licence attribution for third-party code that actually carries an attribution obligation moves to `REUSE.toml`, `NOTICE`, or the third-party component documentation with the upstream link and version, formal-verification trust assumptions (for example an unproven invariant beside `#[verifier::external_body]`) move to the owning document or an executable test or contract, and thread ownership, lock ordering, and lifetime constraints move to the owning document or a test. A comment carrying such information is never deleted as part of comment removal without its migration, and the PR description lists every migration destination. Inspiration from another project and a clean-room reimplementation that contains no upstream code create no attribution obligation and need no attribution entry; do not record one for them or report their absence as a compliance loss.
 - [ ] I removed existing explanatory comments in changed code and checked that each retained or added directive has a real consumer. Each `// no-trace:` gives a concrete reason for the exemption.
+- [ ] The comment-policy allowlist matches by complete syntax and applicable language, never by prefix alone: an SPDX header matches the standard syntax as a whole line, tool directives such as `// rustfmt::` count only in their real directive syntax, `// no-trace:` is allowed only in a language where a checker consumes it, no free text follows an allowed prefix, and a multi-line licence block contains only pure SPDX lines. Lexing covers each language's real syntax (template strings, here-docs, JSX text, comments after redirection), and an undecidable case fails instead of being silently skipped. Policy tests cover directive lookalikes, prose after an allowed prefix, a directive in a language that does not consume it, and comment-like text inside syntax.
 - [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and the old mechanical-verb doc-comment policy in `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); `tests/tests/policy/comment_policy.rs` now enforces the allowed-comment rule.
 - [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
+- [ ] Removing an explanatory comment never leaves an empty `if result.is_err() {}` branch or a silent `let _ =` / `.ok();` drop: an intentionally unhandled error goes through `discard_expected` with a registered `DiscardReason` (P-08), so the reason lives in the type and the count, not in a comment.
 
 ## Feature flag and compatibility branch checklist
 
@@ -371,6 +380,8 @@ visual language.
 - [ ] Technical identifiers use a monospace font with label styling; spacing, alignment, and font size use only `tokens.rs` design tokens, never hand-written pixel values.
 - [ ] The same information type uses the same component on every page; new sections such as the Lab do not introduce a separate visual language.
 - [ ] Hover, selected, expanded, page switch, and list item transitions use the same transition durations and easing curves; parameters are registered in `config/parameters.toml` or referenced by `tokens.rs`, no place mixes animated and hard-cut transitions, and motion never blocks interaction.
+- [ ] During a transition, measurement, layout, hit testing, and painting read the same frame's animation sample: when the shell paints an animated navigation width, page layout and hit regions use that animated value instead of the target layout, so content width and hit areas never jump to the final geometry while the navigation is still animating. Tests cover content width and hit-region consistency on an intermediate transition frame.
+- [ ] A control whose visible text collapses or hides in a compact, avatar-only, icon-only, or narrow-window state (title-bar account capsule, avatar button, icon-only navigation or tool button) always keeps a persistent accessible name taken from the selected object or the action itself, such as the selected player name or the account menu; the name never depends on the visible text node existing and stays readable in the collapsed state. Positive and negative tests cover the accessible name in both the expanded and collapsed states, checked in the 640 px and 1128 px layouts.
 - [ ] Selected, unselected, hover, and pressed each have an independent color token; the hover color for a selected item must not equal the hover color for an unselected item; verify both light and dark themes, and keep a shape or font-weight difference when state is not conveyed by color alone.
 - [ ] Navigation, labels, and buttons do not truncate in Chinese or English; long text wraps or abbreviates first.
 - [ ] The PR includes 640 px and 1128 px screenshots in Chinese and English, or explains why visual inspection is unavailable (consistent with `.agents/docs/skills.md`).
@@ -389,25 +400,41 @@ reusable is released instead of left on disk or in memory. The managed paths
 and eviction rules in [filesystem-paths.md](filesystem-paths.md) and the
 parameter registry in [configuration.md](configuration.md) apply.
 
+Expensive keyed initialization follows the single-flight standard mode: one
+leader initializes per key while concurrent callers wait boundedly and share
+the same result, instead of each caller repeating the work or waiting without
+a deadline. In-process coalescing uses the shared
+`axlauncher_single_flight` primitive; a cache shared across processes pairs
+it with the cross-process lock discipline below.
+
 - [ ] Every new or changed cache (memory, on-disk, index, decoded image, extracted runtime, or provider metadata) has an explicit cleanup measure: a size, count, or age bound with an eviction policy, an idle or expiry timeout, and a clear or invalidate path that runs on cancel, shutdown, and terminal. No cache is added without one.
 - [ ] Every cache capacity, entry limit, TTL, sweep interval, and retention size is a named parameter registered in `config/parameters.toml`; no cache relies on an unbounded map, directory, or default.
 - [ ] Every disk I/O path verifies whether its data is reusable before reading or trusting it: existence, size, digest or content check, schema or format version, and ownership or freshness as applicable. A file is never treated as valid only because its path exists.
-- [ ] Data that fails the reusability check is released: delete or replace the stale, corrupt, partial, expired, or mismatched file, drop its index entry and reservation, and release its lock and file handle before the next attempt; unreusable data must not accumulate on disk or stay referenced in memory.
+- [ ] Data proven unusable is released: delete or replace the stale, corrupt, partial, expired, or mismatched file, drop its index entry and reservation, and release its lock and file handle before the next attempt; unreusable data must not accumulate on disk or stay referenced in memory. An entry that cannot be read or verified (permission denied, file in use, transient I/O error) is not proven corrupt: keep the entry, report it as unavailable for this attempt, and let a later attempt retry instead of deleting it as damaged.
+- [ ] Verification strength matches the path: list, count, and startup-index hot paths perform only bounded checks (a fixed-length magic or signature prefix, or the digest and generation recorded with the write transaction) and never read a whole file into memory only to validate it; the full digest check runs when the file is actually loaded or used. Both tiers share one rule implementation, and the recorded digest or generation is read and updated inside the same lock or transaction so a stale snapshot never judges new content.
+- [ ] A disk cache shared across processes or launcher versions coordinates repair and eviction across processes: lock per cache entry, re-verify inside the lock before deleting or replacing, and protect entries in use by another process with a lease, reference count, or equivalent instead of recursively deleting by version alone; when the lock is busy, fall back to an independent temporary directory rather than blocking or force-deleting. A cache owned by the single launcher instance keeps in-process concurrency handling.
+- [ ] A lazily initialized in-memory cache (`OnceLock`, `OnceCell`, `LazyLock`, or equivalent) stores only successful results; a failure is not written into the cache and the next call retries. Suppressing repeated-failure cost uses an expiring or explicitly invalidated failure state, never an immutable permanent cell.
+- [ ] Expensive keyed initialization that concurrent callers can trigger (extraction, decode, index build, runtime preparation) coalesces through `axlauncher_single_flight::SingleFlight::get_or_init` or an equivalent single-flight primitive: exactly one leader initializes per key, waiters share the leader's `Arc` result, and no caller hand-rolls a second in-flight registry, a lock-held initialization, or a retry loop that repeats the expensive work per caller. The primitive is synchronous and the leader runs the initializer on its own thread, so callers invoke it only from a bounded worker or blocking context, never from a render, event-dispatch, or other hot path.
+- [ ] A single-flight wait is bounded by a `duration` parameter registered in `config/parameters.toml`; on timeout the waiter takes a typed busy fallback (an independent temporary directory, a deferred retry, or a bounded busy error) instead of waiting longer, and the wait never blocks a hot path, a higher-level event, or the shutdown broadcast. Where the fallback would repeat the expensive work once per timed-out waiter, prefer the bounded busy error or a deferred retry, or coalesce and cap concurrent fallbacks, so contention cannot multiply extraction, decode, or disk work.
+- [ ] A single-flight failure is not cached: a leader error or panic wakes every waiter, removes the in-flight entry, and lets one waiter retry as the next leader, so no zombie entry or shared permanent failure remains. A completed entry holds only a `Weak` reference, so it never keeps a result alive past its callers, and dead entries are pruned on the next registry access; the registry therefore retains at most dead keys between calls and cannot accumulate live results.
+- [ ] Single-flight outcomes are counted through the existing observability facilities with bounded counters (hit, miss, coalesced wait, busy fallback, init failed, leader panicked, mirrored as `single_flight.*` metrics); keys, paths, URLs, and raw error text never enter the counters, labels, or logs.
+- [ ] A cross-process cache lock keeps its exclusive scope minimal: existence checks, full digest verification, and lease reads on the hot path run under a shared lock so processes verify in parallel, and the exclusive lock covers rebuild, publish, repair, and eviction writes plus the cold-path re-verification and lease read needed to reuse an entry safely. After acquiring the exclusive lock, re-verify generation and digest inside the lock before replacing or deleting, so a bundle repaired or published while waiting is reused instead of rewritten. Shared and exclusive acquisition share one total deadline from a registered parameter; on timeout the caller falls back to an independent temporary directory with a typed busy outcome instead of blocking or force-deleting, and opportunistic cleanup on a hot hit uses a non-blocking exclusive attempt that is skipped when busy.
+- [ ] Single-flight and cross-process lock changes carry acceptance tests: concurrent callers on one key initialize once and receive the same instance (`Arc::ptr_eq`), a leader failure or panic wakes waiters and a later call retries successfully, a wait timeout takes the busy fallback, releasing the last result lets the next call initialize again, and under cross-process contention at most one extraction happens while hot-cache verification by another process does not force a scratch rebuild.
 - [ ] The cache cleanup also covers abandoned, partial, orphaned, and expired data outside the normal eviction path: sweep partial downloads and staging directories, prune missing or invalid index entries, and skip locked files without deleting another writer's active data as described in [filesystem-paths.md](filesystem-paths.md).
 - [ ] Cache cleanup and reuse decisions run on the owner's bounded budget and never block a hot path or a higher-level event; sweeps and evictions are bounded, cancellable, and use deadlines from `config/parameters.toml`.
 - [ ] Cache or on-disk format changes have an explicit schema version and invalidate older entries instead of reading them with the new layout, consistent with the Persistence and migration checklist.
 - [ ] Cache and disk-I/O paths record reuse and cleanup outcomes through the existing observability facilities (hit, miss, rejected and released entries or bytes, bounded `error_kind`) without logging raw paths, URLs, or credentials.
-- [ ] Tests cover reuse and cleanup: a corrupt, stale, expired, or wrong-version entry is rejected and released, an interrupted write leaves no reusable partial data, a full cache evicts, and cleanup releases locks, handles, reservations, and index entries.
+- [ ] Tests cover reuse and cleanup: a corrupt, stale, expired, or wrong-version entry is rejected and released, an unreadable entry (for example a permission error) is kept and reported unavailable rather than deleted, a list path does not read whole files only to validate them, a lazy cache retries after a first failure and then caches the success, an interrupted write leaves no reusable partial data, a full cache evicts, and cleanup releases locks, handles, reservations, and index entries.
 - [ ] The PR description lists every cache added or changed with its cleanup measure, and how each changed disk I/O path decides reusability and releases what it cannot reuse.
 - [ ] A `content-addressed` object is verified on every hit by rechecking its content hash or by provable immutability; path existence, size, mtime, and inode are not proof that a file is unchanged, a fast path that skips the disk check has a provable invalidation condition, content shared across instances never shares a writable hard-linked inode unless writes are copy-on-write, case-conflict detection follows the filesystem's case semantics, and path separators are normalized per platform.
 
 ## Unsafe memory checklist
 
 `unsafe_code` is denied throughout the workspace; the only exceptions are the
-verified image loader, contained processor trees, game process-tree containment
-in launch, and native game-window enumeration and close requests in
-`game_window`, checked by a policy test and described in
-[crates.md](crates.md). Every unsafe memory call must validate its pointers and
+verified image loader and the loaded OS shell leaf (`axlauncher_host_shell`:
+contained processor trees, game process-tree containment, and native
+game-window enumeration and close requests), checked by a policy test and
+described in [crates.md](crates.md). Every unsafe memory call must validate its pointers and
 must not leak, overflow, or corrupt memory.
 
 - [ ] Every `unsafe` block or `unsafe fn` added or changed documents its safety invariant: which pointers are non-null, aligned, initialized, live for the call, and non-aliasing, and which lengths, capacities, and bounds the caller must uphold. No unsafe memory call is added without this contract.
@@ -438,6 +465,7 @@ and boundary assignments.
 - [ ] Assets follow the shared foundation model, like a class: the shared layer owns the shared base, loader, registration, and shared visual resources, and each feature adds only its own specifics instead of copying shared assets or importing another feature's assets.
 - [ ] Dependencies point one way from features to the shared layer; the shared layer never depends on a feature, sibling features never depend on each other for reusable behavior or assets, and a new or changed capability records in the PR whether it belongs to the shared layer or the feature and why.
 - [ ] Tests or a boundary check cover both directions: a positive case proves the call reaches the OS operation through the shell re-export or the shared API, and a negative case rejects direct low-level dependency use, duplicate shared implementations, and cross-boundary asset borrowing.
+- [ ] A capability declaration and query are side-effect free: asking whether a loader adapter or service supports a capability reads only the declared capability set and never triggers a network request, download, install, or file write. The capability set is declared once at the adapter's single SPI implementation, and the desktop `supports` query and the UI reuse that one query entry point instead of keeping a second capability table; tests prove probing performs no network access and a duplicate declaration is rejected.
 - [ ] The PR description names every shared-layer or asset ownership change, its callers, and the check or test that proves the boundary; an existing direct low-level call or duplicate implementation moved into the shared layer is called out with its migration.
 
 ## Performance and motion modes checklist

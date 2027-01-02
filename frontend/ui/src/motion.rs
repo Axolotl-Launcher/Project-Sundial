@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 pub use crate::motion_tokens::{
@@ -12,8 +12,8 @@ use gpui_kit::base::{LogicalStyledExt, Presence, Transition, transition};
 
 use crate::{
     ActiveTheme, Animation, AnimationElement, AnimationExt, AnyElement, App, Bounds, Div,
-    ElementId, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, canvas, div,
-    fill, px,
+    ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, canvas, div, fill,
+    px,
 };
 
 pub const ENTER_DURATION: Duration = Duration::from_millis(240);
@@ -131,6 +131,45 @@ pub fn exit_page(
     (exiting, leaving && progress >= 1.)
 }
 
+pub fn swap_progress(
+    id: impl Into<ElementId>,
+    active: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let duration = if crate::mode::reduced_motion(cx) {
+        Duration::ZERO
+    } else {
+        SWAP_DURATION
+    };
+    transition(
+        id.into(),
+        f32::from(active),
+        Transition::new(duration).easing(DECELERATE_MIN),
+        window,
+        cx,
+    )
+}
+
+pub fn image_reveal(
+    id: impl Into<ElementId>,
+    ready: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    if crate::mode::reduced_motion(cx) {
+        return f32::from(ready);
+    }
+    let duration = if ready { SWAP_DURATION } else { Duration::ZERO };
+    transition(
+        id.into(),
+        f32::from(ready),
+        Transition::new(duration).easing(EASY_EASE),
+        window,
+        cx,
+    )
+}
+
 pub fn loading_swap(
     id: impl Into<ElementId>,
     content: Option<AnyElement>,
@@ -138,15 +177,7 @@ pub fn loading_swap(
     cx: &mut App,
     placeholder: impl FnOnce(&App) -> AnyElement,
 ) -> AnyElement {
-    let ready = content.is_some();
-    let duration = if ready { SWAP_DURATION } else { Duration::ZERO };
-    let opacity = transition(
-        id.into(),
-        if ready { 1_f32 } else { 0. },
-        Transition::new(duration).easing(EASY_EASE),
-        window,
-        cx,
-    );
+    let opacity = image_reveal(id, content.is_some(), window, cx);
     let Some(content) = content else {
         return placeholder(cx);
     };
@@ -257,13 +288,7 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
 
 pub(crate) type SelectionBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-pub(crate) fn selection_indicator(
-    selected: SelectionBounds,
-    radius: Pixels,
-    inset: Pixels,
-    opacity: f32,
-    border: Option<Hsla>,
-) -> impl IntoElement {
+pub(crate) fn selection_indicator(selected: SelectionBounds, radius: Pixels) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |track, _, window, cx| {
@@ -274,16 +299,16 @@ pub(crate) fn selection_indicator(
             let slide = Transition::new(SWAP_DURATION).easing(DECELERATE_MIN);
             let mut bounds = transition("selection-indicator", target, slide, window, cx);
             bounds.origin += track.origin;
-            let visible = bounds.intersect(&track.dilate(-inset));
-            let mut quad = fill(
-                visible,
-                crate::SurfaceLevels::current(cx).raised.opacity(opacity),
-            )
-            .corner_radii(radius);
-            if let Some(color) = border {
-                quad = quad.border_widths(px(1.)).border_color(color);
-            }
+            let visible = bounds.intersect(&track);
+            let quad = fill(visible, cx.theme().secondary).corner_radii(radius);
             window.paint_quad(quad);
+            if cx.theme().is_dark() {
+                window.paint_inset_shadows(
+                    visible,
+                    radius.into(),
+                    &crate::surfaces::control_edges(),
+                );
+            }
         },
     )
     .absolute()

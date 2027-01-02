@@ -1,12 +1,13 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::kit::base::{Pagination, PaginationItem, PaginationState};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    ElementId, Icon, IconName, IntoElement, PageLayout, QuietMenuItem, Sizable, Window,
-    compact_secondary_button, h_flex, px, quiet_dropdown, square_icon_button, tonal_button,
+    Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, ElementId,
+    Icon, IconName, IntoElement, PageLayout, QuietMenuItem, Sizable, Window,
+    compact_secondary_button, div, h_flex, motion, px, quiet_dropdown, square_icon_button,
+    tonal_button,
 };
 
 use super::super::pagination::PageTurn;
@@ -16,8 +17,8 @@ use crate::i18n::interpolate;
 impl Discover {
     pub(super) fn render_pager(
         &self,
-        window: &Window,
-        cx: &Context<'_, Self>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
         let (current, total) = self.page_numbers()?;
         if total < 2 {
@@ -40,24 +41,22 @@ impl Discover {
             .visible_pages(visible)
             .disabled(self.request.is_some())
             .on_change(move |number, window, cx| select(&number, window, cx));
-        let previous = Self::previous_button(&state, compact, cx);
-        let next = self.next_button(&state, compact, cx);
+        let previous = Self::previous_button(&state, cx);
+        let progress =
+            motion::swap_progress("catalog-page-cancel", self.turning_page(), window, cx);
+        let next = self.next_button(&state, progress, cx);
         let loading = self.page_turn.loading();
-        let links = h_flex()
-            .flex_1()
-            .min_w_0()
-            .justify_center()
-            .gap_1()
-            .children(
-                state
-                    .items()
-                    .into_iter()
-                    .map(|item| page_item(item, &state, loading, cx)),
-            );
+        let links = h_flex().min_w_0().justify_center().gap_1().children(
+            state
+                .items()
+                .into_iter()
+                .map(|item| page_item(item, &state, loading, cx)),
+        );
         let controls = h_flex()
-            .w_full()
-            .max_w(px(620.))
-            .gap_2()
+            .max_w_full()
+            .h(px(42.))
+            .px_1p5()
+            .gap_1()
             .child(previous)
             .child(links)
             .child(next);
@@ -72,40 +71,39 @@ impl Discover {
                 .flex_shrink_0()
                 .h(px(54.))
                 .px(PageLayout::new(window, cx).inset())
-                .bg(cx.theme().background)
-                .border_t_1()
-                .border_color(cx.theme().border)
+                .bg(axlauncher_ui::DiscoverColors::current(cx).background)
+                .rounded_b(axlauncher_ui::PAGE_RADIUS)
                 .child(controls)
                 .into_any_element(),
         )
     }
 
-    fn previous_button(state: &PaginationState, compact: bool, cx: &Context<'_, Self>) -> Button {
+    fn previous_button(state: &PaginationState, cx: &Context<'_, Self>) -> Button {
         let label = tr(cx, "discover.previous-page");
         let target = state.previous_page();
         let disabled = state.is_disabled() || target.is_none();
         let id = "catalog-previous-page";
-        let button = if compact {
-            square_icon_button(id, IconName::ChevronLeft, label, false, cx).disabled(disabled)
-        } else {
-            compact_secondary_button(id, disabled, cx)
-                .icon(IconName::ChevronLeft)
-                .label(label)
-        };
+        let button =
+            page_control(id, label, disabled, cx).child(Icon::new(IconName::ChevronLeft).size_4());
         let state = state.clone();
-        button.flex_shrink_0().when_some(target, |button, number| {
-            button.on_click(move |_, window, cx| state.request_page(number, window, cx))
-        })
+        button
+            .rounded_full()
+            .flex_shrink_0()
+            .when_some(target, |button, number| {
+                button.on_click(move |_, window, cx| state.request_page(number, window, cx))
+            })
     }
 
     fn next_button(
         &self,
         state: &PaginationState,
-        compact: bool,
+        progress: f32,
         cx: &Context<'_, Self>,
     ) -> Button {
         if self.turning_page() {
-            return Self::cancel_page_button(compact, cx);
+            return page_control("catalog-cancel-page", tr(cx, "discover.cancel"), false, cx)
+                .child(turn_icon(progress))
+                .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)));
         }
         let target = match self.page_turn {
             PageTurn::Failed(number, _) | PageTurn::Continue(number) => Some(number),
@@ -114,46 +112,64 @@ impl Discover {
         let disabled = state.is_disabled() || target.is_none();
         let label = tr(cx, "discover.next-page");
         let id = "catalog-next-page";
-        let button =
-            match &self.page_turn {
-                PageTurn::Failed(number, reason) => compact_secondary_button(id, disabled, cx)
-                    .icon(IconName::RefreshCw)
-                    .label(page_label("discover.retry-page", *number, cx))
-                    .tooltip(format!(
-                        "{}\n{reason}",
-                        page_label("discover.page-failed", *number, cx)
-                    )),
-                PageTurn::Continue(_) => compact_secondary_button(id, disabled, cx)
-                    .label(tr(cx, "discover.continue-page")),
-                _ if compact => square_icon_button(id, IconName::ChevronRight, label, false, cx)
-                    .disabled(disabled),
-                _ => compact_secondary_button(id, disabled, cx)
-                    .accessibility_label(label)
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(label)
-                            .child(Icon::new(IconName::ChevronRight).size_4()),
-                    ),
-            };
-        let state = state.clone();
-        button.flex_shrink_0().when_some(target, |button, number| {
-            button.on_click(move |_, window, cx| state.request_page(number, window, cx))
-        })
-    }
-
-    fn cancel_page_button(compact: bool, cx: &Context<'_, Self>) -> Button {
-        let id = "catalog-cancel-page";
-        let label = tr(cx, "discover.cancel");
-        let cancel = if compact {
-            square_icon_button(id, IconName::Close, label, false, cx)
-        } else {
-            compact_secondary_button(id, false, cx)
-                .icon(IconName::Close)
-                .label(label)
+        let button = match &self.page_turn {
+            PageTurn::Failed(number, reason) => compact_secondary_button(id, disabled, cx)
+                .icon(IconName::RefreshCw)
+                .label(page_label("discover.retry-page", *number, cx))
+                .tooltip(format!(
+                    "{}\n{reason}",
+                    page_label("discover.page-failed", *number, cx)
+                )),
+            PageTurn::Continue(_) => {
+                compact_secondary_button(id, disabled, cx).label(tr(cx, "discover.continue-page"))
+            }
+            _ => page_control(id, label, disabled, cx).child(turn_icon(progress)),
         };
-        cancel.on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
+        let state = state.clone();
+        button
+            .rounded_full()
+            .flex_shrink_0()
+            .when_some(target, |button, number| {
+                button.on_click(move |_, window, cx| state.request_page(number, window, cx))
+            })
     }
+}
+
+fn turn_icon(progress: f32) -> axlauncher_ui::Div {
+    let layer = |icon: IconName, opacity: f32, selector: &'static str| {
+        div()
+            .absolute()
+            .inset_0()
+            .opacity(opacity)
+            .debug_selector(move || selector.into())
+            .child(Icon::new(icon).size_4())
+    };
+    div()
+        .relative()
+        .size_4()
+        .flex_shrink_0()
+        .when(progress < 1., |slot| {
+            slot.child(layer(
+                IconName::ChevronRight,
+                1. - progress,
+                "pager-forward",
+            ))
+        })
+        .when(progress > 0., |slot| {
+            slot.child(layer(IconName::Close, progress, "pager-stop"))
+        })
+}
+
+fn page_control(id: &'static str, label: &'static str, disabled: bool, cx: &App) -> Button {
+    use axlauncher_ui::kit::component::button::ButtonCustomVariant;
+    Button::new(id)
+        .custom(ButtonCustomVariant::new(cx))
+        .size(px(34.))
+        .px_0()
+        .flex_shrink_0()
+        .accessibility_label(label)
+        .tooltip(label)
+        .disabled(disabled)
 }
 
 fn page_item(
@@ -176,7 +192,7 @@ fn page_item(
                 return Button::new(id)
                     .ghost()
                     .small()
-                    .size(px(32.))
+                    .size(axlauncher_ui::BUTTON_HEIGHT)
                     .loading(true)
                     .accessibility_label(message.clone())
                     .tooltip(message)
@@ -194,10 +210,10 @@ fn page_item(
             };
             button
                 .small()
-                .min_w(px(32.))
-                .h(px(32.))
+                .min_w(axlauncher_ui::BUTTON_HEIGHT)
+                .h(axlauncher_ui::BUTTON_HEIGHT)
                 .px_1p5()
-                .rounded_lg()
+                .rounded_full()
                 .label(number.to_string())
                 .accessibility_label(label)
                 .toggled(selected)

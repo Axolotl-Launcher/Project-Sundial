@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
@@ -10,15 +10,25 @@ use std::time::{Duration, Instant};
 use async_lock::{Mutex, Semaphore};
 use axlauncher_ui::{
     App, AppContext as _, Asset, BackgroundExecutor, Entity, EntityId, ImageSource, RenderImage,
-    SharedUri, Window,
+    SharedUri, Task, Window,
 };
 
 use super::image_placeholder;
 use super::images::{
-    BackdropRequest, ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton,
+    BackdropRequest, Frames, ImageState, ImageUse, MAX_DECODED_BYTES, decode, report_failure,
+    skeleton,
 };
 
+mod revisit;
+
+use revisit::RevisitCache;
+
+const CACHE_GRACE: Duration = Duration::from_secs(30);
+const MAX_REVISIT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_IMAGES: usize = 128;
+const COVER_RETRY_LIMIT: usize = 1;
+const COVER_RETRY_BACKOFF: Duration = Duration::from_millis(500);
+const MAX_COVER_RETRY_WAIT: Duration = Duration::from_secs(15);
 const MAX_ENCODED_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_LOADS: usize = 8;
 const MAX_IMAGE_DECODES: usize = 2;
@@ -50,7 +60,7 @@ impl ImageFetchError {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum ImageFailure {
     RetryAfter { failed_at: Instant, delay: Duration },
     DownloadRejected,
@@ -74,19 +84,27 @@ pub(super) fn source(uri: Option<SharedUri>, cache: Entity<ImageCache>) -> Image
 }
 
 pub(super) struct ImageCache {
+    expiry: Option<Task<()>>,
     document: EntityId,
+    usage: ImageUse,
+    frames: Frames,
     fetch: ImageFetcher,
     requests: HashMap<SharedUri, ImageRequest>,
     backdrops: Vec<BackdropRequest>,
     remaining_bytes: Arc<Mutex<usize>>,
+    revisit: Option<Arc<Mutex<RevisitCache>>>,
 }
 
 impl ImageCache {
-    pub(super) fn new(fetch: ImageFetcher, cx: &mut App) -> Entity<Self> {
+    pub(super) fn new(fetch: ImageFetcher, usage: ImageUse, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             cx.on_release(Self::release).detach();
             Self {
+                expiry: None,
+                revisit: RevisitCache::for_usage(usage),
                 document: cx.entity_id(),
+                usage,
+                frames: usage.frames(cx),
                 fetch,
                 requests: HashMap::new(),
                 backdrops: Vec::new(),
@@ -101,7 +119,7 @@ impl ImageCache {
         window: &mut Window,
         cx: &mut App,
     ) -> ImageState {
-        let request = cache.update(cx, |cache, _| cache.admit(uri));
+        let request = cache.update(cx, |cache, cx| cache.admit(uri, cx));
         let Some(request) = request else {
             return ImageState::Unavailable;
         };
@@ -112,12 +130,43 @@ impl ImageCache {
         }
     }
 
+    pub(super) fn retry_cover(&mut self, uri: &SharedUri, cx: &mut App) -> bool {
+        let Some(request) = self.requests.get_mut(uri) else {
+            return false;
+        };
+        if request.retries >= COVER_RETRY_LIMIT {
+            return false;
+        }
+        let Some(Err(ImageFailure::RetryAfter { failed_at, delay })) =
+            cx.fetch_asset::<DocumentImage>(request)
+        else {
+            return false;
+        };
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(failed_at);
+        let wait = delay.max(COVER_RETRY_BACKOFF).saturating_sub(elapsed);
+        if wait > MAX_COVER_RETRY_WAIT {
+            return false;
+        }
+        cx.remove_asset::<DocumentImage>(request);
+        request.retries += 1;
+        request.wait = wait;
+        true
+    }
+
     pub(super) fn loaded(
         cache: &Entity<Self>,
         uri: SharedUri,
         cx: &mut App,
     ) -> Option<Arc<RenderImage>> {
-        let request = cache.read(cx).requests.get(&uri)?.clone();
+        let cache = cache.read(cx);
+        let request = cache.requests.get(&uri)?;
+        if request.frames != cache.usage.frames(cx) {
+            return None;
+        }
+        let request = request.clone();
         cx.fetch_asset::<DocumentImage>(&request)?.ok()
     }
 
@@ -129,7 +178,17 @@ impl ImageCache {
         self.requests.len() != previous_count
     }
 
-    fn admit(&mut self, uri: SharedUri) -> Option<ImageRequest> {
+    fn admit(
+        &mut self,
+        uri: SharedUri,
+        cx: &mut axlauncher_ui::Context<'_, Self>,
+    ) -> Option<ImageRequest> {
+        let frames = self.usage.frames(cx);
+        if self.frames != frames {
+            self.suspend(cx);
+            self.frames = frames;
+        }
+        self.expiry = None;
         if let Some(request) = self.requests.get(&uri) {
             return Some(request.clone());
         }
@@ -138,9 +197,13 @@ impl ImageCache {
         }
         let request = ImageRequest {
             document: self.document,
+            frames: self.frames,
+            retries: 0,
+            wait: Duration::ZERO,
             uri: uri.clone(),
             fetch: self.fetch.clone(),
             remaining_bytes: self.remaining_bytes.clone(),
+            revisit: self.revisit.clone(),
         };
         self.requests.insert(uri, request.clone());
         Some(request)
@@ -155,7 +218,33 @@ impl ImageCache {
         }
     }
 
+    pub(super) fn suspend(&mut self, cx: &mut axlauncher_ui::Context<'_, Self>) {
+        if self.requests.is_empty() && self.backdrops.is_empty() {
+            return;
+        }
+        let saved = self
+            .revisit
+            .as_ref()
+            .and_then(|images| images.try_lock()?.drain());
+        self.clear(cx);
+        let Some(saved) = saved else {
+            return;
+        };
+        let images = Arc::new(Mutex::new(saved));
+        self.revisit = Some(images.clone());
+        if matches!(self.usage, ImageUse::Downloads) {
+            return;
+        }
+        let timer = cx.background_executor().timer(CACHE_GRACE);
+        self.expiry = Some(cx.background_spawn(async move {
+            timer.await;
+            *images.lock().await = RevisitCache::default();
+        }));
+    }
+
     pub(super) fn clear(&mut self, cx: &mut App) {
+        self.expiry = None;
+        self.revisit = RevisitCache::for_usage(self.usage);
         self.release(cx);
         self.remaining_bytes = Arc::new(Mutex::new(MAX_DECODED_BYTES));
     }
@@ -174,19 +263,32 @@ impl ImageCache {
 #[derive(Clone)]
 struct ImageRequest {
     document: EntityId,
+    frames: Frames,
+    retries: usize,
+    wait: Duration,
     uri: SharedUri,
     fetch: ImageFetcher,
     remaining_bytes: Arc<Mutex<usize>>,
+    revisit: Option<Arc<Mutex<RevisitCache>>>,
+}
+
+impl ImageFailure {
+    fn retry_due(&self, now: Instant) -> bool {
+        match self {
+            Self::RetryAfter { failed_at, delay } => {
+                now.saturating_duration_since(*failed_at) >= *delay
+            }
+            _ => false,
+        }
+    }
 }
 
 impl ImageRequest {
     fn evict_for_retry(&self, now: Instant, cx: &mut App) -> bool {
-        let Some(Err(ImageFailure::RetryAfter { failed_at, delay })) =
-            cx.fetch_asset::<DocumentImage>(self)
-        else {
+        let Some(Err(failure)) = cx.fetch_asset::<DocumentImage>(self) else {
             return false;
         };
-        if now.saturating_duration_since(failed_at) < delay {
+        if !failure.retry_due(now) {
             return false;
         }
         cx.remove_asset::<DocumentImage>(self);
@@ -227,10 +329,11 @@ async fn load(
     executor: BackgroundExecutor,
 ) -> Result<Arc<RenderImage>, ImageFailure> {
     let uri = request.uri.as_ref();
+    if !request.wait.is_zero() {
+        executor.timer(request.wait).await;
+    }
     let _loading = IMAGE_LOADS.acquire().await;
-    let bytes = (request.fetch)(uri.to_owned())
-        .await
-        .map_err(|error| download_failure(uri, error, executor.now()))?;
+    let bytes = request.bytes(&executor).await?;
     if bytes.len() > MAX_ENCODED_IMAGE_BYTES {
         report_failure(
             uri,
@@ -239,10 +342,19 @@ async fn load(
         );
         return Err(ImageFailure::EncodedLimit);
     }
-    let bytes = bytes.into_boxed_slice();
-    let mut remaining = request.remaining_bytes.lock().await;
-    let _decoding = IMAGE_DECODES.acquire().await;
-    decode(&bytes, &mut remaining).map_err(|error| decode_failure(uri, &error))
+    let image = {
+        let mut remaining = request.remaining_bytes.lock().await;
+        let _decoding = IMAGE_DECODES.acquire().await;
+        decode(&bytes, request.frames, &mut remaining)
+            .map_err(|error| decode_failure(uri, &error))?
+    };
+    if let Some(images) = request.revisit {
+        images
+            .lock()
+            .await
+            .keep(request.uri, Ok(bytes.into_boxed_slice()));
+    }
+    Ok(image)
 }
 
 fn download_failure(uri: &str, error: ImageFetchError, failed_at: Instant) -> ImageFailure {

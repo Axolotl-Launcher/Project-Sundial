@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::mpsc;
@@ -141,14 +141,10 @@ fn data_root_reload_keeps_its_scope_and_reads_the_latest_version() {
     let (state, settings, instances) = snapshot.into_parts();
     assert_eq!(state.paths.unwrap().identity(), selected);
     assert_eq!(instances.len(), 1);
-    let commit = futures::executor::block_on(settings.submit(SettingsRequest::Environment {
-        theme: Some(ThemeChoice::Light),
-        navigation: None,
-        motion_preference: None,
-        default_game_language: None,
-    }))
-    .unwrap()
-    .unwrap();
+    let commit =
+        futures::executor::block_on(settings.submit(SettingsRequest::Theme(ThemeChoice::Light)))
+            .unwrap()
+            .unwrap();
     let refreshed = read().unwrap();
     assert_eq!(refreshed.scope(), scope);
     assert_eq!(refreshed.state_version(), commit.state_version());

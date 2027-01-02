@@ -1,27 +1,36 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{Palette, px, rgba, tokens};
 
 #[test]
-fn menu_elevation_uses_outer_shadows_in_both_palettes() {
-    for (palette, far, near) in [
-        (Palette::Dark, 0x00000055, 0x00000033),
-        (Palette::Light, 0x17181E26, 0x17181E12),
-    ] {
-        let shadows = palette.colors().menu_elevation();
-        assert_eq!(shadows.len(), 2);
-        assert!(shadows.iter().all(|shadow| !shadow.inset));
-        assert_eq!(shadows[0].color, rgba(far).into());
-        assert_eq!(shadows[1].color, rgba(near).into());
-        assert_eq!(shadows[0].blur_radius, px(16.));
-        assert_eq!(shadows[1].blur_radius, px(3.));
-    }
+fn dark_menu_elevation_combines_one_drop_shadow_with_inner_highlights() {
+    let shadows = Palette::Dark.menu_elevation();
+    assert_eq!(shadows.len(), 3);
+    assert!(!shadows[0].inset);
+    assert_eq!(shadows[0].color, rgba(0x00000080).into());
+    assert_eq!(shadows[0].offset.y, px(16.));
+    assert_eq!(shadows[0].blur_radius, px(20.));
+    assert!(shadows[1..].iter().all(|shadow| shadow.inset));
+    assert_eq!(shadows[1].spread_radius, px(1.));
+    assert_eq!(shadows[1].color, rgba(0xFFFFFF1C).into());
+    assert_eq!(shadows[2].offset.y, px(1.));
+}
+
+#[test]
+fn light_menus_keep_both_outer_shadows() {
+    let shadows = Palette::Light.menu_elevation();
+    assert_eq!(shadows.len(), 2);
+    assert!(shadows.iter().all(|shadow| !shadow.inset));
+    assert_eq!(shadows[0].color, rgba(0x141C2524).into());
+    assert_eq!(shadows[1].color, rgba(0x141C2514).into());
+    assert_eq!(shadows[0].blur_radius, px(20.));
+    assert_eq!(shadows[1].blur_radius, px(3.));
 }
 
 #[test]
 fn menus_share_the_compact_spacing_scale() {
-    assert_eq!(tokens::POPUP_RADIUS, px(12.));
+    assert_eq!(tokens::POPUP_RADIUS, px(14.));
     assert_eq!(tokens::MENU_WIDTH, px(224.));
     assert_eq!(tokens::MENU_FILTER_WIDTH, px(248.));
     assert_eq!(tokens::MENU_PICKER_WIDTH, px(288.));

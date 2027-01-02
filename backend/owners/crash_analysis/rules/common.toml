@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Signal catalogue informed by PCL-CE (Apache-2.0). Original expressions and advice.
@@ -123,6 +123,17 @@ actions = ["repair-installation"]
 title_key = "crash.rule.mixin-tweaker.title"
 body_key = "crash.rule.mixin-tweaker.body"
 source = "pcl-ce"
+
+[[rule]]
+id = "missing-main-class"
+scopes = ["jvm-stderr"]
+pattern = '(?m)^(?:Error: Could not find or load main class|错误: 找不到或无法加载主类|錯誤: 找不到或無法載入主要類別) [^\s]+\r?$'
+priority = 85
+confidence = "high"
+actions = ["repair-installation"]
+title_key = "crash.rule.missing-main-class.title"
+body_key = "crash.rule.missing-main-class.body"
+source = "codex"
 
 [[rule]]
 id = "forge-installation"

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::i18n::tr;
@@ -24,12 +24,9 @@ pub(super) fn menu<T: Clone + PartialEq + 'static>(
         .or_else(|| options.first())
         .map(|(_, name)| name.clone())
         .unwrap_or_default();
-    let tone = if icon == DesignIcon::ArrowUpDown {
-        Tone::Subtle
-    } else {
-        Tone::Normal
-    };
-    let trigger = library::button(id, tone, cx)
+    let filtered =
+        icon != DesignIcon::ArrowUpDown && options.first().is_some_and(|(key, _)| *key != selected);
+    let trigger = library::button(id, if filtered { Tone::Strong } else { Tone::Normal }, cx)
         .debug_selector(move || id.into())
         .icon(icon)
         .label(label.clone())
@@ -68,8 +65,6 @@ pub(super) fn search(
         .child(
             search_input(input, false, false, cx)
                 .aria_label(hint)
-                .appearance(false)
-                .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
                 .cleanable(true)
                 .when(input.read(cx).value().is_empty(), |field| {
                     field.suffix(
@@ -77,7 +72,7 @@ pub(super) fn search(
                             .rounded_md()
                             .px_2()
                             .py_1()
-                            .bg(axlauncher_ui::SurfaceLevels::current(cx).raised)
+                            .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
                             .text_xs()
                             .child("/"),
                     )

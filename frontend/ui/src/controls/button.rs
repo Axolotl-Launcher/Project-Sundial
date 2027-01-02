@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::time::Duration;
@@ -10,9 +10,9 @@ use gpui_kit::component::{
 
 use super::tooltip::{HoverTooltipSpec, extract_layout_participation, hover_tooltip_host};
 use crate::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
-    div, h_flex, px,
+    ActiveTheme, AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement,
+    Interactivity, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement,
+    Styled, Window, div, h_flex, px,
 };
 
 #[derive(IntoElement)]
@@ -32,7 +32,10 @@ struct Content {
     icon: Option<Icon>,
     size: Size,
     loading: bool,
+    disabled: bool,
+    status: bool,
     named: bool,
+    dropdown_caret: bool,
     icon_size: Option<Pixels>,
     icon_color: Option<crate::Hsla>,
     gap: Option<Pixels>,
@@ -45,8 +48,8 @@ impl From<Button> for AnyElement {
 }
 
 impl Button {
-    pub(crate) fn into_kit(self) -> KitButton {
-        self.content.apply(self.inner)
+    pub(crate) fn into_kit(self, cx: &App) -> KitButton {
+        self.content.apply(self.inner, cx.theme().is_dark())
     }
     pub fn new(id: impl Into<ElementId>) -> Self {
         let id = id.into();
@@ -138,6 +141,11 @@ impl Button {
         self
     }
 
+    pub(crate) fn status(mut self) -> Self {
+        self.content.status = true;
+        self.disabled(true)
+    }
+
     pub fn compact(mut self) -> Self {
         self.inner = self.inner.compact();
         self
@@ -148,6 +156,11 @@ impl Button {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.inner = self.inner.on_click(handler);
+        self
+    }
+
+    pub(crate) fn active(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.inner = self.inner.active(style);
         self
     }
 
@@ -177,7 +190,7 @@ impl Button {
     }
 
     pub fn dropdown_caret(mut self, dropdown_caret: bool) -> Self {
-        self.inner = self.inner.dropdown_caret(dropdown_caret);
+        self.content.dropdown_caret = dropdown_caret;
         self
     }
 
@@ -189,6 +202,7 @@ impl Button {
 
 impl Disableable for Button {
     fn disabled(mut self, disabled: bool) -> Self {
+        self.content.disabled = disabled;
         self.inner = self.inner.disabled(disabled);
         self
     }
@@ -265,7 +279,9 @@ impl InteractiveElement for Button {
 }
 
 impl Content {
-    fn apply(self, inner: KitButton) -> KitButton {
+    fn apply(self, inner: KitButton, dark: bool) -> KitButton {
+        let styled_caret = self.dropdown_caret && dark && !self.loading && self.label.is_some();
+        let inner = inner.dropdown_caret(self.dropdown_caret && !styled_caret);
         let Some(label) = self.label else {
             return match self.icon {
                 Some(icon) => inner.icon(icon),
@@ -280,6 +296,9 @@ impl Content {
             };
         }
         let metrics = Metrics::for_size(self.size);
+        let icon_color = self
+            .icon_color
+            .or_else(|| styled_caret.then(|| crate::Palette::Dark.supporting_icon()));
         let inner = if self.named {
             inner
         } else {
@@ -292,7 +311,7 @@ impl Content {
                 .gap(self.gap.unwrap_or(metrics.gap))
                 .children(self.icon.map(|icon| {
                     let icon = icon.size(self.icon_size.unwrap_or(metrics.icon));
-                    match self.icon_color {
+                    match icon_color {
                         Some(color) => icon.text_color(color),
                         None => icon,
                     }
@@ -304,7 +323,13 @@ impl Content {
                         .text_size(metrics.text)
                         .line_height(metrics.line)
                         .child(label),
-                ),
+                )
+                .children(icon_color.filter(|_| styled_caret).map(|ink| {
+                    Icon::new(crate::IconName::ChevronDown)
+                        .size(crate::tokens::SELECT_CHEVRON_SIZE)
+                        .flex_shrink_0()
+                        .text_color(ink)
+                })),
         )
     }
 }
@@ -335,8 +360,17 @@ impl Metrics {
 
 impl RenderOnce for Button {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let content = std::mem::take(&mut self.content);
-        self.inner = content.apply(self.inner);
+        let mut content = std::mem::take(&mut self.content);
+        if content.disabled && !content.status {
+            let ink = crate::rgb(crate::Palette::active(cx).disabled);
+            content.icon_color = Some(ink.into());
+            self.inner = self.inner.bg(cx.theme().secondary).text_color(ink);
+        } else if !content.disabled && self.inner.is_focus_ring_enabled() {
+            self.inner = self
+                .inner
+                .focus_visible(|style| style.shadow(crate::surfaces::focus_shadows(cx)));
+        }
+        self.inner = content.apply(self.inner, cx.theme().is_dark());
         if !self.hover_tooltip_enabled {
             return self.inner.into_any_element();
         }

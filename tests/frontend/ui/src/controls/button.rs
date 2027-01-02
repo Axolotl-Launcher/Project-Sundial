@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -18,3 +18,7 @@ fn labeled_buttons_use_the_ardot_metrics_for_each_size() {
         );
     }
 }
+
+#[cfg(feature = "test-support")]
+#[path = "button/interaction.rs"]
+mod interaction;

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::screenshot_images::Thumbnails;
@@ -101,7 +101,7 @@ impl RootView {
         self.show_schematic(request.0.clone(), window, cx);
     }
 
-    fn select_section(
+    pub(super) fn select_section(
         &mut self,
         location: Option<FolderLocation>,
         window: &mut Window,

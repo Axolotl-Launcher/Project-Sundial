@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::event_subscriptions::subscribe_event;
@@ -101,7 +101,10 @@ impl ContentIndexDebug {
         };
         self.list_task = Some(cx.spawn(async move |panel, cx| {
             let result = service.list(&instance).await;
-            let _ = panel.update(cx, |panel, cx| panel.finish_list(generation, result, cx));
+            axlauncher_expected_discard::discard_expected(
+                panel.update(cx, |panel, cx| panel.finish_list(generation, result, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
 

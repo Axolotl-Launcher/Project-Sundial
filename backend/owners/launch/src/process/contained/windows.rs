@@ -1,155 +1,36 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::io;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::os::windows::process::CommandExt;
 use std::process::{Child, Command};
 
-use crate::platform::checked_u32;
-
-use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
-};
-use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
-    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
-};
-use windows_sys::Win32::System::Threading::{
-    CREATE_SUSPENDED, GetProcessIdOfThread, OpenThread, ResumeThread,
-    THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
-};
+use axlauncher_host_shell::windows::JobObject;
 
 pub(super) struct Tree {
-    job: OwnedHandle,
+    job: JobObject,
 }
 
 pub(super) fn isolate(command: &mut Command) {
-    command
-        .creation_flags(CREATE_SUSPENDED | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    axlauncher_host_shell::windows::isolate_suspended(command);
 }
 
 impl Tree {
-    #[allow(
-        unsafe_code,
-        reason = "A fresh unnamed job with null attributes is private and non-inheritable."
-    )]
     pub(super) fn new() -> io::Result<Self> {
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let limits_size = checked_u32(
-            size_of_val(&limits),
-            io::ErrorKind::InvalidInput,
-            "Win32 structure exceeds u32",
-        )?;
-        let (job, set) = unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            if job.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            let job = OwnedHandle::from_raw_handle(job);
-            let set = SetInformationJobObject(
-                job.as_raw_handle(),
-                JobObjectExtendedLimitInformation,
-                std::ptr::from_ref(&limits).cast(),
-                limits_size,
-            );
-            (job, set)
-        };
-        if set == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self { job })
+        Ok(Self {
+            job: JobObject::kill_on_close()?,
+        })
     }
 
-    #[allow(
-        unsafe_code,
-        reason = "The live child is suspended until assignment, and its thread handle's process is verified."
-    )]
     pub(super) fn attach(&mut self, child: &Child) -> io::Result<()> {
-        let process = child.id();
-        let entry_size = checked_u32(
-            size_of::<THREADENTRY32>(),
-            io::ErrorKind::InvalidInput,
-            "Win32 structure exceeds u32",
-        )?;
-        let mut entry = THREADENTRY32 {
-            dwSize: entry_size,
-            ..Default::default()
-        };
-        unsafe {
-            if AssignProcessToJobObject(self.job.as_raw_handle(), child.as_raw_handle()) == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-            if snapshot == INVALID_HANDLE_VALUE {
-                return Err(io::Error::last_os_error());
-            }
-            let snapshot = OwnedHandle::from_raw_handle(snapshot);
-            let mut available = Thread32First(snapshot.as_raw_handle(), &mut entry);
-            while available != 0 && entry.th32OwnerProcessID != process {
-                entry.dwSize = entry_size;
-                available = Thread32Next(snapshot.as_raw_handle(), &mut entry);
-            }
-            if available == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let thread = OpenThread(
-                THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION,
-                0,
-                entry.th32ThreadID,
-            );
-            if thread.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            let thread = OwnedHandle::from_raw_handle(thread);
-            if GetProcessIdOfThread(thread.as_raw_handle()) != process {
-                return Err(io::Error::other("the suspended processor thread changed"));
-            }
-            if ResumeThread(thread.as_raw_handle()) == u32::MAX {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        }
+        self.job.assign(child)?;
+        axlauncher_host_shell::windows::resume_primary_thread(child.id())
     }
 
-    #[allow(
-        unsafe_code,
-        reason = "Terminates only the private job this tree owns."
-    )]
     pub(super) fn terminate(&self) -> io::Result<()> {
-        if unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+        self.job.terminate()
     }
 
-    #[allow(
-        unsafe_code,
-        reason = "The accounting query writes into a correctly sized live buffer."
-    )]
     pub(super) fn is_empty(&self) -> io::Result<bool> {
-        let mut stats = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-        let stats_size = checked_u32(
-            size_of_val(&stats),
-            io::ErrorKind::InvalidInput,
-            "Win32 structure exceeds u32",
-        )?;
-        let queried = unsafe {
-            QueryInformationJobObject(
-                self.job.as_raw_handle(),
-                JobObjectBasicAccountingInformation,
-                std::ptr::from_mut(&mut stats).cast(),
-                stats_size,
-                std::ptr::null_mut(),
-            )
-        };
-        if queried == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(stats.ActiveProcesses == 0)
+        Ok(self.job.active_processes()? == 0)
     }
 }

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::event_subscriptions::start_account_request;
@@ -14,10 +14,10 @@ use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, FocusHandle,
-    Focusable, Icon, Input, InputEvent, InputState, IntoElement, Label, QuietMenuItem, Render,
-    Window, WindowExt, div, h_flex,
+    Focusable, Icon, InputEvent, InputState, IntoElement, Label, QuietMenuItem, Render, Window,
+    WindowExt, div, h_flex,
     library::{self, Tone, button},
-    open_quiet_dialog, px, quiet_dropdown, v_flex,
+    open_quiet_dialog, px, quiet_dropdown, text_input, v_flex,
 };
 use futures::channel::oneshot;
 use std::sync::Arc;
@@ -174,8 +174,10 @@ impl Connections {
         };
         let task = cx.spawn_in(window, async move |view, cx| {
             let result = task.await.unwrap_or(Outcome::Failed(Failure::Storage));
-            view.update_in(cx, |view, window, cx| view.finish(result, window, cx))
-                .ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update_in(cx, |view, window, cx| view.finish(result, window, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         });
         self.pending = Some(Pending {
             cancel,

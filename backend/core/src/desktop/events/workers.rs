@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::num::NonZeroU16;
@@ -83,7 +83,10 @@ impl LifecycleObserver for WorkerEvents {
         };
         record_worker_metric(&self.events, event);
         let envelope = EventEnvelope::new(event.scope(), EventOrigin::System, event);
-        let _ = self.events.publish(envelope);
+        axlauncher_expected_discard::discard_expected(
+            self.events.publish(envelope).ok_or(()),
+            axlauncher_expected_discard::DiscardReason::EventPublishBestEffort,
+        );
     }
 }
 

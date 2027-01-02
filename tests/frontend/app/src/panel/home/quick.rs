@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
@@ -161,7 +161,7 @@ fn quick_controls_follow_the_available_worlds() {
             tabs.left(),
             test.debug_bounds("home-quick-content").unwrap().left()
         );
-        assert_eq!(tabs.size.height, px(38.));
+        assert_eq!(tabs.size.height, px(36.));
         assert!(all.is_none());
     });
 }

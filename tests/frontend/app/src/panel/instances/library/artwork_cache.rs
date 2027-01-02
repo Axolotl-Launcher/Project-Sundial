@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::InstanceArt;
@@ -16,6 +16,42 @@ impl super::Artwork {
     pub(in crate::panel::instances::library) fn idle(&self) -> bool {
         !self.entries.values().any(super::ArtState::busy)
     }
+}
+
+#[test]
+fn cached_cover_stays_visible_during_edit_and_after_cancel() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    profile::create(data.path(DataPath::Profiles), "Alpha", Game::new("1.21.11"))?;
+    let entries = discover_root(&data, &InstanceRoot::Workspace).instances;
+    let entry = &entries[0];
+    let mut art = super::Artwork::default();
+    let cover = InstanceArt::Cover;
+    let mut pending = None;
+    art.read(entry, cover, |request| {
+        pending = Some(request);
+        gpui::Task::ready(())
+    });
+    assert!(!art.cover_ready(entry));
+    let app = TestAppContext::single();
+    app.update(|cx| {
+        let png = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+        let source = super::ArtworkImage::Pack(png.to_vec());
+        let image = super::CachedImage::decode(source, cx.svg_renderer()).unwrap();
+        assert!(art.complete(pending.unwrap(), Some(Ok(Some(image))), cx));
+        let original = art.image(entry, cover).unwrap();
+        art.begin_frame();
+        let edit = art.begin_edit(entry, cover).unwrap();
+        assert!(art.cover_ready(entry));
+        assert!(art.begin_edit(entry, cover).is_none());
+        assert!(art.complete(edit, None, cx));
+        assert!(art.cover_ready(entry));
+        assert!(std::sync::Arc::ptr_eq(
+            &original,
+            &art.image(entry, cover).unwrap()
+        ));
+    });
+    Ok(())
 }
 
 #[test]
@@ -39,7 +75,9 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
     let mut art = super::Artwork::default();
     let app = TestAppContext::single();
     for (index, entry) in entries.iter().rev().enumerate() {
+        assert!(!art.cover_ready(entry));
         let request = art.begin_edit(entry, cover).unwrap();
+        assert!(!art.cover_ready(entry));
         let image =
             futures::executor::block_on(load_artwork(cover, &lifecycle.events(), entry)).unwrap();
         app.update(|cx| {
@@ -47,6 +85,7 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
                 image.map(|image| super::CachedImage::decode(image, cx.svg_renderer()).unwrap());
             assert_eq!(art.complete(request, Some(Ok(decoded)), cx), index == 0);
         });
+        assert!(art.cover_ready(entry));
     }
     for entry in &entries {
         let expected = if entry.location().directory() == first {
@@ -65,10 +104,12 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
     assert!(!art.state(&entries[1], cover).unwrap().busy());
     app.update(|cx| assert!(art.complete(edit, Some(Ok(None)), cx)));
     assert!(art.image(&entries[0], cover).is_none());
+    assert!(art.cover_ready(&entries[0]));
     assert!(art.image(&entries[1], cover).is_some());
     art.require(&entries[1], cover);
     app.update(|cx| assert!(art.reconcile(cx).is_empty()));
     assert!(art.state(&entries[0], cover).is_none());
+    assert!(!art.cover_ready(&entries[0]));
     Ok(())
 }
 
@@ -287,8 +328,8 @@ fn verify_default(app: &TestAppContext, view: &gpui::Entity<RootView>) {
 
 fn verify_cover_fade(window: &mut VisualTestContext) {
     for (palette, color, opacity) in [
-        (Palette::Light, 0xFFFFFF, 0.98),
-        (Palette::Dark, 0x12141D, 0.97),
+        (Palette::Light, 0xFFFFFF, 0.97),
+        (Palette::Dark, 0x11101D, 0.97),
     ] {
         let (quads, scale, background) = window.update(|w, cx| {
             palette.apply(cx);

@@ -1,6 +1,9 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+#[path = "palette/accent.rs"]
+mod accent;
+pub use accent::{Accent, AccentPreview, Palette};
 mod asset_source;
 mod card;
 mod cart;
@@ -14,6 +17,8 @@ mod discover;
 mod discover_capsule;
 #[path = "discover/card.rs"]
 mod discover_card;
+#[path = "discover/cover.rs"]
+mod discover_cover;
 #[path = "discover/markers.rs"]
 mod discover_markers;
 #[path = "discover/overlay.rs"]
@@ -29,6 +34,8 @@ mod list;
 mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
+#[path = "palette/material.rs"]
+mod material;
 mod menu;
 #[path = "motion/mode.rs"]
 pub mod mode;
@@ -43,13 +50,19 @@ mod page_scroll;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
+#[path = "shell/library/settings.rs"]
+mod settings_controls;
 mod shell;
 pub use drop_text::{DropRead, drop_reader, install_drop_reader};
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;
 
-pub use tokens::{COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, SELECT_TEXT as COMPACT_TEXT};
+pub use tokens::{
+    CARD_RADIUS, COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, CONTROL_HEIGHT as BUTTON_HEIGHT,
+    HOME_BADGE_SIDE, HOME_PICKER_SIDE, LAYOUT_INSET, LIST_ROW_RADIUS, PAGE_RADIUS,
+    PINNED_COVER_RADIUS, SELECT_TEXT as COMPACT_TEXT, TOOLBAR_GAP,
+};
 #[path = "shell/workflow.rs"]
 pub mod workflow;
 
@@ -83,13 +96,13 @@ pub use checkout::{
     checkout_title, checkout_total, checkout_value,
 };
 pub use controls::{
-    Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, code_block, code_tag, compact_secondary_button, compact_select,
-    detail_header_surface, detail_header_title, detail_toolbar_surface, field_row,
-    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
-    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
-    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
-    toolbar_surface,
+    Button, CheckboxState, ColorPicked, ColorPicker, QuietSwitch, Select, SelectEvent, SelectState,
+    TextField, active_filter_button, active_select, add_button, code_block, code_tag,
+    compact_secondary_button, compact_select, detail_header_surface, detail_header_title,
+    detail_toolbar_surface, field_row, filled_icon_button, filter_button, glass_button,
+    launch_button, menu_option, outlined_button, play_button, prepend_icon_button, primary_button,
+    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
+    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file, choose_save_path};
 pub use discover::{
@@ -101,9 +114,12 @@ pub use discover_capsule::{
     expand_from_capsule, selection_capsule, selection_sheet,
 };
 pub use discover_card::{
-    card_action, card_action_shape, card_facts, card_summary, card_text, card_title,
-    cover_fallback, instance_cover, project_badge, project_card, project_card_height,
-    project_card_skeleton, project_cover, project_cover_height, project_icon_image, result_icon,
+    card_action, card_action_shape, card_facts, card_summary, card_text, card_title, project_badge,
+    project_card, project_card_height, project_card_skeleton,
+};
+pub use discover_cover::{
+    card_cover_art, cover_art, cover_fallback, instance_cover, project_cover, project_cover_height,
+    project_icon_image, result_icon,
 };
 pub use discover_markers::{
     card_info, card_info_item, card_info_separator, card_loader_mark, card_source_mark, card_stat,
@@ -137,18 +153,18 @@ pub use overlays::{
     ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
     open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
-pub use page::{PageLayout, settings_disclosure, settings_reveal, settings_transition};
+pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
+pub use palette::{NoticeColors, cover_fallback_background, warning_notice_colors};
 pub use shell::{
-    NavigationFrame, NavigationLayout, PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind,
-    TitleAccount, TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip,
-    edge_tabs, folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat,
-    home_stats, home_version_block, home_version_loader, navigation_rail, navigation_tile,
+    NavigationFrame, NavigationLayout, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleAccount,
+    TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip, edge_tabs,
+    folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat, home_stats,
+    home_version_block, home_version_loader, navigation_rail, navigation_tile,
     navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
     title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
     title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
-    title_popup_row, title_popup_row_name,
+    title_popup_row, title_popup_row_name, window_content_size,
 };
 pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 
@@ -207,6 +223,6 @@ pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .expect("decode the embedded Axolotl-2.0 icon");
+        .expect("decode the embedded Axolotl icon");
     std::sync::Arc::new(image.into_rgba8())
 }

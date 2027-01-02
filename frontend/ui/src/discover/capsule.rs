@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
@@ -6,7 +6,7 @@ use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 use crate::discover_overlay::float_elevation;
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Palette,
-    SharedString, Styled, div, h_flex, px, rgb, v_flex,
+    ParentElement, SharedString, Styled, div, h_flex, px, rgb, v_flex,
 };
 
 pub const CAPSULE_HEIGHT: crate::Pixels = px(64.);
@@ -17,7 +17,7 @@ const CAPSULE_TOP: f32 = 0.88;
 
 pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
     let rest = 1. - progress;
-    let capsule = rgb(Palette::current(cx).colors().floating_toolbar);
+    let capsule = rgb(Palette::active(cx).floating_toolbar);
     element
         .top(crate::relative(CAPSULE_TOP * rest))
         .left(crate::relative(CAPSULE_SIDE * rest))
@@ -38,22 +38,22 @@ const CAPSULE_ART: crate::Pixels = px(34.);
 const CAPSULE_ART_RADIUS: crate::Pixels = px(10.);
 const CAPSULE_ART_OVERLAP: crate::Pixels = px(-10.);
 const CAPSULE_RULE: crate::Pixels = px(22.);
-const NEXT_HEIGHT: crate::Pixels = px(48.);
-const NEXT_RADIUS: crate::Pixels = px(24.);
+const NEXT_HEIGHT: crate::Pixels = crate::tokens::ACTION_HEIGHT;
+const NEXT_RADIUS: crate::Pixels = crate::tokens::ACTION_RADIUS;
 const NEXT_TEXT: crate::Pixels = px(17.);
 const COUNT_HEIGHT: crate::Pixels = px(40.);
 const COUNT_TEXT: crate::Pixels = px(16.);
-const COUNT_RADIUS: crate::Pixels = px(12.);
+const COUNT_RADIUS: crate::Pixels = px(20.);
 const COUNT_START: crate::Pixels = px(4.);
 const COUNT_END: crate::Pixels = px(10.);
 const NEXT_START: crate::Pixels = px(28.);
 const NEXT_END: crate::Pixels = px(24.);
 const LIST_WIDTH: crate::Pixels = px(420.);
 const LIST_MAX_HEIGHT: crate::Pixels = px(420.);
-const LIST_RADIUS: crate::Pixels = px(18.);
+const LIST_RADIUS: crate::Pixels = px(20.);
 
 pub fn selection_capsule(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .h(CAPSULE_HEIGHT)
         .gap_3()
@@ -62,12 +62,13 @@ pub fn selection_capsule(cx: &App) -> Div {
         .rounded(CAPSULE_RADIUS)
         .bg(rgb(colors.floating_toolbar))
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
+        .children(crate::material::grain(CAPSULE_RADIUS, cx))
 }
 
 pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     Button::new(id)
         .ghost()
         .h(COUNT_HEIGHT)
@@ -90,7 +91,7 @@ pub fn capsule_rule(cx: &App) -> Div {
 }
 
 pub fn capsule_art(first: bool, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .size(CAPSULE_ART)
         .flex_shrink_0()
@@ -115,16 +116,16 @@ pub fn capsule_next(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
 }
 
 pub fn selection_sheet(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w(LIST_WIDTH)
         .max_h(LIST_MAX_HEIGHT)
         .overflow_hidden()
         .rounded(LIST_RADIUS)
-        .bg(rgb(colors.preview_surface))
+        .bg(cx.theme().popover)
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(crate::palette::overlay_border(cx))
         .shadow(float_elevation(cx))
+        .children(crate::material::grain(LIST_RADIUS, cx))
 }
 
 #[cfg(test)]

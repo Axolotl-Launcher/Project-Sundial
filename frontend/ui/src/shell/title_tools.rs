@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::component::{Sizable as _, progress::ProgressCircle, spinner::Spinner};
@@ -9,12 +9,13 @@ use super::{NavigationFrame, layout::title_reveal};
 use crate::gpui::{ContentMask, RenderOnce, canvas, fill};
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, SharedString, div,
+    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, Role, SharedString, div,
     h_flex, px, rgb, tokens,
 };
 use crate::{AnyElement, Window, percentage};
 
 pub(super) const TOOL_HEIGHT: Pixels = px(34.);
+const PILL_RING: Pixels = px(30.);
 const PILL_RADIUS: Pixels = px(12.);
 const PILL_START: Pixels = px(10.);
 const PILL_END: Pixels = px(8.);
@@ -27,14 +28,11 @@ const PILL_LINE: Pixels = px(20.);
 const COUNT_SIZE: Pixels = px(20.);
 const COUNT_TEXT: Pixels = px(12.);
 const COUNT_LIMIT: usize = 99;
-const CAPSULE_RADIUS: Pixels = px(16.);
-const CAPSULE_START: Pixels = px(5.);
-const CAPSULE_END: Pixels = px(10.);
+const CAPSULE_START: Pixels = px(6.);
+const CAPSULE_END: Pixels = px(11.);
 const CAPSULE_AVATAR: Pixels = px(24.);
 const CAPSULE_NAME_MAX: Pixels = px(140.);
 const CAPSULE_CHEVRON: Pixels = px(14.);
-
-const CAPSULE_BORDER: Pixels = px(1.);
 
 impl TitleAccount {
     pub const AVATAR_RADIUS: Pixels = px(11.);
@@ -47,8 +45,7 @@ impl TitleAccount {
                 + CAPSULE_END
                 + CAPSULE_AVATAR
                 + CAPSULE_CHEVRON
-                + PILL_GAP * 2.
-                + CAPSULE_BORDER * 2.,
+                + PILL_GAP * 2.,
             requires_label: false,
         }
     }
@@ -84,7 +81,7 @@ impl AccountSlot {
         TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
     }
 
-    pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
+    fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
         let expand =
             self.action.requires_label || (!self.avatar_only && self.action.width <= available);
         self.reveal = title_reveal("title-account-expansion", expand, window, cx);
@@ -93,11 +90,19 @@ impl AccountSlot {
 }
 
 impl NavigationFrame {
+    pub(super) fn fit_account(
+        &mut self,
+        space: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Pixels {
+        self.account.fit(space, window, cx)
+    }
+
     pub fn prepare_account(
         &mut self,
         account: Option<TitleAccount>,
         avatar_only: bool,
-        top: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -109,8 +114,8 @@ impl NavigationFrame {
             presence: title_reveal("title-account-presence", visible, window, cx),
             reveal: 1.,
         };
-        if !top {
-            self.account.fit(window.viewport_size().width, window, cx);
+        if !self.shows_top_menu() {
+            self.fit_account(window.viewport_size().width, window, cx);
         }
     }
 
@@ -134,34 +139,41 @@ impl NavigationFrame {
     }
 }
 
-pub fn title_download_idle(open: bool, cx: &App) -> Div {
-    let highlight = cx.theme().primary;
+fn download_glyph(shrink: f32) -> Div {
+    let side = PILL_ICON + (tokens::DOWNLOAD_RING_ICON - PILL_ICON) * shrink;
+    div()
+        .size(side)
+        .debug_selector(|| "download-glyph".into())
+        .child(Icon::new(DesignIcon::ArrowDownToLine).size_full())
+}
+
+pub fn title_download_idle(open: bool, shrink: f32, cx: &App) -> Div {
+    let colors = &Palette::current(cx).colors().download;
+    let highlight = rgb(colors.accent);
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
         .justify_center()
-        .text_color(if open {
-            highlight
-        } else {
-            cx.theme().foreground
-        })
+        .text_color(if open { highlight } else { rgb(colors.ink) })
         .hover(move |style| style.text_color(highlight))
-        .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
+        .child(download_glyph(shrink))
 }
 
-fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div {
+fn compact_download(name: SharedString, progress: Option<f32>, shrink: f32, cx: &App) -> Div {
+    let colors = &Palette::current(cx).colors().download;
     h_flex()
+        .text_color(rgb(colors.ink))
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
         .justify_center()
         .child(
             ProgressCircle::new("title-download-progress")
-                .with_size(tokens::SMALL_BUTTON_HEIGHT)
-                .color(cx.theme().primary)
+                .with_size(PILL_RING)
+                .color(rgb(colors.accent))
                 .accessibility_label(name)
                 .loading(progress.is_none())
                 .value(progress.unwrap_or_default())
-                .child(Icon::new(DesignIcon::ArrowDownToLine).size(tokens::MENU_ICON_SIZE)),
+                .child(download_glyph(shrink)),
         )
 }
 
@@ -170,19 +182,20 @@ pub fn title_download_active(
     speed: Option<SharedString>,
     count: usize,
     progress: Option<f32>,
+    compact_shrink: Option<f32>,
     cx: &App,
 ) -> Div {
-    if crate::NavigationLayout::current(cx).is_top() {
-        return compact_download(name.into(), progress, cx);
+    if let Some(shrink) = compact_shrink {
+        return compact_download(name.into(), progress, shrink, cx);
     }
-    let colors = Palette::current(cx).colors();
+    let colors = &Palette::current(cx).colors().download;
     let indicator = progress.map(|percent| {
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
                 let mut mask = ContentMask { bounds };
                 mask.bounds.size.width *= (percent / 100.).clamp(0., 1.);
-                let highlight = fill(bounds, rgb(colors.progress_fill)).corner_radii(PILL_RADIUS);
+                let highlight = fill(bounds, rgb(colors.fill)).corner_radii(PILL_RADIUS);
                 window.with_content_mask(Some(mask), |window| window.paint_quad(highlight));
             },
         )
@@ -198,7 +211,7 @@ pub fn title_download_active(
         .child(
             Spinner::new()
                 .with_size(PILL_ICON)
-                .color(cx.theme().foreground),
+                .color(rgb(colors.ink).into()),
         )
         .child(
             div()
@@ -206,8 +219,8 @@ pub fn title_download_active(
                 .truncate()
                 .text_size(PILL_NAME_TEXT)
                 .line_height(PILL_LINE)
-                .font_weight(tokens::SELECT_WEIGHT)
-                .text_color(cx.theme().foreground)
+                .font_weight(crate::FontWeight::SEMIBOLD)
+                .text_color(rgb(colors.ink))
                 .child(name.into()),
         )
         .children(speed.map(|speed| {
@@ -215,8 +228,8 @@ pub fn title_download_active(
                 .flex_shrink_0()
                 .text_size(PILL_SPEED_TEXT)
                 .line_height(PILL_LINE)
-                .font_weight(tokens::INPUT_WEIGHT)
-                .text_color(rgb(colors.icon_button_foreground))
+                .font_weight(crate::FontWeight::MEDIUM)
+                .text_color(rgb(colors.speed))
                 .child(speed)
         }))
         .child(title_count_badge(count, cx));
@@ -225,13 +238,13 @@ pub fn title_download_active(
         .h(TOOL_HEIGHT)
         .flex_shrink_0()
         .rounded(PILL_RADIUS)
-        .bg(rgb(colors.toolbar))
+        .bg(rgb(colors.track))
         .children(indicator)
         .child(content)
 }
 
 pub fn title_count_badge(count: usize, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = &Palette::current(cx).colors().download;
     h_flex()
         .h(COUNT_SIZE)
         .min_w(COUNT_SIZE)
@@ -239,10 +252,10 @@ pub fn title_count_badge(count: usize, cx: &App) -> Div {
         .flex_shrink_0()
         .justify_center()
         .rounded_full()
-        .bg(rgb(colors.teal))
+        .bg(rgb(colors.badge))
         .text_size(COUNT_TEXT)
         .font_weight(crate::FontWeight::BOLD)
-        .text_color(rgb(colors.on_teal))
+        .text_color(rgb(colors.count))
         .child(count.min(COUNT_LIMIT).to_string())
 }
 
@@ -275,6 +288,13 @@ struct AccountCapsule {
 impl RenderOnce for AccountCapsule {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let hovered = window.use_keyed_state("title-account-hover", cx, |_, _| false);
+        let focus = window
+            .use_keyed_state("title-account-focus", cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let focused = focus.contains_focused(window, cx) && window.last_input_was_keyboard();
         let over = *hovered.read(cx);
         let hover = title_reveal("title-account-tint", over, window, cx);
         let open = title_reveal("title-account-open", self.open, window, cx);
@@ -284,13 +304,16 @@ impl RenderOnce for AccountCapsule {
             window,
             cx,
         );
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         let theme = cx.theme();
         let reveal = self.slot.reveal;
-        let inset = (TOOL_HEIGHT - CAPSULE_AVATAR) / 2. - CAPSULE_BORDER;
+        let inset = (TOOL_HEIGHT - CAPSULE_AVATAR) / 2.;
         h_flex()
             .id("account-capsule")
             .debug_selector(|| "account-capsule".into())
+            .role(Role::Button)
+            .aria_label(self.name.clone())
+            .track_focus(&focus)
             .cursor_pointer()
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
             .h(TOOL_HEIGHT)
@@ -299,10 +322,17 @@ impl RenderOnce for AccountCapsule {
             .pr(inset + (CAPSULE_END - inset) * reveal)
             .gap(PILL_GAP * reveal)
             .flex_shrink_0()
-            .rounded(CAPSULE_RADIUS)
-            .bg(theme.title_bar.blend(theme.secondary_hover.opacity(hover)))
-            .border_1()
-            .border_color(theme.title_bar_border.blend(theme.primary.opacity(active)))
+            .rounded_full()
+            .bg(if theme.is_dark() {
+                crate::surfaces::chrome_fill(hover.max(active))
+            } else {
+                theme
+                    .secondary
+                    .blend(theme.secondary_hover.opacity(hover.max(active)))
+            })
+            .when(focused, |row| {
+                row.shadow(crate::surfaces::focus_shadows(cx))
+            })
             .child(
                 h_flex()
                     .size(CAPSULE_AVATAR)
@@ -341,7 +371,7 @@ fn account_name(name: String, reveal: f32, open: f32, cx: &App) -> Div {
                 .size(CAPSULE_CHEVRON)
                 .flex_shrink_0()
                 .rotate(percentage(open * 0.5))
-                .text_color(rgb(Palette::current(cx).colors().icon_button_foreground)),
+                .text_color(Palette::current(cx).supporting_icon()),
         )
 }
 

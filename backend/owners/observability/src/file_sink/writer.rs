@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
@@ -85,7 +85,10 @@ impl WriterTask {
             WriterCommand::Shutdown(reply) => {
                 self.flush_on_shutdown();
                 self.close_all();
-                let _ = reply.send(());
+                axlauncher_expected_discard::discard_expected(
+                    reply.send(()),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
                 return false;
             }
         }

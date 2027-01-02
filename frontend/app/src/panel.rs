@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
@@ -8,11 +8,11 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope, EventView};
 use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
-use axlauncher_core::desktop::launching::{LaunchJob, Player};
+use axlauncher_core::desktop::launching::{LaunchFailureKind, LaunchJob, LaunchOutcome, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError, SettingsCommitted,
-    SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
+    AccentPreferences, MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError,
+    SettingsCommitted, SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{AppContext, Context, Entity, InputState, NotificationType, Task, Window};
@@ -79,6 +79,8 @@ pub(crate) struct RootView {
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,
+    accent: AccentPreferences,
+    recent_accents: Vec<[u8; 3]>,
     navigation_preferences: NavigationPreferences,
     motion_preference: axlauncher_mode::MotionPreference,
     workspace_input: Entity<InputState>,
@@ -104,9 +106,8 @@ pub(crate) struct RootView {
     download_limits: download_limits::DownloadLimits,
     download_sources: service_sources::DownloadSources,
     memory_edits: memory_edits::MemoryEdits,
-    launches: HashMap<PathBuf, (String, Launch)>,
-    crash_reports: HashMap<PathBuf, EventScope>,
-    game_language: environment::GameLanguageField,
+    launches: HashMap<PathBuf, instances::LaunchRecord>,
+    appearance_saves: environment::settings_commands::AppearanceSaves,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,
@@ -132,8 +133,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.crash_reports.remove(directory);
-        self.set_launch(directory, job.version_id(), Launch::Starting, cx);
+        self.set_launch(directory, job.version_id(), Launch::Starting, None, cx);
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let version = job.version_id().to_owned();
         let launch = match launches::start(
@@ -146,7 +146,15 @@ impl RootView {
         ) {
             Ok(launch) => launch,
             Err(error) => {
-                self.set_launch(directory, &version, Launch::Failed(error.to_string()), cx);
+                let outcome = LaunchOutcome::Failed(LaunchFailureKind::Admission);
+                self.set_launch(
+                    directory,
+                    &version,
+                    Launch::Failed(error.to_string()),
+                    Some(instances::crash_dialog::Attempt::new(None, outcome)),
+                    cx,
+                );
+                self.show_crash_report(directory, window, cx);
                 return;
             }
         };

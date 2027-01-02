@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::num::NonZeroU64;
@@ -26,6 +26,10 @@ pub(in crate::panel) struct InstancesState {
 }
 
 type ScanVersions = Vec<(InstanceRoot, Option<NonZeroU64>)>;
+
+#[cfg(all(test, debug_assertions))]
+#[path = "../../../../../tests/frontend/app/src/panel/instances/discovery.rs"]
+mod tests;
 
 impl RootView {
     pub(super) fn read_directories(
@@ -60,7 +64,7 @@ impl RootView {
             self.record_instance_scans(scans);
             self.directory_snapshot_changed(previous, cx);
         }
-        if pending && self.instances_page_is_open() {
+        if pending && (self.instances_page_is_open() || self.home_page_is_open()) {
             self.check_instance_directories(cx);
         }
     }

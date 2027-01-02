@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::rc::Rc;
@@ -6,10 +6,10 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{Query, SourceStatus};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Div,
-    Focusable, FontWeight, Icon, IntoElement, PageLayout, QuietMenu, QuietMenuItem, Role,
-    SurfaceLevels, Window, active_filter_button, bare_search_input, control_shadow, div,
-    filter_button, h_flex, px, quiet_dropdown, search_field, secondary_button,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Focusable, FontWeight, Icon,
+    IntoElement, PageLayout, QuietMenu, QuietMenuItem, Role, Window, active_filter_button,
+    bare_search_input, div, filter_button, h_flex, px, quiet_dropdown, search_field,
+    secondary_button, v_flex,
 };
 
 use super::presentation::{
@@ -24,16 +24,7 @@ mod more;
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 fn segment(key: &'static str, active: bool, cx: &App) -> Button {
-    Button::new(key)
-        .ghost()
-        .h(px(28.))
-        .rounded_full()
-        .when(active, |button| {
-            button
-                .bg(SurfaceLevels::current(cx).card)
-                .shadow(control_shadow(cx))
-        })
-        .toggled(active)
+    axlauncher_ui::library::choice(key, active, cx)
 }
 
 impl Discover {
@@ -42,18 +33,39 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let tools = h_flex().child(self.render_kinds(cx));
+        let loading = self.request.is_some() && !self.turning_page();
         let search = h_flex()
+            .relative()
             .w_full()
             .gap_2()
             .child(self.render_provider(window, cx))
             .child(self.render_search(window, cx))
+            .children(self.search_status(loading, cx))
+            .when(loading, |row| {
+                row.child(
+                    secondary_button("catalog-cancel", false, cx)
+                        .h(CONTROL_HEIGHT)
+                        .rounded_full()
+                        .label(tr(cx, "discover.cancel"))
+                        .on_click(cx.listener(|view, _, _, cx| view.cancel(cx))),
+                )
+            })
             .child(self.render_target(cx));
-        PageLayout::new(window, cx)
-            .header(tr(cx, "navigation.discover"), tools, cx)
+        v_flex()
+            .w_full()
+            .flex_shrink_0()
+            .px(PageLayout::new(window, cx).inset())
+            .pt_4()
+            .pb_3()
+            .gap_3()
+            .child(
+                h_flex()
+                    .debug_selector(|| "page-heading".into())
+                    .w_full()
+                    .child(self.render_kinds(cx)),
+            )
             .child(search)
             .child(self.render_filters(window, cx))
-            .child(self.render_results_bar(cx))
     }
 
     fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
@@ -63,8 +75,6 @@ impl Discover {
             .h(SEARCH_HEIGHT)
             .rounded_full()
             .px_3()
-            .bg(SurfaceLevels::current(cx).card)
-            .shadow(control_shadow(cx))
             .child(
                 bare_search_input(&self.input, cx)
                     .id("catalog-query")
@@ -93,9 +103,7 @@ impl Discover {
         h_flex()
             .id("discover-layout")
             .h(CONTROL_HEIGHT)
-            .rounded_full()
-            .bg(axlauncher_ui::DiscoverColors::current(cx).track)
-            .p(px(3.))
+            .gap_1()
             .children(layouts.map(|(layout, icon, key)| self.layout_button(layout, icon, key, cx)))
             .into_any_element()
     }
@@ -114,32 +122,16 @@ impl Discover {
             cx.theme().muted_foreground
         };
         segment(key, active, cx)
-            .w(px(36.))
+            .px_0()
+            .w(axlauncher_ui::BUTTON_HEIGHT)
             .icon(Icon::new(icon).size_4().text_color(color))
             .accessibility_label(tr(cx, key))
             .tooltip(tr(cx, key))
             .on_click(cx.listener(move |view, _, _, cx| view.set_layout(layout, cx)))
     }
 
-    fn render_results_bar(&self, cx: &Context<'_, Self>) -> Div {
-        h_flex()
-            .w_full()
-            .flex_shrink_0()
-            .gap_3()
-            .justify_between()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .min_w_0()
-                    .children(self.search_status(cx))
-                    .children(self.render_instance_filter(cx)),
-            )
-            .child(self.render_trailing(cx))
-    }
-
-    fn search_status(&self, cx: &App) -> Option<AnyElement> {
-        let label = if self.request.is_some() && !self.turning_page() {
+    fn search_status(&self, loading: bool, cx: &App) -> Option<AnyElement> {
+        let label = if loading {
             tr(cx, "discover.loading").to_owned()
         } else {
             self.result_count(cx)?
@@ -155,7 +147,8 @@ impl Discover {
                 .text_size(CONTROL_TEXT)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
-                .child(label)
+                .when(loading, |status| status.child(label))
+                .when(!loading, |status| status.absolute().size_0())
                 .into_any_element(),
         )
     }
@@ -178,43 +171,46 @@ impl Discover {
         Some(count_label(kind, total, estimated, cx))
     }
 
-    fn render_trailing(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let cancel = (self.request.is_some() && !self.turning_page()).then(|| {
-            secondary_button("catalog-cancel", false, cx)
-                .h(CONTROL_HEIGHT)
-                .rounded_full()
-                .label(tr(cx, "discover.cancel"))
-                .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
-        });
+    fn render_trailing(&self, compact: bool, cx: &Context<'_, Self>) -> AnyElement {
         h_flex()
+            .flex_grow(1.)
             .flex_shrink_0()
-            .gap_2()
-            .children(cancel)
-            .child(self.render_sort(cx))
+            .justify_end()
+            .gap(axlauncher_ui::TOOLBAR_GAP)
+            .child(self.render_sort(compact, cx))
             .child(self.render_layout_toggle(cx))
             .child(self.render_more(cx))
             .into_any_element()
     }
 
-    fn render_sort(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn sort_label(&self, cx: &App) -> &'static str {
         let selected = displayed_order(self.order, self.result_term());
-        let current = sort_options()
+        let key = sort_options()
             .find(|(sort, _)| *sort == selected)
             .map_or("discover.sort.automatic", |(_, key)| key);
+        tr(cx, key)
+    }
+
+    fn render_sort(&self, compact: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let selected = displayed_order(self.order, self.result_term());
+        let current = self.sort_label(cx);
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_sort));
         quiet_dropdown(
-            Button::new("catalog-sort")
-                .ghost()
-                .rounded_full()
-                .h(CONTROL_HEIGHT)
-                .icon(DesignIcon::ArrowUpDown)
-                .label(tr(cx, current))
-                .accessibility_label(format!(
-                    "{} · {}",
-                    tr(cx, "discover.sort.label"),
-                    tr(cx, current)
-                ))
-                .dropdown_caret(true),
+            axlauncher_ui::library::button(
+                "catalog-sort",
+                axlauncher_ui::library::Tone::Normal,
+                cx,
+            )
+            .rounded_full()
+            .h(CONTROL_HEIGHT)
+            .icon(DesignIcon::ArrowUpDown)
+            .when(compact, |b| b.size(CONTROL_HEIGHT).px_0().tooltip(current))
+            .when(!compact, |b| b.label(current).dropdown_caret(true))
+            .accessibility_label(format!(
+                "{} · {}",
+                tr(cx, "discover.sort.label"),
+                current
+            )),
             Anchor::TopLeft,
             false,
             move |menu, _, cx| sort_menu(menu, selected, &select, cx),
@@ -233,8 +229,12 @@ impl Discover {
         }
     }
 
-    fn render_instance_filter(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (summary, active) = self.instance_filter_summary(cx)?;
+    fn render_instance_filter(
+        &self,
+        summary: String,
+        active: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let id = "discover-instance-target-filters";
         let button = if active {
             active_filter_button(id, DesignIcon::Funnel, cx)
@@ -246,19 +246,15 @@ impl Discover {
         } else {
             "discover.restore-instance-filters"
         };
-        Some(
-            button
-                .h(CONTROL_HEIGHT)
-                .rounded_full()
-                .max_w_full()
-                .label(summary)
-                .accessibility_label(tr(cx, action))
-                .tooltip(tr(cx, action))
-                .on_click(
-                    cx.listener(|view, _, window, cx| view.toggle_instance_filters(window, cx)),
-                )
-                .into_any_element(),
-        )
+        button
+            .h(CONTROL_HEIGHT)
+            .rounded_full()
+            .max_w_full()
+            .label(summary)
+            .accessibility_label(tr(cx, action))
+            .tooltip(tr(cx, action))
+            .on_click(cx.listener(|view, _, window, cx| view.toggle_instance_filters(window, cx)))
+            .into_any_element()
     }
 }
 

@@ -1,7 +1,9 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::io;
+
+use axlauncher_image_format::png_dimensions;
 
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
@@ -210,9 +212,7 @@ impl SavedSkin {
         let bytes = STANDARD
             .decode(&self.png)
             .map_err(|_| AccountError::InvalidSkin)?;
-        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x40\0\0\0")
-            || !matches!(bytes.get(23), Some(64 | 32))
-        {
+        if !matches!(png_dimensions(&bytes), Some((64, 64 | 32))) {
             return Err(AccountError::InvalidSkin);
         }
         Ok(bytes)

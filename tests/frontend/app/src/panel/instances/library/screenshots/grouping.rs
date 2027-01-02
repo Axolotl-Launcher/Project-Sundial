@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -25,6 +25,7 @@ fn screenshot_instance_groups_collapse_select_and_search_independently() {
         std::fs::rename(photos.join("Frame.png"), photos.join(file)).unwrap();
     }
     click(&mut window, "navigate-screenshots");
+    hover::wait_for_thumbnails(&mut window, &view, &["thumbnail-0", "thumbnail-1"]);
     wait_for(&mut window, "screenshots-day-today");
     click(&mut window, "screenshots-grouping");
     window.simulate_keystrokes("home down enter");
@@ -38,7 +39,13 @@ fn screenshot_instance_groups_collapse_select_and_search_independently() {
     click(&mut window, "screenshots-select-section-0");
     wait_for(&mut window, "screenshots-selected-1");
     click(&mut window, "screenshots-instance:Alpha");
-    wait_for(&mut window, "screenshot:Summit.png");
+    wait_until(&mut window, "collapsed Alpha section", |window| {
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window
+            .debug_bounds("screenshots-select-section-0")
+            .is_none()
+            && window.debug_bounds("screenshot:Summit.png").is_some()
+    });
     assert!(window.debug_bounds("screenshot:Forest.png").is_none());
     assert!(window.debug_bounds("screenshots-clear").is_none());
     click(&mut window, "screenshots-sort");
@@ -75,6 +82,7 @@ fn screenshot_sort_and_refresh_follow_files_across_days_and_position_changes() {
     wait_for(&mut window, "thumbnail-1");
     click(&mut window, "screenshots-sort");
     window.simulate_keystrokes("end enter");
+    hover::wait_for_thumbnails(&mut window, &view, &["thumbnail-0", "thumbnail-1"]);
     wait_for(&mut window, "screenshots-day-today");
     click(&mut window, "screenshots-grouping");
     window.simulate_keystrokes("end enter");

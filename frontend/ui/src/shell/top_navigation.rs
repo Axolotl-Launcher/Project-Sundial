@@ -1,21 +1,19 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
     NavigationFrame,
-    title_bar::{menu_start, title_bar_width, title_tools_width},
+    selection::SelectionSpan,
+    title_bar::{menu_start, title_tools_width},
 };
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, Entity, FontWeight, Icon, Pixels, Placement,
-    Window, div, h_flex, motion, px, tokens,
+    ActiveTheme, AnyElement, App, Button, Div, Entity, FontWeight, Icon, IntoElement, Pixels,
+    Placement, Window, div, h_flex, motion, px, tokens,
 };
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::component::button::ButtonCustomVariant;
 use std::time::Duration;
-use underline::Underline;
-
-mod underline;
 
 struct Tab {
     id: &'static str,
@@ -103,6 +101,13 @@ impl Tab {
         }
     }
 
+    fn foreground(&self, cx: &App) -> crate::Hsla {
+        let theme = cx.theme();
+        theme
+            .muted_foreground
+            .blend(theme.foreground.opacity(self.emphasis.max(self.hover)))
+    }
+
     fn caption(&self) -> Div {
         super::layout::revealing_row(self.reveal)
             .debug_selector({
@@ -119,7 +124,7 @@ impl Tab {
             .font_weight(if self.selected {
                 FontWeight::BOLD
             } else {
-                tokens::SELECT_WEIGHT
+                tokens::INPUT_WEIGHT
             })
             .child(self.label)
     }
@@ -140,26 +145,12 @@ impl MenuSpace {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let viewport = title_bar_width(window);
-        let separate = frame.separate == 1.;
+        let viewport = super::window_content_size(window).width;
         let start = menu_start(detail);
         let tools = title_tools_width(window);
         let minimum = required + tokens::NAV_DIVIDER;
-        let room = if separate {
-            viewport
-        } else {
-            viewport - start - tools - tokens::NAV_TITLE_TOOL_GAP - minimum
-        };
-        let account = frame.account.fit(room, window, cx);
-        if separate {
-            let gap = tokens::NAV_TITLE_GUTTER;
-            return Self {
-                viewport,
-                start: gap,
-                end: gap,
-                width: viewport - gap * 2. - tokens::NAV_DIVIDER,
-            };
-        }
+        let room = viewport - start - tools - tokens::NAV_TITLE_TOOL_GAP - minimum;
+        let account = frame.fit_account(room, window, cx);
         let end = tools + account;
         let centered = viewport - end * 2.;
         let width = centered.max(minimum).min(viewport - start - end);
@@ -179,9 +170,10 @@ impl MenuSpace {
 
 pub struct TopNavigation {
     tabs: Vec<Tab>,
-    underline: Option<Underline>,
+    underline: Option<SelectionSpan>,
     icon: Pixels,
     labels: bool,
+    active: bool,
     hover: Entity<Option<&'static str>>,
 }
 
@@ -190,7 +182,6 @@ impl TopNavigation {
         destinations: impl IntoIterator<Item = (&'static str, &'static str)>,
         selected: &'static str,
         frame: &mut NavigationFrame,
-        labels: bool,
         detail: bool,
         window: &mut Window,
         cx: &mut App,
@@ -199,8 +190,8 @@ impl TopNavigation {
             .into_iter()
             .map(|(id, label)| Tab::measure(id, label, id == selected, window))
             .collect();
-        let icon = tokens::NAV_TITLE_ICON
-            + (tokens::NAV_ICON_SIZE - tokens::NAV_TITLE_ICON) * frame.separate;
+        let labels = frame.shows_labels();
+        let icon = tokens::NAV_TITLE_ICON;
         let count = tabs.len() as f32;
         let all = tabs.iter().map(Tab::caption_width).sum::<Pixels>();
         let required = tokens::NAV_COLUMN_MIN * count + if labels { all } else { Pixels::ZERO };
@@ -213,10 +204,11 @@ impl TopNavigation {
             underline: tabs
                 .iter()
                 .position(|tab| tab.selected)
-                .map(|index| Underline::follow(index, window, cx)),
+                .map(|index| SelectionSpan::top(index, window, cx)),
             tabs,
             icon,
             labels,
+            active: frame.top_is_active(),
             hover,
         };
         let expanded = hovered.unwrap_or(selected);
@@ -244,70 +236,63 @@ impl TopNavigation {
                 .max()
                 .unwrap_or_default();
             menu.icon = icon
-                .min(((available - caption) / count).floor() - tokens::NAV_PRESS_INSET_X)
+                .min(((available - caption) / count).floor() - tokens::NAV_ICON_CLEARANCE)
                 .max(Pixels::ZERO);
         }
-        frame.menu_width =
-            menu.tabs.iter().map(|tab| tab.width).sum::<Pixels>() + tokens::NAV_DIVIDER;
-        frame.menu_left = space.left(frame.menu_width);
+        let width = menu.tabs.iter().map(|tab| tab.width).sum::<Pixels>() + tokens::NAV_DIVIDER;
+        frame.place_menu(space.left(width), width);
         menu
     }
 
-    pub fn button(&self, index: usize, icon: Icon, name: &'static str, cx: &App) -> Button {
+    pub fn item(
+        &self,
+        index: usize,
+        icon: Icon,
+        name: &'static str,
+        activate: impl FnOnce(Button) -> Button,
+        cx: &App,
+    ) -> AnyElement {
         let tab = &self.tabs[index];
-        let theme = cx.theme();
-        let hover = if tab.selected {
-            theme.sidebar_accent_foreground
-        } else {
-            theme.foreground
-        };
-        let foreground = theme
-            .sidebar_foreground
-            .blend(theme.foreground.opacity(tab.emphasis))
-            .blend(hover.opacity(tab.hover));
-        let style = ButtonCustomVariant::new(cx).foreground(foreground);
-        let pressed = theme.secondary_active;
-        let feedback = div()
-            .id("navigation-press")
-            .cursor_pointer()
-            .absolute()
-            .top(tokens::NAV_PRESS_INSET_Y)
-            .bottom(tokens::NAV_PRESS_INSET_Y)
-            .left(tokens::NAV_PRESS_INSET_X)
-            .right(tokens::NAV_PRESS_INSET_X)
-            .rounded(tokens::SMALL_BUTTON_RADIUS)
-            .group_active(tab.id, move |style| style.bg(pressed));
+        let foreground = tab.foreground(cx);
         let content = h_flex()
-            .relative()
             .size_full()
             .justify_center()
             .gap(tokens::COMPACT_INLINE_GAP * tab.reveal)
-            .child(feedback)
             .child(icon.size(self.icon).flex_shrink_0())
             .when(tab.reveal > 0., |row| row.child(tab.caption()));
+        if !self.active {
+            return content
+                .w(tab.width)
+                .flex_shrink_0()
+                .text_color(foreground)
+                .into_any_element();
+        }
+        let style = ButtonCustomVariant::new(cx).foreground(foreground);
         let state = self.hover.clone();
         let id = tab.id;
-        Button::new(id)
-            .group(tab.id)
-            .custom(style)
-            .toggled(tab.selected)
+        let button = super::navigation_button(id, tab.selected, style)
+            .cursor_pointer()
             .accessibility_label(name)
             .on_hover(move |over, _, cx| set_hover(&state, id, *over, cx))
             .w(tab.width)
             .h_full()
             .flex_shrink_0()
-            .p_0()
-            .rounded(tokens::SMALL_BUTTON_RADIUS)
             .when(!self.labels, |button| {
                 button
                     .tooltip(name)
                     .tooltip_placement(Placement::Bottom)
                     .tooltip_show_delay(Duration::ZERO)
             })
-            .child(content)
+            .child(content);
+        activate(button).into_any_element()
     }
 
-    pub fn row(&self, buttons: impl IntoIterator<Item = Button>, primary: usize, cx: &App) -> Div {
+    pub fn row(
+        &self,
+        buttons: impl IntoIterator<Item = AnyElement>,
+        primary: usize,
+        cx: &App,
+    ) -> Div {
         let mut row = h_flex()
             .relative()
             .debug_selector(|| "top-navigation".into())
@@ -338,7 +323,8 @@ impl TopNavigation {
                     .left(left)
                     .w(right - left)
                     .h(tokens::NAV_UNDERLINE)
-                    .bg(cx.theme().primary),
+                    .rounded_full()
+                    .bg(cx.theme().ring),
             )
         })
     }

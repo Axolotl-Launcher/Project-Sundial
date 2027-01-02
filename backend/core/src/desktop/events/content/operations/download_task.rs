@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -23,14 +23,19 @@ impl PendingDownload {
         downloads: &DownloadCenter,
         kind: DownloadTaskKind,
         instance: &ContentInstance,
+        title: Option<String>,
         command: Cancellation,
         tasks: &Arc<ContentTasks>,
     ) -> Result<Self, OperationError> {
-        let label = instance
+        let fallback = instance
             .directory()
             .file_name()
             .and_then(std::ffi::OsStr::to_str)
             .unwrap_or("Minecraft");
+        let label = title
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .unwrap_or(fallback);
         let owner = downloads
             .begin(kind, label, &[StageKind::ContentFiles, StageKind::Publish])
             .map_err(|_| OperationError::Closed)?;

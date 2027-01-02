@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -89,7 +89,7 @@ fn populate(view: &mut Discover, cx: &mut Context<'_, Discover>) {
         kind: view.kind(cx),
         order: view.order,
         pages: Box::new(pages),
-        images: view.renderer.images(cx),
+        images: view.renderer.cover_images(cx),
     });
     cx.notify();
 }
@@ -256,7 +256,7 @@ fn compact_pager_navigates_cached_pages_and_opens_the_gap_above_the_footer() -> 
     assert_disabled(&mut window, "catalog-previous-page");
     click(&mut window, "catalog-next-page");
     check(2);
-    click(&mut window, ("catalog-pages-gap", 4usize));
+    click(&mut window, ("catalog-pages-gap", 5usize));
     click(&mut window, ("catalog-jump", 7usize));
     check(7);
     window.simulate_resize(size(px(1350.), px(780.)));
@@ -348,6 +348,50 @@ fn leaving_project_details_restores_the_page_and_only_turning_resets_scroll() ->
             assert_eq!(view.presentation.scroll().offset().y, px(0.));
         });
     });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn page_cancel_crossfades_in_place_in_both_directions() -> gpui::Result<()> {
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(events, window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.update(|_, cx| discover.update(cx, populate));
+    let frame = |window: &mut VisualTestContext| {
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        (
+            window.debug_bounds("pager-forward"),
+            window.debug_bounds("pager-stop"),
+        )
+    };
+    let start = frame(&mut window).0.unwrap();
+    let half = axlauncher_ui::motion::SWAP_DURATION / 2;
+    for turn in [PageTurn::Loading(5), PageTurn::Idle] {
+        let loading = turn.loading().is_some();
+        discover.update(&mut window, |view, cx| {
+            view.page_turn = turn;
+            cx.notify();
+        });
+        frame(&mut window);
+        app.executor().advance_clock(half);
+        let (arrow, stop) = frame(&mut window);
+        assert_eq!(arrow, stop);
+        assert!(arrow.is_some());
+        app.executor().advance_clock(half);
+        let (arrow, stop) = frame(&mut window);
+        assert_eq!(arrow.is_some(), !loading);
+        assert_eq!(stop.is_some(), loading);
+        assert_eq!(arrow.or(stop).unwrap().size, start.size);
+    }
     app.quit();
     Ok(())
 }

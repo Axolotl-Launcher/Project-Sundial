@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::PathBuf;
@@ -263,7 +263,9 @@ impl DownloadDebug {
             .gap_3()
             .child(Label::new(stats.protocol()).text_sm())
             .children(values.into_iter().map(|(key, value)| {
-                Label::new(crate::i18n::interpolate(tr(cx, key), &[("value", &value)])).text_sm()
+                Label::new(crate::i18n::interpolate(tr(cx, key), &[("value", &value)]))
+                    .id(key)
+                    .text_sm()
             }))
     }
 

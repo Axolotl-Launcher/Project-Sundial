@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -106,4 +106,17 @@ fn reverse_input_does_not_wait_for_the_old_snap_to_finish() {
         stops.destination(visible, px(-60.), Some(glide)),
         Wheel::Glide(px(0.))
     );
+}
+
+#[test]
+fn the_pinned_header_starts_hidden_even_when_the_cover_has_no_scroll_range() {
+    let scroll = Scroll::default();
+    for page in [Pixels::ZERO, sticky::HEIGHT, PAGE] {
+        let geometry = Geometry {
+            page,
+            inset: Pixels::ZERO,
+            name: px(24.),
+        };
+        assert_eq!(scroll.progress(geometry), 0.);
+    }
 }

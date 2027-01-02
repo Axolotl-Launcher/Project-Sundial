@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
@@ -342,7 +342,7 @@ fn instance_memory_readonly_mode_disables_the_editor() {
     let data = super::DataDir::isolated(root.path()).unwrap();
     let path = data.document(axlauncher_storage::Document::Settings);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, r#"{"schema_version":2,"data":{}}"#).unwrap();
+    std::fs::write(&path, r#"{"schema_version":999,"data":{}}"#).unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     assert!(app.read(|cx| view.read(cx).settings_readonly()));
     click(&mut window, "tile-cover:Alpha");

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::rc::Rc;
@@ -41,7 +41,7 @@ impl RootView {
     }
 
     pub(in crate::panel) fn import_modpack_button(&self, cx: &Context<'_, Self>) -> Button {
-        button("instances-import-modpack", Tone::Plain, cx)
+        button("instances-import-modpack", Tone::Normal, cx)
             .disabled(self.paths.is_none())
             .icon(DesignIcon::Import)
             .label(tr(cx, "library.import"))

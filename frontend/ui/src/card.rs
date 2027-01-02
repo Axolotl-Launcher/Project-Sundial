@@ -1,18 +1,18 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::component::button::ButtonCustomVariant;
+use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
-    Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div, h_flex, px, rgb,
-    rgba,
+    ActiveTheme, App, Button, ButtonVariants, CARD_RADIUS, Div, ElementId, Icon, IconName,
+    InteractiveElement, Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div,
+    h_flex, px, rgb, rgba,
     tokens::{self, list},
     v_flex,
 };
 
 const CARD_WIDTH: crate::Pixels = px(261.);
-const CARD_RADIUS: crate::Pixels = px(14.);
 const BODY_TOP: crate::Pixels = px(14.);
 const BODY_INSET: crate::Pixels = px(14.);
 const BODY_BOTTOM: crate::Pixels = px(12.);
@@ -29,8 +29,8 @@ const COVER_INSET: crate::Pixels = px(12.);
 const GALLERY_TOP: crate::Pixels = px(12.);
 const GALLERY_BOTTOM: crate::Pixels = px(14.);
 const GALLERY_GAP: crate::Pixels = px(8.);
-const FAVORITE_SIZE: crate::Pixels = px(30.);
-const FAVORITE_RADIUS: crate::Pixels = px(9.);
+const FAVORITE_SIZE: crate::Pixels = crate::BUTTON_HEIGHT;
+const FAVORITE_RADIUS: crate::Pixels = crate::tokens::CONTROL_RADIUS;
 const FAVORITE_ICON: crate::Pixels = px(15.);
 const KIT_ICON_SCALE: f32 = 0.75;
 
@@ -61,8 +61,8 @@ fn card_colors(palette: Palette) -> &'static CardColors {
 
 pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
     let palette = Palette::current(cx);
-    let rows = palette.list_colors();
-    let colors = palette.colors();
+    let rows = palette.rows(cx);
+    let colors = palette.resolved(cx);
     let (fill, border) = if selected {
         (rows.selected, cx.theme().primary.opacity(0.45))
     } else {
@@ -77,6 +77,14 @@ pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stat
         .border_1()
         .border_color(border)
         .bg(rgb(fill))
+        .when(palette == Palette::Dark, |tile| {
+            let tile = crate::library::tile_surface(tile, CARD_RADIUS, cx);
+            if selected {
+                tile.bg(rgb(fill)).border_color(cx.theme().ring)
+            } else {
+                tile.border_color(cx.theme().transparent)
+            }
+        })
 }
 
 pub fn card_body() -> Div {
@@ -89,7 +97,7 @@ pub fn card_body() -> Div {
 }
 
 pub fn card_art(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .size(ART_SIZE)
         .flex_shrink_0()
@@ -121,7 +129,7 @@ pub fn gallery_cover(cx: &App) -> Div {
         .h(COVER_HEIGHT)
         .flex_shrink_0()
         .overflow_hidden()
-        .bg(rgb(Palette::current(cx).colors().menu_picker_well))
+        .bg(rgb(Palette::active(cx).menu_picker_well))
 }
 
 pub fn gallery_badge(cx: &App) -> Div {
@@ -145,15 +153,14 @@ pub fn gallery_favorite(
     let style = ButtonCustomVariant::new(cx)
         .color(fill)
         .foreground(cx.theme().foreground)
-        .hover(fill)
-        .active(fill);
+        .hover(cx.theme().secondary_hover)
+        .active(cx.theme().secondary_active);
     let label = label.into();
     Button::new(id)
         .custom(style)
         .absolute()
         .top(COVER_INSET)
         .right(COVER_INSET)
-        .bg(fill)
         .with_size(Size::Size(FAVORITE_ICON * KIT_ICON_SCALE.recip()))
         .size(FAVORITE_SIZE)
         .rounded(FAVORITE_RADIUS)
@@ -183,7 +190,7 @@ pub fn card_loader(kind: &str, name: impl Into<SharedString>, cx: &App) -> Div {
                 .text_size(list::META_TEXT)
                 .line_height(list::META_LINE)
                 .font_weight(tokens::INPUT_WEIGHT)
-                .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+                .text_color(rgb(Palette::active(cx).icon_button_foreground))
                 .child(name.into()),
         )
 }
@@ -193,7 +200,7 @@ pub fn new_instance_card(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let tone = rgb(colors.icon_button_foreground);
     let well = h_flex()
         .size(ART_SIZE)
@@ -211,7 +218,10 @@ pub fn new_instance_card(
         .justify_center()
         .gap(BODY_GAP)
         .rounded(CARD_RADIUS)
-        .bg(rgb(Palette::current(cx).list_colors().even))
+        .bg(rgb(Palette::current(cx).rows(cx).even))
+        .when(cx.theme().is_dark(), |tile| {
+            crate::library::tile_surface(tile, CARD_RADIUS, cx)
+        })
         .cursor_pointer()
         .child(well)
         .child(

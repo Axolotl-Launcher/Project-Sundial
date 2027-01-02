@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::cell::Cell;
@@ -8,8 +8,8 @@ use axlauncher_core::desktop::instances::{is_version_id, is_visible_instance_nam
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, Checkbox, Context, Disableable,
-    Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label, Render,
-    Task, WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, v_flex,
+    Entity, FocusHandle, Focusable, InputEvent, InputState, IntoElement, Label, Render, Task,
+    WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, text_input, v_flex,
 };
 
 type Save = Task<Result<(), String>>;
@@ -136,14 +136,17 @@ impl RenameEditor {
     }
 
     fn complete(view: WeakEntity<Self>, result: Result<(), String>, cx: &mut AsyncWindowContext) {
-        let _ = view.update_in(cx, |editor, window, cx| {
-            editor.saving = false;
-            match result {
-                Ok(()) => window.close_dialog(cx),
-                Err(error) => editor.error = Some(error),
-            }
-            cx.notify();
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |editor, window, cx| {
+                editor.saving = false;
+                match result {
+                    Ok(()) => window.close_dialog(cx),
+                    Err(error) => editor.error = Some(error),
+                }
+                cx.notify();
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn toggle_folder(&mut self, checked: &bool, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -188,10 +191,9 @@ impl Render for RenameEditor {
                     .gap_1()
                     .child(Label::new("Instance name").text_sm())
                     .child(
-                        Input::new(&self.name)
+                        text_input(&self.name, self.saving, cx)
                             .id("instance-rename-name")
-                            .aria_label("Instance name")
-                            .disabled(self.saving),
+                            .aria_label("Instance name"),
                     ),
             )
             .when(!self.minecraft, |form| {

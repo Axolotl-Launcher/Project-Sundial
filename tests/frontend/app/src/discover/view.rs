@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::{Element, RenderOnce, WindowOptions, kit, size};
@@ -90,6 +90,7 @@ fn list_loading_rows_slide_with_the_kind_then_fade_in_place() -> gpui::Result<()
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(axlauncher_ui::size(px(1200.), px(520.)));
     let clock = app.executor();
     window.update(|_, cx| {
         discover.update(cx, |view, cx| {
@@ -103,6 +104,7 @@ fn list_loading_rows_slide_with_the_kind_then_fade_in_place() -> gpui::Result<()
     assert_eq!(alpha, 1.);
     #[cfg(debug_assertions)]
     assert_inline_status(&mut window, top);
+    check_fixed_corners(&mut window, &discover, start);
     window.update(|window, cx| {
         let picker = discover.read(cx).kind_picker.clone();
         picker.update(cx, |picker, cx| {
@@ -335,4 +337,21 @@ fn slash_focuses_search_and_typing_waits_for_enter() {
         assert!(matches!(query, crate::discover::Query::Search { term, .. } if term == "联机"));
     });
     app.quit();
+}
+
+fn check_fixed_corners(
+    window: &mut VisualTestContext,
+    discover: &gpui::Entity<super::Discover>,
+    start: gpui::Pixels,
+) {
+    let corners = window.debug_bounds("catalog-fixed-corners").unwrap();
+    let scroll = window.update(|_, cx| discover.read(cx).catalog_scroll().clone());
+    assert_eq!(corners.left(), start);
+    assert_eq!(corners.top(), scroll.bounds().top());
+    assert_eq!(corners.bottom(), scroll.bounds().bottom());
+    scroll.set_offset(axlauncher_ui::point(px(0.), px(-32.)));
+    loading_row(window).unwrap();
+    assert!(scroll.offset().y < px(0.));
+    assert_eq!(window.debug_bounds("catalog-fixed-corners"), Some(corners));
+    scroll.set_offset(gpui::Point::default());
 }

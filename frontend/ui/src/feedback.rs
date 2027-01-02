@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
@@ -208,10 +208,10 @@ pub fn quiet_progress(
     state: ProgressState,
     cx: &App,
 ) -> QuietProgress {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let (value, color) = match state {
-        ProgressState::Determinate(value) => (value, cx.theme().primary),
-        ProgressState::Indeterminate => (0., cx.theme().primary),
+        ProgressState::Determinate(value) => (value, cx.theme().progress_bar),
+        ProgressState::Indeterminate => (0., cx.theme().progress_bar),
         ProgressState::Success => (100., cx.theme().success),
         ProgressState::Error(value) => (value.unwrap_or(0.), rgb(colors.danger_text).into()),
     };
@@ -238,13 +238,23 @@ pub fn quiet_toast(
     cx: &App,
 ) -> Notification {
     let message = message.into();
+    let theme = cx.theme();
+    let colors = Palette::active(cx);
+    let (fill, ink) = match kind {
+        NotificationType::Info => (theme.popover, theme.foreground),
+        NotificationType::Success => (crate::rgba(colors.teal_fill).into(), theme.success),
+        NotificationType::Warning => (crate::rgba(colors.amber_fill).into(), theme.warning),
+        NotificationType::Error => (theme.button_danger, theme.danger),
+    };
     Notification::new()
         .id1::<NotificationType>((message.clone(), kind as usize))
         .message(message)
         .with_type(kind)
         .autohide(!matches!(kind, NotificationType::Error))
-        .bg(crate::palette::overlay_surface(cx))
-        .border_color(crate::palette::overlay_border(cx))
+        .bg(fill)
+        .text_color(ink)
+        .border_color(fill)
+        .shadow(Palette::current(cx).menu_elevation())
         .rounded(tokens::POPUP_RADIUS)
         .px(px(14.))
         .py(px(14.))
@@ -266,7 +276,7 @@ pub fn quiet_toast_action(
                 toast.dismiss(window, cx);
                 action(window, cx);
             }))
-            .into_kit()
+            .into_kit(cx)
     })
 }
 

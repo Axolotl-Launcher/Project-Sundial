@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use axlauncher_core::desktop::accounts::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, AsyncWindowContext, Button, Context, DesignIcon, Disableable,
-    ElementId, Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label,
-    Task, WeakEntity, Window, h_flex, library, primary_button, px, v_flex,
+    ElementId, Entity, FocusHandle, Focusable, InputEvent, InputState, IntoElement, Label, Task,
+    WeakEntity, Window, h_flex, library, primary_button, px, text_input, v_flex,
 };
 
 use crate::i18n::tr;
@@ -167,18 +167,21 @@ impl Form {
                 "third-party-url",
                 tr(cx, "accounts.third-party.url"),
                 disabled || self.expected.is_some(),
+                cx,
             ))
             .child(field(
                 &self.username,
                 "third-party-user",
                 tr(cx, "accounts.third-party.username"),
                 disabled,
+                cx,
             ))
             .child(field(
                 &self.password,
                 "third-party-password",
                 tr(cx, "accounts.third-party.password"),
                 disabled,
+                cx,
             ))
             .into_any_element()
     }
@@ -421,9 +424,12 @@ impl AccountsPanel {
         task: Task<ResultState>,
     ) {
         let result = task.await;
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.finish_third_party(&service, result, window, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.finish_third_party(&service, result, window, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 
@@ -453,16 +459,16 @@ fn field(
     id: &'static str,
     name: &'static str,
     disabled: bool,
+    cx: &App,
 ) -> AnyElement {
     v_flex()
         .gap_1()
         .child(Label::new(name).id(format!("{id}-label")).text_sm())
         .child(
-            Input::new(input)
+            text_input(input, disabled, cx)
                 .id(id)
                 .aria_label(name)
-                .w_full()
-                .disabled(disabled),
+                .w_full(),
         )
         .into_any_element()
 }

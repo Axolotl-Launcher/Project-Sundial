@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [package]
@@ -16,6 +16,7 @@ path = "../../tests/frontend/content-render/tests/document.rs"
 
 [dependencies]
 async-lock = { workspace = true }
+axlauncher_expected_discard = { workspace = true }
 axlauncher_ui = { workspace = true }
 html5ever = { workspace = true }
 image = { workspace = true, features = ["gif", "jpeg", "webp"] }

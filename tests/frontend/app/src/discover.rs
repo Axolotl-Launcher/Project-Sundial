@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::{
@@ -28,7 +28,7 @@ pub(super) fn empty_results(view: &Discover, cx: &mut App) -> Output {
         kind: view.kind(cx),
         order: view.order,
         pages: Box::new(pagination::Pages::new(batch, None)),
-        images: view.renderer.images(cx),
+        images: view.renderer.cover_images(cx),
     }
 }
 
@@ -165,7 +165,7 @@ fn populate_icons(view: &mut Discover, cx: &mut Context<'_, Discover>) {
     view.renderer = ContentRenderer::new(|_| async {
         Ok(include_bytes!("../../../../frontend/ui/assets/loaders/fabric.png").to_vec())
     });
-    view.images = view.renderer.images(cx);
+    view.images = view.renderer.cover_images(cx);
     let mut output = empty_results(view, cx);
     if let Output::Search { term, pages, .. } = &mut output {
         *term = "sodium".into();
@@ -197,7 +197,8 @@ fn verify_restored_search(view: &mut Discover, cx: &mut Context<'_, Discover>) {
 }
 
 #[test]
-fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::Result<()> {
+fn leaving_discover_drops_images_immediately_but_keeps_the_search_behind_a_project()
+-> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
     let __events_201 = lifecycle.events();
@@ -224,25 +225,24 @@ fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::R
     assert_eq!(icons.len(), 2);
     let checkout_images = app.read(|cx| discover.read(cx).images.clone());
     app.update(|cx| discover.update(cx, Discover::leave_discover));
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    window.update(|window, cx| discover.update(cx, |view, cx| view.browse(window, cx)));
-    app.executor().advance_clock(CACHE_GRACE);
-    app.run_until_parked();
-    assert!(icons.iter().all(|icon| icon.upgrade().is_some()));
-    window.update(|_, cx| {
-        discover.update(cx, |view, cx| {
-            view.enter_full_page(preview::ProjectOrigin::Catalog, cx);
-            view.leave_discover(cx);
-        });
-    });
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    app.update(|cx| discover.update(cx, Discover::leave_discover));
-    app.executor().advance_clock(CACHE_GRACE / 2);
-    app.run_until_parked();
-    assert!(icons.iter().all(|icon| icon.upgrade().is_some()));
-    app.executor().advance_clock(CACHE_GRACE / 2);
     app.run_until_parked();
     assert!(icons.iter().all(|icon| icon.upgrade().is_none()));
+    window.update(|window, cx| discover.update(cx, |view, cx| view.browse(window, cx)));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.run_until_parked();
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    let reloaded = app.read(|cx| probe.read(cx).loaded.clone());
+    assert_eq!(reloaded.len(), 2);
+    app.update(|cx| {
+        discover.update(cx, |view, cx| {
+            view.enter_full_page(preview::ProjectOrigin::Catalog, cx);
+        });
+    });
+    assert!(reloaded[0].upgrade().is_none());
+    assert!(reloaded[1].upgrade().is_some());
+    app.update(|cx| discover.update(cx, Discover::leave_discover));
+    app.run_until_parked();
+    assert!(reloaded.iter().all(|icon| icon.upgrade().is_none()));
     drop(checkout_images);
     app.update(|cx| discover.update(cx, verify_restored_search));
     app.quit();
@@ -325,6 +325,12 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
     Ok(())
 }
 
+fn assert_toggle_applied(view: &Discover, target: SearchScope) {
+    assert_eq!(view.scope, target);
+    let sent = matches!(&view.request, Some(request) if matches!(&request.query, Query::Search { scope, .. } if *scope == target));
+    assert!(sent || view.request.is_none() && matches!(view.output, Some(Output::Search { .. })));
+}
+
 #[test]
 fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui::Result<()> {
     let app = TestAppContext::single();
@@ -352,7 +358,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
         })
     };
     let bounds = trigger(&mut window);
-    assert_eq!(bounds.size, size(px(88.), px(46.)));
+    assert_eq!(bounds.size, size(px(88.), px(36.)));
     window.simulate_click(bounds.center(), gpui::Modifiers::default());
     for (provider, target) in [
         (Provider::CurseForge, SearchScope::Only(Provider::Modrinth)),
@@ -368,7 +374,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
                 .filter(|node| node.role() == Some(gpui::Role::CheckBox))
                 .collect();
             assert_eq!(items.len(), 3);
-            assert!(items.iter().all(|row| row.bounds().size.height == px(34.)));
+            assert!(items.iter().all(|row| row.bounds().size.height == px(36.)));
             items
                 .into_iter()
                 .find(|row| row.label() == Some(provider_label(provider)))
@@ -376,11 +382,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
                 .bounds()
         });
         window.simulate_click(item.center(), gpui::Modifiers::default());
-        app.read(|cx| {
-            let view = discover.read(cx);
-            assert_eq!(view.scope, target);
-            assert!(matches!(&view.request.as_ref().unwrap().query, Query::Search { scope, .. } if *scope == target));
-        });
+        app.read(|cx| assert_toggle_applied(discover.read(cx), target));
         assert_eq!(trigger(&mut window), bounds);
     }
     app.quit();

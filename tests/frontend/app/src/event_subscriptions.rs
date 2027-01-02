@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::settings::SettingsSnapshot;
@@ -341,10 +341,13 @@ fn a_launch_terminal_keeps_its_own_reliable_channel() {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     };
+    let failure = terminal.payload();
     assert_eq!(
-        terminal.payload().outcome(),
-        LaunchOutcome::Failed(LaunchFailureKind::Other)
+        failure.outcome(),
+        LaunchOutcome::Failed(LaunchFailureKind::NeedsInstall)
     );
+    assert!(failure.reason().is_some_and(|reason| !reason.is_empty()));
+    assert!(!failure.has_report());
     let _ = updates.try_latest();
     cx.quit();
 }

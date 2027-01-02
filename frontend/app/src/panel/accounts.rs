@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -302,9 +302,12 @@ impl AccountsPanel {
         task: Task<AccountResult>,
     ) {
         let result = task.await;
-        let _ = view.update(cx, |view, cx| {
-            view.finish_account_action(&service, result, cx)
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update(cx, |view, cx| {
+                view.finish_account_action(&service, result, cx)
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn finish_offline_form(
@@ -328,9 +331,12 @@ impl AccountsPanel {
         task: Task<AccountResult>,
     ) {
         let result = task.await;
-        let _ = view.update_in(cx, |view, window, cx| {
-            view.finish_offline_form(&service, result, window, cx);
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update_in(cx, |view, window, cx| {
+                view.finish_offline_form(&service, result, window, cx);
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 }
 

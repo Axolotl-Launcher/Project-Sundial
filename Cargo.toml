@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [workspace]
@@ -48,19 +48,23 @@ members = [
   "host/entry",
   "host/linux",
   "host/macos",
+  "host/shell",
   "host/windows",
   "shared/attributes",
+  "shared/expected-discard",
   "shared/i18n",
+  "shared/image-format",
   "shared/lab-minecraft",
   "shared/mode",
   "shared/scheduler",
   "shared/scheduler-backend",
+  "shared/single-flight",
   "tests",
   "tools/mmc-convert",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0-beta.0"
 edition = "2024"
 # The minimum supported Rust, kept equal to rust-toolchain.toml's channel and
 # clippy.toml's msrv. 1.100.0 is the oldest version this workspace has actually
@@ -83,13 +87,13 @@ cc = "1.11.3"
 dirs = "7"
 embed-resource = "3.0.12"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-# gpui-kit 1.1.0 pins the whole GPUI family together (the official gpui 0.3.0
+# gpui-kit 1.2.0 pins the whole GPUI family together (the official gpui 0.3.0
 # runtime, gpui-base, gpui-component and the Lucide assets). Upgrade gpui-kit
 # with its matching official gpui version; do not depend on gpui-pre directly
 # in product crates.
 gpui = "=0.3.0"
-gpui-component = "=1.1.0"
-gpui-kit = "=1.1.0"
+gpui-component = "=1.2.0"
+gpui-kit = "=1.2.0"
 html5ever = "0.40.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 markdown = "1.0.0"
@@ -99,6 +103,7 @@ objc2-core-graphics = { version = "0.3.2", default-features = false }
 png = "0.18.1"
 pollster = "1.0.3"
 proc-macro2 = "1.0.107"
+qrcodegen = "1.8.0"
 raw-window-handle = "0.6.2"
 regex = "1.13.2"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
@@ -189,9 +194,12 @@ axlauncher_domain = { path = "backend/contracts/domain" }
 axlauncher_download_engine = { path = "backend/owners/download_engine" }
 axlauncher_download_spi = { path = "backend/contracts/download_spi" }
 axlauncher_event = { path = "backend/event" }
+axlauncher_expected_discard = { path = "shared/expected-discard" }
 axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
+axlauncher_host_shell = { path = "host/shell" }
 axlauncher_i18n = { path = "shared/i18n" }
+axlauncher_image_format = { path = "shared/image-format" }
 axlauncher_install = { path = "backend/owners/installation/install" }
 axlauncher_install_runtime = { path = "backend/owners/installation/install_runtime" }
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }
@@ -214,6 +222,7 @@ axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
 axlauncher_schematic = { path = "backend/owners/lab/schematic" }
 axlauncher_seed_map = { path = "backend/owners/lab/seed_map" }
+axlauncher_single_flight = { path = "shared/single-flight" }
 axlauncher_spi = { path = "backend/contracts/spi" }
 axlauncher_state = { path = "backend/owners/state" }
 axlauncher_storage = { path = "backend/owners/storage" }

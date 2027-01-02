@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -81,7 +81,16 @@ async fn serve(
                 )))
             }),
         );
-    let _ = timeout(CONNECTION_TIMEOUT, connection).await;
+    match timeout(CONNECTION_TIMEOUT, connection).await {
+        Ok(connection) => axlauncher_expected_discard::discard_expected(
+            connection,
+            axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+        ),
+        Err(elapsed) => axlauncher_expected_discard::discard_expected(
+            Err::<(), _>(elapsed),
+            axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+        ),
+    }
 }
 
 fn reply_to(
@@ -96,9 +105,9 @@ fn reply_to(
     match authorization_reply(request.uri().query().unwrap_or_default(), state) {
         Some(result) => {
             let message = if result.is_ok() {
-                "Return to Axolotl-2.0 to finish signing in."
+                "Return to Axolotl to finish signing in."
             } else {
-                "Microsoft sign-in was declined. Return to Axolotl-2.0."
+                "Microsoft sign-in was declined. Return to Axolotl."
             };
             *reply.lock().expect("callback result lock") = Some(result);
             response(StatusCode::OK, message)

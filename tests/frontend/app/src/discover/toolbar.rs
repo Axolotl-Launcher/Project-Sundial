@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -103,7 +103,7 @@ fn browser_targets_the_selected_catalog_and_encodes_the_search_term() {
     );
 }
 
-fn bounds(window: &mut VisualTestContext, name: &'static str) -> gpui::Bounds<Pixels> {
+pub(super) fn bounds(window: &mut VisualTestContext, name: &'static str) -> gpui::Bounds<Pixels> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         let id = ElementId::from(name);
@@ -138,7 +138,7 @@ fn toolbar_switches_layout_and_density_without_submitting_a_search() -> gpui::Re
     let target = bounds(&mut window, "discover-target");
     let sort = bounds(&mut window, "catalog-sort");
     let more = bounds(&mut window, "catalog-more");
-    assert_eq!(source.size, size(px(88.), px(46.)));
+    assert_eq!(source.size, size(px(88.), px(36.)));
     assert_eq!(source.top(), target.top());
     assert_eq!(source.bottom(), target.bottom());
     assert!(source.bottom() < sort.top());

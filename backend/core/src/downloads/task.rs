@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -103,6 +103,13 @@ impl Drop for TaskOwner {
 }
 
 impl TaskStages {
+    pub(in crate::desktop) fn set_artwork(&self, artwork: super::downloads::TaskArtwork) {
+        self.inner.update(self.id, |entry| {
+            entry.artwork = Arc::new(artwork);
+            true
+        });
+    }
+
     pub(in crate::desktop) fn drivers(&self) -> &super::composition::DesktopDrivers {
         &self.inner.drivers
     }

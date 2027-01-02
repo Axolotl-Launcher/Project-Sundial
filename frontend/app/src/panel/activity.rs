@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 #[cfg(feature = "dev-tools")]
@@ -126,9 +126,10 @@ impl ActivityLog {
             | Launch::Stopping
             | Launch::Canceled => Level::Info,
             Launch::Exited | Launch::Stopped => Level::Success,
-            Launch::Failed(_) | Launch::StartupFailed { .. } | Launch::Crashed { .. } => {
-                Level::Error
-            }
+            Launch::Failed(_)
+            | Launch::JavaRequired { .. }
+            | Launch::StartupFailed { .. }
+            | Launch::Crashed { .. } => Level::Error,
         };
         self.push(
             level,

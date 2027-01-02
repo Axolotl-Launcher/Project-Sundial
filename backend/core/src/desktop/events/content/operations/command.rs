@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{num::NonZeroU16, sync::Arc, time::Duration};
@@ -51,6 +51,44 @@ pub(super) enum ContentRequest {
 }
 
 impl ContentRequest {
+    fn artwork(
+        &self,
+        instance: &ContentInstance,
+        entries: &[axlauncher_instance_content::ContentEntry],
+    ) -> crate::desktop::downloads::TaskArtwork {
+        use crate::desktop::downloads::{TASK_ICON_LIMIT, TaskArtwork};
+        let mut artwork = TaskArtwork {
+            instance: Some(instance.directory().to_owned()),
+            ..TaskArtwork::default()
+        };
+        let selected = match self {
+            Self::Switch(item, _) => std::slice::from_ref(item),
+            Self::Upgrade(items) => items.as_slice(),
+            _ => return artwork,
+        };
+        artwork.set_names(selected.iter().map(|item| {
+            entries
+                .iter()
+                .find(|entry| entry.relative_path == item.relative_path)
+                .and_then(|entry| entry.catalog_details().project_name)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| item.relative_path.rsplit('/').next().unwrap_or_default())
+        }));
+        artwork.local_icons = selected
+            .iter()
+            .filter_map(|item| {
+                entries
+                    .iter()
+                    .find(|entry| entry.relative_path == item.relative_path)?
+                    .icon
+                    .clone()
+            })
+            .take(TASK_ICON_LIMIT)
+            .collect();
+        artwork
+    }
+
     fn report_task_created(&self) -> Result<(), OperationError> {
         let Self::Install(_, sender) = self else {
             return Ok(());
@@ -178,13 +216,20 @@ impl ContentHandler {
         context: &CommandContext<()>,
         kind: DownloadTaskKind,
     ) -> Result<Prepared, OperationError> {
+        let artwork = match &command.request {
+            ContentRequest::Install(plan, _) => plan.download_summary(),
+            request => request.artwork(&command.instance, &[]),
+        };
+        let title = artwork.item_names.first().cloned();
         let pending = PendingDownload::begin(
             &self.downloads,
             kind,
             &command.instance,
+            title,
             context.cancellation().clone(),
             &self.tasks,
         )?;
+        pending.stages()?.set_artwork(artwork);
         command.request.report_task_created()?;
         let cancellation = pending.stages()?.cancellation();
         tokio::select! {
@@ -220,6 +265,7 @@ impl ContentHandler {
             .read_list(runtime().ok_or(OperationError::Runtime)?, data, instance)
             .await?;
         let (data, instance, stages) = (data.clone(), instance.clone(), pending.stages()?);
+        stages.set_artwork(request.artwork(&instance, &listed.entries));
         match request {
             ContentRequest::Switch(selection, version) => {
                 let (selection, version) = (selection.clone(), version.clone());

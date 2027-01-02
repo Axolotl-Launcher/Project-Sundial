@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::BTreeMap;
@@ -90,7 +90,22 @@ impl Metrics {
         .observe(duration);
     }
 
+    pub fn sync_discard_counts(&self) {
+        for (reason, count) in axlauncher_expected_discard::discard_counts() {
+            self.counter(discard_metric_name(reason)).sync_to(count);
+        }
+    }
+
+    pub fn sync_single_flight_counts(&self) {
+        for (event, count) in axlauncher_single_flight::single_flight_counts() {
+            self.counter(single_flight_metric_name(event))
+                .sync_to(count);
+        }
+    }
+
     pub fn snapshot(&self) -> MetricsSnapshot {
+        self.sync_discard_counts();
+        self.sync_single_flight_counts();
         let counters = self
             .0
             .counters
@@ -139,6 +154,10 @@ impl Counter {
 
     pub fn get(&self) -> u64 {
         self.value.load(Ordering::Relaxed)
+    }
+
+    pub fn sync_to(&self, count: u64) {
+        self.value.fetch_max(count, Ordering::Relaxed);
     }
 }
 
@@ -252,3 +271,37 @@ pub struct HistogramBucket {
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/observability/src/metrics.rs"]
 mod tests;
+
+fn discard_metric_name(reason: axlauncher_expected_discard::DiscardReason) -> &'static str {
+    use crate::metric as m;
+    use axlauncher_expected_discard::DiscardReason as Reason;
+    match reason {
+        Reason::ReceiverGone => m::DISCARD_RECEIVER_GONE,
+        Reason::EntityGone => m::DISCARD_ENTITY_GONE,
+        Reason::BestEffortCleanup => m::DISCARD_BEST_EFFORT_CLEANUP,
+        Reason::WakeAlreadyPending => m::DISCARD_WAKE_ALREADY_PENDING,
+        Reason::ObserverPanicked => m::DISCARD_OBSERVER_PANICKED,
+        Reason::InfallibleFormat => m::DISCARD_INFALLIBLE_FORMAT,
+        Reason::CredentialStripUnsupported => m::DISCARD_CREDENTIAL_STRIP_UNSUPPORTED,
+        Reason::BestEffortTimeout => m::DISCARD_BEST_EFFORT_TIMEOUT,
+        Reason::WatchSenderGone => m::DISCARD_WATCH_SENDER_GONE,
+        Reason::ScoreSaturated => m::DISCARD_SCORE_SATURATED,
+        Reason::EventPublishBestEffort => m::DISCARD_EVENT_PUBLISH_BEST_EFFORT,
+        Reason::CacheWriteBestEffort => m::DISCARD_CACHE_WRITE_BEST_EFFORT,
+        Reason::BackgroundTaskFailed => m::DISCARD_BACKGROUND_TASK_FAILED,
+        Reason::QueueFull => m::DISCARD_QUEUE_FULL,
+        Reason::LogWriteBestEffort => m::DISCARD_LOG_WRITE_BEST_EFFORT,
+    }
+}
+fn single_flight_metric_name(event: axlauncher_single_flight::SingleFlightEvent) -> &'static str {
+    use crate::metric as m;
+    use axlauncher_single_flight::SingleFlightEvent as Event;
+    match event {
+        Event::Hit => m::SINGLE_FLIGHT_HIT,
+        Event::Miss => m::SINGLE_FLIGHT_MISS,
+        Event::CoalescedWait => m::SINGLE_FLIGHT_COALESCED_WAIT,
+        Event::BusyFallback => m::SINGLE_FLIGHT_BUSY_FALLBACK,
+        Event::InitFailed => m::SINGLE_FLIGHT_INIT_FAILED,
+        Event::LeaderPanicked => m::SINGLE_FLIGHT_LEADER_PANICKED,
+    }
+}

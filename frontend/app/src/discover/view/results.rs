@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::rc::Rc;
@@ -9,13 +9,13 @@ use axlauncher_ui::kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, AppContext, ClickEvent, Context, DesignIcon, Disableable, Div, ElementId,
-    Icon, IconName, IntoElement, ListRowKind, MouseButton, Pixels, Stateful, TagKind, Window,
-    card_action, card_action_shape, card_stat, card_status, card_summary, div, h_flex, img,
-    installed_content_button, list_primary, list_row, list_title, px, relative, result_icon, tag,
-    v_flex,
+    Icon, IconName, IntoElement, ListRowKind, MouseButton, Pixels, Stateful, Window, card_action,
+    card_action_shape, card_stat, card_status, card_summary, div, h_flex, img,
+    installed_content_button, list_primary, list_title, px, relative, result_icon,
 };
 #[path = "results/links.rs"]
 mod links;
+use super::list::{catalog_row, category_chip, category_column, stats_column};
 
 use super::super::instance::InstanceAction;
 use super::super::preview::PreviewOrigin;
@@ -27,10 +27,6 @@ use super::super::{
 use crate::i18n::tr;
 use crate::modpacks::catalog_versions::{CatalogProject, CatalogVersions};
 
-const LIST_RADIUS: Pixels = px(14.);
-const STATS_WIDTH: Pixels = px(284.);
-const STATS_MIN_WIDTH: Pixels = px(200.);
-const CATEGORY_WIDTH: Pixels = px(140.);
 const ROW_ACTION_WIDTH: Pixels = px(96.);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,7 +71,7 @@ impl ResultCommand {
 impl Discover {
     pub(super) fn render_row(
         &self,
-        index: usize,
+        position: (usize, usize),
         project: &ProjectSummary,
         images: &ContentImages,
         window: &mut Window,
@@ -91,7 +87,7 @@ impl Discover {
             .and_then(|url| images.load(url, window, cx));
         let compact = self.presentation.compact();
         let size = if compact { px(42.) } else { px(50.) };
-        let art = result_icon(&name, icon.map(img), size, px(15.), cx);
+        let art = result_icon(&name, icon.map(img), size, size * 0.28, cx);
         let title = h_flex()
             .min_w_0()
             .gap_2()
@@ -102,10 +98,9 @@ impl Discover {
                     .map(|label| card_status(label, cx)),
             );
         let height = self.presentation.row_height();
-        let row = list_row(
+        let row = catalog_row(
             result_id("catalog-project-row", project),
-            kind,
-            index,
+            position,
             self.is_previewed(project),
             cx,
         )
@@ -252,7 +247,12 @@ impl Discover {
             enabled && !picked && command != ResultCommand::Instance(InstanceAction::Retry);
         let project = project.clone();
         let target = self.cart_key();
-        shape(card_action(id, emphasized, cx))
+        let button = if picked {
+            card_action_shape(axlauncher_ui::tonal_button(id, false, cx))
+        } else {
+            card_action(id, emphasized, cx)
+        };
+        shape(button)
             .icon(icon)
             .label(if picked {
                 tr(cx, "discover.picked")
@@ -297,6 +297,11 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) {
         let pack = CatalogProject {
+            artwork: axlauncher_core::desktop::downloads::TaskArtwork {
+                icons: project.icon_url.clone().into_iter().collect(),
+                cover: project.cover_url.clone(),
+                ..Default::default()
+            },
             provider: project.source,
             project_id: project.id.clone(),
             preferred: None,
@@ -316,7 +321,7 @@ impl Discover {
         let label = category_labels(&project.categories, cx).into_iter().next();
         category_column().children(label.map(|label| {
             let id = result_id("catalog-project-category", project);
-            tag(id, TagKind::Neutral, label, cx).max_w_full()
+            category_chip(id, label, cx)
         }))
     }
 
@@ -328,31 +333,6 @@ impl Discover {
                 .children(value.map(|value| card_stat(icon, value, cx)))
         }))
     }
-}
-
-pub(super) fn list_surface(rows: Vec<AnyElement>, cx: &App) -> AnyElement {
-    v_flex()
-        .w_full()
-        .overflow_hidden()
-        .rounded(LIST_RADIUS)
-        .shadow(axlauncher_ui::panel_shadow(cx))
-        .children(rows)
-        .into_any_element()
-}
-
-pub(super) fn category_column() -> Div {
-    div()
-        .w(relative(0.105))
-        .max_w(CATEGORY_WIDTH)
-        .flex_shrink_0()
-}
-
-pub(super) fn stats_column() -> Div {
-    h_flex()
-        .w(relative(0.25))
-        .min_w(STATS_MIN_WIDTH)
-        .max_w(STATS_WIDTH)
-        .flex_shrink_0()
 }
 
 pub(super) fn result_id(namespace: &str, project: &ProjectSummary) -> ElementId {

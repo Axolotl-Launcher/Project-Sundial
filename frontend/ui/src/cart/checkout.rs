@@ -1,12 +1,12 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
-    ActiveTheme, App, Button, Div, ElementId, FontWeight, Icon, IconName, InteractiveElement,
-    IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px, rgb, tokens,
-    v_flex,
+    ActiveTheme, App, Button, CARD_RADIUS, Div, ElementId, FontWeight, Icon, IconName,
+    InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px,
+    rgb, tokens, v_flex,
 };
 
 pub const CHECKOUT_SIDE_WIDTH: crate::Pixels = px(460.);
@@ -20,19 +20,18 @@ const TITLE_TEXT: crate::Pixels = px(32.);
 const TITLE_LINE: crate::Pixels = px(48.);
 const HEADING_TEXT: crate::Pixels = px(19.);
 const HEADING_LINE: crate::Pixels = px(29.);
-const CARD_RADIUS: crate::Pixels = px(16.);
 const CARD_PAD: crate::Pixels = px(24.);
 const ROW_MIN_HEIGHT: crate::Pixels = px(78.);
 const ROW_X: crate::Pixels = px(18.);
 const ROW_ART: crate::Pixels = px(52.);
-const ROW_ART_RADIUS: crate::Pixels = px(13.);
+const ROW_ART_RADIUS: crate::Pixels = px(14.);
 const ROW_NAME: crate::Pixels = px(17.);
 const ROW_DETAIL: crate::Pixels = px(14.);
-const CLOSE_SIZE: crate::Pixels = px(40.);
-const CLOSE_RADIUS: crate::Pixels = px(12.);
+const CLOSE_SIZE: crate::Pixels = tokens::CONTROL_HEIGHT;
+const CLOSE_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const TOTAL_TEXT: crate::Pixels = px(24.);
-const ACTION_HEIGHT: crate::Pixels = px(48.);
-const ACTION_RADIUS: crate::Pixels = px(24.);
+const ACTION_HEIGHT: crate::Pixels = tokens::ACTION_HEIGHT;
+const ACTION_RADIUS: crate::Pixels = tokens::ACTION_RADIUS;
 const ACTION_START: crate::Pixels = px(30.);
 const ACTION_END: crate::Pixels = px(32.);
 
@@ -119,14 +118,16 @@ pub fn checkout_heading(
 }
 
 pub fn checkout_card(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(CARD_RADIUS)
-        .bg(rgb(colors.surface))
+        .bg(cx.theme().background)
         .border_1()
         .border_color(cx.theme().border)
+        .when(cx.theme().is_dark(), |tile| {
+            crate::library::tile_surface(tile, CARD_RADIUS, cx).border_color(cx.theme().transparent)
+        })
 }
 
 pub fn checkout_row(
@@ -136,7 +137,7 @@ pub fn checkout_row(
     detail: impl IntoElement,
     cx: &App,
 ) -> crate::Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .id(id)
         .w_full()
@@ -189,7 +190,7 @@ pub fn checkout_value(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn checkout_state(satisfied: bool, cx: &App) -> Icon {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     if satisfied {
         Icon::new(IconName::CircleCheck).text_color(rgb(colors.teal))
     } else {
@@ -210,7 +211,7 @@ pub fn checkout_summary_line(
         .w_full()
         .justify_between()
         .text_size(tokens::CONTROL_TEXT)
-        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .text_color(rgb(Palette::active(cx).icon_button_foreground))
         .child(label.into())
         .child(div().text_color(cx.theme().foreground).child(value.into()))
 }
@@ -220,7 +221,7 @@ pub fn checkout_total(
     size: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .w_full()
         .justify_between()

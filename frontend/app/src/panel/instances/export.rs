@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
@@ -231,9 +231,12 @@ impl RootView {
         if !Self::apply_export_sample(&view, &directory, updates.try_latest(), cx) {
             return;
         }
-        let _ = view.update(cx, |view, cx| {
-            view.finish_instance_export(&directory, result, cx);
-        });
+        axlauncher_expected_discard::discard_expected(
+            view.update(cx, |view, cx| {
+                view.finish_instance_export(&directory, result, cx);
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn apply_export_sample(

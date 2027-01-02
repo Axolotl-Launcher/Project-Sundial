@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs::File;
@@ -12,46 +12,7 @@ use rusqlite::{Transaction, params};
 
 use crate::IndexError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconFormat {
-    Png,
-    Jpeg,
-    Gif,
-    Webp,
-}
-
-impl IconFormat {
-    pub(super) const ALL: [Self; 4] = [Self::Png, Self::Jpeg, Self::Gif, Self::Webp];
-
-    // no-trace: pure signature classifier; callers own the cache refresh span.
-    pub fn sniff(bytes: &[u8]) -> Option<Self> {
-        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Some(Self::Png);
-        }
-        if bytes.starts_with(b"\xff\xd8\xff") {
-            return Some(Self::Jpeg);
-        }
-        if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-            return Some(Self::Gif);
-        }
-        (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")).then_some(Self::Webp)
-    }
-
-    pub(super) fn extension(self) -> &'static str {
-        match self {
-            Self::Png => "png",
-            Self::Jpeg => "jpg",
-            Self::Gif => "gif",
-            Self::Webp => "webp",
-        }
-    }
-
-    pub(super) fn stored(extension: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|format| format.extension() == extension)
-    }
-}
+pub use axlauncher_image_format::ImageFormat as IconFormat;
 
 pub enum PreparedIcon {
     Image(IconFormat, Vec<u8>),

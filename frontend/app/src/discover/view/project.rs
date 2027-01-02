@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::content_catalog::ProjectSummary;
@@ -34,7 +34,7 @@ impl Discover {
         let image = project
             .icon_url
             .as_deref()
-            .and_then(|url| self.images.load(url, window, cx))
+            .and_then(|url| self.project_images.load(url, window, cx))
             .map(img);
         let icon = h_flex()
             .size_20()
