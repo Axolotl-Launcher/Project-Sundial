@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{RootView, filters, instance_row};
+use super::{RootView, filters, instance_row, loader_kind, loader_label};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    PageLayout, Window, div, motion, page_scroll, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, Entity, InputEvent, InputState,
+    IntoElement, Label, PageLayout, Window, card_loader, div, h_flex, list_meta, motion,
+    page_scroll, v_flex,
 };
 use std::collections::BTreeMap;
 
@@ -17,6 +18,7 @@ mod banner;
 mod browser;
 mod cards;
 mod cube_cover;
+mod recovery;
 pub(super) mod screenshot_images;
 mod settings;
 mod toolbar;
@@ -51,6 +53,20 @@ pub(in crate::panel) struct Library {
 }
 
 impl RootView {
+    fn version_line(entry: &Instance, cx: &App) -> Div {
+        let kind = loader_kind(entry);
+        h_flex()
+            .gap_4()
+            .min_w_0()
+            .child(card_loader(kind, loader_label(kind), cx))
+            .children(
+                entry
+                    .game()
+                    .and_then(|game| game.base())
+                    .map(|v| list_meta(Some(DesignIcon::Tag.into()), v.to_owned(), cx)),
+            )
+    }
+
     pub(in crate::panel) fn new_library(
         window: &mut Window,
         cx: &mut Context<'_, Self>,

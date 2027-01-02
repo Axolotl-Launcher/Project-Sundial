@@ -8,7 +8,7 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope, EventView};
 use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
-use axlauncher_core::desktop::launching::{LaunchJob, Player};
+use axlauncher_core::desktop::launching::{LaunchFailureKind, LaunchJob, LaunchOutcome, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
     AccentPreferences, MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError,
@@ -105,8 +105,7 @@ pub(crate) struct RootView {
     download_limits: download_limits::DownloadLimits,
     download_sources: service_sources::DownloadSources,
     memory_edits: memory_edits::MemoryEdits,
-    launches: HashMap<PathBuf, (String, Launch)>,
-    crash_reports: HashMap<PathBuf, EventScope>,
+    launches: HashMap<PathBuf, instances::LaunchRecord>,
     appearance_saves: environment::settings_commands::AppearanceSaves,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
@@ -133,8 +132,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.crash_reports.remove(directory);
-        self.set_launch(directory, job.version_id(), Launch::Starting, cx);
+        self.set_launch(directory, job.version_id(), Launch::Starting, None, cx);
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let version = job.version_id().to_owned();
         let launch = match launches::start(
@@ -147,7 +145,15 @@ impl RootView {
         ) {
             Ok(launch) => launch,
             Err(error) => {
-                self.set_launch(directory, &version, Launch::Failed(error.to_string()), cx);
+                let outcome = LaunchOutcome::Failed(LaunchFailureKind::Admission);
+                self.set_launch(
+                    directory,
+                    &version,
+                    Launch::Failed(error.to_string()),
+                    Some(instances::crash_dialog::Attempt::new(None, outcome)),
+                    cx,
+                );
+                self.show_crash_report(directory, window, cx);
                 return;
             }
         };

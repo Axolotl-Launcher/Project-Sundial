@@ -80,8 +80,11 @@ fn an_unavailable_game_tree_releases_the_launch_after_failure() {
         cx.run_until_parked();
         let settled = cx.read(|cx| {
             matches!(
-                view.read(cx).launches.get(directory),
-                Some((_, Launch::Failed(_)))
+                view.read(cx)
+                    .launches
+                    .get(directory)
+                    .map(|record| &record.status),
+                Some(Launch::Failed(_))
             )
         });
         if settled {
@@ -94,5 +97,9 @@ fn an_unavailable_game_tree_releases_the_launch_after_failure() {
         std::thread::sleep(Duration::from_millis(10));
     }
     cx.read(|cx| assert!(!view.read(cx).instance_files_busy(directory)));
+    let mut visual = VisualTestContext::from_window(window, &cx);
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(visual.debug_bounds("crash-diagnosis").is_some());
+    assert!(visual.debug_bounds("crash-actions").is_some());
     cx.quit();
 }

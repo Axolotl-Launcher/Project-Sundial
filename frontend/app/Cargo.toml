@@ -29,6 +29,7 @@ base64 = { workspace = true }
 futures = { workspace = true }
 image = { workspace = true }
 jiff = { workspace = true }
+qrcodegen = { workspace = true }
 rust-embed = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }

@@ -11,6 +11,10 @@ use url::Url;
 mod models;
 pub use models::*;
 
+const MCLOGS: &str = "https://api.mclo.gs/1/log";
+const MCLOGS_PUBLIC: &str = "https://mclo.gs";
+const MCLOGS_MAX_BYTES: usize = 10 * 1024 * 1024;
+const MCLOGS_MAX_LINES: usize = 25_000;
 const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
 const BASE: &str = "https://api.logshare.cn";
@@ -45,6 +49,40 @@ impl<N: AuthNetwork> LogShare<N> {
             result.token = None;
         }
         Ok(result)
+    }
+
+    // no-trace: covered by the log_share.upload operation around the provider call in Core.
+    pub async fn upload_mclogs(&self, content: &str) -> Result<Uploaded, LogShareError> {
+        validate_mclogs(content)?;
+        let body = serde_json::to_string(&LogContent { content })
+            .map_err(|_| LogShareError::InvalidRequest)?;
+        if body.len() > MAX_REQUEST_BODY_BYTES {
+            return Err(LogShareError::TooLarge);
+        }
+        let request = request_for(MCLOGS, None, None, false).with_body(Body::Json(body));
+        let response = self.network.send(request).await.map_err(transport)?;
+        let mut result: Uploaded = decode(response)?;
+        if result.url.as_str() != format!("{MCLOGS_PUBLIC}/{}", result.id.as_str()) {
+            return Err(LogShareError::InvalidResponse);
+        }
+        if result.deduplicated {
+            result.token = None;
+        }
+        Ok(result)
+    }
+
+    // no-trace: covered by the log_share.delete operation around the provider call in Core.
+    pub async fn delete_mclogs(
+        &self,
+        token: &DeleteToken,
+        id: &LogId,
+    ) -> Result<(), LogShareError> {
+        let url = format!("{MCLOGS}/{}", id.as_str());
+        let confirmation: Confirmation = self.json(&url, None, Some(token), true).await?;
+        if !confirmation.success {
+            return Err(LogShareError::InvalidResponse);
+        }
+        Ok(())
     }
 
     pub async fn insights(&self, id: &LogId, file: &str) -> Result<Insights, LogShareError> {
@@ -97,6 +135,27 @@ async fn send_json<'a, T: for<'de> Deserialize<'de>>(
         tokio::time::sleep(delay).await;
     }
     Err(LogShareError::Unavailable(503))
+}
+
+#[derive(serde::Serialize)]
+struct LogContent<'a> {
+    content: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Confirmation {
+    success: bool,
+}
+
+// no-trace: pure size and content validation before upload.
+pub fn validate_mclogs(content: &str) -> Result<(), LogShareError> {
+    if content.trim().is_empty() {
+        return Err(LogShareError::InvalidRequest);
+    }
+    if content.len() > MCLOGS_MAX_BYTES || content.lines().nth(MCLOGS_MAX_LINES).is_some() {
+        return Err(LogShareError::TooLarge);
+    }
+    Ok(())
 }
 
 pub fn validate_body_size(upload: &Upload, limit: usize) -> Result<(), LogShareError> {

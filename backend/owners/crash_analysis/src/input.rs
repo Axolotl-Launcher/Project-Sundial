@@ -52,14 +52,33 @@ pub enum SourceKind {
     JvmStderr,
     Exit,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogSource {
+    Console,
+    CrashReport,
+    HsErr,
+    Latest,
+    Debug,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Evidence {
     pub source: SourceKind,
+    #[serde(skip)]
+    pub log: Option<LogSource>,
     pub line: usize,
+    #[serde(skip)]
+    pub line_in_event: usize,
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct Unrecognized {
     pub terminal_exception: Option<String>,
+    #[serde(skip)]
+    pub terminal_excerpt: Option<String>,
+    #[serde(skip)]
+    pub terminal_location: Option<(LogSource, usize)>,
+    #[serde(skip)]
+    pub line_in_event: usize,
     pub suspected_mods: Vec<String>,
 }

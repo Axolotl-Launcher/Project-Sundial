@@ -1082,6 +1082,20 @@ value = "48"
 summary = "Maximum banner bytes in a crash report."
 
 [[parameter]]
+name = "EVIDENCE_LIMIT"
+owner = "backend/owners/crash_analysis/src/resolve.rs"
+kind = "number"
+value = "8000"
+summary = "Maximum retained crash evidence events per log and in the combined result."
+
+[[parameter]]
+name = "EVIDENCE_TEXT_LIMIT"
+owner = "backend/owners/crash_analysis/src/resolve.rs"
+kind = "number"
+value = "500"
+summary = "Maximum characters retained for each crash evidence excerpt or rule capture."
+
+[[parameter]]
 name = "ASSET_FLOOR"
 owner = "backend/owners/download_engine/src/connections/window.rs"
 kind = "number"
@@ -2298,6 +2312,34 @@ owner = "backend/owners/log_share/src/lib.rs"
 kind = "number"
 value = "30"
 summary = "Maximum Retry-After seconds honoured by the log share client."
+
+[[parameter]]
+name = "MCLOGS"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "url"
+value = "\"https://api.mclo.gs/1/log\""
+summary = "Endpoint for creating and deleting mclo.gs logs."
+
+[[parameter]]
+name = "MCLOGS_MAX_BYTES"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "10 * 1024 * 1024"
+summary = "Maximum bytes in one mclo.gs log."
+
+[[parameter]]
+name = "MCLOGS_MAX_LINES"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "25_000"
+summary = "Maximum lines in one mclo.gs log."
+
+[[parameter]]
+name = "MCLOGS_PUBLIC"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "url"
+value = "\"https://mclo.gs\""
+summary = "Trusted public origin for mclo.gs links."
 
 [[parameter]]
 name = "REQUEST_TIMEOUT"
@@ -3880,6 +3922,20 @@ owner = "frontend/app/src/panel/instances/content_index/reload.rs"
 kind = "duration"
 value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
+
+[[parameter]]
+name = "COPY_CONFIRMATION"
+owner = "frontend/app/src/panel/instances/crash_dialog/logs/search.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Duration of the log copy confirmation."
+
+[[parameter]]
+name = "FILTER_DEBOUNCE"
+owner = "frontend/app/src/panel/instances/crash_dialog/logs/search.rs"
+kind = "duration"
+value = "Duration::from_millis(65)"
+summary = "Delay before filtering large crash logs."
 
 [[parameter]]
 name = "FRESH_WINDOW"

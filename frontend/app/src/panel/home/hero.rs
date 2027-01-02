@@ -275,14 +275,29 @@ impl RootView {
         .accessibility_label(tr(cx, "home.more"));
         let directory = instance.location().directory().to_owned();
         let root = cx.weak_entity();
+        let has_guide = self.has_crash_report(&directory);
         quiet_dropdown(trigger, Anchor::BottomRight, false, move |menu, _, cx| {
-            menu.item(Self::folder_item(root.clone(), directory.clone(), cx))
+            let guide = || Self::home_guide_item(root.clone(), directory.clone(), cx);
+            menu.when(has_guide, |menu| menu.item(guide()))
+                .item(Self::folder_item(root.clone(), directory.clone(), cx))
                 .item(Self::home_settings_item(
                     root.clone(),
                     directory.clone(),
                     cx,
                 ))
         })
+    }
+
+    fn home_guide_item(
+        root: axlauncher_ui::WeakEntity<Self>,
+        path: PathBuf,
+        cx: &App,
+    ) -> QuietMenuItem {
+        QuietMenuItem::new(tr(cx, "crash.reopen"))
+            .icon(DesignIcon::CircleAlert)
+            .on_click(Self::tile_handler(root, move |view, window, cx| {
+                view.show_crash_report(&path, window, cx)
+            }))
     }
 
     fn home_settings_item(

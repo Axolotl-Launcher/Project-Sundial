@@ -3,7 +3,7 @@
 
 use regex::{Captures, Regex};
 use serde::Serialize;
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct RedactionCounts {
@@ -13,8 +13,36 @@ pub struct RedactionCounts {
     pub player: u32,
 }
 
+impl RedactionCounts {
+    fn record_token(&mut self, value: &str) {
+        if !value.eq_ignore_ascii_case("[redacted]") {
+            self.tokens = self.tokens.saturating_add(1);
+        }
+    }
+
+    // no-trace: sums local diagnostic counts without retaining log contents.
+    pub fn accumulate(&mut self, other: Self) {
+        self.tokens = self.tokens.saturating_add(other.tokens);
+        self.user_paths = self.user_paths.saturating_add(other.user_paths);
+        self.ips = self.ips.saturating_add(other.ips);
+        self.player = self.player.saturating_add(other.player);
+    }
+}
+
+const TOKEN_FIELD: &str = concat!(
+    r"(?:(?:access|auth|refresh|session|id|identity|client|x)[_-]?token",
+    r"|client[_-]?(?:secret|id)|(?:x[_-]?)?api[_-]?key",
+    r"|password|passwd|(?:set[_-]?)?cookie|token)",
+);
+const AUTHORIZATION: &str = r"(?:proxy[_-]?)?authorization";
+const QUOTED: &str = r#""(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#;
+const SCHEMES: &[&str] = &["Basic", "Bearer", "Token", "Bot", "Negotiate", "XBL3.0"];
+
 pub struct Redactor {
+    cookie_headers: Regex,
+    authorization: Regex,
     tokens: Regex,
+    credential: Regex,
     paths: Regex,
     ipv4: Regex,
     ipv6: Regex,
@@ -25,11 +53,32 @@ pub struct Redactor {
 }
 
 impl Redactor {
+    // no-trace: compiles fixed credential and identity matchers in memory.
     pub fn new() -> Result<Self, regex::Error> {
         Ok(Self {
-            tokens: Regex::new(
-                r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)|["']?(?:accessToken|authToken|refreshToken|sessionToken)["']?\s*[:=]\s*|Session ID is token:)["']?)(\[redacted\]|[^\s"',;\]]+)"#,
+            cookie_headers: Regex::new(
+                r"(?i)(\b(?:set-cookie|cookie)[ \t]*:[ \t]*)(?P<value>[^\r\n]+)",
             )?,
+            authorization: Regex::new(&format!(
+                r#"(?i)(["']?{AUTHORIZATION}["']?\s*[:=]\s*)(?P<value>{QUOTED}|[^\r\n]+)"#
+            ))?,
+            tokens: Regex::new(&format!(
+                concat!(
+                    r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId|password|token)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)"#,
+                    r#"|["']?{field}["']?\s*[:=]\s*"#,
+                    r#"|XBL3\.0[ \t]+|Session ID is token:))"#,
+                    r#"(?P<value>(?:(?:{schemes})[ \t]+)?(?:{quoted}"#,
+                    r#"|\[redacted\]|x=[^\s"',;\]]+;[^\s"',;\]]+|[^\s"',;\]]+))"#,
+                ),
+                field = TOKEN_FIELD,
+                quoted = QUOTED,
+                schemes = SCHEMES
+                    .iter()
+                    .map(|s| regex::escape(s))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+            ))?,
+            credential: Regex::new(&format!("(?i)^(?:{TOKEN_FIELD}|{AUTHORIZATION})$"))?,
             paths: Regex::new(
                 r"(?i)(?:[a-z]:[\\/]Users[\\/][^\\/\s]+|/home/[^/\s]+|/Users/[^/\s]+|USERNAME=[^\s]+|user\.home=[^\r\n]+)",
             )?,
@@ -98,20 +147,30 @@ impl Redactor {
         self
     }
 
+    // no-trace: local sensitive text filtering with no I/O or trace context.
+    pub fn is_credential_field(&self, key: &str) -> bool {
+        self.credential.is_match(key)
+    }
+
+    // no-trace: local sensitive text filtering with no I/O or trace context.
     pub fn redact(&self, text: &str) -> (String, RedactionCounts) {
         let mut counts = RedactionCounts::default();
-        let mut text = text.to_owned();
-        for secret in &self.secrets {
-            counts.tokens += text.matches(secret).count() as u32;
-            text = text.replace(secret, "[redacted]");
-        }
-        text = self
-            .tokens
-            .replace_all(&text, |captures: &Captures<'_>| {
-                counts.tokens += u32::from(!captures[2].eq_ignore_ascii_case("[redacted]"));
+        let masked = mask_secrets(text, &self.secrets, &mut counts);
+        let masked = self
+            .cookie_headers
+            .replace_all(&masked, |captures: &Captures<'_>| {
+                let value = &captures["value"];
+                counts.record_token(value);
                 format!("{}[redacted]", &captures[1])
-            })
-            .into_owned();
+            });
+        let masked = self
+            .authorization
+            .replace_all(&masked, |captures: &Captures<'_>| {
+                mask_credential(captures, true, &mut counts)
+            });
+        let text = self.tokens.replace_all(&masked, |captures: &Captures<'_>| {
+            mask_credential(captures, false, &mut counts)
+        });
         let text = self.redact_paths(&text, &mut counts);
         (text, counts)
     }
@@ -130,6 +189,9 @@ impl Redactor {
                     .map(|matched| (matched.range(), "[user-path]")),
             )
             .collect::<Vec<_>>();
+        if ranges.is_empty() {
+            return self.redact_identifiers(text, counts).into_owned();
+        }
         ranges.sort_by_key(|(range, _)| (range.start, std::cmp::Reverse(range.len())));
         let mut result = String::new();
         let mut previous = 0;
@@ -137,22 +199,22 @@ impl Redactor {
         while let Some((range, placeholder)) = selected.find(|(range, _)| range.start >= previous) {
             result.push_str(&self.redact_identifiers(&text[previous..range.start], counts));
             result.push_str(placeholder);
-            counts.user_paths += 1;
+            counts.user_paths = counts.user_paths.saturating_add(1);
             previous = range.end;
         }
         result.push_str(&self.redact_identifiers(&text[previous..], counts));
         result
     }
 
-    fn redact_identifiers(&self, text: &str, counts: &mut RedactionCounts) -> String {
-        let text = self.user.as_ref().map_or_else(
-            || text.to_owned(),
-            |user| replace(user, text, "[user]", &mut counts.user_paths),
-        );
-        let mut text = addresses(&self.ipv4, &text, &mut counts.ips);
-        text = addresses(&self.ipv6, &text, &mut counts.ips);
+    fn redact_identifiers<'a>(&self, text: &'a str, counts: &mut RedactionCounts) -> Cow<'a, str> {
+        let mut text = Cow::Borrowed(text);
+        if let Some(user) = &self.user {
+            replace(user, &mut text, "[user]", &mut counts.user_paths);
+        }
+        addresses(&self.ipv4, &mut text, &mut counts.ips);
+        addresses(&self.ipv6, &mut text, &mut counts.ips);
         if let Some(identity) = &self.identity {
-            text = replace(identity, &text, "[player]", &mut counts.player);
+            replace(identity, &mut text, "[player]", &mut counts.player);
         }
         text
     }
@@ -200,20 +262,56 @@ fn uuid_forms(uuid: &str) -> Option<String> {
     ))
 }
 
-fn replace(pattern: &Regex, text: &str, replacement: &str, count: &mut u32) -> String {
-    pattern
-        .replace_all(text, |_: &Captures<'_>| {
-            *count += 1;
-            replacement.to_owned()
+fn mask_credential(captures: &Captures<'_>, header: bool, counts: &mut RedactionCounts) -> String {
+    let raw = &captures["value"];
+    let (quote, value) = raw.split_at(usize::from(raw.starts_with(['"', '\''])));
+    let value = value.strip_suffix(quote).unwrap_or(value);
+    let (scheme, secret) = value
+        .split_once([' ', '\t'])
+        .filter(|(name, _)| {
+            header
+                && SCHEMES
+                    .iter()
+                    .any(|scheme| name.eq_ignore_ascii_case(scheme))
         })
-        .into_owned()
+        .map_or(("", value), |(name, rest)| {
+            (&value[..name.len() + 1], rest.trim_start())
+        });
+    counts.record_token(secret);
+    format!("{}{quote}{scheme}[redacted]{quote}", &captures[1])
 }
 
-fn addresses(pattern: &Regex, text: &str, count: &mut u32) -> String {
-    let mut result = String::with_capacity(text.len());
+fn mask_secrets<'a>(
+    text: &'a str,
+    secrets: &[String],
+    counts: &mut RedactionCounts,
+) -> Cow<'a, str> {
+    let mut masked = Cow::Borrowed(text);
+    for secret in secrets {
+        let matches = masked.matches(secret).count();
+        if matches > 0 {
+            counts.tokens = counts
+                .tokens
+                .saturating_add(u32::try_from(matches).unwrap_or(u32::MAX));
+            masked = Cow::Owned(masked.replace(secret, "[redacted]"));
+        }
+    }
+    masked
+}
+
+fn replace(pattern: &Regex, text: &mut Cow<'_, str>, replacement: &str, count: &mut u32) {
+    if let Cow::Owned(updated) = pattern.replace_all(text, |_: &Captures<'_>| {
+        *count = count.saturating_add(1);
+        replacement
+    }) {
+        *text = Cow::Owned(updated);
+    }
+}
+
+fn addresses(pattern: &Regex, text: &mut Cow<'_, str>, count: &mut u32) {
+    let mut result = String::new();
     let mut previous = 0;
     for matched in pattern.find_iter(text) {
-        result.push_str(&text[previous..matched.start()]);
         let prefix = &text[..matched.start()];
         let suffix = &text[matched.end()..];
         let address = matched
@@ -229,14 +327,19 @@ fn addresses(pattern: &Regex, text: &str, count: &mut u32) -> String {
                 word.trim_matches([':', '='])
                     .eq_ignore_ascii_case("version")
             });
-        if exempt {
-            result.push_str(matched.as_str());
-        } else {
+        if !exempt {
+            result.push_str(&text[previous..matched.start()]);
             result.push_str("[ip]");
-            *count += 1;
+            *count = count.saturating_add(1);
+            previous = matched.end();
         }
-        previous = matched.end();
     }
-    result.push_str(&text[previous..]);
-    result
+    if previous > 0 {
+        result.push_str(&text[previous..]);
+        *text = Cow::Owned(result);
+    }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/crash_analysis/src/redact.rs"]
+mod tests;
