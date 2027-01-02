@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+#[path = "ai_server_debug/client.rs"]
+mod client;
+#[path = "ai_server_debug/client_view.rs"]
+mod client_view;
 #[path = "ai_server_debug/feedback.rs"]
 mod feedback;
 #[path = "ai_server_debug/format.rs"]
@@ -21,6 +25,7 @@ pub(in crate::panel) use view::render_group;
 use std::sync::Arc;
 
 use axlauncher_core::desktop::DesktopRuntime;
+use axlauncher_core::desktop::ai_client::DesktopAiClient;
 use axlauncher_core::desktop::ai_server::{
     AiError, DesktopAiServer, ModelRecord, ProviderSummary, ServerStatus,
 };
@@ -63,6 +68,80 @@ pub(super) struct AiServerDebug {
     key_input: Entity<InputState>,
     requested_provider: Entity<InputState>,
     public_providers: Entity<InputState>,
+    ai_client: DesktopAiClient,
+    client_protocol: Entity<InputState>,
+    client_model: Entity<InputState>,
+    client_base_url: Entity<InputState>,
+    client_message: Entity<InputState>,
+    client_busy: bool,
+    client_error: Option<String>,
+    client_result: Option<client::ClientResult>,
+}
+
+struct DebugInputs {
+    query: Entity<InputState>,
+    provider_filter: Entity<InputState>,
+    type_filter: Entity<InputState>,
+    key_input: Entity<InputState>,
+    requested_provider: Entity<InputState>,
+    public_providers: Entity<InputState>,
+    client_protocol: Entity<InputState>,
+    client_model: Entity<InputState>,
+    client_base_url: Entity<InputState>,
+    client_message: Entity<InputState>,
+}
+
+fn create_inputs(window: &mut Window, cx: &mut Context<'_, AiServerDebug>) -> DebugInputs {
+    let query =
+        cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "ai-server.query.placeholder")));
+    cx.subscribe(&query, AiServerDebug::search_enter).detach();
+    let provider_filter = cx.new(|cx| {
+        InputState::new(window, cx).placeholder(tr(cx, "ai-server.provider.placeholder"))
+    });
+    let type_filter =
+        cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "ai-server.type.placeholder")));
+    let key_input = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(tr(cx, "ai-server.key.placeholder"))
+            .masked(true)
+    });
+    cx.subscribe_in(&key_input, window, AiServerDebug::selection_enter)
+        .detach();
+    let requested_provider = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(tr(cx, "ai-server.requested.placeholder"))
+            .default_value("anthropic".to_owned())
+    });
+    cx.subscribe_in(&requested_provider, window, AiServerDebug::selection_enter)
+        .detach();
+    let public_providers = cx
+        .new(|cx| InputState::new(window, cx).placeholder(tr(cx, "ai-server.public.placeholder")));
+    cx.subscribe_in(&public_providers, window, AiServerDebug::selection_enter)
+        .detach();
+    let client_protocol = cx.new(|cx| {
+        InputState::new(window, cx).placeholder(tr(cx, "ai-client.protocol.placeholder"))
+    });
+    let client_model =
+        cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "ai-client.model.placeholder")));
+    let client_base_url = cx.new(|cx| {
+        InputState::new(window, cx).placeholder(tr(cx, "ai-client.base-url.placeholder"))
+    });
+    let client_message = cx
+        .new(|cx| InputState::new(window, cx).placeholder(tr(cx, "ai-client.message.placeholder")));
+    cx.subscribe_in(&client_message, window, AiServerDebug::client_enter)
+        .detach();
+    DebugInputs {
+        query,
+        provider_filter,
+        type_filter,
+        key_input,
+        requested_provider,
+        public_providers,
+        client_protocol,
+        client_model,
+        client_base_url,
+        client_message,
+    }
 }
 
 impl AiServerDebug {
@@ -74,35 +153,7 @@ impl AiServerDebug {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let (client, init_error) = bind_client(paths.as_ref(), &options, &events);
-        let query = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr(cx, "ai-server.query.placeholder"))
-        });
-        cx.subscribe(&query, Self::search_enter).detach();
-        let provider_filter = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr(cx, "ai-server.provider.placeholder"))
-        });
-        let type_filter = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr(cx, "ai-server.type.placeholder"))
-        });
-        let key_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(tr(cx, "ai-server.key.placeholder"))
-                .masked(true)
-        });
-        cx.subscribe_in(&key_input, window, Self::selection_enter)
-            .detach();
-        let requested_provider = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(tr(cx, "ai-server.requested.placeholder"))
-                .default_value("anthropic".to_owned())
-        });
-        cx.subscribe_in(&requested_provider, window, Self::selection_enter)
-            .detach();
-        let public_providers = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr(cx, "ai-server.public.placeholder"))
-        });
-        cx.subscribe_in(&public_providers, window, Self::selection_enter)
-            .detach();
+        let inputs = create_inputs(window, cx);
         Self {
             client,
             init_error,
@@ -122,12 +173,20 @@ impl AiServerDebug {
             feedback: None,
             selection_feedback: None,
             reload_generation: 0,
-            query,
-            provider_filter,
-            type_filter,
-            key_input,
-            requested_provider,
-            public_providers,
+            query: inputs.query,
+            provider_filter: inputs.provider_filter,
+            type_filter: inputs.type_filter,
+            key_input: inputs.key_input,
+            requested_provider: inputs.requested_provider,
+            public_providers: inputs.public_providers,
+            ai_client: DesktopAiClient::new(),
+            client_protocol: inputs.client_protocol,
+            client_model: inputs.client_model,
+            client_base_url: inputs.client_base_url,
+            client_message: inputs.client_message,
+            client_busy: false,
+            client_error: None,
+            client_result: None,
         }
     }
 
@@ -148,6 +207,9 @@ impl AiServerDebug {
         self.models.clear();
         self.feedback = None;
         self.selection_feedback = None;
+        self.client_busy = false;
+        self.client_error = None;
+        self.client_result = None;
         self.busy = None;
         self.config_generation = self.config_generation.wrapping_add(1);
         self.reload_generation = self.reload_generation.wrapping_add(1);

@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 bytes = { workspace = true }
+futures = { workspace = true }
 serde = { workspace = true }
 
 [lints]
