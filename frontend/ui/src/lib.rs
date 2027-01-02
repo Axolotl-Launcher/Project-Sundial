@@ -23,7 +23,7 @@ mod discover_cover;
 mod discover_markers;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
-#[path = "shell/drop_text.rs"]
+#[path = "controls/drop_text.rs"]
 mod drop_text;
 mod feedback;
 #[path = "palette/fonts.rs"]

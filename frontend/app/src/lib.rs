@@ -29,6 +29,7 @@ mod discover;
 mod event_subscriptions;
 mod features;
 mod i18n;
+#[path = "panel/drop_import/dialog.rs"]
 mod import_dialog;
 mod installation_progress;
 mod launches;
