@@ -420,6 +420,12 @@ owner = "backend/core/src/desktop/launching/loader_support.rs"
 reason = "Pure adapter capability queries share no runtime state and own no desktop events or lifecycle hooks."
 
 [[excluded]]
+name = "recipe-generator"
+modules = ["lab/recipe_generator.rs"]
+owner = "backend/core/src/lab/recipe_generator.rs"
+reason = "Blocking recipe project persistence facade over State; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
 name = "schematic"
 modules = ["schematic"]
 owner = "backend/core/src/schematic/service.rs"

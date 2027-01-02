@@ -1,5 +1,5 @@
 {
-  "EditedAt": "2026-12-27T18:26:00+08:00",
+  "EditedAt": "2026-12-31T08:50:00Z",
   "sources": [
     {
       "id": "vanilla-tags",
@@ -37,6 +37,40 @@
       "repository": "https://github.com/InventivetalentDev/minecraft-assets",
       "commit": "13f6f6ec4fae33d9724b16ed1e332657a6c125c8",
       "note": "English and Simplified Chinese vanilla names."
+    },
+    {
+      "id": "minecraft-textures-26.4",
+      "repository": "https://github.com/destruc7i0n/minecraft-textures",
+      "npmVersion": "26.4.0",
+      "license": "GPL-3.0",
+      "author": "TheDestruc7i0n",
+      "licenseFile": "LICENSES/GPL-3.0-only.txt",
+      "note": "Java 26.4 item and potion manifests. Reuse existing atlas rectangles for unchanged 26.3 assets and add the changed sprites.",
+      "integrity": "sha512-131trr0+Ky86oMniitqkNUPjR/+unDCs3+ijn9u5Fws+79nWvOHtwwDOdi/XId8snjv/1t6baCOa3cMqgSeaMg=="
+    },
+    {
+      "id": "vanilla-26.4-summary",
+      "repository": "https://github.com/misode/mcmeta",
+      "commit": "88c34457d51e355d4539d2aec79e4ba508cda173",
+      "note": "Data version 5136 and data pack format 129.0."
+    },
+    {
+      "id": "vanilla-26.4-registries",
+      "repository": "https://github.com/misode/mcmeta",
+      "commit": "9d95ed818cb140a07913fcf86e597d75270398f9",
+      "note": "Java item and potion registries. Exclude air, non-item blocks and Bedrock-only potion variants."
+    },
+    {
+      "id": "vanilla-26.4-data",
+      "repository": "https://github.com/misode/mcmeta",
+      "commit": "7161196877ca83314bf2ebf209f4def73fe0456f",
+      "note": "Recursively expanded Java item tags and reference brewing and cooking recipes."
+    },
+    {
+      "id": "vanilla-26.4-localization",
+      "repository": "https://github.com/InventivetalentDev/minecraft-assets",
+      "commit": "321e891bceb9b9ce44d968a55891e7a9da4c6add",
+      "note": "English and Simplified Chinese vanilla names for Java 26.4."
     }
   ]
 }

@@ -17,6 +17,11 @@ fn scoped_documents_lock_beside_their_files() {
             "banner-designer.json",
             "banner-designer.lock",
         ),
+        (
+            Document::RecipeGenerator,
+            "recipe-generator.json",
+            "recipe-generator.lock",
+        ),
     ] {
         let _guard = data.lock_document(document).unwrap();
         assert_eq!(

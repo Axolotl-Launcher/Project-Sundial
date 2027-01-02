@@ -73,6 +73,7 @@ fn provider_contract(package: &str) -> bool {
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
         || directory == Path::new("backend/owners/lab/banner")
+        || directory == Path::new("backend/owners/lab/recipe")
         || directory == Path::new("backend/owners/lab/schematic")
         || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
@@ -106,6 +107,9 @@ fn scheduler_edge(owner: &str, dependency: &str) -> bool {
 
 #[path = "event_paths/content_boundaries.rs"]
 mod content;
+#[path = "crate_boundaries/lab_edge.rs"]
+mod lab_edge;
+use lab_edge::lab_edge;
 #[path = "event_paths/win32_boundary.rs"]
 mod win32_boundary;
 use content::instance_content_edge;
@@ -154,13 +158,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         ),
         "axlauncher_seed_map" => matches!(dependency, "axlauncher_storage" | "axlauncher_worker"),
         "axlauncher_content_render" => dependency == "axlauncher_ui",
-        "axlauncher_lab" | "axlauncher_frontend" => {
-            matches!(
-                dependency,
-                "axlauncher_ui" | "axlauncher_core" | "axlauncher_i18n" | "axlauncher_render"
-            ) || (owner == "axlauncher_frontend"
-                && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
-        }
+        "axlauncher_lab" | "axlauncher_frontend" => lab_edge(owner, dependency),
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
@@ -240,6 +238,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
             )
         }
         "axlauncher_observability" => matches!(owner, "axlauncher_network" | "axlauncher_worker"),
+        "axlauncher_recipe" => matches!(owner, "axlauncher_state"),
         _ => false,
     }
 }
@@ -272,11 +271,8 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
     ) {
         return owner != name;
     }
-    if name == "axlauncher_lab_minecraft" {
-        return matches!(
-            owner,
-            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
-        );
+    if let Some(allowed) = lab_edge::dependency_allowed(owner, name) {
+        return allowed;
     }
     if name == "axlauncher_mode" {
         return matches!(

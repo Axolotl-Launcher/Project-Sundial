@@ -12,6 +12,8 @@ let
       ../frontend/lab/src/banner_designer/assets
       ../backend/owners/lab/seed_map/src/assets
       ../frontend/lab/src/seed_map/icons
+      ../backend/owners/lab/recipe/assets
+      ../frontend/lab/src/recipe_generator/assets
       ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml

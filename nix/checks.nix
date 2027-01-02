@@ -6,9 +6,32 @@
   glibcFloor,
   legacy,
   pkgs,
+  src,
   target,
 }:
 {
+  lab-assets =
+    let
+      inherit (pkgs.lib) fileset;
+      assetsIn = directory: fileset.fileFilter (
+        file: builtins.any file.hasExt [ "png" "webp" "json" "xz" ]
+      ) directory;
+      assets = fileset.toSource {
+        root = ../.;
+        fileset = fileset.unions [
+          (assetsIn ../backend/owners/lab)
+          (assetsIn ../frontend/lab/src)
+        ];
+      };
+    in
+    pkgs.runCommand "axlauncher-lab-assets-check" { inherit assets src; } ''
+      cd "$assets"
+      find . -type f -print0 | while IFS= read -r -d "" asset; do
+        cmp "$asset" "$src/$asset" || exit 1
+      done
+      touch "$out"
+    '';
+
   legacy-elf =
     pkgs.runCommand "axlauncher-legacy-elf-check"
       {

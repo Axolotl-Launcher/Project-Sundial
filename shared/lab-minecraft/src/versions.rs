@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 
 use crate::types::{JavaVersionId, JavaVersionMeta};
 
-pub const LATEST_JAVA_VERSION: JavaVersionId = JavaVersionId::V26p3;
+pub const LATEST_JAVA_VERSION: JavaVersionId = JavaVersionId::V26p4;
 
-pub static JAVA_VERSIONS: LazyLock<[JavaVersionMeta; 20]> =
+pub static JAVA_VERSIONS: LazyLock<[JavaVersionMeta; JavaVersionId::ALL.len()]> =
     LazyLock::new(|| JavaVersionId::ALL.map(JavaVersionId::meta));
 
 pub fn get_java_version_meta(version: JavaVersionId) -> JavaVersionMeta {
