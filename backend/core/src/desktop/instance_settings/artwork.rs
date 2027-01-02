@@ -19,6 +19,7 @@ pub enum ArtworkImage {
     Pack(Vec<u8>),
 }
 
+// no-trace: the shared desktop directory query owns the read event and its trace
 pub fn load_artwork(
     kind: InstanceArt,
     events: &DesktopEvents,
