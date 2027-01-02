@@ -182,6 +182,14 @@ fn install(fixture: &Fixture, root: InstanceRoot, cover: Vec<u8>) -> Instance {
         result.outcome()
     );
     let entry = discover_root(&fixture.data, &root).instances.remove(0);
+    let tasks = fixture.events.download_center().snapshot().1;
+    let art = tasks
+        .iter()
+        .find(|task| task.kind() == DownloadTaskKind::Modpack)
+        .unwrap()
+        .artwork();
+    assert_eq!(art.instance.as_deref(), Some(entry.location().directory()));
+    assert!(art.icons.is_empty() && art.cover.is_none());
     assert!(
         InstanceArt::Icon
             .pack_path(entry.location().directory())

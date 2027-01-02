@@ -157,6 +157,7 @@ impl DesktopInstanceUpgrade {
         })
     }
 
+    // no-trace: the existing upgrade task reports its lifecycle and outcome through the download center.
     pub fn upgrade(
         &self,
         plan: &InstanceUpgradePlan,
@@ -179,6 +180,10 @@ impl DesktopInstanceUpgrade {
             .begin_download(DownloadTaskKind::ContentUpgrade, &name, &planned)
             .map_err(message)?;
         let stages = owner.stages();
+        stages.set_artwork(crate::desktop::downloads::TaskArtwork {
+            instance: Some(plan.source.directory().to_owned()),
+            ..Default::default()
+        });
         let result = self.run_upgrade(plan, name, mode, downloads, &stages, progress);
         owner.finish(match &result {
             Ok(_) => TaskOutcome::Completed,

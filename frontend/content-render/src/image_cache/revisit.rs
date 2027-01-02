@@ -6,15 +6,31 @@ use std::time::Instant;
 
 use axlauncher_ui::{BackgroundExecutor, SharedUri};
 
-use super::{ImageFailure, ImageRequest, MAX_IMAGES, MAX_REVISIT_BYTES, download_failure};
+use super::{
+    ImageFailure, ImageRequest, ImageUse, MAX_ENCODED_IMAGE_BYTES, MAX_IMAGES, MAX_REVISIT_BYTES,
+    download_failure,
+};
+use async_lock::Mutex;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct RevisitCache {
     items: HashMap<SharedUri, Result<Box<[u8]>, ImageFailure>>,
     size: usize,
+    session: bool,
 }
 
 impl RevisitCache {
+    pub(super) fn for_usage(usage: ImageUse) -> Option<Arc<Mutex<Self>>> {
+        if matches!(usage, ImageUse::Document) {
+            return None;
+        }
+        Some(Arc::new(Mutex::new(Self {
+            session: matches!(usage, ImageUse::Downloads),
+            ..Self::default()
+        })))
+    }
+
     pub(super) fn drain(&mut self) -> Option<Self> {
         (!self.items.is_empty()).then(|| std::mem::take(self))
     }
@@ -37,8 +53,18 @@ impl RevisitCache {
     }
 
     pub(super) fn keep(&mut self, uri: SharedUri, result: Result<Box<[u8]>, ImageFailure>) {
+        if self.session
+            && matches!(&result, Err(error) if !matches!(error, ImageFailure::RetryAfter { .. }))
+        {
+            return;
+        }
         let size = result.as_ref().map_or(0, |bytes| bytes.len());
-        if self.items.len() >= MAX_IMAGES || size > MAX_REVISIT_BYTES - self.size {
+        let budget = if self.session {
+            MAX_ENCODED_IMAGE_BYTES
+        } else {
+            MAX_REVISIT_BYTES
+        };
+        if self.items.len() >= MAX_IMAGES || size > budget - self.size {
             return;
         }
         if let std::collections::hash_map::Entry::Vacant(entry) = self.items.entry(uri) {

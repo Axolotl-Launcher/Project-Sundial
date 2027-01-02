@@ -101,7 +101,7 @@ impl ImageCache {
             cx.on_release(Self::release).detach();
             Self {
                 expiry: None,
-                revisit: (!matches!(usage, ImageUse::Document)).then(Arc::default),
+                revisit: RevisitCache::for_usage(usage),
                 document: cx.entity_id(),
                 usage,
                 frames: usage.frames(cx),
@@ -232,6 +232,9 @@ impl ImageCache {
         };
         let images = Arc::new(Mutex::new(saved));
         self.revisit = Some(images.clone());
+        if matches!(self.usage, ImageUse::Downloads) {
+            return;
+        }
         let timer = cx.background_executor().timer(CACHE_GRACE);
         self.expiry = Some(cx.background_spawn(async move {
             timer.await;
@@ -241,7 +244,7 @@ impl ImageCache {
 
     pub(super) fn clear(&mut self, cx: &mut App) {
         self.expiry = None;
-        self.revisit = self.revisit.as_ref().map(|_| Arc::default());
+        self.revisit = RevisitCache::for_usage(self.usage);
         self.release(cx);
         self.remaining_bytes = Arc::new(Mutex::new(MAX_DECODED_BYTES));
     }

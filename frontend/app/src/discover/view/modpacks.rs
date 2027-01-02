@@ -69,6 +69,11 @@ impl Discover {
         );
         let name = primary_name(project, cx).to_owned();
         let pack = CatalogProject {
+            artwork: axlauncher_core::desktop::downloads::TaskArtwork {
+                icons: project.icon_url.clone().into_iter().collect(),
+                cover: project.cover_url.clone(),
+                ..Default::default()
+            },
             provider: project.source,
             project_id: project.id.clone(),
             preferred: version.cloned(),

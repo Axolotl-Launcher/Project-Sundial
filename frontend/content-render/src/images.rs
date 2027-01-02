@@ -115,6 +115,7 @@ pub(super) enum Frames {
 #[derive(Clone, Copy)]
 pub(super) enum ImageUse {
     Document,
+    Downloads,
     Page,
     Cover,
 }

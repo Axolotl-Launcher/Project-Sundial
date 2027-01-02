@@ -128,3 +128,28 @@ fn the_encoded_budget_accepts_the_boundary_and_is_restored_when_used() {
     images.keep(second.clone(), Ok(Box::new([2])));
     assert_eq!(&*images.take(&second, now).unwrap().unwrap(), &[2]);
 }
+
+#[test]
+fn download_art_releases_pixels_but_reuses_the_source_until_cleared() {
+    let cx = TestAppContext::single();
+    let count = Arc::new(AtomicUsize::new(0));
+    let starts = count.clone();
+    let fetch: ImageFetcher = Arc::new(move |_| {
+        starts.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async { Ok(animated_image()) })
+    });
+    let page = cx.update(|cx| ImageCache::new(fetch, ImageUse::Downloads, cx));
+    for _ in 0..3 {
+        let image = load_page(&cx, &page);
+        cx.update(|cx| page.update(cx, ImageCache::suspend));
+        cx.run_until_parked();
+        assert!(image.upgrade().is_none());
+        cx.executor().advance_clock(CACHE_GRACE * 3);
+        cx.run_until_parked();
+    }
+    assert_eq!(count.load(Ordering::Relaxed), 1);
+    cx.update(|cx| page.update(cx, |cache, cx| cache.clear(cx)));
+    assert!(load_page(&cx, &page).upgrade().is_some());
+    assert_eq!(count.load(Ordering::Relaxed), 2);
+    cx.quit();
+}

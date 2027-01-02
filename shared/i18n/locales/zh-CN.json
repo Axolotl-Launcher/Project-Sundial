@@ -2658,6 +2658,8 @@
   "downloads.active-count": "{count} 项进行中",
   "downloads.limits": "下载限制",
   "downloads.none-active": "没有正在进行的下载",
+  "downloads.expand": "展开下载步骤",
+  "downloads.collapse": "收起下载步骤",
   "downloads.history": "查看下载历史",
   "downloads.details": "查看详情",
   "downloads.phase.processing": "处理中",

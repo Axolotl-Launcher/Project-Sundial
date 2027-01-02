@@ -4,11 +4,11 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, IntoElement, ListRowKind, Skeleton, Window, div,
-    h_flex, list_art, list_primary, list_row, motion, px, relative, skeleton_line, v_flex,
+    h_flex, list_art, list_primary, motion, px, relative, skeleton_line, v_flex,
 };
 
 use super::super::presentation::ResultLayout;
-use super::results::{category_column, list_surface, stats_column};
+use super::list::{catalog_row, category_column, list_surface, stats_column};
 use super::{Discover, Output, profile::profile_placeholder, project};
 
 const LOADING_ROWS: usize = 8;
@@ -191,24 +191,29 @@ fn loading_row(index: usize, height: axlauncher_ui::Pixels, cx: &App) -> AnyElem
     let fill = cx.theme().secondary_hover;
     let line = || Skeleton::new().h_3().rounded_md().bg(fill);
     let title = if index.is_multiple_of(2) { 0.48 } else { 0.35 };
-    list_row(("catalog-loading-row", index), kind, index, false, cx)
-        .min_h(height)
-        .h(height)
-        .py_0()
-        .child(list_art(kind, cx).child(Skeleton::new().size_full().bg(fill)))
-        .child(
-            list_primary(kind, div().w(relative(title)).child(line().h_4()))
-                .child(div().w(relative(0.82)).child(line())),
-        )
-        .child(category_column().child(line().w(relative(0.72))))
-        .child(
-            stats_column()
-                .gap_3()
-                .child(div().id("downloads").flex_1().child(line()))
-                .child(div().id("follows").flex_1().child(line())),
-        )
-        .child(line().w_24().h_8().rounded_full().flex_shrink_0())
-        .into_any_element()
+    catalog_row(
+        ("catalog-loading-row", index),
+        (index, LOADING_ROWS),
+        false,
+        cx,
+    )
+    .min_h(height)
+    .h(height)
+    .py_0()
+    .child(list_art(kind, cx).child(Skeleton::new().size_full().bg(fill)))
+    .child(
+        list_primary(kind, div().w(relative(title)).child(line().h_4()))
+            .child(div().w(relative(0.82)).child(line())),
+    )
+    .child(category_column().child(line().w(relative(0.58)).h(px(23.)).rounded_full()))
+    .child(
+        stats_column()
+            .gap_3()
+            .child(div().id("downloads").flex_1().child(line()))
+            .child(div().id("follows").flex_1().child(line())),
+    )
+    .child(line().w_24().h_8().rounded_full().flex_shrink_0())
+    .into_any_element()
 }
 
 #[cfg(test)]

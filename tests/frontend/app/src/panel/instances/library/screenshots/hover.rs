@@ -56,7 +56,7 @@ fn open_two_thumbnails(
     wait_for_thumbnails(window, view, THUMBNAIL_PAIR);
 }
 
-fn wait_for_thumbnails(
+pub(super) fn wait_for_thumbnails(
     window: &mut VisualTestContext,
     view: &Entity<RootView>,
     selectors: &[&'static str],
