@@ -180,6 +180,25 @@ fn unknown_fatal_event_points_at_its_innermost_exception_without_discarding_cont
 }
 
 #[test]
+fn long_fatal_events_locate_the_last_cause_beyond_the_excerpt() {
+    let mut run = input(None);
+    let event = format!(
+        "example.OuterException: failed\n{}\nCaused by: example.InnerException: detail",
+        "堆栈".repeat(400)
+    );
+    let log = format!("start\n[12:34:56] [main/FATAL]: {event}");
+    run.latest = Some(&log);
+    let details = analyze(&run).unrecognized.unwrap();
+    assert_eq!(details.terminal_location, Some((LogSource::Latest, 4)));
+    assert_eq!(details.line_in_event, 2);
+    assert_eq!(
+        details.terminal_excerpt.as_deref(),
+        Some("Caused by: example.InnerException: detail")
+    );
+    assert!(details.terminal_exception.unwrap().chars().count() <= 500);
+}
+
+#[test]
 fn recent_errors_do_not_absorb_skipped_events_or_displace_a_fatal_cause() {
     let mut latest = String::from(
         "[12:00] [main/FATAL]: failed to load\njava.lang.OutOfMemoryError: Java heap space\n[12:01] [main/INFO]: waiting\nignored continuation\n",

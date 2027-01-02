@@ -125,9 +125,12 @@ impl RunReport {
             return self.evidence_excerpt(primary);
         }
         let details = self.analysis.unrecognized.as_ref()?;
+        if let Some(line) = &details.terminal_excerpt {
+            return Some(self.redact_text(line));
+        }
         self.redact_text(details.terminal_exception.as_deref()?)
             .lines()
-            .nth(details.line_in_event)
+            .next()
             .map(str::to_owned)
     }
 
@@ -185,7 +188,7 @@ pub(super) fn record(
     command: &LaunchCommand,
     run: &GameRun,
     session: &Session,
-) -> Result<bool, String> {
+) -> Result<bool, &'static str> {
     if run.artifacts.is_none() {
         return Ok(false);
     }
@@ -209,9 +212,10 @@ impl LaunchAttempt {
     ) -> Result<(), LaunchFailure> {
         let axlauncher_launch::LaunchOutcome { run, command, .. } = outcome;
         let has_report = record(self.scope(), &self.job, &command, &run, session)
-            .inspect_err(|_| {
+            .inspect_err(|error| {
                 tracing::error!(
                     error_kind = "diagnosis",
+                    error = %error,
                     "game diagnosis could not be prepared"
                 )
             })

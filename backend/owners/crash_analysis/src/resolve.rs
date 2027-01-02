@@ -9,6 +9,7 @@ use axlauncher_spi::game::{ConsoleRecord, GameTermination, StartupFailure, Strea
 use std::collections::VecDeque;
 
 const EVIDENCE_LIMIT: usize = 8000;
+const EVIDENCE_TEXT_LIMIT: usize = 500;
 
 // no-trace: pure rule matching on captured launch evidence without I/O or trace context.
 pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
@@ -19,10 +20,11 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
         return Analysis::default();
     }
     let report = CrashReport::parse(input.report.unwrap_or_default());
-    let evidence = evidence(input, &report);
+    let (evidence, fatal) = evidence(input, &report);
+    let unknown = || unknown(&report, &evidence, fatal);
     let Ok(rules) = rules::rules() else {
         return Analysis {
-            unrecognized: Some(unknown(&report, &evidence)),
+            unrecognized: Some(unknown()),
             ..Default::default()
         };
     };
@@ -59,7 +61,7 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
         })
         .map(|position| findings.remove(position));
     Analysis {
-        unrecognized: primary.is_none().then(|| unknown(&report, &evidence)),
+        unrecognized: primary.is_none().then(unknown),
         primary,
         secondary: findings,
     }
@@ -100,7 +102,7 @@ fn match_rule(
             .filter_map(|name| {
                 captures
                     .name(name)
-                    .map(|value| (name.to_owned(), value.as_str().chars().take(500).collect()))
+                    .map(|value| (name.to_owned(), excerpt(value.as_str())))
             })
             .collect();
         candidates.push((
@@ -149,7 +151,7 @@ fn error_log(source: LogSource, text: Option<&str>) -> ErrorLog {
     }
 }
 
-fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
+fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> (Vec<Evidence>, Option<FatalLine>) {
     let mut evidence = report_evidence(report);
     if let Some((line, frame)) = JvmFatalError::frame(input.hs_err.unwrap_or_default()) {
         push(
@@ -165,9 +167,11 @@ fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
         error_log(LogSource::Debug, input.debug),
     ];
     let console = console_lines(input.console);
-    if report.terminal_exception().is_none() {
-        push_fatal(&mut evidence, &logs, &console);
-    }
+    let fatal = if report.terminal_exception().is_none() {
+        push_fatal(&mut evidence, &logs, &console)
+    } else {
+        None
+    };
     push_console(&mut evidence, &console, input.ready);
     for log in logs.iter().rev() {
         for event in log.recent.iter().rev() {
@@ -187,7 +191,7 @@ fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
         0,
         &format!("{:?} {:?}", input.termination, input.exit),
     );
-    evidence
+    (evidence, fatal)
 }
 
 fn console_lines(console: &[ConsoleRecord]) -> Vec<(usize, &ConsoleRecord)> {
@@ -274,35 +278,56 @@ fn push_console(evidence: &mut Vec<Evidence>, console: &[(usize, &ConsoleRecord)
     }
 }
 
+struct FatalLine {
+    offset: usize,
+    text: String,
+}
+
+fn excerpt(text: &str) -> String {
+    text.chars().take(EVIDENCE_TEXT_LIMIT).collect()
+}
+
 fn push_fatal(
     evidence: &mut Vec<Evidence>,
     logs: &[ErrorLog],
     console: &[(usize, &ConsoleRecord)],
-) {
-    for log in logs {
-        if let Some(event) = &log.fatal {
-            push(
-                evidence,
-                SourceKind::TerminalException,
-                Some(log.source),
-                event.line,
-                &event.message,
-            );
-            return;
-        }
+) -> Option<FatalLine> {
+    if evidence.len() >= EVIDENCE_LIMIT {
+        return None;
     }
-    if let Some(&(line, record)) = console
+    let (source, line, text) = logs
         .iter()
-        .rfind(|(_, record)| record.level.as_deref() == Some("FATAL"))
-    {
-        push(
-            evidence,
-            SourceKind::TerminalException,
-            Some(LogSource::Console),
-            line,
-            &record.text,
-        );
-    }
+        .find_map(|log| {
+            let event = log.fatal.as_ref()?;
+            Some((log.source, event.line, event.message.as_str()))
+        })
+        .or_else(|| {
+            let &(line, record) = console
+                .iter()
+                .rfind(|(_, record)| record.level.as_deref() == Some("FATAL"))?;
+            Some((LogSource::Console, line, record.text.as_str()))
+        })?;
+    let fatal = if text.contains('\n') {
+        CrashReport::parse(text)
+            .terminal_exception()
+            .and_then(|error| {
+                let offset = error.line - 1;
+                Some(FatalLine {
+                    offset,
+                    text: excerpt(text.lines().nth(offset)?),
+                })
+            })
+    } else {
+        None
+    };
+    push(
+        evidence,
+        SourceKind::TerminalException,
+        Some(source),
+        line,
+        text,
+    );
+    fatal
 }
 
 fn push(
@@ -320,7 +345,7 @@ fn push(
         log,
         line,
         line_in_event: 0,
-        text: text.chars().take(500).collect(),
+        text: excerpt(text),
     });
 }
 
@@ -334,18 +359,13 @@ fn rank(source: SourceKind) -> u8 {
         SourceKind::LogEventError => 1,
     }
 }
-fn unknown(report: &CrashReport, evidence: &[Evidence]) -> Unrecognized {
+fn unknown(report: &CrashReport, evidence: &[Evidence], fatal: Option<FatalLine>) -> Unrecognized {
     let terminal = evidence
         .iter()
         .find(|item| item.source == SourceKind::TerminalException);
-    let line_in_event = terminal
-        .filter(|item| item.text.contains('\n'))
-        .and_then(|item| {
-            let event = CrashReport::parse(&item.text);
-            event.terminal_exception().map(|error| error.line - 1)
-        })
-        .unwrap_or(0);
+    let line_in_event = fatal.as_ref().map_or(0, |line| line.offset);
     Unrecognized {
+        terminal_excerpt: fatal.map(|line| line.text),
         terminal_exception: terminal.map(|item| item.text.clone()),
         terminal_location: terminal.and_then(|item| Some((item.log?, item.line + line_in_event))),
         line_in_event,

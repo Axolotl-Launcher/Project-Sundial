@@ -35,10 +35,12 @@ const TOKEN_FIELD: &str = concat!(
     r"|password|passwd|(?:set[_-]?)?cookie|token)",
 );
 const AUTHORIZATION: &str = r"(?:proxy[_-]?)?authorization";
+const QUOTED: &str = r#""(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#;
 const SCHEMES: &[&str] = &["Basic", "Bearer", "Token", "Bot", "Negotiate", "XBL3.0"];
 
 pub struct Redactor {
     cookie_headers: Regex,
+    authorization: Regex,
     tokens: Regex,
     credential: Regex,
     paths: Regex,
@@ -57,18 +59,19 @@ impl Redactor {
             cookie_headers: Regex::new(
                 r"(?i)(\b(?:set-cookie|cookie)[ \t]*:[ \t]*)(?P<value>[^\r\n]+)",
             )?,
+            authorization: Regex::new(&format!(
+                r#"(?i)(["']?{AUTHORIZATION}["']?\s*[:=]\s*)(?P<value>{QUOTED}|[^\r\n]+)"#
+            ))?,
             tokens: Regex::new(&format!(
                 concat!(
                     r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId|password|token)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)"#,
                     r#"|["']?{field}["']?\s*[:=]\s*"#,
-                    r#"|(?P<header>["']?{header}["']?\s*[:=]\s*)"#,
                     r#"|XBL3\.0[ \t]+|Session ID is token:))"#,
-                    r#"(?P<value>(?:(?:{schemes})[ \t]+)?(?:"#,
-                    r#""(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?"#,
+                    r#"(?P<value>(?:(?:{schemes})[ \t]+)?(?:{quoted}"#,
                     r#"|\[redacted\]|x=[^\s"',;\]]+;[^\s"',;\]]+|[^\s"',;\]]+))"#,
                 ),
                 field = TOKEN_FIELD,
-                header = AUTHORIZATION,
+                quoted = QUOTED,
                 schemes = SCHEMES
                     .iter()
                     .map(|s| regex::escape(s))
@@ -160,8 +163,13 @@ impl Redactor {
                 counts.record_token(value);
                 format!("{}[redacted]", &captures[1])
             });
+        let masked = self
+            .authorization
+            .replace_all(&masked, |captures: &Captures<'_>| {
+                mask_credential(captures, true, &mut counts)
+            });
         let text = self.tokens.replace_all(&masked, |captures: &Captures<'_>| {
-            mask_credential(captures, &mut counts)
+            mask_credential(captures, false, &mut counts)
         });
         let text = self.redact_paths(&text, &mut counts);
         (text, counts)
@@ -254,14 +262,14 @@ fn uuid_forms(uuid: &str) -> Option<String> {
     ))
 }
 
-fn mask_credential(captures: &Captures<'_>, counts: &mut RedactionCounts) -> String {
+fn mask_credential(captures: &Captures<'_>, header: bool, counts: &mut RedactionCounts) -> String {
     let raw = &captures["value"];
     let (quote, value) = raw.split_at(usize::from(raw.starts_with(['"', '\''])));
     let value = value.strip_suffix(quote).unwrap_or(value);
     let (scheme, secret) = value
         .split_once([' ', '\t'])
         .filter(|(name, _)| {
-            captures.name("header").is_some()
+            header
                 && SCHEMES
                     .iter()
                     .any(|scheme| name.eq_ignore_ascii_case(scheme))

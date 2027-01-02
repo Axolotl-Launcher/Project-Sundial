@@ -45,14 +45,14 @@ fn export_and_share_use_the_same_redaction_for_comma_separated_tokens() {
         version: "1.21".to_owned(),
         entries: vec![BundleEntry {
             name: "logs/latest.log".to_owned(),
-            content: "ModLauncher running: [--accessToken, older-credential]".to_owned(),
+            content: "ModLauncher running: [--accessToken, older-credential]\nAuthorization: DPoP example".to_owned(),
         }],
         redactor: axlauncher_crash_analysis::Redactor::new()
             .unwrap()
             .with_secrets(vec!["current-credential".to_owned()]),
         notices: Vec::new(),
     };
-    let expected = "ModLauncher running: [--accessToken, [redacted]]";
+    let expected = "ModLauncher running: [--accessToken, [redacted]]\nAuthorization: [redacted]";
     let share = redacted_files(&report, |name| name.starts_with("logs/")).unwrap();
     assert_eq!(share[0].0.content, expected);
     use crate::desktop::log_share::{Provider, prepare_mclogs};
@@ -151,10 +151,18 @@ fn crash_dialog_matches_the_evidence_content_in_the_correct_snapshot() {
 
 #[test]
 fn unrecognized_exception_and_log_preview_show_the_same_redacted_line() {
+    for lead in ["Failure".to_owned(), "long ".repeat(140)] {
+        check_unknown_excerpt(&lead);
+    }
+}
+
+fn check_unknown_excerpt(lead: &str) {
     use axlauncher_crash_analysis::{AnalysisInput, Redactor, analyze};
     use axlauncher_spi::game::{CrashKind, ExitStatusFacts, GameTermination};
     let termination = GameTermination::Crashed(CrashKind::AbnormalExit);
-    let log = "[10:10] [main/FATAL]: Failure\nexample.UnknownException: access_token=fake-value /home/Alice";
+    let log = format!(
+        "[10:10] [main/FATAL]: {lead}\nexample.UnknownException: access_token=fake-value /home/Alice"
+    );
     let report = RunReport {
         analysis: analyze(&AnalysisInput {
             exit: ExitStatusFacts {
@@ -166,7 +174,7 @@ fn unrecognized_exception_and_log_preview_show_the_same_redacted_line() {
             console: &[],
             report: None,
             hs_err: None,
-            latest: Some(log),
+            latest: Some(&log),
             debug: None,
             mods: &[],
         }),
@@ -175,7 +183,7 @@ fn unrecognized_exception_and_log_preview_show_the_same_redacted_line() {
         version: "1.21".into(),
         entries: vec![BundleEntry {
             name: "logs/latest.log".into(),
-            content: log.into(),
+            content: log,
         }],
         redactor: Redactor::new().unwrap(),
         notices: Vec::new(),

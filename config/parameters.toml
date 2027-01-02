@@ -1089,6 +1089,13 @@ value = "8000"
 summary = "Maximum retained crash evidence events per log and in the combined result."
 
 [[parameter]]
+name = "EVIDENCE_TEXT_LIMIT"
+owner = "backend/owners/crash_analysis/src/resolve.rs"
+kind = "number"
+value = "500"
+summary = "Maximum characters retained for each crash evidence excerpt or rule capture."
+
+[[parameter]]
 name = "ASSET_FLOOR"
 owner = "backend/owners/download_engine/src/connections/window.rs"
 kind = "number"

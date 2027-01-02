@@ -39,6 +39,28 @@ fn logs_mask_http_authorization_and_token_fields_before_copy_or_upload() {
 }
 
 #[test]
+fn custom_authorization_masks_the_whole_header_and_preserves_other_lines() {
+    check_masking(&[
+        (
+            "Authorization: DPoP example\r\nstatus: ok",
+            "Authorization: [redacted]\r\nstatus: ok",
+        ),
+        (
+            "Proxy-Authorization: ApiKey example",
+            "Proxy-Authorization: [redacted]",
+        ),
+        (
+            "authorization=Custom\tfirst, second=third\nnext",
+            "authorization=[redacted]\nnext",
+        ),
+        (
+            r#"{"Authorization":"Custom first, second","status":401}"#,
+            r#"{"Authorization":"[redacted]","status":401}"#,
+        ),
+    ]);
+}
+
+#[test]
 fn complete_credential_values_are_masked_without_swallowing_neighboring_fields() {
     check_masking(&[
         (

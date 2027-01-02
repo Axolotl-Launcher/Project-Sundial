@@ -23,7 +23,7 @@ pub(super) fn build(
     command: &LaunchCommand,
     run: &GameRun,
     session: &Session,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, &'static str> {
     let artifacts = run
         .artifacts
         .as_ref()
@@ -67,7 +67,7 @@ fn redactor(
     session: &Session,
     game: &GameDir,
     command: &LaunchCommand,
-) -> Result<Redactor, String> {
+) -> Result<Redactor, &'static str> {
     let (player, uuid, xuid) = session.diagnostic_identity();
     let host = axlauncher_storage::host_identity();
     let secrets = session
@@ -76,20 +76,21 @@ fn redactor(
         .into_iter()
         .collect::<Vec<_>>();
     Redactor::new()
-        .and_then(|redactor| redactor.with_identity(player, uuid, xuid))
-        .and_then(|redactor| redactor.with_user(host.user_name.as_deref()))
-        .and_then(|redactor| {
-            redactor.with_paths(
-                [
-                    (command.working_directory.as_path(), "[instance]"),
-                    (game.root(), "[game-root]"),
-                ]
-                .into_iter()
-                .chain(host.home.as_deref().map(|home| (home, "[home]"))),
-            )
-        })
+        .map_err(|_| "could not compile diagnostic redaction rules")?
+        .with_identity(player, uuid, xuid)
+        .map_err(|_| "could not compile player identity redaction rules")?
+        .with_user(host.user_name.as_deref())
+        .map_err(|_| "could not compile host user redaction rules")?
+        .with_paths(
+            [
+                (command.working_directory.as_path(), "[instance]"),
+                (game.root(), "[game-root]"),
+            ]
+            .into_iter()
+            .chain(host.home.as_deref().map(|home| (home, "[home]"))),
+        )
+        .map_err(|_| "could not compile diagnostic path redaction rules")
         .map(|redactor| redactor.with_secrets(secrets))
-        .map_err(|error| error.to_string())
 }
 
 pub(super) fn analyze(

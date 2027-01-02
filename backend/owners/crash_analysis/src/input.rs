@@ -75,6 +75,8 @@ pub struct Evidence {
 pub struct Unrecognized {
     pub terminal_exception: Option<String>,
     #[serde(skip)]
+    pub terminal_excerpt: Option<String>,
+    #[serde(skip)]
     pub terminal_location: Option<(LogSource, usize)>,
     #[serde(skip)]
     pub line_in_event: usize,
