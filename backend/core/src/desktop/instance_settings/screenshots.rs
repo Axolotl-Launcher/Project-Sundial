@@ -11,6 +11,7 @@ use std::{
 };
 
 use axlauncher_event::EventScope;
+use axlauncher_image_format::png_dimensions;
 use axlauncher_scheduler_backend::Reply;
 use axlauncher_state::profile::ContentFileStamp;
 use axlauncher_storage::AtomicFile;
@@ -236,11 +237,9 @@ impl BrowserItem {
         let mut file = self.open()?;
         let mut input = file.by_ref().take(MAX_BYTES + 1);
         input.by_ref().take(24).read_to_end(&mut bytes)?;
-        if let Some(header) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
-            && let [width, height] = header.as_chunks::<4>().0
-        {
+        if let Some((width, height)) = png_dimensions(&bytes) {
             artwork::limits()
-                .check_dimensions(u32::from_be_bytes(*width), u32::from_be_bytes(*height))
+                .check_dimensions(width, height)
                 .map_err(image_error)?;
         }
         input.read_to_end(&mut bytes)?;
