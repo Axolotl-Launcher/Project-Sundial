@@ -982,17 +982,14 @@ Source: Axolotl 1 `docs/observability.md` and `apps/app/AGENTS.md` Tauri
 Command Completion (G4–G10), with Axolotl 1 PR evidence #1235, #1236, #1256,
 #436. Owning documents: Observability checklist and [crates.md](crates.md).
 
-### P-28 Settings layering, schema_version and entry points
+### P-28 Settings layering, key migrations and entry points
 
-Settings are layered documents merged per key, versioned only by their key
-set, and complete across every entry point.
-
-- **Proposal.** Settings merge per key from the built-in default, the
-  deployment document, and the local document, and the local document stores
-  only keys that differ from the effective default. `schema_version` is bumped
-  only when the key set changes; reading, adopting, or cleaning a document
-  never rewrites the version, a write refuses to lower it, and only an explicit
-  user operation such as sanitise or import may replace a document. A new
+- **Proposal.** Launcher preferences merge by key from built-in defaults,
+  optional handwritten config and a sparse local patch. The GUI only edits
+  the local patch. Returning to the inherited value removes that override.
+  Keep unknown keys and unrecognized values on disk and fall back to the
+  previous layer per key. Apply idempotent key migrations before resolving
+  preferences, and persist them on the next successful edit. A new
   setting does not add a database column, a SQL mirror, or a migration. Every
   new setting decides and updates the full settings entry points in the same
   change: the settings structure, `config/parameters.toml` when tunable, the
@@ -1002,8 +999,8 @@ set, and complete across every entry point.
   build is still read without error. Changing a default changes only the
   default implementation and never rewrites a local override or triggers a
   data migration. A scoped write declares only the affected domain, a
-  deployment-owned key is written locally only on an explicit write, and a
-  targeted write rejects a missing or unreadable document. When a settings
+  handwritten key is written locally only on an explicit write, and a
+  targeted write rejects an unreadable document. When a settings
   document and core data change in the same operation, the document stage is
   prepared first and committed after the core decision, with rollback on
   failure. When a setting is also stored as a row record, one atomic write path
@@ -1011,12 +1008,12 @@ set, and complete across every entry point.
   ignore the row value, a row write does not erase an uncommitted document
   edit, and a newer document is not overwritten by an older row.
 - **Why.** Layered settings drift when local documents copy defaults, when a
-  version bump follows a value change instead of a key change, when a row
+  single unknown preference blocks the entire document, when a row
   write and a document write disagree, or when a new setting touches only one
   of its entry points.
 - **Benefit.** Settings stay small, forward compatible, and complete across
   UI, search, commands, deep links, and locales.
-- **Recommended decision.** MUST for the merge order, `schema_version` rules,
+- **Recommended decision.** MUST for the merge order, key migration rules,
   the no-database-change rule, the entry point list, deletion compatibility,
   default-only changes, scoped writes, prepare-then-commit, and row and
   document projection consistency.

@@ -170,10 +170,12 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
         &lifecycle.events(),
     );
     let settings = settings.unwrap();
-    reply(settings.submit(SettingsRequest::DownloadLimits {
-        connections: NonZeroU32::new(24).unwrap(),
-        bytes_per_second: std::num::NonZeroU64::new(8192),
-    }))
+    reply(settings.submit(SettingsRequest::DownloadLimits(
+        axlauncher_core::desktop::settings::DownloadLimitEdit {
+            connections: NonZeroU32::new(24),
+            bytes_per_second: Some(8192),
+        },
+    )))
     .unwrap();
     let choices = [
         (DownloadSource::ContentFiles, SourcePreference::OfficialOnly),

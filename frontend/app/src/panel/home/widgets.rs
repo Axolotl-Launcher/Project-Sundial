@@ -3,7 +3,7 @@
 
 use super::{Geometry, RootView, info};
 use crate::i18n::tr;
-use axlauncher_core::desktop::settings::{HomePreferences, Widget, WidgetKind as Kind};
+use axlauncher_core::desktop::settings::{HomeEdit, HomePreferences, Widget, WidgetKind as Kind};
 use axlauncher_ui::{
     ActiveTheme, Context, DesignIcon, Disableable, Div, FontWeight, IntoElement, Pixels, Window,
     div, h_flex, library, prelude::*, px, v_flex,
@@ -181,7 +181,7 @@ impl RootView {
             .on_click(cx.listener(move |root, _, window, cx| {
                 let mut prefs = root.home_preferences();
                 action.apply(&mut prefs.widgets);
-                root.save_home(prefs, window, cx);
+                root.save_home(HomeEdit::Widgets(prefs.widgets), window, cx);
             }))
     }
     fn challenge(&self, today: Date, offset: usize, cx: &Context<'_, Self>) -> Div {
@@ -202,9 +202,9 @@ impl RootView {
             .icon(DesignIcon::RefreshCw)
             .disabled(self.settings_readonly() || self.home.widgets.saving)
             .on_click(cx.listener(|root, _, window, cx| {
-                let mut prefs = root.home_preferences();
-                prefs.challenge = prefs.challenge.wrapping_add(1) % CHALLENGES.len();
-                root.save_home(prefs, window, cx);
+                let challenge =
+                    root.home_preferences().challenge.wrapping_add(1) % CHALLENGES.len();
+                root.save_home(HomeEdit::Challenge(challenge), window, cx);
             }));
         info::card(cx)
             .child(heading)

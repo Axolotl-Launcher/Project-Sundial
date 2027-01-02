@@ -3,7 +3,9 @@
 
 use std::num::{NonZeroU32, NonZeroU64};
 
-use axlauncher_core::desktop::settings::{SettingsCommandError, SettingsRequest, SettingsSnapshot};
+use axlauncher_core::desktop::settings::{
+    DownloadLimitEdit, SettingsCommandError, SettingsRequest, SettingsSnapshot,
+};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Entity, InputEvent, InputState,
@@ -16,8 +18,8 @@ use crate::i18n::tr;
 pub(super) struct DownloadLimits {
     connections: Entity<InputState>,
     speed: Entity<InputState>,
-    saving: bool,
-    queued: Option<(NonZeroU32, u64)>,
+    saving: Option<DownloadLimitEdit>,
+    queued: Option<DownloadLimitEdit>,
     error: Option<String>,
 }
 
@@ -31,7 +33,7 @@ impl RootView {
         let limits = DownloadLimits {
             connections: new_field(connections.to_string(), window, cx),
             speed: new_field(speed.to_string(), window, cx),
-            saving: false,
+            saving: None,
             queued: None,
             error: None,
         };
@@ -46,6 +48,18 @@ impl RootView {
 }
 
 impl DownloadLimits {
+    pub(super) fn sync_commit(
+        &mut self,
+        previous: Option<&SettingsSnapshot>,
+        saved: &SettingsSnapshot,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) {
+        if self.saving.is_none() && values(previous) != values(Some(saved)) {
+            self.sync(Some(saved), window, cx);
+        }
+    }
+
     pub(super) fn sync(
         &mut self,
         settings: Option<&SettingsSnapshot>,
@@ -61,20 +75,49 @@ impl DownloadLimits {
         });
     }
 
-    fn draft(&self, cx: &axlauncher_ui::App) -> Option<(NonZeroU32, u64)> {
-        let connections = self
-            .connections
-            .read(cx)
-            .value()
-            .parse::<NonZeroU32>()
-            .ok()?;
-        let speed = self.speed.read(cx).value();
-        let bytes = if speed.is_empty() {
+    fn draft(
+        &self,
+        input: &Entity<InputState>,
+        cx: &axlauncher_ui::App,
+    ) -> Option<DownloadLimitEdit> {
+        let text = input.read(cx).value();
+        if input == &self.connections {
+            return Some(DownloadLimitEdit {
+                connections: Some(text.parse::<NonZeroU32>().ok()?),
+                bytes_per_second: None,
+            });
+        }
+        let speed = if text.is_empty() {
             0
         } else {
-            speed.parse::<u64>().ok()?
+            text.parse().ok()?
         };
-        Some((connections, bytes))
+        Some(DownloadLimitEdit {
+            connections: None,
+            bytes_per_second: Some(speed),
+        })
+    }
+
+    fn changed(&self, draft: DownloadLimitEdit, saved: Option<&SettingsSnapshot>) -> bool {
+        let (count, speed) = values(saved);
+        let pending = self.saving.unwrap_or_default();
+        let queued = self.queued.unwrap_or_default();
+        let count = queued
+            .connections
+            .or(pending.connections)
+            .map_or(count, NonZeroU32::get);
+        let speed = queued
+            .bytes_per_second
+            .or(pending.bytes_per_second)
+            .unwrap_or(speed);
+        draft.connections.is_some_and(|n| n.get() != count)
+            || draft.bytes_per_second.is_some_and(|n| n != speed)
+    }
+
+    fn enqueue(&mut self, edit: DownloadLimitEdit) {
+        let queued = self.queued.get_or_insert_default();
+        queued.connections = edit.connections.or(queued.connections);
+        queued.bytes_per_second = edit.bytes_per_second.or(queued.bytes_per_second);
     }
 }
 
@@ -88,26 +131,20 @@ fn values(settings: Option<&SettingsSnapshot>) -> (u32, u64) {
 }
 
 impl RootView {
-    pub(in crate::panel) fn sync_download_limits(
-        &mut self,
-        saved: &SettingsSnapshot,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.download_limits.saving && values(self.settings.as_ref()) != values(Some(saved)) {
-            self.download_limits.sync(Some(saved), window, cx);
-        }
-    }
-
     fn confirm_download_limit(
         &mut self,
-        _: &Entity<InputState>,
+        input: &Entity<InputState>,
         event: &InputEvent,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
-            self.save_download_limits(window, cx);
+            self.save_download_limits(
+                input,
+                matches!(event, InputEvent::PressEnter { .. }),
+                window,
+                cx,
+            );
         }
     }
 
@@ -133,7 +170,7 @@ impl RootView {
             text.parse::<u64>().ok()
         };
         let Some(current) = current.filter(|&n| n <= max) else {
-            self.save_download_limits(window, cx);
+            self.save_download_limits(input, true, window, cx);
             return;
         };
         let next = match action {
@@ -144,40 +181,44 @@ impl RootView {
         input.update(cx, |state, cx| {
             state.set_value(next.to_string(), window, cx)
         });
-        self.save_download_limits(window, cx);
+        self.save_download_limits(input, true, window, cx);
     }
 
-    fn save_download_limits(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn save_download_limits(
+        &mut self,
+        input: &Entity<InputState>,
+        explicit: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if self.settings_readonly() {
             return;
         }
-        let Some(draft) = self.download_limits.draft(cx) else {
+        let Some(draft) = self.download_limits.draft(input, cx) else {
             self.download_limits.error = Some(tr(cx, "settings.downloads.invalid").to_owned());
             cx.notify();
             return;
         };
         self.download_limits.error = None;
-        if self.download_limits.speed.read(cx).value().is_empty() {
+        if input == &self.download_limits.speed && input.read(cx).value().is_empty() {
             self.download_limits
                 .speed
                 .update(cx, |state, cx| state.set_value("0", window, cx));
         }
-        self.submit_download_limits(draft, window, cx);
+        if explicit || self.download_limits.changed(draft, self.settings.as_ref()) {
+            self.submit_download_limits(draft, window, cx);
+        }
         cx.notify();
     }
 
     fn submit_download_limits(
         &mut self,
-        draft: (NonZeroU32, u64),
+        draft: DownloadLimitEdit,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.download_limits.saving {
-            self.download_limits.queued = Some(draft);
-            return;
-        }
-        let (connections, speed) = draft;
-        if values(self.settings.as_ref()) == (connections.get(), speed) {
+        if self.download_limits.saving.is_some() {
+            self.download_limits.enqueue(draft);
             return;
         }
         let Some(service) = self
@@ -187,11 +228,8 @@ impl RootView {
         else {
             return;
         };
-        self.download_limits.saving = true;
-        let reply = service.submit(SettingsRequest::DownloadLimits {
-            connections,
-            bytes_per_second: NonZeroU64::new(speed),
-        });
+        self.download_limits.saving = Some(draft);
+        let reply = service.submit(SettingsRequest::DownloadLimits(draft));
         self.submit_settings(
             "settings.downloads",
             reply,
@@ -207,7 +245,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.download_limits.saving = false;
+        self.download_limits.saving = None;
         if let Some(queued) = self.download_limits.queued.take() {
             self.submit_download_limits(queued, window, cx);
         } else if let Err(error) = result {

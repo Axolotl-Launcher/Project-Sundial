@@ -14,7 +14,7 @@ in `state` for Java preferences.
 | Location | Default | API |
 | --- | --- | --- |
 | Launcher configuration root | `%LOCALAPPDATA%\AXLauncher` | `DataDir::path(DataPath::Config)` |
-| Launcher documents | `settings/*.json` and matching locks | `DataDir::document()` and `DataDir::lock_document()` |
+| Launcher documents | `settings/*.json`, `data/*.json` and matching locks | `DataDir::document()` and `DataDir::lock_document()` |
 | Workspace and registrations | `settings/locations.json` | `Document::Locations` |
 | Partial download registry | `partial-downloads.json` under the machine cache | `DataDir::path(DataPath::PartialDownloads)` and `Document::PartialDownloads` |
 | Partial file and range journal | `<destination>.axl-part` and `<destination>.axl-part.json` beside the destination | `ManagedFile::PartialDownload` and `ManagedFile::PartialDownloadJournal` |
@@ -89,10 +89,10 @@ Settings, Java preferences and locations use documents under
 Storage resolves `AccountPaths` independently of the workspace, run mode and
 `AXLAUNCHER_DATA_DIR`. The user base is `%LOCALAPPDATA%` on Windows,
 `$XDG_CONFIG_HOME` (default `~/.config`) on Linux and
-`~/Library/Application Support` on macOS. Keep `AXLauncher/settings/accounts.json`,
+`~/Library/Application Support` on macOS. Keep `AXLauncher/data/accounts.json`,
 `accounts.lock` and the private recovery files there. Storage keeps room leases,
 private session directories and the atomic `rooms/sakura.json` recovery journal
-under those user settings. The journal holds ownership markers, target metadata
+under `AXLauncher/settings/rooms`. The journal holds ownership markers, target metadata
 and cleanup state only. Credentials, invitations and raw provider configuration
 stay out of it. The platform credential store holds secrets. Never package
 these files with a workspace or export. Tests explicitly provision temporary
@@ -116,24 +116,63 @@ restore the matching original file and credential set together.
 
 ## Documents and directory documents
 
-`Document` variants are JSON documents with a sibling `.lock` writer lock in
-the configuration `settings` directory. `DirectoryDocument` variants live
+`Document` variants are JSON documents. Writers lock the corresponding file
+in the same directory. `DirectoryDocument` variants live
 inside a particular instance or runtime directory and carry their own lock.
 
 | Variant | File | Lock |
 | --- | --- | --- |
 | `Document::Settings` | `settings/settings.json` | `settings/settings.lock` |
+| `Document::SettingsConfig` | `settings/config.json` (optional, handwritten) | Read with the local patch under `settings/settings.lock` |
 | `Document::Locations` | `settings/locations.json` | `settings/locations.lock` |
 | `Document::JavaCatalog` | `settings/javas.json` | `settings/javas.lock` |
-| `Document::SeedMap` | `settings/seed-map.json` | `settings/seed-map.lock` |
-| `Document::Schematics` | `settings/schematics.json` | `settings/schematics.lock` |
-| `Document::BannerDesigner` | `settings/banner-designer.json` | `settings/banner-designer.lock` |
-| `Document::RecipeGenerator` | `settings/recipe-generator.json` | `settings/recipe-generator.lock` |
+| `Document::SeedMap` | `data/seed-map.json` | `data/seed-map.lock` |
+| `Document::Schematics` | `data/schematics.json` | `data/schematics.lock` |
+| `Document::BannerDesigner` | `data/banner-designer.json` | `data/banner-designer.lock` |
+| `Document::RecipeGenerator` | `data/recipe-generator.json` | `data/recipe-generator.lock` |
 | `Document::PartialDownloads` | `<cache>/partial-downloads.json` | `partial-downloads.lock` beside it |
 | `DirectoryDocument::Profile` | `.axlprofile` in the instance directory | `.profile-lock-*` beside the instance |
 | `DirectoryDocument::RuntimeReceipt` | `.axlauncher-complete` in the runtime directory | `.axlauncher-install.lock` beside it |
 | `InstanceArt::Icon` | `AXLauncher/icon.png` in the instance; `AXLauncher/pack-icon.png` in a pack | none |
 | `InstanceArt::Cover` | `AXLauncher/cover.png` in the instance; `AXLauncher/pack-cover.png` in a pack | none |
+
+### Data directory adoption
+
+Close older builds before switching. Under the destination and previous
+writer locks, Storage moves each Lab history and the Recipe Generator project
+from `settings/` to `data/` on first read or save. The atomic rename cannot
+replace a destination. Account storage
+uses the same rule within the user home. It moves the pre-v5 backup and
+recovery journal before the main account file so an interrupted move can
+resume. A conflicting companion stops adoption. An existing primary file
+in `data/` wins and leaves the previous file untouched. Never use a foreign
+workspace as the active account home. The settings, Java and locations
+files remain under `settings/`.
+
+### Launcher preferences
+
+Both layers use plain JSON objects. A missing key inherits its value. For
+example, a handwritten `{"theme":"light","navigation":{"position":"left"}}`
+in `config.json` and a GUI patch `{"navigation":{"show_labels":false}}` in
+`settings.json` select the light theme and a left rail without labels.
+Choosing the inherited value removes the local key. Arrays, memory choices
+and the Home server map are individual values. An explicit JSON `null` for
+`download_speed_limit` requests unlimited speed even with a configured limit.
+
+State reads both layers on each locked update and never writes the handwritten
+file. Commands name the edited fields so a stale client cannot restore older
+siblings. Reselecting the inherited value clears an invalid local override for
+that field. The accent reset explicitly targets both color and tint.
+Top-level `schema`, `$schema` and `schema_version` are retired metadata and
+are removed on the next local write. Other unknown keys and invalid values
+survive unrelated edits. For a new
+preference register the field in `settings_data.rs`. For a rename or
+format change, extend `normalize_keys` with an idempotent transformation that
+prefers an existing destination key. Test repeat reads and interrupted writes.
+Older wrapped settings are unpacked in memory. Values matching historical
+generated defaults inherit again, since the old format recorded no intent.
+The first successful edit atomically persists the patch. Older launchers
+that require the wrapper cannot read this new file.
 
 ## Managed file variants
 

@@ -52,10 +52,7 @@ impl RootView {
         {
             return None;
         }
-        let read_only = self
-            .settings
-            .as_ref()
-            .is_none_or(SettingsSnapshot::is_read_only);
+        let read_only = self.settings.is_none();
         let label = tr(cx, "settings.workspace.label");
         let settings = self.settings.as_ref();
         let pending = settings.and_then(SettingsSnapshot::pending_workspace);
@@ -177,13 +174,11 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(client) = self.settings_client.as_ref().filter(|client| {
-            client.can_select_workspace()
-                && self
-                    .settings
-                    .as_ref()
-                    .is_some_and(|settings| !settings.is_read_only())
-        }) else {
+        let Some(client) = self
+            .settings_client
+            .as_ref()
+            .filter(|client| client.can_select_workspace() && self.settings.is_some())
+        else {
             return;
         };
         let reply = client.submit(request);

@@ -55,3 +55,19 @@ fn history_is_bounded_and_refuses_an_unknown_schema() {
         Err(SeedHistoryError::RefusedSchema { found: 9, .. })
     ));
 }
+
+#[test]
+fn loading_history_adopts_the_previous_seed_file_without_reencoding_it() {
+    let root = TempRoot::new();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let source = root.path().join("settings/seed-map.json");
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    let original = br#"{"schema_version":1,"entries":[],"extra":1}"#;
+    std::fs::write(&source, original).unwrap();
+    assert_eq!(load(&data).unwrap(), SeedHistory::default());
+    assert!(!source.exists());
+    assert_eq!(
+        std::fs::read(root.path().join("data/seed-map.json")).unwrap(),
+        original
+    );
+}

@@ -73,7 +73,8 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.sync_download_limits(saved, window, cx);
+        self.download_limits
+            .sync_commit(self.settings.as_ref(), saved, window, cx);
         if self
             .settings
             .as_ref()

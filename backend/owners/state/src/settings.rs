@@ -6,16 +6,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use axlauncher_storage::{DataDir, Document, write_atomic};
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-
-use crate::document::Schema;
+use serde_json::Value;
 
 mod update;
 
 pub use super::settings_data::{
-    AccentPreferences, DownloadSource, LauncherLanguage, NavigationPosition, NavigationPreferences,
-    SettingsChange, SettingsData, SourcePreference, ThemeChoice,
+    AccentEdit, AccentPreferences, DownloadSource, HomeEdit, LauncherLanguage, NavigationEdit,
+    NavigationPosition, NavigationPreferences, SettingsChange, SettingsData, SourcePreference,
+    ThemeChoice,
 };
 pub use axlauncher_mode::MotionPreference;
 
@@ -25,20 +23,13 @@ mod error;
 pub use super::minecraft_root::MinecraftRoot;
 pub use error::SettingsError;
 
-pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct SettingsDocument {
-    schema_version: u32,
-    data: SettingsData,
-}
+use super::settings_patch::Patch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsOrigin {
     Created,
     Stored,
     Quarantined { path: PathBuf },
-    ReadOnlyOtherSchema { found: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,110 +43,131 @@ pub fn load_settings(paths: &DataDir) -> Result<LoadedSettings, SettingsError> {
     let _guard = lock_settings(paths)?;
     let path = paths.document(Document::Settings);
 
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let data = SettingsData::default();
-            write_settings(&path, &data)?;
-            return Ok(LoadedSettings {
-                data,
-                origin: SettingsOrigin::Created,
-            });
+    let mut data = configured_settings(paths)?;
+    let origin = match read_patch(&path) {
+        Ok(Some(patch)) => {
+            data.overlay(&patch, true);
+            SettingsOrigin::Stored
         }
-        Err(source) => return Err(SettingsError::Read { path, source }),
+        Ok(None) => SettingsOrigin::Created,
+        Err(SettingsError::RefusedUnreadable { .. }) => quarantine(&path, paths)?,
+        Err(error) => return Err(error),
     };
-
-    match decode_settings(&path, &bytes) {
-        Ok((data, _)) => Ok(LoadedSettings {
-            data,
-            origin: SettingsOrigin::Stored,
-        }),
-        Err(SettingsError::RefusedSchema { found, .. }) => Ok(LoadedSettings {
-            data: SettingsData::default(),
-            origin: SettingsOrigin::ReadOnlyOtherSchema { found },
-        }),
-        Err(SettingsError::RefusedUnreadable { .. }) => quarantine(path, paths),
-        Err(error) => Err(error),
+    if origin != SettingsOrigin::Stored {
+        write_document(&path, &Patch::new())?;
     }
+    Ok(LoadedSettings { data, origin })
 }
 
-#[derive(Deserialize, Serialize)]
-struct RawSettings {
-    schema_version: u32,
-    data: Map<String, Value>,
-    #[serde(flatten)]
-    extra: Map<String, Value>,
+fn configured_settings(paths: &DataDir) -> Result<SettingsData, SettingsError> {
+    let mut data = SettingsData::default();
+    if let Some(config) = read_patch(&paths.document(Document::SettingsConfig))? {
+        data.overlay(&config, false);
+    }
+    Ok(data)
 }
 
-#[axlauncher_attributes::compat_scope]
-fn decode_settings(
-    path: &Path,
-    bytes: &[u8],
-) -> Result<(SettingsData, RawSettings), SettingsError> {
-    let unreadable = || SettingsError::RefusedUnreadable {
-        path: path.to_owned(),
-    };
-    let schema: Schema = serde_json::from_slice(bytes).map_err(|_| unreadable())?;
-    let parse = || serde_json::from_slice::<RawSettings>(bytes).map_err(|_| unreadable());
-    let document = match schema.schema_version {
-        SETTINGS_SCHEMA_VERSION => parse()?,
-        #[compat(
-            reason = "Read schema 1 launcher settings including the retired download limit key",
-            remove_when = "The launcher no longer supports upgrading schema 1 settings"
-        )]
-        1 => {
-            let mut document = parse()?;
-            if let Some(previous) = document.data.remove("max_concurrent_downloads") {
-                document
-                    .data
-                    .entry("download_connections")
-                    .or_insert(previous);
-            }
-            document
-        }
-        found => {
-            return Err(SettingsError::RefusedSchema {
+fn read_patch(path: &Path) -> Result<Option<Patch>, SettingsError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(SettingsError::Read {
                 path: path.to_owned(),
-                found,
+                source,
             });
         }
     };
-    let data =
-        serde_json::from_value(Value::Object(document.data.clone())).map_err(|_| unreadable())?;
-    Ok((data, document))
+    let mut patch: Patch =
+        serde_json::from_slice(&bytes).map_err(|_| SettingsError::RefusedUnreadable {
+            path: path.to_owned(),
+        })?;
+    normalize_keys(&mut patch);
+    Ok(Some(patch))
 }
 
-fn quarantine(path: PathBuf, paths: &DataDir) -> Result<LoadedSettings, SettingsError> {
+fn normalize_keys(patch: &mut Patch) {
+    unpack_settings(patch);
+    patch.remove("schema_version");
+    patch.remove("schema");
+    patch.remove("$schema");
+}
+
+#[axlauncher_attributes::compat(
+    reason = "Import wrapped launcher preferences and the original download limit without pinning generated defaults",
+    remove_when = "All supported installations write sparse launcher settings"
+)]
+fn unpack_settings(patch: &mut Patch) {
+    let Some(version) = patch.get("schema_version").and_then(Value::as_u64) else {
+        return;
+    };
+    let Some(Value::Object(data)) = patch.get_mut("data") else {
+        return;
+    };
+    let mut data = std::mem::take(data);
+    patch.remove("data");
+    if version == 1
+        && let Some(previous) = data.remove("max_concurrent_downloads")
+    {
+        data.entry("download_connections").or_insert(previous);
+    }
+    if matches!(version, 1 | 2) {
+        remove_generated_defaults(&mut data);
+    }
+    patch.extend(data);
+}
+
+fn remove_generated_defaults(data: &mut Patch) {
+    let generated = serde_json::json!({
+        "theme":"dark", "launcher_language":"en-US", "motion_preference":"system",
+        "memory":{"mode":"automatic"}, "download_connections":256,
+        "minecraft_metadata_source":"auto", "minecraft_file_source":"auto",
+        "maven_central_source":"auto", "content_file_source":"auto",
+        "use_fallen_proxy":false, "use_doh":true,
+        "navigation":{"position":"top", "show_labels":true},
+        "accent":{"rgb":[218,37,118],"atmosphere":false},
+        "home":{
+            "challenge":0, "servers":{},
+            "widgets":[
+                {"kind":"calendar","wide":false}, {"kind":"insights","wide":false},
+                {"kind":"challenge","wide":false}, {"kind":"instances","wide":false},
+                {"kind":"servers","wide":false}
+            ]
+        }
+    });
+    for key in ["navigation", "accent", "home"] {
+        let Some(Value::Object(group)) = data.get_mut(key) else {
+            continue;
+        };
+        group.retain(|leaf, value| generated[key].get(leaf) != Some(value));
+        if group.is_empty() {
+            data.remove(key);
+        }
+    }
+    data.retain(|key, value| generated.get(key) != Some(value));
+}
+
+fn quarantine(path: &Path, paths: &DataDir) -> Result<SettingsOrigin, SettingsError> {
     let invalid = (0..)
         .map(|index| paths.settings_quarantine(index))
         .find(|candidate| !candidate.exists())
         .ok_or_else(|| SettingsError::Quarantine {
-            path: path.clone(),
+            path: path.to_owned(),
             source: io::Error::new(io::ErrorKind::AlreadyExists, "no free quarantine path"),
         })?;
-    fs::rename(&path, &invalid).map_err(|source| SettingsError::Quarantine {
-        path: path.clone(),
+    fs::rename(path, &invalid).map_err(|source| SettingsError::Quarantine {
+        path: path.to_owned(),
         source,
     })?;
 
-    let data = SettingsData::default();
-    write_settings(&path, &data)?;
-    Ok(LoadedSettings {
-        data,
-        origin: SettingsOrigin::Quarantined { path: invalid },
-    })
+    Ok(SettingsOrigin::Quarantined { path: invalid })
 }
 
-fn write_settings(path: &Path, data: &SettingsData) -> Result<(), SettingsError> {
-    let document = SettingsDocument {
-        schema_version: SETTINGS_SCHEMA_VERSION,
-        data: data.clone(),
-    };
-    write_document(path, &document)
-}
-
-fn write_document(path: &Path, document: &impl Serialize) -> Result<(), SettingsError> {
-    let bytes = serde_json::to_vec_pretty(document).expect("settings document serializes");
+fn write_document(path: &Path, document: &Patch) -> Result<(), SettingsError> {
+    let bytes = serde_json::to_vec_pretty(document).map_err(|source| SettingsError::Write {
+        path: path.to_owned(),
+        source: source.into(),
+    })?;
     write_atomic(path, &bytes).map_err(|source| SettingsError::Write {
         path: path.to_path_buf(),
         source,

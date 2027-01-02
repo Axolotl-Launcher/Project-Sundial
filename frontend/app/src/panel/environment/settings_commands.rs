@@ -37,30 +37,13 @@ impl AppearanceSaves {
 impl Default for AppearanceSaves {
     fn default() -> Self {
         Self {
-            accent: Pending::new(
-                "settings.accent",
-                SettingsSnapshot::accent,
-                SettingsRequest::Accent,
-            ),
-            theme: Pending::new(
-                "settings.theme",
-                SettingsSnapshot::theme,
-                SettingsRequest::Theme,
-            ),
-            navigation: Pending::new(
-                "settings.navigation.title",
-                SettingsSnapshot::navigation,
-                SettingsRequest::Navigation,
-            ),
-            motion: Pending::new(
-                "settings.motion.label",
-                SettingsSnapshot::motion_preference,
-                SettingsRequest::MotionPreference,
-            ),
+            accent: Pending::new("settings.accent", SettingsSnapshot::accent),
+            theme: Pending::new("settings.theme", SettingsSnapshot::theme),
+            navigation: Pending::new("settings.navigation.title", SettingsSnapshot::navigation),
+            motion: Pending::new("settings.motion.label", SettingsSnapshot::motion_preference),
             language: Pending::new(
                 "settings.launcher-language.label",
                 SettingsSnapshot::launcher_language,
-                SettingsRequest::LauncherLanguage,
             ),
         }
     }
@@ -76,22 +59,16 @@ enum SaveOutcome {
 pub(super) struct Pending<T> {
     label: &'static str,
     read: fn(&SettingsSnapshot) -> T,
-    request: fn(T) -> SettingsRequest,
     latest: Option<T>,
     outstanding: usize,
     failed: bool,
 }
 
 impl<T: Copy + Eq + Default> Pending<T> {
-    fn new(
-        label: &'static str,
-        read: fn(&SettingsSnapshot) -> T,
-        request: fn(T) -> SettingsRequest,
-    ) -> Self {
+    fn new(label: &'static str, read: fn(&SettingsSnapshot) -> T) -> Self {
         Self {
             label,
             read,
-            request,
             latest: None,
             outstanding: 0,
             failed: false,
@@ -109,13 +86,20 @@ impl<T: Copy + Eq + Default> Pending<T> {
             .unwrap_or_default()
     }
 
-    fn begin(&mut self, value: T, stored: &SettingsSnapshot) -> Option<SettingsRequest> {
-        if self.value(Some(stored)) == value {
+    fn begin(
+        &mut self,
+        value: T,
+        request: SettingsRequest,
+        stored: &SettingsSnapshot,
+    ) -> Option<SettingsRequest> {
+        if self.value(Some(stored)) == value
+            && (self.latest.is_some() || !request.would_change_preferences(stored))
+        {
             return None;
         }
         self.latest = Some(value);
         self.outstanding += 1;
-        Some((self.request)(value))
+        Some(request)
     }
 
     fn finish(&mut self, failed: bool, stored: &SettingsSnapshot) -> SaveOutcome {
@@ -141,6 +125,7 @@ impl RootView {
     pub(super) fn autosave<T: Copy + Eq + Default + 'static>(
         &mut self,
         value: T,
+        request: SettingsRequest,
         field: fn(&mut AppearanceSaves) -> &mut Pending<T>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -151,7 +136,7 @@ impl RootView {
         if self.settings_readonly() {
             return;
         }
-        let Some(request) = field(&mut self.appearance_saves).begin(value, saved) else {
+        let Some(request) = field(&mut self.appearance_saves).begin(value, request, saved) else {
             return;
         };
         let reply = client.submit(request);

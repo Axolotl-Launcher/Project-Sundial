@@ -5,7 +5,7 @@ use super::{RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
     launching::quick::{Destination, server_status},
-    settings::Server,
+    settings::{HomeEdit, Server},
 };
 use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, Disableable, Div, Entity, InputState, IntoElement,
@@ -131,7 +131,7 @@ impl RootView {
         if let Some(servers) = prefs.servers.get_mut(key) {
             servers.retain(|s| s.address != address);
         }
-        self.save_home(prefs, window, cx);
+        self.save_home(HomeEdit::Servers(prefs.servers), window, cx);
     }
     fn add_server(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(instance) = self.instances.selected() else {
@@ -173,7 +173,7 @@ impl RootView {
             let entries = prefs.servers.entry(form.key.clone()).or_default();
             entries.retain(|s| !s.address.eq_ignore_ascii_case(&server.address));
             entries.insert(0, server);
-            view.save_home(prefs, window, cx);
+            view.save_home(HomeEdit::Servers(prefs.servers), window, cx);
             window.close_dialog(cx);
         });
     }

@@ -1446,7 +1446,6 @@
   "settings.minecraft-roots.remove-name": "取消登记 {path}",
   "settings.minecraft-roots.title": "Minecraft 根目录",
   "settings.notice.quarantined": "无法读取 settings.json。已将文件移至 {path}，并使用默认设置。",
-  "settings.notice.read-only": "settings.json 的架构版本是 {found}，此版本的启动器使用 {supported}。已使用默认设置，原文件未修改。",
   "settings.paths.game": "共享游戏文件",
   "settings.saved": "已保存设置。",
   "settings.sources.automatic": "自动",

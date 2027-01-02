@@ -218,10 +218,10 @@ result.
 
 ## Persistence and migration checklist
 
-- [ ] Every configuration, instance-layout, cache, or index format change has an explicit schema version.
+- [ ] Every configuration, instance-layout, cache, or index format change has an explicit schema version except launcher preference patches, which migrate by key under P-28.
 - [ ] Reading older data uses an explicit migration or refuses with a recoverable message; it never crashes or silently drops data.
 - [ ] Migrations are idempotent and re-entrant, and write to a temporary file before an atomic replace.
-- [ ] A downgrade or an unknown newer schema version preserves the original data and does not overwrite it.
+- [ ] For versioned documents, a downgrade or an unknown newer schema version preserves the original data and does not overwrite it.
 - [ ] Migration paths and version constants are registered in `config/parameters.toml` or as named struct constants, and old-version fixtures cover the migration.
 - [ ] Runtime state is not written into user data directories; persisted files use the directories defined in `.agents/docs/filesystem-paths.md`.
 - [ ] Tests cover an old-version fixture, an interrupted migration, and an unknown newer version, and verify the original data remains recoverable.
@@ -234,21 +234,21 @@ result.
 
 ## Settings and schema checklist
 
-Settings merge per key from the built-in default, the deployment document,
+Settings merge per key from the built-in default, the optional handwritten config,
 and the local document. A new setting changes the settings model and every
 entry point that reads it, never the database schema. The full settings model
 is recorded in P-28 in [review-lessons.md](review-lessons.md).
 
-- [ ] Settings merge per key in the order built-in default, deployment document, local document, and the local document stores only keys whose value differs from the effective default.
-- [ ] `schema_version` is bumped only when the set of keys changes; reading, adopting, or cleaning a document never rewrites the version, a write refuses to lower it, and only an explicit user operation such as sanitise or import may replace a document.
+- [ ] Settings merge per key in the order built-in default, handwritten config, local document, and the local document stores only keys whose value differs from the effective default.
+- [ ] Launcher preferences never emit `schema_version`. Key migrations are idempotent, preserve unknown and unrecognized values across unrelated edits, and reach disk only on an actual change.
 - [ ] A new setting does not add a database column, a SQL mirror, or a migration; it is defined in the settings structure and its domain key mapping.
 - [ ] Every `settings entry points` item is decided and updated in the same change: the settings structure, `config/parameters.toml` when the value is tunable, the settings page row, the search index, the command and deep link key allowlist, every locale key, and serialization compatibility.
 - [ ] Deleting a setting removes its structure field, domain key, allowlist entry, settings page row, search index entry, and locale keys, while an unknown key written by an older build is still read without error.
 - [ ] Changing a default changes only the default implementation and mapping; it never rewrites a local override or triggers a data migration.
-- [ ] A scoped write declares only the affected domain, a deployment-owned key is written locally only on an explicit write, and a targeted write rejects a missing or unreadable document instead of overwriting it.
+- [ ] A scoped write declares only the affected domain, a config key is overridden locally only on an explicit write, and a targeted write rejects an unreadable document.
 - [ ] When a settings document and core data change in the same operation, the document stage is prepared first and committed after the core decision, with rollback on failure; no path commits the core write before a best-effort document write.
 - [ ] When a setting is stored as both a `row record` and a JSON document, writes follow one atomic path: a missing document key does not ignore the row value, a row write does not erase an uncommitted document edit, a newer document is not overwritten by an older row, deployment defaults stay distinguishable from user values, a field type change migrates the old document, and a failed onboarding write does not enter a later snapshot.
-- [ ] The PR description lists every setting added, changed, or removed with its merge layer, `schema_version` impact, and entry points.
+- [ ] The PR description lists every setting added, changed, or removed with its merge layer, migration impact, and entry points.
 
 ## Security boundary checklist
 

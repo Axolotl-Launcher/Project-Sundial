@@ -1,16 +1,10 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::fs;
-use std::io;
-use std::path::Path;
-
 use axlauncher_storage::{DataDir, Document};
-use serde_json::{Map, Value};
 
 use super::{
-    RawSettings, SETTINGS_SCHEMA_VERSION, SettingsData, SettingsError, ThemeChoice,
-    decode_settings, lock_settings, write_document, write_settings,
+    SettingsData, SettingsError, configured_settings, lock_settings, read_patch, write_document,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,69 +34,22 @@ pub fn try_update_settings(
 ) -> Result<SettingsWrite, SettingsError> {
     let _guard = lock_settings(paths)?;
     let path = paths.document(Document::Settings);
-    let Some((mut data, mut document)) = editable_settings(&path)? else {
-        let mut data = SettingsData::default();
-        update(&mut data)?;
-        write_settings(&path, &data)?;
-        return Ok(SettingsWrite {
-            data,
-            changed: true,
-        });
-    };
+    let inherited = configured_settings(paths)?;
+    let local = read_patch(&path)?;
+    let missing = local.is_none();
+    let mut patch = local.unwrap_or_default();
+    let mut data = inherited.clone();
+    data.overlay(&patch, true);
     let before = data.clone();
     update(&mut data)?;
-    let changed = data != before;
+    let changed = missing || data != before;
     if changed {
-        apply_delta(
-            &mut document.data,
-            serialized_fields(&path, &before)?,
-            serialized_fields(&path, &data)?,
-        );
-        if data.theme() == ThemeChoice::System || document.data.contains_key("accent") {
-            document.schema_version = SETTINGS_SCHEMA_VERSION;
-        }
-        write_document(&path, &document)?;
+        data.write_changes(&before, &inherited, &mut patch)
+            .map_err(|source| SettingsError::Write {
+                path: path.clone(),
+                source: source.into(),
+            })?;
+        write_document(&path, &patch)?;
     }
     Ok(SettingsWrite { data, changed })
-}
-
-fn editable_settings(path: &Path) -> Result<Option<(SettingsData, RawSettings)>, SettingsError> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(SettingsError::Read {
-                path: path.to_owned(),
-                source,
-            });
-        }
-    };
-    decode_settings(path, &bytes).map(Some)
-}
-
-fn serialized_fields(
-    path: &Path,
-    data: &SettingsData,
-) -> Result<Map<String, Value>, SettingsError> {
-    serde_json::to_value(data)
-        .and_then(serde_json::from_value)
-        .map_err(|source| SettingsError::Write {
-            path: path.to_owned(),
-            source: source.into(),
-        })
-}
-
-fn apply_delta(
-    raw: &mut Map<String, Value>,
-    before: Map<String, Value>,
-    after: Map<String, Value>,
-) {
-    for key in before.keys().filter(|key| !after.contains_key(*key)) {
-        raw.remove(key);
-    }
-    for (key, value) in after {
-        if before.get(&key) != Some(&value) {
-            raw.insert(key, value);
-        }
-    }
 }

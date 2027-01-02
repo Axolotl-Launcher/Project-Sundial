@@ -156,6 +156,13 @@ pub enum BannerDesignerError {
 
 // no-trace: synchronous banner designer document read; bounded file IO without a business operation span.
 pub fn load(data: &DataDir) -> Result<BannerDesignerState, BannerDesignerError> {
+    let _guard =
+        axlauncher_storage::lock_history(data, Document::BannerDesigner).map_err(|source| {
+            BannerDesignerError::Read {
+                path: data.document(Document::BannerDesigner),
+                source,
+            }
+        })?;
     Ok(read_state(data)?.1)
 }
 
@@ -202,9 +209,8 @@ pub fn update<T>(
         path: path.clone(),
         source,
     };
-    let _lock = data
-        .lock_document(Document::BannerDesigner)
-        .map_err(|error| failure(error.into()))?;
+    let _lock =
+        axlauncher_storage::lock_history(data, Document::BannerDesigner).map_err(failure)?;
     let (document, mut state) = read_state(data)?;
     let previous = state.recent.clone();
     let result = edit(&mut state);

@@ -60,6 +60,7 @@ struct DirectoryConfig {
     data: PathBuf,
     content_index: PathBuf,
     settings: PathBuf,
+    records: PathBuf,
     content_icons: PathBuf,
     caches: PathBuf,
     logs: PathBuf,
@@ -89,6 +90,7 @@ impl DirectoryConfig {
             mode,
             content_index: caches.join("content.db"),
             settings: data.join("settings"),
+            records: data.join("data"),
             content_icons: caches.join("content-icon"),
             java_versions: meta.join("runtimes"),
             logs: data.join("logs"),
@@ -256,10 +258,16 @@ impl DataDir {
     }
 
     fn document_directory(&self, document: Document) -> &Path {
-        if matches!(document, Document::PartialDownloads) {
-            self.path(DataPath::Cache)
-        } else {
-            self.settings_directory()
+        match document {
+            Document::PartialDownloads => self.path(DataPath::Cache),
+            Document::BannerDesigner
+            | Document::RecipeGenerator
+            | Document::Schematics
+            | Document::SeedMap => &self.config.records,
+            Document::Settings
+            | Document::SettingsConfig
+            | Document::Locations
+            | Document::JavaCatalog => self.settings_directory(),
         }
     }
 

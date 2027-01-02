@@ -26,7 +26,10 @@ pub use credentials::{
     CURSEFORGE_API_KEY, SystemCredentials, inherits_child_environment, sanitize_child_environment,
 };
 mod account_paths;
+#[path = "atomic_file/records.rs"]
+mod records;
 pub use account_paths::protocol;
+pub use records::lock_history;
 #[path = "account_paths/rooms.rs"]
 pub mod rooms;
 pub use account_paths::{AccountPaths, AccountSource};

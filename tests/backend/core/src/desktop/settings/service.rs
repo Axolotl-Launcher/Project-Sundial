@@ -12,9 +12,10 @@ use super::*;
 use crate::desktop::events::{DesktopLifecycle, EventView, ScopedSubscription, UiDelivery};
 use crate::desktop::instance_settings::EditError;
 use crate::desktop::settings::{
-    DownloadSource, NavigationPosition, NavigationPreferences, SettingsChangeView, SettingsClient,
-    SettingsCommandError, SettingsCommitted, SettingsOriginView, SettingsOutcome, SettingsReply,
-    SettingsRequest, SettingsRequestSettled, SourcePreference, ThemeChoice,
+    AccentEdit, DownloadSource, HomeEdit, NavigationEdit, NavigationPosition,
+    NavigationPreferences, SettingsChangeView, SettingsClient, SettingsCommandError,
+    SettingsCommitted, SettingsOriginView, SettingsOutcome, SettingsReply, SettingsRequest,
+    SettingsRequestSettled, SourcePreference, ThemeChoice,
 };
 use axlauncher_scheduler_backend::SchedulerError;
 
@@ -185,12 +186,9 @@ fn navigation_and_source_commands_commit_once_without_changing_the_theme() {
     let fixture = fixture();
     let mut navigation = NavigationPreferences::default();
     navigation.position = NavigationPosition::Left;
-    navigation.show_labels = false;
-    let commit = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Navigation(navigation)),
-    )
+    let commit = reply(fixture.service.submit(SettingsRequest::Navigation(
+        NavigationEdit::Position(navigation.position),
+    )))
     .unwrap()
     .unwrap();
     assert!(matches!(
@@ -202,10 +200,12 @@ fn navigation_and_source_commands_commit_once_without_changing_the_theme() {
     fixture.committed();
     fixture.settled();
 
-    reply(fixture.service.submit(SettingsRequest::DownloadLimits {
-        connections: NonZeroU32::new(24).unwrap(),
-        bytes_per_second: std::num::NonZeroU64::new(8192),
-    }))
+    reply(fixture.service.submit(SettingsRequest::DownloadLimits(
+        crate::desktop::settings::DownloadLimitEdit {
+            connections: NonZeroU32::new(24),
+            bytes_per_second: Some(8192),
+        },
+    )))
     .unwrap();
     reply(fixture.service.submit(SettingsRequest::DownloadSource(
         DownloadSource::MinecraftMetadata,

@@ -7,6 +7,7 @@ use crate::minecraft;
 #[derive(Clone, Copy)]
 pub enum Document {
     Settings,
+    SettingsConfig,
     Locations,
     JavaCatalog,
     SeedMap,
@@ -29,6 +30,7 @@ impl Document {
     fn stem(self) -> &'static str {
         match self {
             Self::Settings => "settings",
+            Self::SettingsConfig => "config",
             Self::Locations => "locations",
             Self::JavaCatalog => "javas",
             Self::SeedMap => "seed-map",

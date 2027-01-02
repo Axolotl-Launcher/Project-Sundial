@@ -1446,7 +1446,6 @@
   "settings.minecraft-roots.remove-name": "Remove registration for {path}",
   "settings.minecraft-roots.title": "Minecraft roots",
   "settings.notice.quarantined": "settings.json was unreadable. It was moved to {path} and defaults were applied.",
-  "settings.notice.read-only": "settings.json uses schema {found}, but this build writes schema {supported}. Defaults are in use and the file was left untouched.",
   "settings.paths.game": "Shared game files",
   "settings.saved": "Settings saved.",
   "settings.sources.automatic": "Automatic",

@@ -293,7 +293,7 @@ boundary; do not install a second worker sink in the host bootstrap.
 The system scope observes `Boot → Config → Secrets → Storage →
 Accounts → ContentProviders → Ready`. Boot follows worker image configuration.
 Config observes settings loading and Storage observes discovery through the
-resolved paths. Recovered or read-only settings and incomplete discovery
+resolved paths. Recovered settings and incomplete discovery
 report a partial stage. Secrets, accounts and content providers keep
 their existing lazy initialization. Their startup events say `Deferred` when
 available on demand. If data paths cannot be resolved, Storage reports a failure

@@ -101,11 +101,12 @@ fn minecraft_defaults_to_the_launcher_language_even_with_a_previous_override() {
     use axlauncher_state::{LauncherLanguage, SettingsChange};
 
     assert_eq!(preferred_game_language(None), "en_us");
-    let mut settings = SettingsSnapshot::default();
-    settings
-        .data_mut()
-        .extra
-        .insert("default_game_language".into(), "ja_jp".into());
+    let temp = tempfile::tempdir().unwrap();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    let path = paths.document(Document::Settings);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, r#"{"default_game_language":"ja_jp"}"#).unwrap();
+    let mut settings = crate::desktop::settings::SettingsClient::load(&paths).unwrap();
     for (language, expected) in [
         (LauncherLanguage::SimplifiedChinese, "zh_cn"),
         (LauncherLanguage::English, "en_us"),

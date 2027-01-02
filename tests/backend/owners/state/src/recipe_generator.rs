@@ -20,6 +20,60 @@ fn missing_document_loads_the_default_project() {
 }
 
 #[test]
+fn first_load_adopts_the_saved_recipe_project_without_rewriting_it() {
+    let (root, data) = data_dir();
+    let old = root.path().join("settings/recipe-generator.json");
+    let current = root.path().join("data/recipe-generator.json");
+    let mut project = RecipeProject::default();
+    project.recipes[0].group = "existing".into();
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "schema_version": 1, "project": project, "other": [3, 5]
+    }))
+    .unwrap();
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, &bytes).unwrap();
+    assert_eq!(load(&data).unwrap(), project);
+    assert!(!old.exists());
+    assert_eq!(std::fs::read(&current).unwrap(), bytes);
+    std::fs::write(&old, b"stale").unwrap();
+    assert_eq!(load(&data).unwrap(), project);
+    assert_eq!(std::fs::read(old).unwrap(), b"stale");
+}
+
+#[test]
+fn first_save_adopts_and_protects_a_newer_recipe_document() {
+    let (root, data) = data_dir();
+    let old = root.path().join("settings/recipe-generator.json");
+    let current = root.path().join("data/recipe-generator.json");
+    let bytes = br#"{"schema_version":9,"project":{}}"#;
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, bytes).unwrap();
+    assert!(matches!(
+        save(&data, &RecipeProject::default()),
+        Err(RecipeGeneratorError::RefusedSchema { found: 9, .. })
+    ));
+    assert!(!old.exists());
+    assert_eq!(std::fs::read(current).unwrap(), bytes);
+}
+
+#[test]
+fn failed_recipe_adoption_blocks_both_default_load_and_replacement() {
+    let (root, data) = data_dir();
+    let old = root.path().join("settings/recipe-generator.json");
+    std::fs::create_dir_all(&old).unwrap();
+    assert!(matches!(
+        load(&data),
+        Err(RecipeGeneratorError::Read { .. })
+    ));
+    assert!(matches!(
+        save(&data, &RecipeProject::default()),
+        Err(RecipeGeneratorError::Write { .. })
+    ));
+    assert!(old.is_dir());
+    assert!(!data.document(Document::RecipeGenerator).exists());
+}
+
+#[test]
 fn saved_project_round_trips_through_the_document() {
     let (_root, data) = data_dir();
     let mut project = RecipeProject {

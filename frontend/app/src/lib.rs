@@ -14,7 +14,7 @@ use axlauncher_core::desktop::events::{
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    AccentPreferences, SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
+    AccentPreferences, SettingsClient, SettingsOriginView, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
@@ -383,13 +383,6 @@ pub(crate) fn settings_notice(origin: &SettingsOriginView, cx: &kit::App) -> Opt
         SettingsOriginView::Quarantined { path } => Some(i18n::interpolate(
             tr(cx, "settings.notice.quarantined"),
             &[("path", &path.display().to_string())],
-        )),
-        SettingsOriginView::ReadOnlyOtherSchema { found } => Some(i18n::interpolate(
-            tr(cx, "settings.notice.read-only"),
-            &[
-                ("found", &found.to_string()),
-                ("supported", &SETTINGS_SCHEMA_VERSION.to_string()),
-            ],
         )),
     }
 }

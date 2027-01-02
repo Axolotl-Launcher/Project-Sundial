@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::document::{read_lab_document, write_lab_document};
 use axlauncher_recipe::{PROJECT_VERSION, RecipeProject};
-use axlauncher_storage::{DataDir, Document};
+use axlauncher_storage::{DataDir, Document, lock_history};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -83,6 +83,12 @@ fn document_version(path: &Path, envelope: &Envelope) -> Result<(), RecipeGenera
 // no-trace: blocking State document persistence; callers own operation tracing.
 pub fn load(data: &DataDir) -> Result<RecipeProject, RecipeGeneratorError> {
     let path = data.document(Document::RecipeGenerator);
+    let _guard = lock_history(data, Document::RecipeGenerator).map_err(|source| {
+        RecipeGeneratorError::Read {
+            path: path.clone(),
+            source,
+        }
+    })?;
     let bytes = match read_lab_document(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -160,9 +166,7 @@ pub fn save(data: &DataDir, project: &RecipeProject) -> Result<(), RecipeGenerat
         path: path.clone(),
         source,
     };
-    let _lock = data
-        .lock_document(Document::RecipeGenerator)
-        .map_err(|error| failure(error.into()))?;
+    let _lock = lock_history(data, Document::RecipeGenerator).map_err(failure)?;
     if project.version != PROJECT_VERSION {
         return Err(RecipeGeneratorError::RefusedSchema {
             path,

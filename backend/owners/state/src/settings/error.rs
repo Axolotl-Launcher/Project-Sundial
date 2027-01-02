@@ -3,14 +3,11 @@
 
 use std::{fmt, io, path::PathBuf};
 
-use super::SETTINGS_SCHEMA_VERSION;
-
 #[derive(Debug)]
 pub enum SettingsError {
     Read { path: PathBuf, source: io::Error },
     Write { path: PathBuf, source: io::Error },
     Quarantine { path: PathBuf, source: io::Error },
-    RefusedSchema { path: PathBuf, found: u32 },
     RefusedUnreadable { path: PathBuf },
     InvalidPreference(io::Error),
     ChangedMemory,
@@ -29,11 +26,6 @@ impl fmt::Display for SettingsError {
             Self::Quarantine { path, source } => {
                 write!(formatter, "cannot move {} aside: {source}", path.display())
             }
-            Self::RefusedSchema { path, found } => write!(
-                formatter,
-                "{} uses schema {found}; this build writes schema {SETTINGS_SCHEMA_VERSION}",
-                path.display()
-            ),
             Self::RefusedUnreadable { path } => {
                 write!(
                     formatter,

@@ -56,12 +56,11 @@ fn a_missing_file_is_created_with_defaults() {
     assert_eq!(loaded.data, SettingsData::default());
 
     let written = fs::read_to_string(paths.document(Document::Settings)).expect("read back");
-    assert!(written.contains(r#""theme": "dark""#));
-    let document: Value = serde_json::from_str(&written).unwrap();
-    assert_eq!(document["schema_version"], 2);
-    assert!(document["data"].get("default_page").is_none());
-    assert!(document["data"].get("telemetry").is_none());
-    assert!(document["data"].get("default_game_language").is_none());
+    assert_eq!(
+        serde_json::from_str::<Value>(&written).unwrap(),
+        serde_json::json!({})
+    );
+    assert!(!paths.document(Document::SettingsConfig).exists());
 }
 
 #[test]
@@ -135,7 +134,7 @@ fn memory_defaults_to_automatic_and_manual_settings_roundtrip() {
     let written: serde_json::Value =
         serde_json::from_slice(&fs::read(paths.document(Document::Settings)).unwrap()).unwrap();
     assert_eq!(
-        written["data"]["memory"],
+        written["memory"],
         serde_json::json!({"mode": "manual", "maximum_mib": 6144})
     );
 }
@@ -156,13 +155,12 @@ fn malformed_memory_settings_do_not_quarantine_other_preferences() {
         assert_eq!(loaded.origin, SettingsOrigin::Stored);
         assert_eq!(loaded.data.memory(), MemoryAllocation::Automatic);
         assert_eq!(loaded.data.theme(), ThemeChoice::Light);
-        assert_eq!(loaded.data.extra["default_game_language"], "zh_cn");
         assert_eq!(fs::read_to_string(path).unwrap(), json);
     }
 }
 
 #[test]
-fn heap_edits_preserve_old_v1_envelopes_and_non_memory_values() {
+fn heap_edits_unpack_old_documents_and_preserve_non_memory_values() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
     let mut old = serde_json::json!({
@@ -181,7 +179,9 @@ fn heap_edits_preserve_old_v1_envelopes_and_non_memory_values() {
     assert!(latest.changed);
     assert_eq!(latest.data.theme(), ThemeChoice::Light);
     assert_eq!(latest.data.memory(), memory);
-    old["data"]["memory"] = serde_json::json!({"mode": "manual", "maximum_mib": 16});
+    old = old["data"].take();
+    old["unknown_envelope"] = true.into();
+    old["memory"] = serde_json::json!({"mode": "manual", "maximum_mib": 16});
     let read = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(read(), old);
     let unchanged = update_settings(&paths, |data| {
@@ -215,38 +215,22 @@ fn an_unreadable_document_is_quarantined_and_defaults_apply() {
 }
 
 #[test]
-fn a_document_from_another_schema_is_read_only() {
+fn a_future_version_does_not_block_reading_or_editing_known_keys() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
-    let contents = r#"{"schema_version":3,"data":{"theme":"unknown"}}"#;
+    let contents = r#"{"schema_version":999,"data":{"theme":"unknown","use_doh":false}}"#;
     let path = seed(&paths, contents);
-    let before = fs::read(&path).expect("before");
-
-    let loaded = load_settings(&paths).expect("load");
-
-    assert_eq!(
-        loaded.origin,
-        SettingsOrigin::ReadOnlyOtherSchema { found: 3 }
-    );
-    assert_eq!(loaded.data, SettingsData::default());
-    assert_eq!(fs::read(&path).expect("after"), before);
-}
-
-#[test]
-fn saving_over_another_schema_is_refused() {
-    let temp = TempRoot::new();
-    let paths = DataDir::isolated(temp.path()).unwrap();
-    let contents = r#"{"schema_version":3,"data":{"theme":"unknown"}}"#;
-    let path = seed(&paths, contents);
-    let before = fs::read(&path).expect("before");
-
-    let error = save_settings(&paths, &SettingsData::default()).expect_err("must refuse");
-
-    assert!(matches!(
-        error,
-        SettingsError::RefusedSchema { found: 3, .. }
-    ));
-    assert_eq!(fs::read(&path).expect("after"), before);
+    let loaded = load_settings(&paths).unwrap();
+    assert_eq!(loaded.origin, SettingsOrigin::Stored);
+    assert_eq!(loaded.data.theme(), ThemeChoice::Dark);
+    assert!(!loaded.data.use_doh());
+    assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+    update_settings(&paths, |data| {
+        data.apply_change(SettingsChange::Doh(true));
+    })
+    .unwrap();
+    assert_eq!(read_patch(&path).unwrap().unwrap()["theme"], "unknown");
+    assert!(load_settings(&paths).unwrap().data.use_doh());
 }
 
 #[test]
@@ -277,14 +261,22 @@ fn saving_preserves_fields_written_by_a_newer_build() {
 
     let text = fs::read_to_string(paths.document(Document::Settings)).expect("read");
     assert!(text.contains("future_setting"), "{text}");
-    assert!(text.contains("\"theme\": \"dark\""), "{text}");
+    assert!(
+        serde_json::from_str::<Value>(&text)
+            .unwrap()
+            .get("theme")
+            .is_none()
+    );
 }
 
 #[path = "settings/appearance.rs"]
 mod appearance;
 
-#[path = "settings/schema.rs"]
-mod schema;
+#[path = "settings/patch.rs"]
+mod patch;
+
+#[path = "settings/layers.rs"]
+mod layers;
 
 #[test]
 fn favorites_survive_reload_and_are_removed_independently() {

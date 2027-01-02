@@ -8,8 +8,7 @@ fn accent_command_publishes_and_reloads_the_same_preference() {
     let fixture = fixture();
     let mut accent = SettingsClient::load(&fixture.data).unwrap().accent();
     accent.rgb = [22, 116, 209];
-    accent.atmosphere = true;
-    let request = SettingsRequest::Accent(accent);
+    let request = SettingsRequest::Accent(AccentEdit::Rgb(accent.rgb));
     let event = reply(fixture.service.submit(request.clone()))
         .unwrap()
         .unwrap();
@@ -119,20 +118,18 @@ fn setting_the_current_theme_again_publishes_only_a_settled_terminal() {
 fn a_rejected_navigation_change_preserves_the_entire_document() {
     let fixture = fixture();
     let path = fixture.data.document(Document::Settings);
-    let original = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
+    let original = b"[false]";
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, original).unwrap();
     let mut navigation = NavigationPreferences::default();
     navigation.position = NavigationPosition::Left;
-    let error = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Navigation(navigation)),
-    )
+    let error = reply(fixture.service.submit(SettingsRequest::Navigation(
+        NavigationEdit::Position(navigation.position),
+    )))
     .unwrap_err();
     assert!(matches!(
         error,
-        SettingsCommandError::Settings(SettingsError::RefusedSchema { .. })
+        SettingsCommandError::Settings(SettingsError::RefusedUnreadable { .. })
     ));
     assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
     assert_eq!(std::fs::read(path).unwrap(), original);
@@ -149,11 +146,9 @@ fn unchanged_navigation_publishes_only_an_unchanged_terminal() {
     .unwrap();
     fixture.committed();
     fixture.settled();
-    let unchanged = reply(
-        fixture
-            .service
-            .submit(SettingsRequest::Navigation(NavigationPreferences::default())),
-    )
+    let unchanged = reply(fixture.service.submit(SettingsRequest::Navigation(
+        NavigationEdit::Position(NavigationPosition::Top),
+    )))
     .unwrap();
     assert!(unchanged.is_none());
     assert_unversioned_terminal(&fixture, SettingsOutcome::Unchanged);
@@ -191,4 +186,40 @@ fn motion_preferences_commit_once_per_change() {
             .motion_preference(),
         axlauncher_mode::MotionPreference::Reduced
     );
+}
+
+#[test]
+fn independent_edits_from_the_same_snapshot_publish_the_latest_siblings() {
+    let fixture = fixture();
+    let initial = SettingsClient::load(&fixture.data).unwrap();
+    let mut accent = initial.accent();
+    accent.rgb = [45, 60, 200];
+    accent.atmosphere = true;
+    let mut navigation = initial.navigation();
+    navigation.position = NavigationPosition::Left;
+    navigation.show_labels = false;
+    let mut home = initial.home();
+    home.widgets.reverse();
+    home.challenge = 2;
+    let edits = [
+        SettingsRequest::Accent(AccentEdit::Rgb(accent.rgb)),
+        SettingsRequest::Navigation(NavigationEdit::ShowLabels(navigation.show_labels)),
+        SettingsRequest::Home(HomeEdit::Widgets(home.widgets.clone())),
+        SettingsRequest::Accent(AccentEdit::Atmosphere(accent.atmosphere)),
+        SettingsRequest::Navigation(NavigationEdit::Position(navigation.position)),
+        SettingsRequest::Home(HomeEdit::Challenge(home.challenge)),
+    ];
+    for edit in edits {
+        let event = reply(fixture.service.submit(edit)).unwrap().unwrap();
+        let saved = event.payload().snapshot();
+        match event.payload().change() {
+            SettingsChangeView::Accent(value) => assert_eq!(*value, saved.accent()),
+            SettingsChangeView::Navigation(value) => assert_eq!(*value, saved.navigation()),
+            other => assert!(matches!(other, SettingsChangeView::Home)),
+        }
+    }
+    let stored = SettingsClient::load(&fixture.data).unwrap();
+    assert_eq!(stored.accent(), accent);
+    assert_eq!(stored.navigation(), navigation);
+    assert_eq!(stored.home(), home);
 }

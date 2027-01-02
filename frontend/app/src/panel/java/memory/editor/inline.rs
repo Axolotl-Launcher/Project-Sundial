@@ -27,7 +27,7 @@ impl MemoryEditor {
     ) -> Entity<Self> {
         let target = Target::Instance {
             global: settings.map(SettingsSnapshot::memory),
-            readonly: settings.is_none_or(SettingsSnapshot::is_read_only),
+            readonly: settings.is_none(),
         };
         cx.new(|cx| {
             Self::new(

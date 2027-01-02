@@ -169,6 +169,8 @@ async fn same_user_shares_players_across_modes_but_a_different_user_does_not() {
         );
     }
     assert!(!root.path().join("portable/settings/accounts.json").exists());
+    assert!(!root.path().join("portable/data/accounts.json").exists());
+    assert!(root.path().join("one/data/accounts.json").is_file());
 }
 
 #[tokio::test]
@@ -324,25 +326,6 @@ fn an_existing_different_backup_is_never_overwritten() {
 }
 
 #[test]
-fn portable_sources_require_a_user_initiated_import() {
-    let root = TempRoot::new();
-    let portable = fixture_store(&root);
-    let user = portable
-        .clone()
-        .with_account_home(root.path().join("user"))
-        .unwrap();
-    let (input, _, _) = legacy_document(3);
-    let bytes = serde_json::to_vec(&input).unwrap();
-    seed_file(&portable, &bytes);
-    let store = CredentialMemory::default();
-    let service = AccountService::new(user, &store).unwrap();
-    assert!(service.notice().is_some());
-    assert!(service.file.read().unwrap().minecraft.accounts.is_empty());
-    assert!(service.import(&path(&portable)).unwrap());
-    assert_eq!(fs::read(path(&portable)).unwrap(), bytes);
-}
-
-#[test]
 fn recovery_after_publication_keeps_live_keys_and_removes_only_unused_staging() {
     let root = TempRoot::new();
     let data = fixture_store(&root);
@@ -387,3 +370,6 @@ fn legacy_extra_fields_cannot_override_record_ids_or_leak_tokens() {
             .contains("sentinel")
     );
 }
+
+#[path = "locations.rs"]
+mod locations;

@@ -164,8 +164,8 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
     with_settings_data(|app, window, view, data| {
         let path = data.document(axlauncher_storage::Document::Settings);
         let original = std::fs::read(&path).unwrap();
-        let unsupported = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
-        std::fs::write(&path, unsupported).unwrap();
+        let malformed = b"{invalid";
+        std::fs::write(&path, malformed).unwrap();
         let lock = data
             .lock_document(axlauncher_storage::Document::Settings)
             .unwrap();
@@ -174,7 +174,7 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
         drop(lock);
         wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Dark);
         assert_eq!(app.read(|cx| view.read(cx).theme), ThemeChoice::Dark);
-        assert_eq!(std::fs::read(&path).unwrap(), unsupported);
+        assert_eq!(std::fs::read(&path).unwrap(), malformed);
         window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
         std::fs::write(&path, original).unwrap();
         click(window, "navigation-labels");
@@ -188,6 +188,32 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
         assert_eq!(
             SettingsClient::load(data).unwrap().theme(),
             ThemeChoice::Light
+        );
+    })
+}
+
+#[test]
+fn reselecting_a_fallback_removes_only_the_requested_override() -> gpui::Result<()> {
+    with_settings_data(|app, window, view, data| {
+        let path = data.document(axlauncher_storage::Document::Settings);
+        let raw = serde_json::json!({"accent":{"rgb":false,"atmosphere":"future"},"theme":42});
+        std::fs::write(&path, raw.to_string()).unwrap();
+        click(window, "navigation-labels");
+        wait_for_save(app, view, |saved| !saved.navigation().show_labels);
+        let read =
+            || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(read()["accent"], raw["accent"]);
+        click(window, "settings.accent.pink");
+        wait_for_save(app, view, |_| true);
+        assert_eq!(read()["accent"], serde_json::json!({"atmosphere":"future"}));
+        assert_eq!(read()["theme"], 42);
+        click(window, "settings.accent.reset");
+        wait_for_save(app, view, |saved| !saved.accent_needs_reset());
+        click(window, "settings.theme.dark");
+        wait_for_save(app, view, |_| true);
+        assert_eq!(
+            read(),
+            serde_json::json!({"navigation":{"show_labels":false}})
         );
     })
 }

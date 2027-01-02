@@ -19,15 +19,6 @@ pub enum SettingsOriginView {
     Quarantined {
         path: PathBuf,
     },
-    ReadOnlyOtherSchema {
-        found: u32,
-    },
-}
-
-impl SettingsOriginView {
-    pub const fn is_read_only(&self) -> bool {
-        matches!(self, Self::ReadOnlyOtherSchema { .. })
-    }
 }
 
 impl From<SettingsOrigin> for SettingsOriginView {
@@ -36,7 +27,6 @@ impl From<SettingsOrigin> for SettingsOriginView {
             SettingsOrigin::Created => Self::Created,
             SettingsOrigin::Stored => Self::Stored,
             SettingsOrigin::Quarantined { path } => Self::Quarantined { path },
-            SettingsOrigin::ReadOnlyOtherSchema { found } => Self::ReadOnlyOtherSchema { found },
         }
     }
 }
@@ -103,6 +93,20 @@ impl SettingsSnapshot {
     // no-trace: Reads the accent from the current settings snapshot.
     pub fn accent(&self) -> super::AccentPreferences {
         self.data.accent()
+    }
+
+    // no-trace: Checks the current accent without submitting a settings command.
+    pub fn accent_needs_reset(&self) -> bool {
+        self.data.accent_needs_reset()
+    }
+
+    // no-trace: Simulates the selected fields on a snapshot without submitting a command.
+    pub(super) fn would_change(&self, changes: Vec<state::SettingsChange>) -> bool {
+        let mut edited = self.data.clone();
+        for change in changes {
+            edited.apply_change(change);
+        }
+        edited != self.data
     }
 
     // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
@@ -191,10 +195,6 @@ impl SettingsSnapshot {
 
     pub fn origin(&self) -> &SettingsOriginView {
         &self.origin
-    }
-
-    pub fn is_read_only(&self) -> bool {
-        self.origin.is_read_only()
     }
 
     pub(crate) fn from_state(

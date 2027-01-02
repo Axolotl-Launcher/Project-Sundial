@@ -133,7 +133,7 @@ pub enum SettingsChangeView {
 
 #[derive(Debug, Clone)]
 pub enum SettingsRequest {
-    Home(super::HomePreferences),
+    Home(super::HomeEdit),
     InstanceFavorite(String, bool),
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
@@ -141,17 +141,33 @@ pub enum SettingsRequest {
     ImportMinecraftInstances(super::LauncherFolders),
     RemoveMinecraftRoot(Uuid),
     Theme(ThemeChoice),
-    Accent(super::AccentPreferences),
-    Navigation(NavigationPreferences),
+    Accent(super::AccentEdit),
+    Navigation(super::NavigationEdit),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DownloadLimits {
-        connections: NonZeroU32,
-        bytes_per_second: Option<NonZeroU64>,
-    },
+    DownloadLimits(DownloadLimitEdit),
     DownloadSource(DownloadSource, SourcePreference),
     FallenProxy(bool),
     Doh(bool),
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DownloadLimitEdit {
+    pub connections: Option<NonZeroU32>,
+    pub bytes_per_second: Option<u64>,
+}
+
+impl SettingsRequest {
+    // no-trace: Compares an explicit selection with cached settings without dispatch or I/O.
+    pub fn would_change_preferences(&self, saved: &SettingsSnapshot) -> bool {
+        match prepare(self) {
+            Ok(PreparedSettings {
+                mutation: SettingsMutation::Changes(changes),
+                ..
+            }) => saved.would_change(changes),
+            _ => false,
+        }
+    }
 }
 
 pub type SettingsReply =
@@ -159,8 +175,33 @@ pub type SettingsReply =
 
 #[derive(Debug, Clone)]
 pub struct PreparedSettings {
-    pub(super) view: SettingsChangeView,
+    pub(super) view: PreparedView,
     pub(super) mutation: SettingsMutation,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum PreparedView {
+    Fixed(SettingsChangeView),
+    Accent,
+    Navigation,
+    DownloadLimits,
+}
+
+impl PreparedView {
+    pub(super) fn committed(self, data: &axlauncher_state::SettingsData) -> SettingsChangeView {
+        match self {
+            Self::Fixed(view) => view,
+            Self::Accent => SettingsChangeView::Accent(data.accent()),
+            Self::Navigation => SettingsChangeView::Navigation(data.navigation()),
+            Self::DownloadLimits => {
+                let (connections, bytes_per_second) = data.download_limits();
+                SettingsChangeView::DownloadLimits {
+                    connections,
+                    bytes_per_second,
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -243,7 +284,7 @@ fn prepare_heap(
 ) -> Result<PreparedSettings, SettingsCommandError> {
     let memory = choice.validate().map_err(SettingsCommandError::HeapEdit)?;
     Ok(PreparedSettings {
-        view: SettingsChangeView::GlobalHeap(memory),
+        view: PreparedView::Fixed(SettingsChangeView::GlobalHeap(memory)),
         mutation: SettingsMutation::Heap { expected, memory },
     })
 }
@@ -275,14 +316,16 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
         SettingsRequest::Theme(theme) => pref!(Theme, theme),
-        SettingsRequest::Accent(accent) => pref!(Accent, accent),
-        SettingsRequest::Navigation(navigation) => pref!(Navigation, navigation),
+        SettingsRequest::Accent(edit) => {
+            Ok(single(PreparedView::Accent, SettingsChange::Accent(*edit)))
+        }
+        SettingsRequest::Navigation(edit) => Ok(single(
+            PreparedView::Navigation,
+            SettingsChange::Navigation(*edit),
+        )),
         SettingsRequest::MotionPreference(preference) => pref!(MotionPreference, preference),
         SettingsRequest::LauncherLanguage(language) => pref!(LauncherLanguage, language),
-        SettingsRequest::DownloadLimits {
-            connections,
-            bytes_per_second,
-        } => Ok(download_limits(*connections, *bytes_per_second)),
+        SettingsRequest::DownloadLimits(edit) => Ok(download_limits(*edit)),
         SettingsRequest::DownloadSource(source, preference) => Ok(single(
             SettingsChangeView::DownloadSource(*source, *preference),
             SettingsChange::DownloadSource(*source, *preference),
@@ -306,30 +349,34 @@ fn root(change: RootChange) -> PreparedSettings {
         }
     };
     PreparedSettings {
-        view,
+        view: PreparedView::Fixed(view),
         mutation: SettingsMutation::Roots(change),
     }
 }
 
-fn download_limits(
-    connections: NonZeroU32,
-    bytes_per_second: Option<NonZeroU64>,
-) -> PreparedSettings {
+fn download_limits(edit: DownloadLimitEdit) -> PreparedSettings {
+    let mut changes = Vec::new();
+    if let Some(count) = edit.connections {
+        changes.push(SettingsChange::DownloadConnections(count));
+    }
+    if let Some(speed) = edit.bytes_per_second {
+        changes.push(SettingsChange::DownloadSpeedLimit(NonZeroU64::new(speed)));
+    }
     PreparedSettings {
-        view: SettingsChangeView::DownloadLimits {
-            connections,
-            bytes_per_second,
-        },
-        mutation: SettingsMutation::Changes(vec![
-            SettingsChange::DownloadConnections(connections),
-            SettingsChange::DownloadSpeedLimit(bytes_per_second),
-        ]),
+        view: PreparedView::DownloadLimits,
+        mutation: SettingsMutation::Changes(changes),
     }
 }
 
-fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings {
+impl From<SettingsChangeView> for PreparedView {
+    fn from(view: SettingsChangeView) -> Self {
+        Self::Fixed(view)
+    }
+}
+
+fn single(view: impl Into<PreparedView>, change: SettingsChange) -> PreparedSettings {
     PreparedSettings {
-        view,
+        view: view.into(),
         mutation: SettingsMutation::Changes(vec![change]),
     }
 }

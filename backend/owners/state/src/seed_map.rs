@@ -113,7 +113,18 @@ pub enum SeedHistoryError {
     RefusedSchema { path: PathBuf, found: u32 },
 }
 
+// no-trace: The Lab history operation covers this locked seed document read.
 pub fn load(data: &DataDir) -> Result<SeedHistory, SeedHistoryError> {
+    let _guard = axlauncher_storage::lock_history(data, Document::SeedMap).map_err(|source| {
+        SeedHistoryError::Read {
+            path: data.document(Document::SeedMap),
+            source,
+        }
+    })?;
+    read_history(data)
+}
+
+fn read_history(data: &DataDir) -> Result<SeedHistory, SeedHistoryError> {
     let path = data.document(Document::SeedMap);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -134,6 +145,7 @@ pub fn load(data: &DataDir) -> Result<SeedHistory, SeedHistoryError> {
     Ok(document.history)
 }
 
+// no-trace: Seed history edits run inside the Lab operation and storage write span.
 pub fn update<T>(
     data: &DataDir,
     edit: impl FnOnce(&mut SeedHistory) -> T,
@@ -143,10 +155,8 @@ pub fn update<T>(
         path: path.clone(),
         source,
     };
-    let _lock = data
-        .lock_document(Document::SeedMap)
-        .map_err(|error| failure(error.into()))?;
-    let mut history = load(data)?;
+    let _lock = axlauncher_storage::lock_history(data, Document::SeedMap).map_err(failure)?;
+    let mut history = read_history(data)?;
     let result = edit(&mut history);
     let document = HistoryDocument {
         schema_version: SCHEMA_VERSION,

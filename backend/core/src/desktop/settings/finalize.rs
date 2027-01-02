@@ -15,7 +15,7 @@ use axlauncher_storage::DataDir;
 use super::super::events::{
     DesktopEvents, EventView, RootEvents, event_trace, fatal_delivery, publish_reserved,
 };
-use super::command::{PreparedSettings, SettingsCommand, SettingsMutation};
+use super::command::{PreparedSettings, PreparedView, SettingsCommand, SettingsMutation};
 use super::{
     SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome,
     SettingsRequestSettled, SettingsSnapshot,
@@ -204,12 +204,12 @@ fn commit_settings(
                 update_locations(&paths, |locations| roots.apply(paths.clone(), locations))
                     .map_err(state::SettingsError::Locations)?;
             Ok(written.changed.then(|| SettingsCommit {
+                view: view.committed(&settings.data),
                 snapshot: SettingsSnapshot::from_state(
                     settings.data,
                     settings.origin,
                     written.locations,
                 ),
-                view,
                 paths,
             }))
         }
@@ -229,14 +229,14 @@ fn commit_settings(
 
 fn commit_preferences(
     paths: DataDir,
-    view: SettingsChangeView,
+    view: PreparedView,
     edit: impl FnOnce(&mut state::SettingsData) -> Result<(), state::SettingsError>,
 ) -> Result<Option<SettingsCommit>, SettingsCommandError> {
     let locations = load_locations(&paths).map_err(state::SettingsError::Locations)?;
     let result = state::try_update_settings(&paths, edit)?;
     Ok(result.changed.then(|| SettingsCommit {
+        view: view.committed(&result.data),
         snapshot: SettingsSnapshot::from_state(result.data, SettingsOrigin::Stored, locations),
-        view,
         paths,
     }))
 }

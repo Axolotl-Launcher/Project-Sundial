@@ -201,7 +201,13 @@ impl RootView {
             self.reload_sources(window, cx);
             return;
         };
-        if current_source(field, self.settings.as_ref()) == value {
+        let request = SettingsRequest::DownloadSource(field, value);
+        if current_source(field, self.settings.as_ref()) == value
+            && self
+                .settings
+                .as_ref()
+                .is_some_and(|saved| !request.would_change_preferences(saved))
+        {
             self.reload_sources(window, cx);
             cx.notify();
             return;
@@ -209,7 +215,7 @@ impl RootView {
 
         self.submit_settings(
             download_source_key(field),
-            service.submit(SettingsRequest::DownloadSource(field, value)),
+            service.submit(request),
             Self::apply_source_save,
             window,
             cx,

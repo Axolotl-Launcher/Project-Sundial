@@ -350,11 +350,7 @@ impl RootView {
     }
 
     fn settings_readonly(&self) -> bool {
-        self.paths.is_none()
-            || self
-                .settings
-                .as_ref()
-                .is_none_or(SettingsSnapshot::is_read_only)
+        self.paths.is_none() || self.settings.is_none()
     }
 
     fn apply_settings_reply(

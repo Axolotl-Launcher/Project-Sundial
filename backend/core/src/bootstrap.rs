@@ -421,9 +421,7 @@ fn observe_config(lifecycle: &mut DesktopLifecycle, status: StageStatus) {
 fn settings_status(origin: Option<&SettingsOriginView>) -> StageStatus {
     match origin {
         None => StageStatus::Failed,
-        Some(
-            SettingsOriginView::Quarantined { .. } | SettingsOriginView::ReadOnlyOtherSchema { .. },
-        ) => StageStatus::Partial,
+        Some(SettingsOriginView::Quarantined { .. }) => StageStatus::Partial,
         Some(SettingsOriginView::Created | SettingsOriginView::Stored) => StageStatus::Ready,
     }
 }
