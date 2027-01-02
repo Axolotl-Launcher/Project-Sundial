@@ -12,3 +12,19 @@ pub fn lab_edge(owner: &str, dependency: &str) -> bool {
     ) || (owner == "axlauncher_frontend"
         && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
 }
+
+pub fn dependency_allowed(owner: &str, name: &str) -> Option<bool> {
+    if name == "axlauncher_recipe" {
+        return Some(matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_state" | "axlauncher_lab"
+        ));
+    }
+    if name == "axlauncher_lab_minecraft" {
+        return Some(matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab" | "axlauncher_recipe"
+        ));
+    }
+    None
+}

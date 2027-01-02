@@ -271,17 +271,8 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
     ) {
         return owner != name;
     }
-    if name == "axlauncher_recipe" {
-        return matches!(
-            owner,
-            "axlauncher_core" | "axlauncher_state" | "axlauncher_lab"
-        );
-    }
-    if name == "axlauncher_lab_minecraft" {
-        return matches!(
-            owner,
-            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab" | "axlauncher_recipe"
-        );
+    if let Some(allowed) = lab_edge::dependency_allowed(owner, name) {
+        return allowed;
     }
     if name == "axlauncher_mode" {
         return matches!(
