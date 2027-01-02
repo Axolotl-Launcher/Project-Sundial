@@ -199,6 +199,7 @@ impl SettingsData {
         true
     }
 
+    // no-trace: Copies resolved Home preferences from the in-memory settings snapshot.
     pub fn home(&self) -> axlauncher_domain::home::Preferences {
         Preferences {
             widgets: self.home.widgets.get().clone(),
@@ -207,6 +208,7 @@ impl SettingsData {
         }
     }
 
+    // no-trace: Borrows the cached server list for one instance without network or disk access.
     pub fn pinned_servers(&self, key: &str) -> &[axlauncher_domain::home::Server] {
         self.home.servers.entries(key)
     }
