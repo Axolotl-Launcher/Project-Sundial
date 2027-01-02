@@ -368,7 +368,6 @@ impl RenderOnce for Button {
         } else if !content.disabled && self.inner.is_focus_ring_enabled() {
             self.inner = self
                 .inner
-                .focus_ring(false)
                 .focus_visible(|style| style.shadow(crate::surfaces::focus_shadows(cx)));
         }
         self.inner = content.apply(self.inner, cx.theme().is_dark());
