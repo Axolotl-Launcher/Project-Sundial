@@ -23,7 +23,7 @@ objc2-core-graphics = { workspace = true, features = ["CGWindow"] }
 rustix = { workspace = true, features = ["process"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+axlauncher_host_shell = { workspace = true }
 
 [lints]
 workspace = true
