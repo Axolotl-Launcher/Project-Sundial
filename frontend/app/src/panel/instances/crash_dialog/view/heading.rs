@@ -1,17 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Guide, Reader, diagnostic_lines, render_finding, scroll_panel};
+use super::Guide;
 use crate::i18n::{interpolate, language, tr};
-use axlauncher_core::desktop::diagnostics::RunReport;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Button, DesignIcon, Div, Entity, FontWeight, Icon, Label, Window,
-    compact_secondary_button, div, h_flex, open_quiet_dialog, px, quiet_tooltip, v_flex,
+    ActiveTheme, App, DesignIcon, Div, FontWeight, Icon, Label, div, h_flex, px, quiet_tooltip,
+    v_flex,
 };
-use std::sync::Arc;
 
-pub(super) fn heading(guide: &Guide, reader: Option<&Entity<Reader>>, wide: bool, cx: &App) -> Div {
+pub(super) fn heading(guide: &Guide, wide: bool, cx: &App) -> Div {
     let title = tr(
         cx,
         if guide.attempt.startup() {
@@ -21,11 +19,6 @@ pub(super) fn heading(guide: &Guide, reader: Option<&Entity<Reader>>, wide: bool
         },
     );
     let name = guide.label.clone();
-    let more = guide
-        .report
-        .as_ref()
-        .zip(reader)
-        .and_then(|(report, reader)| details_button(report, reader, cx));
     v_flex()
         .gap_1()
         .flex_shrink_0()
@@ -46,7 +39,7 @@ pub(super) fn heading(guide: &Guide, reader: Option<&Entity<Reader>>, wide: bool
                         .text_xl()
                         .font_weight(FontWeight::BOLD),
                 )
-                .children(more),
+                .children(cause_count(guide, cx)),
         )
         .child(
             h_flex()
@@ -64,6 +57,23 @@ pub(super) fn heading(guide: &Guide, reader: Option<&Entity<Reader>>, wide: bool
                 )
                 .children(status(guide, wide, cx)),
         )
+}
+
+fn cause_count(guide: &Guide, cx: &App) -> Option<Label> {
+    let analysis = guide.report.as_ref()?.analysis();
+    let count = analysis.secondary.len() + usize::from(analysis.primary.is_some());
+    if count < 2 {
+        return None;
+    }
+    let text = interpolate(
+        tr(cx, "crash.cause-count"),
+        &[("count", &count.to_string())],
+    );
+    Some(
+        Label::new(text)
+            .text_sm()
+            .text_color(cx.theme().muted_foreground),
+    )
 }
 
 fn status(guide: &Guide, wide: bool, cx: &App) -> Option<impl IntoElement + use<>> {
@@ -85,52 +95,4 @@ fn status(guide: &Guide, wide: bool, cx: &App) -> Option<impl IntoElement + use<
             .child(label)
             .tooltip(move |window, cx| quiet_tooltip(message.clone(), window, cx)),
     )
-}
-
-fn details_button(report: &Arc<RunReport>, reader: &Entity<Reader>, cx: &App) -> Option<Button> {
-    let count = report.analysis().secondary.len() + report.notices().len();
-    if count == 0 {
-        return None;
-    }
-    let label = interpolate(
-        tr(cx, "crash.more-findings"),
-        &[("count", &count.to_string())],
-    );
-    let report = report.clone();
-    let reader = reader.clone();
-    Some(
-        compact_secondary_button("crash-more-findings", false, cx)
-            .label(label)
-            .on_click(move |_, window, cx| details(report.clone(), reader.clone(), window, cx)),
-    )
-}
-
-fn details(report: Arc<RunReport>, reader: Entity<Reader>, window: &mut Window, cx: &mut App) {
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let size = window.viewport_size();
-        let body = v_flex()
-            .gap_4()
-            .pr_2()
-            .max_h((size.height - px(180.)).clamp(px(100.), px(480.)))
-            .child(
-                Label::new(tr(cx, "crash.clues-hint"))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground),
-            )
-            .children(
-                report
-                    .analysis()
-                    .secondary
-                    .iter()
-                    .map(|finding| render_finding(&report, finding, false, &reader, cx)),
-            )
-            .children(diagnostic_lines(
-                "crash-notice",
-                report.notices().iter().map(|line| report.redact_text(line)),
-            ));
-        dialog
-            .title(tr(cx, "crash.clues"))
-            .width((size.width - px(48.)).min(px(640.)))
-            .child(scroll_panel("crash-clues", body))
-    });
 }

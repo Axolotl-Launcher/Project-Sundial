@@ -22,7 +22,7 @@ use source::{File, Hit, Lines, Matches};
 
 const ROW_HEIGHT: axlauncher_ui::Pixels = px(24.);
 
-type ShareLog = fn(Arc<LogPreview>, &mut Window, &mut App);
+pub(super) type ShareLog = fn(Arc<LogPreview>, &mut Window, &mut App);
 
 pub(super) struct Reader {
     pub(super) guide_tab: Rc<Cell<usize>>,
@@ -52,12 +52,12 @@ impl Reader {
 
     pub(super) fn from_report(
         report: &Arc<RunReport>,
-        share: ShareLog,
+        share: Option<ShareLog>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let mut reader = Self::empty(window, cx);
-        reader.share = Some(share);
+        reader.share = share;
         reader.loaded(File::snapshots(report), cx);
         reader
     }

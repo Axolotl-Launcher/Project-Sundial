@@ -68,6 +68,33 @@ fn fallback_steps(guide: &Guide) -> (&'static str, &'static str) {
     }
 }
 
+pub(super) fn without_report(guide: &Guide, cx: &App) -> (String, Option<String>) {
+    let message = guide.status.message(crate::i18n::language(cx)).into_owned();
+    if guide.attempt.needs_install() {
+        return (tr(cx, "crash.missing-files").to_owned(), Some(message));
+    }
+    let detail = match &guide.status {
+        crate::launches::Launch::JavaRequired { reason, .. } => reason.clone(),
+        _ => None,
+    };
+    (message, detail)
+}
+
+pub(super) fn action_label(action: &str, cx: &App) -> Option<String> {
+    let key = match action {
+        "raise-memory" => "crash.action.raise-memory",
+        "review-memory" => "crash.action.review-memory",
+        "change-java" => "crash.action.change-java",
+        "review-mods" => "crash.action.review-mods",
+        "repair-installation" => "crash.action.repair-installation",
+        "update-driver" => "crash.action.update-driver",
+        "review-world" => "crash.action.review-world",
+        "none" => return None,
+        _ => return None,
+    };
+    Some(tr(cx, key).to_owned())
+}
+
 pub(super) fn suggestions(guide: &Guide, cx: &App) -> Div {
     let mut list = v_flex()
         .flex_1()

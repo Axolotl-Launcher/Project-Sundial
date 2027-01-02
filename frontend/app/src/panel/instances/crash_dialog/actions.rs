@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Action, Guide, share};
+use super::{Action, Guide, Handler, share};
 use crate::i18n::{language, tr};
 use crate::launches::Launch;
 use axlauncher_core::desktop::diagnostics::{self, RunReport};
@@ -31,15 +31,17 @@ fn destination(report: &RunReport) -> Option<(Action, &'static str)> {
 
 pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     let handle = window.window_handle();
-    let action = guide.action.clone();
     let row = h_flex()
         .gap_2()
         .w_full()
         .flex_shrink_0()
         .flex_wrap()
         .debug_selector(|| "crash-actions".into());
+    let Some(action) = guide.action.clone() else {
+        return sample_buttons(guide, row.justify_end(), cx);
+    };
     let Some(report) = guide.report.clone() else {
-        return fallback_buttons(guide, row.justify_end(), cx);
+        return fallback_buttons(guide, action, row.justify_end(), cx);
     };
     let target = destination(&report);
     let has_logs = report.log_names().next().is_some();
@@ -50,7 +52,7 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     let export = move |_: &axlauncher_ui::ClickEvent, _: &mut Window, cx: &mut App| {
         choose_export_path(report.clone(), handle, cx)
     };
-    let retry = guide.action.clone();
+    let retry = action.clone();
     let retry = secondary_button("crash-retry", false, cx)
         .label(tr(cx, "crash.retry"))
         .on_click(move |_, window, cx| retry(Action::Retry, window, cx));
@@ -79,7 +81,32 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     row.child(tools).child(retry).child(primary)
 }
 
+fn sample_buttons(guide: &Guide, row: Div, cx: &App) -> Div {
+    let Some(report) = guide.report.clone() else {
+        return row;
+    };
+    let status = guide.status.clone();
+    let label = destination(&report).map_or("crash.export", |(_, label)| label);
+    row.child(
+        library::icon_button(
+            "crash-copy-sample",
+            DesignIcon::Copy,
+            tr(cx, "crash.copy-summary"),
+            cx,
+        )
+        .size(px(36.))
+        .on_click(move |_, window, cx| {
+            copy_text(diagnosis_summary(&status, &report, cx), window, cx);
+        }),
+    )
+    .child(secondary_button("crash-retry", true, cx).label(tr(cx, "crash.retry")))
+    .child(primary_button("crash-resolve", true, cx).label(tr(cx, label)))
+}
+
 pub(super) fn no_log_output(guide: &Guide, cx: &App) -> Div {
+    if guide.action.is_none() {
+        return v_flex().child(Label::new(tr(cx, "crash.preview-silent")));
+    }
     let message = Label::new(tr(cx, "crash.no-log-output"))
         .id("crash-no-log-output")
         .text_color(cx.theme().muted_foreground);
@@ -96,7 +123,7 @@ pub(super) fn no_log_output(guide: &Guide, cx: &App) -> Div {
     body.child(h_flex().child(export))
 }
 
-fn fallback_buttons(guide: &Guide, row: Div, cx: &App) -> Div {
+fn fallback_buttons(guide: &Guide, main: Handler, row: Div, cx: &App) -> Div {
     let (primary, secondary) = if guide.attempt.needs_java() {
         ((Action::Java, "crash.java"), (Action::Retry, "crash.retry"))
     } else {
@@ -105,8 +132,7 @@ fn fallback_buttons(guide: &Guide, row: Div, cx: &App) -> Div {
             (Action::Settings, "instance-settings.title"),
         )
     };
-    let main = guide.action.clone();
-    let other = guide.action.clone();
+    let other = main.clone();
     row.child(
         secondary_button("crash-secondary", false, cx)
             .label(tr(cx, secondary.1))
@@ -174,10 +200,11 @@ fn diagnosis_summary(status: &Launch, report: &RunReport, cx: &App) -> String {
     ) {
         lines.push(status.message(language(cx)).into_owned());
     }
-    if let Some(finding) = &report.analysis().primary {
+    let analysis = report.analysis();
+    if let Some(finding) = &analysis.primary {
         lines.push(tr(cx, finding.title_key).to_owned());
         lines.push(tr(cx, finding.body_key).to_owned());
-    } else {
+    } else if analysis.secondary.is_empty() {
         lines.push(tr(cx, "crash.unrecognized").to_owned());
     }
     if let Some(excerpt) = report.primary_excerpt() {
@@ -186,6 +213,10 @@ fn diagnosis_summary(status: &Launch, report: &RunReport, cx: &App) -> String {
         } else {
             excerpt
         });
+    }
+    for finding in &analysis.secondary {
+        lines.push(super::possible_cause(finding.title_key, cx));
+        lines.push(tr(cx, finding.body_key).to_owned());
     }
     <[_]>::join(&lines, "\n")
 }

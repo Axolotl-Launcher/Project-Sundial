@@ -15,6 +15,10 @@ use std::{
 };
 
 mod build;
+#[cfg(feature = "dev-tools")]
+mod sample;
+#[cfg(feature = "dev-tools")]
+pub use sample::CrashSample;
 pub(super) mod export;
 pub use export::export;
 

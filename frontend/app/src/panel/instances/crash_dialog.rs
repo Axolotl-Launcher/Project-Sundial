@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::i18n::tr;
+use crate::i18n::{interpolate, tr};
 use crate::launches::Launch;
 use axlauncher_core::desktop::{DesktopRuntime, diagnostics};
 use axlauncher_core::desktop::{
@@ -17,11 +17,20 @@ use std::rc::Rc;
 
 mod actions;
 mod logs;
+#[cfg(feature = "dev-tools")]
+pub(in crate::panel) mod preview;
 mod share;
 mod steps;
 mod view;
 
 const SPLIT_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(852.);
+
+fn possible_cause(title_key: &'static str, cx: &App) -> String {
+    interpolate(
+        tr(cx, "crash.possible-cause"),
+        &[("title", tr(cx, title_key))],
+    )
+}
 
 fn transition_progress(
     id: impl Into<TransitionId>,
@@ -112,7 +121,7 @@ pub(super) fn open(
     let guide = Guide {
         label,
         status,
-        action,
+        action: Some(action),
         attempt: attempt.clone(),
         report: attempt.report(),
     };
@@ -123,7 +132,7 @@ struct Guide {
     label: String,
     status: Launch,
     attempt: Attempt,
-    action: Handler,
+    action: Option<Handler>,
     report: Option<std::sync::Arc<diagnostics::RunReport>>,
 }
 

@@ -253,6 +253,7 @@ impl RootView {
             Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::Debug => vec![
+                super::instances::crash_dialog::preview::controls(cx),
                 self.debug.content_debug.clone().into_any_element(),
                 self.render_launch(cx),
                 self.render_download_debug(cx),

@@ -5,12 +5,12 @@ use crate::{
     Analysis, AnalysisInput, Confidence, CrashReport, Evidence, Finding, JvmFatalError, LogEvent,
     LogSource, SourceKind, Unrecognized, analyzers, rules,
 };
-use axlauncher_spi::game::GameTermination;
-use axlauncher_spi::game::{ConsoleRecord, Stream};
+use axlauncher_spi::game::{ConsoleRecord, GameTermination, StartupFailure, Stream};
 use std::collections::VecDeque;
 
 const EVIDENCE_LIMIT: usize = 8000;
 
+// no-trace: pure rule matching on captured launch evidence without I/O or trace context.
 pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
     if !matches!(
         input.termination,
@@ -42,6 +42,12 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
         merge(&mut findings, finding);
     }
     analyzers::refine(input.mods, &mut findings);
+    let loader_exit = matches!(
+        input.termination,
+        GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady)
+    ) && !evidence
+        .iter()
+        .any(|item| item.source == SourceKind::TerminalException);
     let primary = findings
         .iter()
         .position(|finding| {
@@ -49,6 +55,7 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
                 .evidence
                 .iter()
                 .any(|evidence| evidence.source != SourceKind::LogEventError)
+                || (loader_exit && analyzers::is_dependency_finding(finding.id))
         })
         .map(|position| findings.remove(position));
     Analysis {

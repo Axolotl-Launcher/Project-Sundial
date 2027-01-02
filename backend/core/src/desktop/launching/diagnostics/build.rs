@@ -4,15 +4,15 @@
 use super::{RunReport, log_name};
 use crate::desktop::launching::LaunchJob;
 use axlauncher_content_index::{Cache, ContentPath, ScanFile, Sha1, unix_nanos};
-use axlauncher_crash_analysis::{AnalysisInput, LogSource, Redactor};
+use axlauncher_crash_analysis::{Analysis, AnalysisInput, LogSource, Redactor};
 use axlauncher_launch::{
     artifacts::{BundleEntry, version_documents},
     plan::Session,
 };
 use axlauncher_mod_metadata::ModManifest;
-use axlauncher_spi::game::GameRun;
-use axlauncher_spi::game::LaunchCommand;
-use axlauncher_spi::game::RunArtifacts;
+use axlauncher_spi::game::{
+    ExitStatusFacts, GameRun, GameTermination, LaunchCommand, RunArtifacts,
+};
 use axlauncher_storage::{DiagnosticDirectory, GameDir};
 use std::{fmt::Write as _, path::Path};
 
@@ -30,17 +30,7 @@ pub(super) fn build(
         .ok_or("run has no diagnostic artifacts")?;
     let mut notices = Vec::new();
     let (mods, inventory) = inventory(job, &command.working_directory, &mut notices);
-    let analysis = axlauncher_crash_analysis::analyze(&AnalysisInput {
-        exit: run.exit,
-        termination: run.termination,
-        ready: run.ready,
-        console: &artifacts.console,
-        report: artifacts.crash_report.as_deref(),
-        hs_err: artifacts.jvm_fatal_error.as_deref(),
-        latest: artifacts.latest_log.as_deref(),
-        debug: artifacts.debug_log.as_deref(),
-        mods: &mods,
-    });
+    let analysis = analyze(artifacts, &mods, run.termination, run.exit, run.ready);
     let gpu = axlauncher_crash_analysis::CrashReport::parse(
         artifacts.crash_report.as_deref().unwrap_or_default(),
     )
@@ -102,7 +92,27 @@ fn redactor(
         .map_err(|error| error.to_string())
 }
 
-fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
+pub(super) fn analyze(
+    artifacts: &RunArtifacts,
+    mods: &[ModManifest],
+    termination: GameTermination,
+    exit: ExitStatusFacts,
+    ready: bool,
+) -> Analysis {
+    axlauncher_crash_analysis::analyze(&AnalysisInput {
+        exit,
+        termination,
+        ready,
+        console: &artifacts.console,
+        report: artifacts.crash_report.as_deref(),
+        hs_err: artifacts.jvm_fatal_error.as_deref(),
+        latest: artifacts.latest_log.as_deref(),
+        debug: artifacts.debug_log.as_deref(),
+        mods,
+    })
+}
+
+pub(super) fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
     let mut entries = Vec::new();
     if artifacts
         .console

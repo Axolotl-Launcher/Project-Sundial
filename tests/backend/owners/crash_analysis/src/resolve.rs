@@ -5,6 +5,83 @@ use super::*;
 use crate::tests::input;
 
 #[test]
+fn fabric_loader_rejection_on_stdout_explains_an_early_exit() {
+    let console = [
+        ConsoleRecord {
+            stream: Stream::Stdout,
+            level: Some("INFO".into()),
+            logger: None,
+            thread: None,
+            text: "Loading Minecraft\nLoading Fabric".into(),
+        },
+        ConsoleRecord {
+            stream: Stream::Stdout,
+            level: Some("ERROR".into()),
+            logger: None,
+            thread: None,
+            text: "Incompatible mods found!net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!\n确定了一种可能的解决方法".into(),
+        },
+    ];
+    let mut run = input(None);
+    run.termination = GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady);
+    run.ready = false;
+    run.console = &console;
+    run.latest = Some("[12:00] [main/ERROR]: Incompatible mods found!");
+    let analysis = analyze(&run);
+    let finding = analysis
+        .primary
+        .expect("loader error should explain the exit");
+    assert_eq!(finding.id, "incompatible-mods");
+    assert_eq!(finding.actions, ["review-mods"]);
+    assert_eq!(finding.evidence[0].log, Some(LogSource::Console));
+    assert_eq!(finding.evidence[0].line, 3);
+    assert_eq!(finding.evidence.len(), 2);
+    assert!(analysis.secondary.is_empty());
+    assert!(analysis.unrecognized.is_none());
+}
+
+#[test]
+fn startup_loader_failures_keep_rule_order_and_yield_to_terminal_evidence() {
+    let mut run = input(None);
+    run.termination = GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady);
+    run.ready = false;
+    run.latest = Some(include_str!(
+        "../corpus/codex/Fabric/fabric-1-20-1-dependencies-wrong-version.txt"
+    ));
+    let analysis = analyze(&run);
+    assert_eq!(analysis.primary.unwrap().id, "fabric-dependencies");
+    assert_eq!(analysis.secondary.len(), 1);
+    assert_eq!(analysis.secondary[0].id, "incompatible-mods");
+    run.debug = Some("[12:01] [main/FATAL]: java.lang.OutOfMemoryError");
+    let analysis = analyze(&run);
+    assert_eq!(analysis.primary.unwrap().id, "out-of-memory");
+    assert_eq!(analysis.secondary.len(), 2);
+    run.debug = Some("[12:01] [main/FATAL]: unknown problem");
+    let analysis = analyze(&run);
+    assert!(analysis.primary.is_none());
+    assert_eq!(analysis.secondary.len(), 2);
+    assert_eq!(
+        analysis.unrecognized.unwrap().terminal_location,
+        Some((LogSource::Debug, 1))
+    );
+}
+
+#[test]
+fn incidental_startup_errors_and_runtime_loader_errors_remain_possible_causes() {
+    let mut run = input(None);
+    run.latest = Some("[12:00] [main/ERROR]: Incompatible mods found!");
+    let runtime = analyze(&run);
+    assert!(runtime.primary.is_none());
+    assert_eq!(runtime.secondary[0].id, "incompatible-mods");
+    run.ready = false;
+    run.termination = GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady);
+    run.latest = Some("[12:00] [main/ERROR]: java.lang.OutOfMemoryError");
+    let startup = analyze(&run);
+    assert!(startup.primary.is_none());
+    assert_eq!(startup.secondary[0].id, "out-of-memory");
+}
+
+#[test]
 fn missing_entry_point_requires_a_jvm_diagnostic() {
     for message in [
         "Error: Could not find or load main class net.minecraft.client.main.Main",

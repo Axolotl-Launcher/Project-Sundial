@@ -68,7 +68,7 @@ fn runtime_crash_keeps_log_and_actions_in_the_viewport() -> gpui::Result<()> {
                 exit: None,
             },
             attempt: Attempt::new(None, LaunchOutcome::Crashed(CrashKind::AbnormalExit)),
-            action: std::rc::Rc::new(|_, _, _| {}),
+            action: Some(std::rc::Rc::new(|_, _, _| {})),
             report: None,
         };
         let reader = cx.new(|cx| Reader::empty(window, cx));
@@ -126,7 +126,7 @@ fn open_reader(files: Vec<File>, window: &mut Window, cx: &mut App) -> Entity<Re
             exit: None,
         },
         attempt: Attempt::new(None, LaunchOutcome::Crashed(CrashKind::AbnormalExit)),
-        action: std::rc::Rc::new(|_, _, _| {}),
+        action: Some(std::rc::Rc::new(|_, _, _| {})),
         report: None,
     };
     let reader = cx.new(|cx| Reader::empty(window, cx));

@@ -47,7 +47,7 @@ pub(crate) fn refine(mods: &[ModManifest], findings: &mut [Finding]) {
     }
 }
 
-fn is_dependency_finding(id: &str) -> bool {
+pub(super) fn is_dependency_finding(id: &str) -> bool {
     matches!(
         id,
         "fabric-dependencies" | "forge-dependencies" | "incompatible-mods" | "duplicate-mods"
