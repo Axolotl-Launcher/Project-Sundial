@@ -61,7 +61,7 @@ pub(super) fn task_status(task: &TaskSnapshot, cx: &App) -> String {
                 &[("count", &count.to_string())],
             );
         }
-        TaskState::NeedsAction(NeedsAction::ManualFiles { count }) => {
+        TaskState::NeedsAction(NeedsAction::ManualFiles { count, .. }) => {
             return interpolate(tr(cx, "downloads.manual"), &[("count", &count.to_string())]);
         }
     };

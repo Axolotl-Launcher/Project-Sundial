@@ -112,7 +112,7 @@ impl TaskState {
 pub enum NeedsAction {
     ChooseOptions { count: usize },
     Review,
-    ManualFiles { count: usize },
+    ManualFiles { count: usize, retry: bool },
     Retry,
 }
 
