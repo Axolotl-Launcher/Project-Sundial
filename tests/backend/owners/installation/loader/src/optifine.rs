@@ -143,26 +143,55 @@ fn an_empty_or_rejected_listing_reports_no_versions() {
 }
 
 #[test]
-fn the_latest_release_is_the_last_entry_and_stability_follows_the_patch() {
+fn the_default_and_latest_selection_prefer_the_newest_stable_release() {
     let releases = [
+        Release {
+            version: "HD_U_H9".into(),
+            stable: true,
+        },
         Release {
             version: "HD_U_I6".into(),
             stable: true,
         },
         Release {
-            version: "HD_U_pre2".into(),
+            version: "HD_U_pre6".into(),
             stable: false,
         },
     ];
 
-    assert_eq!(
-        select("1.20.1", &releases, None).map(|release| release.version),
-        Some("HD_U_pre2".into())
-    );
+    for requested in [None, Some(""), Some("  "), Some("latest")] {
+        assert_eq!(
+            select("1.20.1", &releases, requested).map(|release| release.version),
+            Some("HD_U_I6".into()),
+            "{requested:?}"
+        );
+    }
     assert_eq!(
         select("1.20.1", &releases, Some("stable")).map(|release| release.version),
         Some("HD_U_I6".into())
     );
+}
+
+#[test]
+fn a_listing_without_a_stable_release_falls_back_to_the_last_entry() {
+    let releases = [
+        Release {
+            version: "HD_U_pre5".into(),
+            stable: false,
+        },
+        Release {
+            version: "HD_U_pre6".into(),
+            stable: false,
+        },
+    ];
+
+    for requested in [None, Some("latest"), Some("stable")] {
+        assert_eq!(
+            select("1.20.1", &releases, requested).map(|release| release.version),
+            Some("HD_U_pre6".into()),
+            "{requested:?}"
+        );
+    }
 }
 
 #[test]

@@ -345,3 +345,30 @@ fn a_released_name_is_generated_again_after_a_failure() -> gpui::Result<()> {
         app.read(|cx| assert_eq!(form.read(cx).name.read(cx).value().as_ref(), "1.20.1 2"));
     })
 }
+
+#[test]
+fn a_name_released_while_creating_is_generated_again() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let releasing = form.clone();
+        let _subscription = app.update(|cx| {
+            cx.subscribe(
+                &form,
+                move |_: Entity<ProfileCreation>,
+                      request: &ProfileRequested,
+                      cx: &mut axlauncher_ui::App| {
+                    let name = request.name.clone();
+                    releasing.update(cx, |form, cx| form.release_name(&name, cx));
+                },
+            )
+        });
+        click(window, "creation-version-1.20.1");
+        click(window, "new-profile-create");
+        app.read(|cx| {
+            assert_eq!(
+                form.read(cx).name.read(cx).value().as_ref(),
+                "1.20.1",
+                "a name released during the request is free for the next creation"
+            );
+        });
+    })
+}

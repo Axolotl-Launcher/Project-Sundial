@@ -155,6 +155,7 @@ impl ProfileCreation {
         let Some((name, game)) = self.profile(cx) else {
             return;
         };
+        self.pending_names.push(name.clone());
         cx.emit(ProfileRequested {
             name: name.clone(),
             game,
@@ -170,9 +171,10 @@ impl ProfileCreation {
             ),
             cx,
         );
-        self.pending_names.push(name);
         self.name_edited = false;
-        self.refresh_auto_name(window, cx);
+        cx.defer_in(window, |form, window, cx| {
+            form.refresh_auto_name(window, cx);
+        });
         cx.notify();
     }
 

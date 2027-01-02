@@ -48,7 +48,12 @@ impl ArtworkSelection {
     }
 
     pub(super) fn clear(&mut self) {
-        *self = Self::default();
+        for slot in [&mut self.icon, &mut self.cover] {
+            slot.revision += 1;
+            slot.source = None;
+            slot.preview = None;
+            slot.error = None;
+        }
     }
 
     pub(super) fn selection(&self) -> CreationArtwork {
@@ -144,6 +149,27 @@ impl ProfileCreation {
     #[cfg(test)]
     pub(super) fn artwork_source_for_test(&self, kind: InstanceArt) -> Option<&PathBuf> {
         self.artwork.slot(kind).source.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(super) fn artwork_revision_for_test(&self, kind: InstanceArt) -> u64 {
+        self.artwork.slot(kind).revision
+    }
+
+    #[cfg(test)]
+    pub(super) fn apply_artwork_for_test(
+        &mut self,
+        kind: InstanceArt,
+        revision: u64,
+        source: PathBuf,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.apply_picked_artwork(
+            kind,
+            revision,
+            PickedArtwork::Ready(source, Ok(Vec::new())),
+            cx,
+        );
     }
 
     pub(super) fn destination_changed(&mut self, cx: &mut Context<'_, Self>) {

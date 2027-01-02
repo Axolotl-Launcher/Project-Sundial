@@ -166,6 +166,8 @@ impl RootView {
             .as_ref()
             .zip(InstallTarget::for_creation(&profile.game))
         else {
+            self.profile_creation
+                .update(cx, |form, cx| form.release_name(&profile.name, cx));
             self.show_operation_error(tr(cx, "instances.create.loader.unsupported"));
             cx.notify();
             return;

@@ -203,8 +203,7 @@ pub fn select(
 ) -> Option<Release> {
     let requested = requested.map(str::trim).filter(|value| !value.is_empty());
     match requested.unwrap_or(LATEST) {
-        LATEST => releases.last().cloned(),
-        STABLE => releases
+        LATEST | STABLE => releases
             .iter()
             .rev()
             .find(|release| release.stable)
