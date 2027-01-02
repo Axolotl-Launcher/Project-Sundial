@@ -4642,7 +4642,7 @@ name = "UNDERLINE_DURATION"
 owner = "frontend/ui/src/motion/curves.rs"
 kind = "duration"
 value = "Duration::from_millis(600)"
-summary = "Time for the top navigation underline to stretch and settle."
+summary = "Time for the top and sidebar selection indicators to stretch and settle."
 
 [[parameter]]
 name = "MAX_BYTES"

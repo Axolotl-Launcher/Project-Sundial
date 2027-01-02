@@ -6,6 +6,7 @@ pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
 mod indicators;
 mod layout;
+mod selection;
 pub use layout::{NavigationFrame, NavigationLayout, TitleAccount};
 mod tabs;
 mod title_bar;

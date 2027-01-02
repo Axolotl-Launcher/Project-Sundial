@@ -3,6 +3,7 @@
 
 use super::{
     NavigationFrame,
+    selection::SelectionSpan,
     title_bar::{menu_start, title_tools_width},
 };
 use crate::prelude::*;
@@ -13,9 +14,6 @@ use crate::{
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::component::button::ButtonCustomVariant;
 use std::time::Duration;
-use underline::Underline;
-
-mod underline;
 
 struct Tab {
     id: &'static str,
@@ -172,7 +170,7 @@ impl MenuSpace {
 
 pub struct TopNavigation {
     tabs: Vec<Tab>,
-    underline: Option<Underline>,
+    underline: Option<SelectionSpan>,
     icon: Pixels,
     labels: bool,
     active: bool,
@@ -206,7 +204,7 @@ impl TopNavigation {
             underline: tabs
                 .iter()
                 .position(|tab| tab.selected)
-                .map(|index| Underline::follow(index, window, cx)),
+                .map(|index| SelectionSpan::top(index, window, cx)),
             tabs,
             icon,
             labels,

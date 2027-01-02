@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::NavigationFrame;
+use super::{NavigationFrame, selection::RailSelection};
 use gpui_kit::{
     base::{LogicalStyledExt, TestSupportExt as _, Transition, transition},
     component::{Selectable, button::ButtonCustomVariant},
@@ -192,7 +192,13 @@ pub fn navigation_tile_with_art(
         .hover_foreground(theme.foreground);
     tile_button(id, label.clone(), selected, style)
         .selected(selected)
-        .child(navigation_tile_content(icon, label, selected, 1., cx))
+        .child(navigation_tile_content(
+            icon,
+            label,
+            selected,
+            1.,
+            selected.then_some(theme.ring),
+        ))
 }
 
 fn tile_button(
@@ -209,6 +215,10 @@ fn tile_button(
 }
 
 impl NavigationFrame {
+    fn tile_marker(self, selected: bool, cx: &App) -> Option<Hsla> {
+        (selected && self.rail_selection.is_none()).then_some(cx.theme().ring)
+    }
+
     pub fn departing_tile(
         self,
         icon: Icon,
@@ -218,14 +228,20 @@ impl NavigationFrame {
     ) -> Div {
         let theme = cx.theme();
         let glyph = icon.size(tokens::NAV_ICON_SIZE);
-        navigation_tile_content(glyph, caption.into(), selected, self.labels, cx)
-            .w(self.tile_width())
-            .h(self.tile_height())
-            .text_color(if selected {
-                theme.sidebar_accent_foreground
-            } else {
-                theme.sidebar_foreground
-            })
+        navigation_tile_content(
+            glyph,
+            caption.into(),
+            selected,
+            self.labels,
+            self.tile_marker(selected, cx),
+        )
+        .w(self.tile_width())
+        .h(self.tile_height())
+        .text_color(if selected {
+            theme.sidebar_accent_foreground
+        } else {
+            theme.sidebar_foreground
+        })
     }
 
     pub fn sidebar_tile(
@@ -274,7 +290,7 @@ impl NavigationFrame {
                 caption.into(),
                 selected,
                 self.labels,
-                cx,
+                self.tile_marker(selected, cx),
             ))
     }
 }
@@ -284,7 +300,7 @@ fn navigation_tile_content(
     label: SharedString,
     selected: bool,
     visibility: f32,
-    cx: &App,
+    marker: Option<Hsla>,
 ) -> Div {
     v_flex()
         .relative()
@@ -292,18 +308,7 @@ fn navigation_tile_content(
         .items_center()
         .justify_center()
         .gap(tokens::NAV_GAP * visibility)
-        .when(selected, |tile| {
-            tile.child(
-                div()
-                    .debug_selector(|| "sidebar-selection".into())
-                    .absolute()
-                    .left_0()
-                    .w(tokens::NAV_UNDERLINE)
-                    .h(tokens::NAV_ICON_SIZE)
-                    .rounded_full()
-                    .bg(cx.theme().ring),
-            )
-        })
+        .children(marker.map(RailSelection::marker))
         .child(icon)
         .when(visibility > 0., |tile| {
             tile.child(
@@ -356,7 +361,11 @@ pub fn navigation_rail(
         .pt(tokens::SIDEBAR_TOP)
         .pb(tokens::SIDEBAR_BOTTOM)
         .overflow_y_scroll()
-        .child(group().children(primary))
+        .child(
+            group()
+                .children(primary)
+                .children(frame.rail_selection.map(RailSelection::render)),
+        )
         .child(div().flex_1().min_h(tokens::SIDEBAR_SPACER_MIN))
         .child(group().children(footer))
         .into_any_element()
