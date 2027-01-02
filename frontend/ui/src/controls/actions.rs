@@ -3,7 +3,7 @@
 
 use crate::prelude::*;
 use crate::surfaces::chrome_fill;
-use crate::{ActiveTheme, App, Button, ButtonVariants, ElementId, FontWeight, px, rgba};
+use crate::{ActiveTheme, App, Button, ButtonVariants, ElementId, FontWeight, px};
 
 #[derive(Clone, Copy)]
 pub enum Tone {
@@ -47,22 +47,9 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         Tone::Strong => crate::tonal_button(id, false, cx).when(cx.theme().is_dark(), |button| {
             button.icon_color(cx.theme().accent_foreground)
         }),
-        Tone::Cover => {
-            let fill = if cx.theme().is_dark() {
-                0x171621C4
-            } else {
-                0xFFFFFFD9
-            };
-            let variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
-                .color(rgba(fill).into())
-                .foreground(cx.theme().foreground)
-                .hover(cx.theme().secondary)
-                .active(cx.theme().secondary_active);
-            Button::new(id)
-                .custom(variant)
-                .rounded(crate::tokens::CONTROL_RADIUS)
-                .font_weight(FontWeight::BOLD)
-        }
+        Tone::Cover => crate::secondary_button(id, false, cx)
+            .font_weight(FontWeight::BOLD)
+            .shadow(crate::surfaces::control_shadow(cx)),
     };
     button
         .h(crate::BUTTON_HEIGHT)

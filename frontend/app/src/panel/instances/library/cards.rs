@@ -31,7 +31,9 @@ impl RootView {
         let frame = axlauncher_ui::instance_cover(image, cx);
         let cover = art.track(frame, entry, InstanceArt::Cover);
         let badge = art.instance_badge(entry, false, cx);
-        let launch = self.library_play_with_tone(entry, false, Tone::Cover, cx);
+        let launch = self
+            .library_play_with_tone(entry, false, Tone::Cover, cx)
+            .debug_selector(|| format!("tile-play:{}", entry.name()));
         let title = self.tile_title(entry, cx);
         let foot = v_flex()
             .w_full()
@@ -55,16 +57,16 @@ impl RootView {
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )
-            .child(cover.debug_selector(|| format!("tile-cover:{}", entry.name())))
             .child(
-                h_flex()
-                    .w_full()
-                    .px_2()
-                    .mt(-px(38.))
-                    .justify_between()
-                    .items_end()
-                    .child(badge.debug_selector(|| format!("tile-badge:{}", entry.name())))
-                    .child(div().mb_8().child(launch)),
+                cover
+                    .debug_selector(|| format!("tile-cover:{}", entry.name()))
+                    .child(launch.absolute().right_2().bottom_2()),
+            )
+            .child(
+                badge
+                    .debug_selector(|| format!("tile-badge:{}", entry.name()))
+                    .ml_2()
+                    .mt(-px(28.)),
             )
             .child(foot)
             .into_any_element()
@@ -169,7 +171,7 @@ impl RootView {
             tone
         };
         let accent_icon = !stopping && !disabled && !matches!(tone, Tone::Primary);
-        let glyph = if !large && matches!(tone, Tone::Primary) {
+        let glyph = if !large && matches!(tone, Tone::Primary | Tone::Cover) {
             library::solid_play_icon()
         } else {
             icon.into()
