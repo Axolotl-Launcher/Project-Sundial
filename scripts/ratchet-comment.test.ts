@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,7 @@ import {
 import { planRefresh, prepareUpdate } from "./ratchet-merge.ts";
 
 const SHA_LENGTH = 40;
+const LARGE_ASSET_BYTES = 67_108_865;
 const MAIN = "a".repeat(SHA_LENGTH);
 const HEAD = "b".repeat(SHA_LENGTH);
 const REPO = "org/launcher";
@@ -48,7 +49,9 @@ const GITHUB = `
       return execute(file, args, options);
     }
     if (file !== 'gh' || args[0] !== 'api') throw new Error('Unexpected command');
-    if (args[1] === 'repos/org/launcher/collaborators/writer/permission') return '{"permission":"write"}';
+    if (args[1] === 'repos/org/launcher/collaborators/writer/permission') {
+      return JSON.stringify({permission: process.env.FIXTURE_PERMISSION || 'write'});
+    }
     if (args[1] === 'repos/org/launcher/pulls/1') {
       if (process.env.FIXTURE_BAD_JSON) return 'sensitive input';
       if (++reads > 1 && process.env.FIXTURE_MOVED) pull.head.sha = process.env.FIXTURE_MOVED;
@@ -161,6 +164,20 @@ void test("slash commands use the committed main limits without remeasuring main
   });
 });
 
+void test("a binary asset larger than a Git batch does not hide a source regression", () => {
+  fixture((root) => {
+    const base = git(root, "rev-parse", "HEAD");
+    const asset = "assets/large.bin";
+    writeFixture(root, asset, "\0");
+    truncateSync(join(root, asset), LARGE_ASSET_BYTES);
+    git(root, "add", "--", asset);
+    const head = change(root, SOURCE, "fn f() { value.unwrap(); }\n");
+    const plan = planRefresh(root, head, base);
+    assert.match(report(plan), /prod_unwrap.*regression/);
+    assert.throws(() => prepareUpdate(root, plan), /regressions/);
+  });
+});
+
 void test("a PR's modified checker and relaxed baseline cannot hide a regression", () => {
   fixture((root) => {
     const base = git(root, "rev-parse", "HEAD");
@@ -198,9 +215,11 @@ void test("the write lease rejects a concurrent push and never touches main", ()
     git(root, "push", "-q", "origin", "main", "feature");
     const first = change(root, "tests/tests/first.rs", TEST);
     const later = change(root, "tests/tests/later.rs", TEST);
-    assert.throws(() => { pushUpdate(root, "main", base, first); }, /Invalid update target/);
-    pushUpdate(root, "feature", base, later);
-    assert.throws(() => { pushUpdate(root, "feature", base, first); }, /branch changed/);
+    assert.throws(() => { pushUpdate(root, "main", base, first, base); }, /Invalid update target/);
+    assert.throws(() => { pushUpdate(root, "feature", base, first, later); }, /main branch changed/);
+    assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "feature"), base);
+    pushUpdate(root, "feature", base, later, base);
+    assert.throws(() => { pushUpdate(root, "feature", base, first, base); }, /branch changed/);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "feature"), later);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "main"), base);
   });
@@ -256,6 +275,8 @@ void test("the command previews without credentials, rechecks the PR and publish
       }
       return result.stdout;
     }
+    assert.equal(invoke("/ratchet", 1, { FIXTURE_PERMISSION: "read" }), "");
+    assert.equal(invoke("/ratchet check", 1, { FIXTURE_PERMISSION: "none" }), "");
     assert.match(invoke("/ratchet check", 0), /Preview only.*rust_test_count/s);
     assert.equal(existsSync(output), false);
     assert.equal(invoke("/ratchet", 0), "");
@@ -263,6 +284,7 @@ void test("the command previews without credentials, rechecks the PR and publish
     const preview = { RATCHET_HEAD: head, RATCHET_BRANCH: "feature" };
     assert.match(invoke("/ratchet", 1, preview), /private key/);
     const publish = { ...preview, RATCHET_TOKEN: "app-token", APP_SLUG: "axl-bot" };
+    assert.equal(invoke("/ratchet", 1, { ...publish, FIXTURE_PERMISSION: "read" }), "");
     assert.match(invoke("/ratchet", 1, { ...publish, RATCHET_BRANCH: "renamed" }), /branch changed/);
     assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_MOVED: base }), /PR or main changed/);
     assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_DENIED: "yes" }), /write access/);

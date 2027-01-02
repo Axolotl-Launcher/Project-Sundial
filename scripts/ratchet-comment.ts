@@ -27,6 +27,9 @@ interface CommentEvent {
 }
 
 const WRITE_PERMISSIONS = new Set(["admin", "maintain", "write"]);
+const GIT_AUTH = ["-c", "credential.helper=!gh auth git-credential"];
+
+class AccessDenied extends RatchetStop {}
 
 export function command(event: CommentEvent): Request | undefined {
   const { issue, comment, repository } = event;
@@ -58,7 +61,7 @@ function api(path: string, input?: string): string {
 }
 
 export function requireWrite(permission: string): void {
-  if (!WRITE_PERMISSIONS.has(permission)) throw new RatchetStop("Write access is required.");
+  if (!WRITE_PERMISSIONS.has(permission)) throw new AccessDenied("Write access is required.");
 }
 
 function current(request: Request, expected?: string): Pull {
@@ -89,7 +92,7 @@ export function report(plan: Plan): string {
 
 function fetchHead(request: Request, sha: string): void {
   execFileSync("git", [
-    "-c", "credential.helper=!gh auth git-credential", "fetch", "--no-tags", "origin",
+    ...GIT_AUTH, "fetch", "--no-tags", "origin",
     `refs/pull/${String(request.number)}/head`,
   ], { stdio: "pipe" });
   const fetched = execFileSync("git", ["rev-parse", "FETCH_HEAD"], { encoding: "utf8" }).trim();
@@ -122,15 +125,21 @@ function pushFailure(error: unknown): RatchetStop {
   return new RatchetStop("Git could not push the update. Check the workflow run and the PR branch.");
 }
 
-export function pushUpdate(root: string, branch: string, head: string, next: string): void {
+export function pushUpdate(root: string, branch: string, head: string, next: string, base: string): void {
   if (branch === "main" || !REVISION.test(head) || !REVISION.test(next)) throw new RatchetStop("Invalid update target.");
   const ref = `refs/heads/${branch}`;
   const opts = { cwd: root, stdio: "pipe" as const, env: { ...process.env, GH_TOKEN: process.env.RATCHET_TOKEN } };
   execFileSync("git", ["check-ref-format", ref], opts);
   execFileSync("git", ["merge-base", "--is-ancestor", head, next], opts);
+  const main = execFileSync("git", [...GIT_AUTH, "ls-remote", "--refs", "origin", "refs/heads/main"], {
+    ...opts, encoding: "utf8",
+  });
+  if (main.trim() !== `${base}\trefs/heads/main`) {
+    throw new RatchetStop("The main branch changed. Run the command again against the latest main.");
+  }
   try {
     execFileSync("git", [
-      "-c", "credential.helper=!gh auth git-credential", "push", "--porcelain",
+      ...GIT_AUTH, "push", "--porcelain",
       `--force-with-lease=${ref}:${head}`, "origin", `${next}:${ref}`,
     ], opts);
   } catch (error) {
@@ -164,7 +173,7 @@ function run(request: Request): string | undefined {
   const next = prepareUpdate(root, plan);
   const latest = current(request, plan.head);
   if (pull.head.ref !== latest.head.ref) throw new RatchetStop("The feature branch changed.");
-  pushUpdate(root, latest.head.ref, plan.head, next);
+  pushUpdate(root, latest.head.ref, plan.head, next, plan.base);
   return `Updated the PR in ${next}.\n\n${table}`;
 }
 
@@ -181,6 +190,7 @@ function main(): void {
     if (error instanceof RatchetStop) {
       message = error.message;
       process.stderr.write(message + "\n");
+      if (error instanceof AccessDenied) return;
     } else {
       diagnostic("command failed", error);
       message = "The operation failed. Check the workflow run.";
