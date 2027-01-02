@@ -782,6 +782,7 @@ version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_expected_discard",
+ "axlauncher_image_format",
  "axlauncher_launch",
  "axlauncher_network",
  "axlauncher_network_spi",
@@ -860,6 +861,7 @@ version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_domain",
  "axlauncher_expected_discard",
+ "axlauncher_image_format",
  "axlauncher_mod_metadata",
  "axlauncher_storage",
  "fastrand",
@@ -921,6 +923,7 @@ dependencies = [
  "axlauncher_download_spi",
  "axlauncher_event",
  "axlauncher_expected_discard",
+ "axlauncher_image_format",
  "axlauncher_install",
  "axlauncher_install_runtime",
  "axlauncher_instance_content",
@@ -1102,6 +1105,10 @@ dependencies = [
  "rust-embed",
  "serde_json",
 ]
+
+[[package]]
+name = "axlauncher_image_format"
+version = "2.0.0-beta.0"
 
 [[package]]
 name = "axlauncher_install"
