@@ -9,7 +9,6 @@ import { test } from "node:test";
 import {
   baseFiles,
   createRepository,
-  git,
   readFixture,
   removeRepository,
   runRatchet,
@@ -93,14 +92,13 @@ void test("ceiling regression names the offending path and line", () => {
   });
 });
 
-void test("ceiling improvement passes without rewriting the baseline", () => {
+void test("ceiling improvement fails until the baseline is tightened", () => {
   withUpdatedRepository({ [SOURCE]: sourceWithUnwraps(TWO_UNWRAPS) }, (root) => {
-    const before = readFixture(root, BASELINE);
     writeFixture(root, SOURCE, sourceWithUnwraps(1));
     const result = runRatchet(root, ["check"]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /\| prod_unwrap \| 2 \| 1 \| -1 \| improvement \|/);
-    assert.equal(readFixture(root, BASELINE), before);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /prod_unwrap: baseline 2, actual 1/);
+    assert.match(result.stderr, /pnpm ratchet:update/);
   });
 });
 
@@ -130,54 +128,13 @@ void test("floor regression fails when a test disappears", () => {
   });
 });
 
-void test("floor improvement passes and becomes the next local floor after commit", () => {
+void test("floor improvement fails until the baseline is tightened", () => {
   withUpdatedRepository({ [POLICY_TEST_FILE]: POLICY_ONE_TEST }, (root) => {
     writeFixture(root, POLICY_TEST_FILE, POLICY_TWO_TESTS);
     const result = runRatchet(root, ["check"]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /\| rust_test_count \| 1 \| 2 \| \+1 \| improvement \|/);
-    git(root, "commit", "-qm", "test: gain a test", "--", POLICY_TEST_FILE);
-    writeFixture(root, POLICY_TEST_FILE, POLICY_ONE_TEST);
-    const lost = runRatchet(root, ["check"]);
-    assert.equal(lost.status, 1);
-    assert.match(lost.stderr, /rust_test_count: baseline 2, actual 1/);
-    const update = runRatchet(root, ["update", "--dry-run"]);
-    assert.equal(update.status, 1);
-    assert.match(update.stderr, /refusing to accept more debt in rust_test_count/);
-  });
-});
-
-void test("immutable revision checks protect gains absent from both manifests", () => {
-  withUpdatedRepository({ [POLICY_TEST_FILE]: POLICY_ONE_TEST, [SOURCE]: sourceWithUnwraps(1) }, (root) => {
-    git(root, "commit", "-qm", "test: record policy", "--", BASELINE);
-    const first = git(root, "rev-parse", "HEAD");
-    writeFixture(root, POLICY_TEST_FILE, POLICY_TWO_TESTS);
-    writeFixture(root, SOURCE, sourceWithUnwraps(0));
-    git(root, "commit", "-qm", "test: improve both metrics", "--", SOURCE, POLICY_TEST_FILE);
-    const second = git(root, "rev-parse", "HEAD");
-    writeFixture(root, BASELINE, "invalid working file");
-    const gain = runRatchet(root, ["check", "--base=" + first, "--candidate=" + second]);
-    assert.equal(gain.status, 0, gain.stderr);
-    assert.match(gain.stdout, /rust_test_count \| 1 \| 2 \| \+1 \| improvement/);
-    assert.match(gain.stdout, /prod_unwrap \| 1 \| 0 \| -1 \| improvement/);
-    const loss = runRatchet(root, ["check", "--base=" + second, "--candidate=" + first]);
-    assert.equal(loss.status, 1);
-    assert.match(loss.stderr, /rust_test_count: baseline 2, actual 1/);
-    assert.match(loss.stderr, /prod_unwrap: baseline 0, actual 1/);
-  });
-});
-
-void test("invalid or missing comparison revisions fail without falling back to the worktree", () => {
-  withUpdatedRepository({}, (root) => {
-    const sha = git(root, "rev-parse", "HEAD");
-    for (const args of [["--base="], ["--base=--help"], ["--candidate=" + sha], ["--base=" + sha, "--candidate=HEAD"]]) {
-      const result = runRatchet(root, ["check", ...args]);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /Usage:/);
-    }
-    const missing = runRatchet(root, ["check", "--base=" + "0".repeat(sha.length)]);
-    assert.equal(missing.status, 1);
-    assert.doesNotMatch(missing.stdout, /\| pass \|/);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /rust_test_count: baseline 1, actual 2/);
+    assert.match(result.stderr, /pnpm ratchet:update/);
   });
 });
 

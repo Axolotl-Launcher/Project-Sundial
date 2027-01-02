@@ -337,17 +337,10 @@ without changing the workflow, set the repository variables
 `CI_LINUX_RUNNER`, `CI_WINDOWS_RUNNER` and `CI_MACOS_RUNNER` to their runner
 labels; unset variables keep the default hosted labels.
 
-### Quality ratchet
+### Ratchet comments
 
-Leave `tests/ci-ratchet.toml` unchanged for ordinary improvements. CI measures
-the PR base and GitHub's proposed merge with the same counters. Each metric
-must meet both the base measurement and the declared limit. After a merge,
-the next PR inherits the gain automatically. A push to `main` compares with
-the pre-push commit.
-
-Run `pnpm ratchet:check` to compare tracked working files with `HEAD`. Stage
-new files first. To compare two commits, pass their full Git IDs with
-`pnpm ratchet:check --base="$BASE_SHA" --candidate="$MERGE_SHA"`.
+If parallel PRs conflict in `tests/ci-ratchet.toml`, the comment workflow can
+recalculate the merged totals even when GitHub cannot create a merge commit.
 
 On an open PR targeting `main`, a collaborator with write access can post one
 of these commands as the entire text of a new conversation comment.
@@ -363,9 +356,8 @@ moved revisions stop the update. Resolve other conflicts first and retry on
 the current PR. Only the write job needs the `ratchet` environment restricted
 to `main` and its `RATCHET_APP_PRIVATE_KEY` for `axl-bot`.
 
-For a deliberate local refresh, inspect `pnpm ratchet:update --dry-run`,
-then run `pnpm ratchet:update` and commit the baseline separately.
-The bot never uses `--allow-debt`.
+The bot never uses `--allow-debt`. The existing local and CI checks still
+require a baseline update for improvements.
 
 ### Rust line coverage
 

@@ -144,12 +144,11 @@ See [first build](CONTRIBUTING.md#first-build) for setup and use `--locked` for 
 | Ownership or public boundaries | Run affected `axlauncher_policy_tests` and `pnpm architecture`. Remove resolved entries from `.deslop-please.allow`. |
 | Workspace-wide build or behavior changes, or PR preparation | Run the [full repository checks](CONTRIBUTING.md#before-opening-a-pull-request). |
 
-When tracked metrics change, run `pnpm ratchet:check` locally. Stage only your
-new files for measurement. CI compares the PR merge with its base, so leave
-`tests/ci-ratchet.toml` unchanged for ordinary improvements. Fix regressions at
-the source. For existing baseline conflicts or an explicit refresh, follow the
-[ratchet commands](CONTRIBUTING.md#quality-ratchet). Keep manual updates in a
-separate commit. `--allow-debt` needs explicit owner approval.
+When tracked metrics change, run `pnpm ratchet:check` locally. It reads Git-tracked
+paths, so stage only your new files for measurement. For improvements run
+`pnpm ratchet:update` and include the updated baseline. Fix regressions at the source.
+`--allow-debt` needs explicit owner approval. Keep unrelated changes out of
+baseline updates in a shared checkout.
 
 ## Delivery
 

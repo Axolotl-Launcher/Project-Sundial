@@ -40,7 +40,7 @@ function isRegularFile(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-const TREE_ENTRY = /^100(?:644|755) blob ([a-f0-9]+)\s+(\d+)\t([^]*)$/;
+const TREE_ENTRY = /^100(?:644|755) blob ([a-f0-9]+)\t([^]*)$/;
 
 function readBatch(root: string, objects: Map<string, number>, cache: Map<string, Buffer>): void {
   const data = execFileSync("git", ["cat-file", "--batch"], {
@@ -64,15 +64,13 @@ function readBatch(root: string, objects: Map<string, number>, cache: Map<string
   }
 }
 
-function snapshotSources(
-  root: string, revision: string | undefined, sizes: Map<string, number>,
-): ReadonlyMap<string, string> {
-  const args = revision === undefined ? ["ls-files", "-z"] : ["ls-tree", "-rlz", "--full-tree", revision];
+function snapshotSources(root: string, revision: string | undefined): ReadonlyMap<string, string> {
+  const args = revision === undefined ? ["ls-files", "-z"] : ["ls-tree", "-rz", "--full-tree", revision];
   const output = execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
   const sources = new Map<string, string>();
   for (const entry of output.split(NUL)) {
     const treeEntry = revision === undefined ? undefined : TREE_ENTRY.exec(entry);
-    const path = revision === undefined ? entry : treeEntry?.[3];
+    const path = revision === undefined ? entry : treeEntry?.[2];
     if (!path || (revision === undefined && !isRegularFile(join(root, path)))) {
       continue;
     }
@@ -81,7 +79,6 @@ function snapshotSources(
       throw new Error(`ratchet: tracked paths collide after normalisation at ${path}`);
     }
     sources.set(file, treeEntry?.[1] ?? path);
-    if (treeEntry?.[1]) sizes.set(treeEntry[1], Number(treeEntry[2]));
   }
   return sources;
 }
@@ -91,7 +88,6 @@ export class RepositorySnapshot {
   readonly files: readonly string[];
   private readonly fileSet: ReadonlySet<string>;
   private readonly sourcePaths: ReadonlyMap<string, string>;
-  private readonly sizes = new Map<string, number>();
   private readonly revision: string | undefined;
   private readonly textCache = new Map<string, string>();
   private readonly byteCache = new Map<string, Buffer>();
@@ -100,7 +96,7 @@ export class RepositorySnapshot {
   constructor(root: string, revision?: string) {
     this.root = root;
     this.revision = revision;
-    this.sourcePaths = snapshotSources(root, revision, this.sizes);
+    this.sourcePaths = snapshotSources(root, revision);
     this.files = [...this.sourcePaths.keys()].sort(compareUtf16);
     this.fileSet = new Set(this.files);
   }
@@ -110,34 +106,45 @@ export class RepositorySnapshot {
   }
 
   preload(): this {
+    if (!this.revision || !this.files.length) return this;
+    const objects = [...new Set(this.sourcePaths.values())];
+    const sizes = execFileSync("git", ["cat-file", "--batch-check=%(objectsize)"], {
+      cwd: this.root, input: objects.join(NEWLINE) + NEWLINE, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT,
+    }).trimEnd().split(NEWLINE);
+    const cache = new Map<string, Buffer>();
     const pending = new Map<string, number>();
     let bytes = 0;
-    for (const [object, size] of this.sizes) {
-      if (this.byteCache.has(object)) continue;
+    for (const [index, object] of objects.entries()) {
+      const size = Number(sizes[index]);
+      if (!Number.isSafeInteger(size) || size < 0) throw new Error(`ratchet: invalid blob size for ${object}`);
       const length = size + `${object} blob ${String(size)}\n\n`.length;
       if (pending.size && bytes + length > MAX_GIT_OUTPUT) {
-        readBatch(this.root, pending, this.byteCache);
+        readBatch(this.root, pending, cache);
         pending.clear();
         bytes = 0;
       }
       pending.set(object, size);
       bytes += length;
     }
-    if (pending.size) readBatch(this.root, pending, this.byteCache);
+    if (pending.size) readBatch(this.root, pending, cache);
+    for (const [file, object] of this.sourcePaths) {
+      const content = cache.get(object);
+      if (!content) throw new Error(`ratchet: missing blob ${object}`);
+      this.byteCache.set(file, content);
+    }
     return this;
   }
 
   readBytes(file: string): Buffer {
-    const source = this.sourcePaths.get(file);
-    const key = source ?? file;
-    const cached = source === undefined ? undefined : this.byteCache.get(key);
+    const cached = this.byteCache.get(file);
     if (cached !== undefined) {
       return cached;
     }
+    const source = this.sourcePaths.get(file);
     const bytes = this.revision === undefined
       ? this.readWorkingFile(file, source ?? file)
       : this.readBlob(file, source);
-    this.byteCache.set(key, bytes);
+    this.byteCache.set(file, bytes);
     return bytes;
   }
 

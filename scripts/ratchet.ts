@@ -5,19 +5,23 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isBaselineCurrent, rewriteBaseline } from "./ratchet-baseline.ts";
-import { BASELINE_PATH, REVISION, evaluate, measurements, readBaseline, reference } from "./ratchet-compare.ts";
-import type { MetricResult } from "./ratchet-compare.ts";
+import { isBaselineCurrent, parseBaseline, rewriteBaseline } from "./ratchet-baseline.ts";
+import type { Baseline } from "./ratchet-baseline.ts";
+import { coverage } from "./ratchet-coverage.ts";
 import { formatDelta, formatOffender } from "./ratchet-format.ts";
 import {
   COUNTER_VERSION,
   COVERAGE_METRICS,
   COVERAGE_RULE,
   METRIC_DEFINITIONS,
+  SCHEMA_VERSION,
+  computeMetrics,
   isFloorMetric,
 } from "./ratchet-metrics.ts";
 import { RepositorySnapshot } from "./ratchet-snapshot.ts";
+import type { Offender } from "./ratchet-types.ts";
 
+export const BASELINE_PATH = "tests/ci-ratchet.toml";
 const SUMMARY_ENV = "GITHUB_STEP_SUMMARY";
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -26,9 +30,18 @@ const JSON_INDENT = 2;
 const NODE_ARGUMENT_OFFSET = 2;
 const NO_ACTUAL = "unmeasured";
 
+type MetricStatus = "pass" | "regression" | "improvement" | "unmeasured";
+
+export interface MetricResult {
+  readonly metric: string;
+  readonly baseline: number;
+  readonly actual: number | null;
+  readonly delta: number | null;
+  readonly status: MetricStatus;
+  readonly offenders: readonly Offender[];
+}
+
 interface CheckOptions {
-  readonly base: string | undefined;
-  readonly candidate: string | undefined;
   readonly lcov: string | undefined;
   readonly json: boolean;
   readonly explain: boolean;
@@ -44,8 +57,7 @@ class UsageError extends Error {}
 function usage(): string {
   return [
     "Usage:",
-    "  node scripts/ratchet.ts check [--base=SHA [--candidate=SHA]] [--json] [--explain] [--lcov=FILE]",
-    "    Compare the tracked worktree with HEAD by default. Supply full Git SHAs to pin revisions.",
+    "  node scripts/ratchet.ts check [--json] [--explain] [--lcov=FILE]",
     "    --lcov=FILE requires FILE.expected from cargo llvm-cov report --lcov --skip-functions",
     "  node scripts/ratchet.ts update [--dry-run] [--allow-debt]",
     "",
@@ -53,17 +65,11 @@ function usage(): string {
 }
 
 function parseCheckOptions(args: readonly string[]): CheckOptions {
-  let base: string | undefined;
-  let candidate: string | undefined;
   let lcov: string | undefined;
   let json = false;
   let explain = false;
   for (const arg of args) {
-    if (arg.startsWith("--base=") && base === undefined) {
-      base = arg.slice("--base=".length);
-    } else if (arg.startsWith("--candidate=") && candidate === undefined) {
-      candidate = arg.slice("--candidate=".length);
-    } else if (arg.startsWith("--lcov=") && lcov === undefined && arg !== "--lcov=") {
+    if (arg.startsWith("--lcov=") && lcov === undefined && arg !== "--lcov=") {
       lcov = arg.slice("--lcov=".length);
     } else if (arg === "--json") {
       json = true;
@@ -76,11 +82,7 @@ function parseCheckOptions(args: readonly string[]): CheckOptions {
   if (json && explain) {
     throw new UsageError("--json and --explain cannot be combined");
   }
-  if ((base !== undefined && !REVISION.test(base)) ||
-      (candidate !== undefined && (base === undefined || !REVISION.test(candidate)))) {
-    throw new UsageError("Supply a full --base=SHA and optionally a full --candidate=SHA");
-  }
-  return { base, candidate, json, explain, lcov };
+  return { json, explain, lcov };
 }
 
 function parseUpdateOptions(args: readonly string[]): UpdateOptions {
@@ -96,6 +98,84 @@ function parseUpdateOptions(args: readonly string[]): UpdateOptions {
     }
   }
   return { dryRun, allowDebt };
+}
+
+function validateSchemaVersion(baseline: Baseline): void {
+  if (baseline.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(
+      `${BASELINE_PATH}: schema_version is ${String(baseline.schemaVersion)}, expected ${String(SCHEMA_VERSION)}`,
+    );
+  }
+}
+
+function validateCounterVersion(baseline: Baseline): void {
+  if (baseline.counterVersion !== COUNTER_VERSION) {
+    throw new Error(
+      `${BASELINE_PATH}: counter_version is ${String(baseline.counterVersion)}, expected ${String(COUNTER_VERSION)}; run \`pnpm ratchet:update\``,
+    );
+  }
+}
+
+function validateMetricKeys(baseline: Baseline): void {
+  for (const definition of METRIC_DEFINITIONS) {
+    if (!baseline.numbers.has(definition.name)) {
+      throw new Error(`metric ${definition.name} is missing from ${BASELINE_PATH}`);
+    }
+  }
+  for (const metric of COVERAGE_METRICS) {
+    if (!baseline.numbers.has(metric)) {
+      throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
+    }
+  }
+}
+
+function classify(
+  direction: "ceiling" | "floor",
+  baseline: number,
+  actual: number,
+): MetricStatus {
+  if (actual === baseline) {
+    return "pass";
+  }
+  const growth = direction === "ceiling" ? actual > baseline : actual < baseline;
+  return growth ? "regression" : "improvement";
+}
+
+export function evaluate(snapshot: RepositorySnapshot, lcov?: string, policy = snapshot): MetricResult[] {
+  const baseline = parseBaseline(policy.readText(BASELINE_PATH));
+  validateSchemaVersion(baseline);
+  validateCounterVersion(baseline);
+  validateMetricKeys(baseline);
+  const metrics = computeMetrics(snapshot);
+  const rows: MetricResult[] = [];
+  for (const definition of METRIC_DEFINITIONS) {
+    const base = baseline.numbers.get(definition.name);
+    const measured = metrics.get(definition.name);
+    if (base === undefined || measured === undefined) {
+      throw new Error(`metric ${definition.name} is missing from ${BASELINE_PATH}`);
+    }
+    rows.push({
+      metric: definition.name,
+      baseline: base,
+      actual: measured.actual,
+      delta: measured.actual - base,
+      status: classify(definition.direction, base, measured.actual),
+      offenders: measured.offenders,
+    });
+  }
+  const report = lcov === undefined ? undefined : coverage(snapshot, lcov);
+  for (const metric of COVERAGE_METRICS) {
+    const base = baseline.numbers.get(metric);
+    if (base === undefined) throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
+    const actual = report?.get(metric) ?? null;
+    const below = actual !== null && baseline.coverageMeasured && actual < base;
+    rows.push({
+      metric, baseline: base, actual, offenders: [],
+      delta: actual === null ? null : actual - base,
+      status: actual === null ? "unmeasured" : below ? "regression" : "pass",
+    });
+  }
+  return rows;
 }
 
 function formatTable(rows: readonly MetricResult[]): string {
@@ -115,25 +195,35 @@ function formatTable(rows: readonly MetricResult[]): string {
 function failureText(rows: readonly MetricResult[]): string {
   const lines: string[] = [];
   for (const row of rows) {
-    if (row.status !== "regression") {
+    if (row.status !== "regression" && row.status !== "improvement") {
       continue;
     }
     lines.push(
       `FAIL ${row.metric}: baseline ${String(row.baseline)}, actual ${String(row.actual)}`,
     );
+    if (row.status === "improvement") {
+      lines.push(
+        "The baseline can be tightened. Run `pnpm ratchet:update` and commit the result.",
+      );
+      continue;
+    }
     if (row.metric.startsWith("coverage_")) {
       lines.push("Restore line coverage to the measured floor.");
       continue;
     }
     if (isFloorMetric(row.metric)) {
-      lines.push("Restore the missing tests.");
+      lines.push("Restore the missing tests or get owner approval to lower the floor.");
       continue;
     }
-    if (row.offenders.length > 0) lines.push("Current occurrences:");
+    if (row.offenders.length === 0) {
+      lines.push("Reduce the debt or get owner approval to raise the baseline.");
+      continue;
+    }
+    lines.push("Current occurrences:");
     for (const offender of row.offenders) {
       lines.push(`  ${formatOffender(offender)}`);
     }
-    lines.push("Reduce the debt to the comparison limit.");
+    lines.push("Reduce the debt or get owner approval to raise the baseline.");
   }
   return lines.join("\n");
 }
@@ -171,10 +261,8 @@ function appendSummary(table: string, failures: string): void {
 }
 
 function check(root: string, options: CheckOptions): number {
-  const snapshot = new RepositorySnapshot(root, options.candidate).preload();
-  const baseline = readBaseline(snapshot);
-  const base = new RepositorySnapshot(root, options.base ?? "HEAD").preload();
-  const rows = evaluate(snapshot, reference(base, baseline), options.lcov);
+  const snapshot = new RepositorySnapshot(root);
+  const rows = evaluate(snapshot, options.lcov);
   const table = formatTable(rows);
   const failures = failureText(rows);
   if (options.explain) {
@@ -222,31 +310,40 @@ function writeBaseline(snapshot: RepositorySnapshot, original: string, text: str
 function update(root: string, options: UpdateOptions): number {
   const snapshot = new RepositorySnapshot(root);
   const text = snapshot.readText(BASELINE_PATH);
-  const baseline = readBaseline(snapshot, true);
-  const head = gitHead(root);
-  const base = new RepositorySnapshot(root, head).preload();
-  const rows = evaluate(snapshot, reference(base, baseline));
-  const values = measurements(rows);
-  const worsening = rows.filter((row) => row.status === "regression");
-  if (worsening.length > 0 && !options.allowDebt) {
-    const names = worsening.map((row) => row.metric).join(", ");
-    throw new Error(
-      `refusing to accept more debt in ${names}; reduce the debt or rerun with \`pnpm ratchet:update --allow-debt\` after owner approval`,
-    );
-  }
-  for (const row of worsening) {
-    process.stderr.write(
-      `WARNING: accepting more debt for ${row.metric}\n`,
-    );
-  }
+  const baseline = parseBaseline(text);
+  validateSchemaVersion(baseline);
+  validateMetricKeys(baseline);
+  const metrics = computeMetrics(snapshot);
+  const values = new Map(
+    [...metrics].map(([name, value]) => [name, value.actual]),
+  );
   if (isBaselineCurrent(baseline, values)) {
     process.stdout.write("Baseline is already current.\n");
     return EXIT_OK;
   }
+  const worsening = METRIC_DEFINITIONS.filter((definition) => {
+    const base = baseline.numbers.get(definition.name);
+    const next = values.get(definition.name);
+    if (base === undefined || next === undefined) {
+      return false;
+    }
+    return definition.direction === "ceiling" ? next > base : next < base;
+  });
+  if (worsening.length > 0 && !options.allowDebt) {
+    const names = worsening.map((definition) => definition.name).join(", ");
+    throw new Error(
+      `refusing to accept more debt in ${names}; reduce the debt or rerun with \`pnpm ratchet:update --allow-debt\` after owner approval`,
+    );
+  }
+  for (const definition of worsening) {
+    process.stderr.write(
+      `WARNING: accepting more debt for ${definition.name}\n`,
+    );
+  }
   const rewrite = rewriteBaseline(
     text,
     values,
-    head,
+    gitHead(root),
     COUNTER_VERSION,
   );
   for (const change of rewrite.changes) {

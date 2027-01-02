@@ -5,12 +5,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isBaselineCurrent, rewriteBaseline } from "./ratchet-baseline.ts";
-import { BASELINE_PATH, REVISION, evaluate, measurements, readBaseline, reference } from "./ratchet-compare.ts";
-import type { MetricResult } from "./ratchet-compare.ts";
+import { isBaselineCurrent, parseBaseline, rewriteBaseline } from "./ratchet-baseline.ts";
 import { COUNTER_VERSION, METRIC_DEFINITIONS } from "./ratchet-metrics.ts";
 import { RepositorySnapshot } from "./ratchet-snapshot.ts";
+import { BASELINE_PATH, evaluate } from "./ratchet.ts";
+import type { MetricResult } from "./ratchet.ts";
 
+export const REVISION = /^[a-f0-9]{40}$/;
 const ACTOR = "axl-bot[bot]";
 const EMAIL = "320374640+axl-bot[bot]@users.noreply.github.com";
 
@@ -61,30 +62,38 @@ function ensureGeneratedChanges(before: RepositorySnapshot, after: RepositorySna
   const original = before.readText(BASELINE_PATH);
   const text = after.readText(BASELINE_PATH);
   if (original === text) return;
-  const current = readBaseline(after);
+  const current = parseBaseline(text);
   const values = new Map<string, number>();
   for (const { name } of METRIC_DEFINITIONS) {
     const value = current.numbers.get(name);
     if (value !== undefined) values.set(name, value);
   }
-  const generated = rewriteBaseline(original, values, current.measuredAt, current.counterVersion);
+  const generated = rewriteBaseline(original, values, current.measuredAt, COUNTER_VERSION);
   if (generated.text !== text) {
     throw new RatchetStop("Review manual baseline edits or coverage policy changes before refreshing.");
   }
+}
+
+function measurements(rows: readonly MetricResult[]): Map<string, number> {
+  const values = new Map<string, number>();
+  for (const { metric, actual } of rows) {
+    if (actual !== null) values.set(metric, actual);
+  }
+  return values;
 }
 
 export function planRefresh(root: string, head: string, base: string): Plan {
   if (!REVISION.test(head) || !REVISION.test(base)) throw new RatchetStop("Invalid PR revision.");
   const tree = mergeTree(root, head, base);
   const ancestor = git(root, ["merge-base", head, base]);
-  const main = new RepositorySnapshot(root, base).preload();
+  const main = new RepositorySnapshot(root, base);
   const source = new RepositorySnapshot(root, head);
   ensureGeneratedChanges(new RepositorySnapshot(root, ancestor), source);
   const merge = ancestor !== base;
   const initial = merge ? withBaseline(root, tree, main.readText(BASELINE_PATH)) : tree;
   const candidate = new RepositorySnapshot(root, initial).preload();
-  const rows = evaluate(candidate, reference(main));
-  const refresh = !isBaselineCurrent(readBaseline(candidate), measurements(rows));
+  const rows = evaluate(candidate, undefined, main);
+  const refresh = !isBaselineCurrent(parseBaseline(candidate.readText(BASELINE_PATH)), measurements(rows));
   return { base, head, tree: initial, merge, rows, refresh };
 }
 
@@ -110,7 +119,7 @@ export function prepareUpdate(root: string, plan: Plan): string {
   const next = rewriteBaseline(text, measurements(plan.rows), parent, COUNTER_VERSION);
   const tree = withBaseline(root, plan.tree, next.text);
   const snapshot = new RepositorySnapshot(root, tree).preload();
-  const checked = evaluate(snapshot, readBaseline(snapshot));
+  const checked = evaluate(snapshot);
   if (checked.some(({ status }) => status === "regression" || status === "improvement")) {
     throw new RatchetStop("Rechecking the generated baseline failed. No changes were pushed.");
   }

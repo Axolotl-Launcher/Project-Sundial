@@ -3,8 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { REVISION } from "./ratchet-compare.ts";
-import { planRefresh, prepareUpdate, RatchetStop } from "./ratchet-merge.ts";
+import { planRefresh, prepareUpdate, RatchetStop, REVISION } from "./ratchet-merge.ts";
 import type { Plan } from "./ratchet-merge.ts";
 
 interface Request {
@@ -55,7 +54,7 @@ export function validateTarget(request: Request, pull: Pull, base: string, head?
 
 function api(path: string, input?: string): string {
   const args = input ? ["-F", "body=@-"] : [];
-  return execFileSync("gh", ["api", path, ...args], { encoding: "utf8", input }).trim();
+  return execFileSync("gh", ["api", path, ...args], { encoding: "utf8", input, stdio: "pipe" }).trim();
 }
 
 export function requireWrite(permission: string): void {
@@ -92,15 +91,41 @@ function fetchHead(request: Request, sha: string): void {
   execFileSync("git", [
     "-c", "credential.helper=!gh auth git-credential", "fetch", "--no-tags", "origin",
     `refs/pull/${String(request.number)}/head`,
-  ]);
+  ], { stdio: "pipe" });
   const fetched = execFileSync("git", ["rev-parse", "FETCH_HEAD"], { encoding: "utf8" }).trim();
   if (fetched !== sha) throw new RatchetStop("PR changed during fetch. Run the command again.");
+}
+
+function diagnostic(stage: string, error: unknown): void {
+  const kind = error instanceof Error ? error.name : typeof error;
+  const frames = error instanceof Error ? error.stack?.match(/ratchet[\w-]*\.ts:\d+:\d+/g) : undefined;
+  const status = error instanceof Error && "status" in error && typeof error.status === "number"
+    ? `exit ${String(error.status)}` : "";
+  const code = error instanceof Error && "code" in error && typeof error.code === "string" && /^[A-Z_]+$/.test(error.code)
+    ? error.code : "";
+  const detail = [stage, kind, status, code, ...frames ?? []].filter(Boolean).join(" ");
+  process.stderr.write(`ratchet: ${detail}\n`);
+}
+
+function pushFailure(error: unknown): RatchetStop {
+  const failure = error as { stdout?: Buffer; stderr?: Buffer };
+  const output = [failure.stdout, failure.stderr].join("\n");
+  if (/stale info|non-fast-forward|fetch first|cannot lock ref/i.test(output)) {
+    diagnostic("push rejected by lease", error);
+    return new RatchetStop("The PR branch changed. Run the command again on the latest revision.");
+  }
+  if (/permission|denied|403|protected branch|repository rule|authentication failed/i.test(output)) {
+    diagnostic("push rejected by permissions or branch rules", error);
+    return new RatchetStop("Git rejected the push. Check axl-bot write access and the PR branch rules.");
+  }
+  diagnostic("push failed", error);
+  return new RatchetStop("Git could not push the update. Check the workflow run and the PR branch.");
 }
 
 export function pushUpdate(root: string, branch: string, head: string, next: string): void {
   if (branch === "main" || !REVISION.test(head) || !REVISION.test(next)) throw new RatchetStop("Invalid update target.");
   const ref = `refs/heads/${branch}`;
-  const opts = { cwd: root, env: { ...process.env, GH_TOKEN: process.env.RATCHET_TOKEN } };
+  const opts = { cwd: root, stdio: "pipe" as const, env: { ...process.env, GH_TOKEN: process.env.RATCHET_TOKEN } };
   execFileSync("git", ["check-ref-format", ref], opts);
   execFileSync("git", ["merge-base", "--is-ancestor", head, next], opts);
   try {
@@ -108,12 +133,12 @@ export function pushUpdate(root: string, branch: string, head: string, next: str
       "-c", "credential.helper=!gh auth git-credential", "push", "--porcelain",
       `--force-with-lease=${ref}:${head}`, "origin", `${next}:${ref}`,
     ], opts);
-  } catch {
-    throw new RatchetStop("Push failed. Check the PR revision and branch permissions before retrying.");
+  } catch (error) {
+    throw pushFailure(error);
   }
 }
 
-function run(request: Request): void {
+function run(request: Request): string | undefined {
   const expected = process.env.RATCHET_HEAD;
   if (expected !== undefined && !REVISION.test(expected)) throw new RatchetStop("Missing the preview revision.");
   const pull = current(request, expected);
@@ -126,13 +151,12 @@ function run(request: Request): void {
     throw new RatchetStop(`Resolve the regressions first.\n\n${table}`);
   }
   if (!request.update || (!plan.refresh && !plan.merge)) {
-    reply(request, `${request.update ? "Already current." : "Preview only."}\n\n${table}`);
-    return;
+    return `${request.update ? "Already current." : "Preview only."}\n\n${table}`;
   }
   if (!expected) {
     execFileSync("git", ["check-ref-format", `refs/heads/${pull.head.ref}`]);
     appendFileSync(process.env.GITHUB_OUTPUT ?? "", `head=${plan.head}\nbranch=${pull.head.ref}\n`);
-    return;
+    return undefined;
   }
   if (!process.env.RATCHET_TOKEN || process.env.APP_SLUG !== "axl-bot") {
     throw new RatchetStop("Configure the axl-bot private key in the ratchet environment.");
@@ -141,20 +165,34 @@ function run(request: Request): void {
   const latest = current(request, plan.head);
   if (pull.head.ref !== latest.head.ref) throw new RatchetStop("The feature branch changed.");
   pushUpdate(root, latest.head.ref, plan.head, next);
-  reply(request, `Updated the PR in ${next}.\n\n${table}`);
+  return `Updated the PR in ${next}.\n\n${table}`;
 }
 
-if (import.meta.main) {
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? "", "utf8")) as CommentEvent;
-  const request = command(event);
-  if (request) {
-    try {
-      run(request);
-    } catch (error) {
-      process.exitCode = 1;
-      const message = error instanceof RatchetStop ? error.message : "The operation failed. Check the workflow run.";
-      reply(request, message);
+function main(): void {
+  let request: Request | undefined;
+  let message: string | undefined;
+  try {
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? "", "utf8")) as CommentEvent;
+    request = command(event);
+    if (!request) return;
+    message = run(request);
+  } catch (error) {
+    process.exitCode = 1;
+    if (error instanceof RatchetStop) {
+      message = error.message;
       process.stderr.write(message + "\n");
+    } else {
+      diagnostic("command failed", error);
+      message = "The operation failed. Check the workflow run.";
     }
   }
+  if (!request || !message) return;
+  try {
+    reply(request, message);
+  } catch (error) {
+    process.exitCode = 1;
+    diagnostic("reply failed", error);
+  }
 }
+
+if (import.meta.main) main();

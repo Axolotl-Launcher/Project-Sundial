@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { command, pushUpdate, report, requireWrite, validateTarget } from "./ratchet-comment.ts";
-import { BASELINE_PATH } from "./ratchet-compare.ts";
+import { BASELINE_PATH } from "./ratchet.ts";
 import {
   git, removeRepository, runRatchet, updatedRepository, writeFixture,
 } from "./ratchet-fixtures.ts";
@@ -42,15 +42,20 @@ const GITHUB = `
   child.execFileSync = (file, args, options) => {
     if (file === 'git') {
       if (args.includes('push') && options.env.GH_TOKEN !== 'app-token') throw new Error('Wrong push token');
+      if (args.includes('push') && process.env.FIXTURE_DENIED) {
+        throw Object.assign(new Error('sensitive input'), { status: 128, stderr: 'permission denied: app-token' });
+      }
       return execute(file, args, options);
     }
     if (file !== 'gh' || args[0] !== 'api') throw new Error('Unexpected command');
     if (args[1] === 'repos/org/launcher/collaborators/writer/permission') return '{"permission":"write"}';
     if (args[1] === 'repos/org/launcher/pulls/1') {
+      if (process.env.FIXTURE_BAD_JSON) return 'sensitive input';
       if (++reads > 1 && process.env.FIXTURE_MOVED) pull.head.sha = process.env.FIXTURE_MOVED;
       return JSON.stringify(pull);
     }
     if (args[1] === 'repos/org/launcher/issues/1/comments' && args.includes('body=@-')) {
+      if (process.env.FIXTURE_REPLY_FAILURE) throw new Error('sensitive input');
       process.stdout.write(options.input);
       return '{}';
     }
@@ -143,6 +148,19 @@ void test("code conflicts are left for the author and the worktree stays clean",
   });
 });
 
+void test("slash commands use the committed main limits without remeasuring main", () => {
+  fixture((root) => {
+    const path = "tests/tests/unrecorded.rs";
+    const base = change(root, path, TEST);
+    const head = change(root, path, "");
+    const plan = planRefresh(root, head, base);
+    const count = plan.rows.find((row) => row.metric === "rust_test_count");
+    assert.equal(count?.baseline, 0);
+    assert.equal(count.status, "pass");
+    assert.equal(prepareUpdate(root, plan), head);
+  });
+});
+
 void test("a PR's modified checker and relaxed baseline cannot hide a regression", () => {
   fixture((root) => {
     const base = git(root, "rev-parse", "HEAD");
@@ -182,9 +200,33 @@ void test("the write lease rejects a concurrent push and never touches main", ()
     const later = change(root, "tests/tests/later.rs", TEST);
     assert.throws(() => { pushUpdate(root, "main", base, first); }, /Invalid update target/);
     pushUpdate(root, "feature", base, later);
-    assert.throws(() => { pushUpdate(root, "feature", base, first); });
+    assert.throws(() => { pushUpdate(root, "feature", base, first); }, /branch changed/);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "feature"), later);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "main"), base);
+  });
+});
+
+void test("command diagnostics survive a second failure without publishing sensitive input", () => {
+  fixture((root) => {
+    writeFixture(root, "event", JSON.stringify(EVENT));
+    for (const failReply of ["", "yes"]) {
+      const result = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(GITHUB), ENTRY], {
+        cwd: root, encoding: "utf8", env: {
+          ...process.env, GITHUB_SHA: MAIN, GITHUB_EVENT_PATH: join(root, "event"),
+          FIXTURE_PULL: JSON.stringify(PULL), FIXTURE_BAD_JSON: "yes", FIXTURE_REPLY_FAILURE: failReply,
+        },
+      });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /command.*SyntaxError.*ratchet-comment\.ts/);
+      assert.doesNotMatch(result.stderr + result.stdout, /sensitive input/);
+      if (failReply) {
+        assert.match(result.stderr, /command.*\n.*reply.*Error/);
+        assert.equal(result.stdout, "");
+      } else {
+        assert.match(result.stdout, /Check the workflow run/);
+        assert.doesNotMatch(result.stdout, /SyntaxError|ratchet-comment\.ts/);
+      }
+    }
   });
 });
 
@@ -208,6 +250,10 @@ void test("the command previews without credentials, rechecks the PR and publish
         },
       });
       assert.equal(result.status, expected, result.stderr);
+      if (env.FIXTURE_DENIED) {
+        assert.match(result.stderr, /push.*permission.*128/);
+        assert.doesNotMatch(result.stdout + result.stderr, /sensitive input|app-token/);
+      }
       return result.stdout;
     }
     assert.match(invoke("/ratchet check", 0), /Preview only.*rust_test_count/s);
@@ -219,6 +265,7 @@ void test("the command previews without credentials, rechecks the PR and publish
     const publish = { ...preview, RATCHET_TOKEN: "app-token", APP_SLUG: "axl-bot" };
     assert.match(invoke("/ratchet", 1, { ...publish, RATCHET_BRANCH: "renamed" }), /branch changed/);
     assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_MOVED: base }), /PR or main changed/);
+    assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_DENIED: "yes" }), /write access/);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "feature"), head);
     const response = invoke("/ratchet", 0, publish);
     const next = git(root, "--git-dir=remote.git", "rev-parse", "feature");
