@@ -54,7 +54,6 @@ const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const TOOLS_GAP: crate::Pixels = px(10.);
-const TOOLS_END: crate::Pixels = px(16.);
 const BRAND_GAP: crate::Pixels = px(10.);
 const BRAND_MARK_SIZE: crate::Pixels = px(28.);
 const BRAND_TEXT: crate::Pixels = px(18.);
@@ -115,7 +114,7 @@ fn title_tools(tools: Vec<AnyElement>) -> Div {
         .flex_shrink_0()
         .gap(TOOLS_GAP)
         .children(tools)
-        .when(has_tools, |row| row.pr(TOOLS_END))
+        .when(has_tools, |row| row.pr(crate::tokens::NAV_TITLE_GUTTER))
 }
 
 fn navigation_button(

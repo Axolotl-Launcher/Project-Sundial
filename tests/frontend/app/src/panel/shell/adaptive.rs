@@ -91,7 +91,7 @@ fn assert_underline(window: &mut VisualTestContext, page: Page) {
 fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui::Result<()> {
     with_shell(|_, window, _| {
         position(window, false);
-        check_account_spacing(window, 16.);
+        check_account_spacing(window);
         assert!(find_element_bounds(window, "navigation-separate").is_none());
         click(window, "navigation-labels");
         let rail = element_bounds(window, "main-sidebar");
@@ -117,10 +117,10 @@ fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui
     })
 }
 
-fn check_account_spacing(window: &mut VisualTestContext, gap: f32) {
+fn check_account_spacing(window: &mut VisualTestContext) {
     if let Some(minimize) = window.debug_bounds("shell-minimize") {
         let account = bounds(window, "title-account-slot");
-        assert_eq!(minimize.left() - account.right(), px(gap));
+        assert_eq!(minimize.left() - account.right(), px(8.));
     }
 }
 
@@ -268,7 +268,7 @@ mod press;
 fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        check_account_spacing(window, 8.);
+        check_account_spacing(window);
         window.simulate_resize(size(px(720.), px(560.)));
         click(window, "navigate-home");
         click(window, "home-empty-primary");

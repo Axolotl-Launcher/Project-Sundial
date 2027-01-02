@@ -38,11 +38,13 @@ fn check_round_trip(app: &TestAppContext, window: &mut VisualTestContext, width:
 }
 
 fn sample_rail(app: &TestAppContext, window: &mut VisualTestContext, top: bool) -> Vec<Pixels> {
+    let account_right = bounds(window, "title-account-slot").right();
     position(window, top);
     let mut samples = vec![rail_width(window)];
     for _ in 0..32 {
         app.executor().advance_clock(Duration::from_millis(8));
         samples.push(rail_width(window));
+        assert_eq!(bounds(window, "title-account-slot").right(), account_right);
     }
     samples
 }
