@@ -102,7 +102,7 @@ pub fn get_recipe_category_options(recipe_type: RecipeType) -> Option<&'static [
 
 // no-trace: static version capability lookup and conversion.
 pub fn supports_recipe_category(version: JavaVersionId, recipe_type: RecipeType) -> bool {
-    is_version_at_least(version, "1.19") && get_recipe_category_options(recipe_type).is_some()
+    is_version_at_least(version, "1.20") && get_recipe_category_options(recipe_type).is_some()
 }
 
 // no-trace: static version capability lookup and conversion.
@@ -112,7 +112,7 @@ pub fn supports_show_notification(
     shapeless: bool,
 ) -> bool {
     if recipe_type == RecipeType::Crafting {
-        return is_version_at_least(version, if shapeless { "26.1" } else { "1.19" });
+        return is_version_at_least(version, if shapeless { "26.1" } else { "1.20" });
     }
     is_version_at_least(version, "26.1")
         && matches!(
@@ -125,6 +125,22 @@ pub fn supports_show_notification(
                 | RecipeType::SmithingTrim
                 | RecipeType::SmithingTransform
         )
+}
+
+// no-trace: static version capability lookup and conversion.
+pub fn supports_recipe_group(version: JavaVersionId, recipe_type: RecipeType) -> bool {
+    match recipe_type {
+        RecipeType::Crafting
+        | RecipeType::Smelting
+        | RecipeType::Blasting
+        | RecipeType::Smoking
+        | RecipeType::CampfireCooking => true,
+        RecipeType::Stonecutter => !is_version_at_least(version, "26.1"),
+        RecipeType::Brewing
+        | RecipeType::Smithing
+        | RecipeType::SmithingTrim
+        | RecipeType::SmithingTransform => false,
+    }
 }
 
 // no-trace: static version capability lookup and conversion.
@@ -273,3 +289,7 @@ pub(crate) fn supports_brewing_options(version: JavaVersionId, options: &Brewing
     .into_iter()
     .all(|id| is_potion_available(version, id))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/lab/recipe/src/versions.rs"]
+mod tests;

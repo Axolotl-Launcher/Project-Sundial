@@ -8,7 +8,7 @@ use crate::engine::parse_recipe_json_object;
 use crate::identifier::ItemRef;
 use crate::model::{RecipeSlot, RecipeState, RecipeType, SlotValue};
 use crate::versions::{
-    is_recipe_type_available, result_slots_for_type, supports_item_tags,
+    is_recipe_type_available, result_slots_for_type, slot_keys_for_type, supports_item_tags,
     supports_smithing_trim_pattern,
 };
 
@@ -97,9 +97,15 @@ fn slot_issues(
     version: JavaVersionId,
     context: &SlotContext,
 ) -> Vec<RecipeIssue> {
+    let input_slots = slot_keys_for_type(state.recipe_type);
     let result_slots = result_slots_for_type(state.recipe_type);
     let mut issues = Vec::new();
+    let mut has_tag = false;
     for (slot, value) in &state.slots {
+        if !input_slots.contains(slot) && !result_slots.contains(slot) {
+            continue;
+        }
+        has_tag |= value.is_tag();
         if matches!(value, SlotValue::CustomItem { uid, .. } if context.custom_item(uid).is_none())
         {
             issues.push(slot_issue(RecipeIssueCode::MissingCustomItem, *slot));
@@ -114,7 +120,6 @@ fn slot_issues(
             issues.push(slot_issue(RecipeIssueCode::InvalidIdentifier, *slot));
         }
     }
-    let has_tag = state.slots.values().any(SlotValue::is_tag);
     if has_tag && !supports_item_tags(version) {
         issues.push(issue(RecipeIssueCode::TagsNotSupported));
     }

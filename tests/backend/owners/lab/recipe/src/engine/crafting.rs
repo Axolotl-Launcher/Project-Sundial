@@ -109,6 +109,36 @@ fn ties_keep_the_first_ingredient_as_hash_and_name_others() {
 }
 
 #[test]
+fn tags_and_items_with_the_same_path_keep_distinct_keys() {
+    let items = [ItemInfo {
+        id: "minecraft:stone".to_string(),
+        name: "Stone".to_string(),
+        texture: None,
+    }];
+    let ctx = SlotContext::from_parts(items, BTreeMap::new(), &[], &[]);
+    let tag = SlotValue::VanillaTag {
+        extra: BTreeMap::new(),
+        id: "minecraft:stone".to_string(),
+    };
+    let cells = vec![
+        Some(item("minecraft:stone")),
+        Some(tag),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ];
+    let (keys, reverse) = assign_crafting_keys(&cells, &ctx).unwrap();
+    assert_eq!(keys.len(), 2);
+    assert!(reverse.contains_key("minecraft:stone"));
+    assert!(reverse.contains_key("#minecraft:stone"));
+    assert_eq!(build_pattern(&cells, &reverse, &ctx, false), vec!["#S"]);
+}
+
+#[test]
 fn crafting_recipe_uses_two_by_two_disabled_cells() {
     let mut state = crate::model::RecipeState::new(crate::model::RecipeType::Crafting);
     state.crafting.two_by_two = true;

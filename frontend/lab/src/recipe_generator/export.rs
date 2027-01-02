@@ -5,13 +5,27 @@ use std::path::PathBuf;
 
 use super::*;
 use axlauncher_recipe::{
-    DatapackRecipe, PreviewSlot, create_datapack_description, create_datapack_files,
-    create_datapack_zip, create_tag_files, current_datapack_file_name, encode_preview_png,
-    generate_java_recipe, get_recipe_layout, layout_target_slot, render_preview,
-    resolve_recipe_names,
+    CustomTag, DatapackRecipe, PreviewSlot, canonical_resource_id, create_datapack_description,
+    create_datapack_files, create_datapack_zip, create_tag_files, current_datapack_file_name,
+    encode_preview_png, generate_java_recipe, get_recipe_layout, layout_target_slot,
+    render_preview, resolve_recipe_names, result_slots_for_type, slot_keys_for_type,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{AsyncWindowContext, NotificationType, WeakEntity, WindowExt, quiet_toast};
+
+fn tag_export_invalid(tag: &CustomTag, seen: &mut std::collections::BTreeSet<String>) -> bool {
+    let valid_id = canonical_resource_id(&tag.id).is_some_and(|canonical| seen.insert(canonical));
+    !valid_id
+        || tag
+            .values
+            .iter()
+            .any(|entry| canonical_resource_id(&entry.id).is_none())
+}
+
+fn slot_is_relevant(recipe_type: RecipeType, slot: RecipeSlot) -> bool {
+    slot_keys_for_type(recipe_type).contains(&slot)
+        || result_slots_for_type(recipe_type).contains(&slot)
+}
 
 impl RecipeGenerator {
     pub(super) fn issues(&self) -> Vec<RecipeIssue> {
@@ -30,17 +44,23 @@ impl RecipeGenerator {
         else {
             return issues;
         };
-        issues.extend(recipe.slots.iter().filter_map(|(slot, value)| {
-            let unavailable = match value {
-                SlotValue::Item { id, .. } => resources.item(id).is_none(),
-                SlotValue::VanillaTag { id, .. } => resources.tag(id).is_none(),
-                SlotValue::CustomItem { .. } | SlotValue::CustomTag { .. } => false,
-            };
-            unavailable.then_some(RecipeIssue {
-                code: axlauncher_recipe::RecipeIssueCode::UnavailableResource,
-                slot: Some(*slot),
-            })
-        }));
+        issues.extend(
+            recipe
+                .slots
+                .iter()
+                .filter(|(slot, _)| slot_is_relevant(recipe.recipe_type, **slot))
+                .filter_map(|(slot, value)| {
+                    let unavailable = match value {
+                        SlotValue::Item { id, .. } => resources.item(id).is_none(),
+                        SlotValue::VanillaTag { id, .. } => resources.tag(id).is_none(),
+                        SlotValue::CustomItem { .. } | SlotValue::CustomTag { .. } => false,
+                    };
+                    unavailable.then_some(RecipeIssue {
+                        code: axlauncher_recipe::RecipeIssueCode::UnavailableResource,
+                        slot: Some(*slot),
+                    })
+                }),
+        );
         issues
     }
 
@@ -62,6 +82,17 @@ impl RecipeGenerator {
                 .recipes
                 .iter()
                 .all(|recipe| self.recipe_issues(recipe).is_empty())
+    }
+
+    pub(super) fn custom_tag_export_error(&self, cx: &App) -> Option<String> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.project
+            .custom_tags
+            .iter()
+            .find(|tag| tag_export_invalid(tag, &mut seen))
+            .map(|tag| {
+                tr(cx, "recipe-generator.custom.export-invalid-tag").replace("{tag}", &tag.id)
+            })
     }
 
     fn save_parent(&self) -> Option<PathBuf> {
@@ -88,6 +119,15 @@ impl RecipeGenerator {
     }
 
     pub(super) fn save_datapack(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(error) = self.custom_tag_export_error(cx) {
+            tracing::warn!(
+                error_kind = "recipe-generator.custom.export-invalid-tag",
+                "Recipe generator datapack custom tag validation failed"
+            );
+            self.error = Some(error);
+            cx.notify();
+            return;
+        }
         if !self.all_valid() {
             window.push_notification(
                 quiet_toast(

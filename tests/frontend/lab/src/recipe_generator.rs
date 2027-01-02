@@ -264,11 +264,9 @@ fn custom_tag_editor_preserves_lines_and_clears_new_drafts() -> gpui::Result<()>
 
             set_input(&this.inputs.custom_item_id, "example:wood", window, cx);
             set_input(&this.inputs.custom_item_name, "Oak", window, cx);
-            set_input(&this.inputs.custom_item_texture, "old", window, cx);
             this.new_custom_item(window, cx);
             assert!(this.inputs.custom_item_id.read(cx).value().is_empty());
             assert!(this.inputs.custom_item_name.read(cx).value().is_empty());
-            assert!(this.inputs.custom_item_texture.read(cx).value().is_empty());
         });
     });
     app.quit();

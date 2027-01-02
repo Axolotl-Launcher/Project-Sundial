@@ -102,10 +102,6 @@ impl RecipeGenerator {
             .id("custom-item-name")
             .aria_label(tr(cx, "recipe-generator.custom.name"))
             .w_full();
-        let texture = text_input(&self.inputs.custom_item_texture, false, cx)
-            .id("custom-item-texture")
-            .aria_label(tr(cx, "recipe-generator.custom.texture"))
-            .w_full();
         let save = secondary_button("custom-item-save", false, cx)
             .label(tr(cx, "recipe-generator.custom.save"))
             .on_click(cx.listener(|this, _, _, cx| this.save_custom_item(cx)));
@@ -114,11 +110,7 @@ impl RecipeGenerator {
             .on_click(cx.listener(|this, _, _, cx| this.cancel_custom_item(cx)));
         form_card(
             cx,
-            [
-                id.into_any_element(),
-                name.into_any_element(),
-                texture.into_any_element(),
-            ],
+            [id.into_any_element(), name.into_any_element()],
             save.into_any_element(),
             cancel.into_any_element(),
         )
@@ -230,11 +222,7 @@ impl RecipeGenerator {
     }
 
     pub(super) fn new_custom_item(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        for field in [
-            &self.inputs.custom_item_id,
-            &self.inputs.custom_item_name,
-            &self.inputs.custom_item_texture,
-        ] {
+        for field in [&self.inputs.custom_item_id, &self.inputs.custom_item_name] {
             set_input(field, "", window, cx);
         }
         self.editing_item = Some(None);
@@ -268,7 +256,6 @@ impl RecipeGenerator {
         if let Some(item) = found {
             set_input(&self.inputs.custom_item_id, &item.id, window, cx);
             set_input(&self.inputs.custom_item_name, &item.name, window, cx);
-            set_input(&self.inputs.custom_item_texture, &item.texture, window, cx);
         }
         self.editing_item = Some(Some(uid.to_string()));
         cx.notify();

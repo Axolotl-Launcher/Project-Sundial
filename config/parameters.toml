@@ -4169,13 +4169,6 @@ value = "3"
 summary = "Visible lines in the custom tag editor for items and nested tags."
 
 [[parameter]]
-name = "CUSTOM_TEXTURE_PLACEHOLDER"
-owner = "frontend/lab/src/recipe_generator/inputs.rs"
-kind = "url"
-value = "\"https://example.com/texture.png\""
-summary = "Placeholder address shown in the custom item texture field."
-
-[[parameter]]
 name = "FIELD_MIN_WIDTH"
 owner = "frontend/lab/src/recipe_generator/options.rs"
 kind = "number"

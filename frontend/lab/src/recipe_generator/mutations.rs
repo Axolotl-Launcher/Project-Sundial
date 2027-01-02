@@ -123,21 +123,14 @@ impl RecipeGenerator {
             .value()
             .trim()
             .to_string();
-        if id.is_empty() {
+        let Some(id) = axlauncher_recipe::canonical_resource_id(&id) else {
             self.error = Some(tr(cx, "recipe-generator.custom.invalid").to_string());
             cx.notify();
             return;
-        }
+        };
         let name = self
             .inputs
             .custom_item_name
-            .read(cx)
-            .value()
-            .trim()
-            .to_string();
-        let texture = self
-            .inputs
-            .custom_item_texture
             .read(cx)
             .value()
             .trim()
@@ -153,7 +146,6 @@ impl RecipeGenerator {
             Some(item) => {
                 item.id = id;
                 item.name = name;
-                item.texture = texture;
             }
             None => self
                 .project
@@ -163,7 +155,6 @@ impl RecipeGenerator {
                     uid: uuid::Uuid::new_v4().to_string(),
                     id,
                     name,
-                    texture,
                     created_at: String::new(),
                 }),
         }
@@ -210,13 +201,13 @@ impl RecipeGenerator {
                 .find(|tag| tag.uid == uid)
         }) {
             Some(tag) => {
-                tag.id = id;
+                tag.id = canonical;
                 tag.values = values;
             }
             None => self.project.custom_tags.push(CustomTag {
                 extra: std::collections::BTreeMap::new(),
                 uid: uuid::Uuid::new_v4().to_string(),
-                id,
+                id: canonical,
                 values,
             }),
         }

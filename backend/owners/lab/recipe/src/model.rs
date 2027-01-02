@@ -133,8 +133,6 @@ pub struct CustomItem {
     pub id: String,
     pub name: String,
     #[serde(default)]
-    pub texture: String,
-    #[serde(default)]
     pub created_at: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,

@@ -156,7 +156,6 @@ fn custom_items_and_tags_resolve_through_the_context() {
         uid: "uid-1".to_string(),
         id: "custom:gem".to_string(),
         name: "Gem".to_string(),
-        texture: String::new(),
         created_at: String::new(),
     }];
     let custom_tags = vec![CustomTag {

@@ -101,7 +101,12 @@ fn pick_key_name(path: &str, is_tag: bool, used_keys: &HashSet<char>) -> Result<
 
 fn key_info(value: &SlotValue, context: &SlotContext) -> (String, String) {
     if let Some(resolved) = context.resolve(value) {
-        return (resolved.reference.full_id(), resolved.reference.id);
+        let key = if resolved.is_tag {
+            format!("#{}", resolved.reference.full_id())
+        } else {
+            resolved.reference.full_id()
+        };
+        return (key, resolved.reference.id);
     }
     let (kind, uid) = match value {
         SlotValue::CustomItem { uid, .. } => ("custom_item", uid.as_str()),

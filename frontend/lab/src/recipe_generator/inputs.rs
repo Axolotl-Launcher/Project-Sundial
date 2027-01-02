@@ -4,8 +4,6 @@
 use super::*;
 use axlauncher_ui::TextareaState;
 
-const CUSTOM_TEXTURE_PLACEHOLDER: &str = "https://example.com/texture.png";
-
 const CUSTOM_TAG_LINES: usize = 3;
 
 pub(super) fn text_input(
@@ -26,7 +24,6 @@ pub(super) struct Inputs {
     pub(super) search: Entity<InputState>,
     pub(super) custom_item_id: Entity<InputState>,
     pub(super) custom_item_name: Entity<InputState>,
-    pub(super) custom_item_texture: Entity<InputState>,
     pub(super) custom_tag_id: Entity<InputState>,
     pub(super) custom_tag_values: Entity<TextareaState>,
 }
@@ -47,7 +44,6 @@ impl Inputs {
                 cx,
                 tr(cx, "recipe-generator.custom-name-placeholder"),
             ),
-            custom_item_texture: text_input(window, cx, CUSTOM_TEXTURE_PLACEHOLDER),
             custom_tag_id: text_input(window, cx, "namespace:tag_id"),
             custom_tag_values: cx.new(|cx| tag_values_input(window, cx)),
         }

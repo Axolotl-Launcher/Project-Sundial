@@ -3,8 +3,8 @@
 
 use super::*;
 use axlauncher_recipe::{
-    RecipeType, default_cooking_time, supports_recipe_category, supports_show_notification,
-    supports_smithing_trim_pattern,
+    RecipeType, default_cooking_time, supports_recipe_category, supports_recipe_group,
+    supports_show_notification, supports_smithing_trim_pattern,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -23,7 +23,11 @@ impl RecipeGenerator {
         let version = self.selected_version();
         let mut body = v_flex().gap_3();
         body = body.child(self.type_row(recipe, version, cx));
-        body = body.child(self.name_row(recipe, cx));
+        if supports_recipe_group(version, recipe.recipe_type)
+            || recipe.name_mode == NameMode::Manual
+        {
+            body = body.child(self.name_row(recipe, version, cx));
+        }
         if let Some(rows) = self.type_rows(recipe, version, cx) {
             body = body.child(rows);
         }
@@ -134,16 +138,20 @@ impl RecipeGenerator {
             .into_any_element()
     }
 
-    fn name_row(&self, recipe: &RecipeState, cx: &Context<'_, Self>) -> AnyElement {
-        let group = text_input(&self.inputs.group, false, cx)
-            .id("recipe-group")
-            .aria_label(tr(cx, "recipe-generator.group"))
-            .w_full();
-        let mut row = h_flex().gap_3().items_end().flex_wrap().child(field(
-            "recipe-generator.group",
-            group,
-            cx,
-        ));
+    fn name_row(
+        &self,
+        recipe: &RecipeState,
+        version: JavaVersionId,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let mut row = h_flex().gap_3().items_end().flex_wrap();
+        if supports_recipe_group(version, recipe.recipe_type) {
+            let group = text_input(&self.inputs.group, false, cx)
+                .id("recipe-group")
+                .aria_label(tr(cx, "recipe-generator.group"))
+                .w_full();
+            row = row.child(field("recipe-generator.group", group, cx));
+        }
         if recipe.name_mode == NameMode::Manual {
             let name = text_input(&self.inputs.name, false, cx)
                 .id("recipe-name")

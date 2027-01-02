@@ -120,7 +120,7 @@ impl JavaVersionId {
             Self::V1p16 => Some(PackFormatVersion::Single(6)),
             Self::V1p17 => Some(PackFormatVersion::Single(7)),
             Self::V1p18 => Some(PackFormatVersion::Single(9)),
-            Self::V1p19 => Some(PackFormatVersion::Single(12)),
+            Self::V1p19 => Some(PackFormatVersion::Single(10)),
             Self::V1p20 => Some(PackFormatVersion::Single(15)),
             Self::V1p21 => Some(PackFormatVersion::Single(48)),
             Self::V1p21_2 => Some(PackFormatVersion::Single(57)),

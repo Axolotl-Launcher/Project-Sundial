@@ -37,18 +37,10 @@ impl RecipeGenerator {
     ) {
         let version = self.selected_version();
         let types = type_options(version, cx);
-        let recipe_type = coerce_recipe_type_for_version(Some(recipe.recipe_type), version);
         self.recipe_type.update(cx, |picker, cx| {
             picker.set_items(types, window, cx);
-            picker.set_selected_value(&recipe_type, window, cx);
+            picker.set_selected_value(&recipe.recipe_type, window, cx);
         });
-        if recipe_type != recipe.recipe_type
-            && let Some(current) = self.recipe_mut()
-        {
-            current.recipe_type = recipe_type;
-            current.slots.clear();
-            current.category.clear();
-        }
         self.version.update(cx, |picker, cx| {
             picker.set_selected_value(&version, window, cx);
         });

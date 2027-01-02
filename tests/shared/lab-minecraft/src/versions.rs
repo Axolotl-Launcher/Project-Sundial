@@ -17,7 +17,7 @@ fn versions_cover_expected_pack_formats() {
     let one_nineteen = get_java_version_meta(JavaVersionId::V1p19);
     assert_eq!(
         one_nineteen.pack_format,
-        Some(PackFormatVersion::Single(12))
+        Some(PackFormatVersion::Single(10))
     );
     let one_twenty = get_java_version_meta(JavaVersionId::V1p20);
     assert_eq!(one_twenty.pack_format, Some(PackFormatVersion::Single(15)));

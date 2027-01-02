@@ -353,7 +353,10 @@ fn gates_category_notification_and_stonecutter_group_by_version() {
     let old = generate_java_recipe(&shaped, version("1.18"), &context()).unwrap();
     assert!(old.get("category").is_none());
     assert!(old.get("show_notification").is_none());
-    let new = generate_java_recipe(&shaped, version("1.19"), &context()).unwrap();
+    let one_nineteen = generate_java_recipe(&shaped, version("1.19"), &context()).unwrap();
+    assert!(one_nineteen.get("category").is_none());
+    assert!(one_nineteen.get("show_notification").is_none());
+    let new = generate_java_recipe(&shaped, version("1.20"), &context()).unwrap();
     assert_eq!(new["category"], json!("building"));
     assert_eq!(new["show_notification"], json!(false));
 

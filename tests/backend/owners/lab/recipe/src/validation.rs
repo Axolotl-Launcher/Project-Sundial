@@ -88,7 +88,6 @@ fn rejects_tags_in_result_slots_and_missing_custom_resources() {
         uid: "uid".to_string(),
         id: "custom:gem".to_string(),
         name: "Gem".to_string(),
-        texture: String::new(),
         created_at: String::new(),
     };
     let ctx = context(&[item], &[]);
@@ -150,6 +149,35 @@ fn rejects_item_tags_before_1_13_and_invalid_identifiers() {
     assert!(found.contains(&RecipeIssueCode::TagsNotSupported));
     assert!(found.contains(&RecipeIssueCode::InvalidIdentifier));
     assert!(found.contains(&RecipeIssueCode::TagInResult));
+}
+
+#[test]
+fn ignores_stale_slots_from_other_recipe_types() {
+    let ctx = context(&[], &[]);
+    let mut state = RecipeState::new(RecipeType::Crafting);
+    state
+        .slots
+        .insert(RecipeSlot::Crafting1, item("minecraft:stick"));
+    state
+        .slots
+        .insert(RecipeSlot::CraftingResult, item("minecraft:stick"));
+    state.slots.insert(
+        RecipeSlot::BrewingResult,
+        SlotValue::VanillaTag {
+            extra: BTreeMap::new(),
+            id: "Bad Tag".to_string(),
+        },
+    );
+    state.slots.insert(
+        RecipeSlot::CookingIngredient,
+        SlotValue::CustomItem {
+            extra: BTreeMap::new(),
+            uid: "missing".to_string(),
+            count: None,
+        },
+    );
+    let issues = validate_recipe(&state, version("1.12"), &ctx);
+    assert!(issues.is_empty(), "{issues:?}");
 }
 
 #[test]

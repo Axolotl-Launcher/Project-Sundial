@@ -52,6 +52,6 @@ pub use versions::{
     coerce_recipe_type_for_version, convert_cooking_time, default_cooking_time,
     get_recipe_category_options, get_supported_recipe_types, is_potion_available,
     is_recipe_type_available, result_slots_for_type, slot_keys_for_type, supports_custom_tags,
-    supports_item_tags, supports_recipe_category, supports_show_notification,
-    supports_smithing_trim_pattern, supports_vanilla_tag_list,
+    supports_item_tags, supports_recipe_category, supports_recipe_group,
+    supports_show_notification, supports_smithing_trim_pattern, supports_vanilla_tag_list,
 };
