@@ -939,7 +939,7 @@
   "launch.crashed.native": "游戏发生原生崩溃。",
   "launch.crashed.abnormal-exit": "游戏异常退出。",
   "launch.exit-signal": "进程收到信号 {signal} 后终止。",
-  "launch.exit-code": "退出代码 {code}。",
+  "launch.exit-code": "退出代码 {code}",
   "launch.starting": "正在启动",
   "modpack-import.title": "导入整合包",
   "modpack-import.source": "{source} 整合包 · 版本 {version}",

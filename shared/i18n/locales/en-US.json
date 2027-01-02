@@ -939,7 +939,7 @@
   "launch.crashed.native": "The game ended with a native crash.",
   "launch.crashed.abnormal-exit": "The game exited unexpectedly.",
   "launch.exit-signal": "Terminated by signal {signal}.",
-  "launch.exit-code": "Exit code {code}.",
+  "launch.exit-code": "Exit code {code}",
   "launch.starting": "Starting",
   "modpack-import.title": "Import modpack",
   "modpack-import.source": "{source} pack · version {version}",
