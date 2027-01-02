@@ -48,6 +48,7 @@ members = [
   "host/entry",
   "host/linux",
   "host/macos",
+  "host/shell",
   "host/windows",
   "shared/attributes",
   "shared/expected-discard",
@@ -193,6 +194,7 @@ axlauncher_event = { path = "backend/event" }
 axlauncher_expected_discard = { path = "shared/expected-discard" }
 axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
+axlauncher_host_shell = { path = "host/shell" }
 axlauncher_i18n = { path = "shared/i18n" }
 axlauncher_install = { path = "backend/owners/installation/install" }
 axlauncher_install_runtime = { path = "backend/owners/installation/install_runtime" }

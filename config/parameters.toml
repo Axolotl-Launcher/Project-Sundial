@@ -4733,11 +4733,6 @@ owner = "backend/owners/launch/src/java/memory.rs"
 reason = "Unit conversion factor, not a tunable."
 
 [[excluded]]
-name = "CREATE_NO_WINDOW"
-owner = "backend/owners/launch/src/platform.rs"
-reason = "Win32 process creation flag, fixed by the platform."
-
-[[excluded]]
 name = "MAX_DNS_MESSAGE"
 owner = "backend/owners/network/src/dns.rs"
 reason = "Largest DNS message size allowed by the protocol."

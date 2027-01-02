@@ -1069,10 +1069,10 @@ name = "axlauncher_game_window"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_host_shell",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "rustix 1.1.7",
- "windows-sys 0.101.0",
  "x11rb 0.14.0",
 ]
 
@@ -1082,8 +1082,16 @@ version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_frontend",
+ "axlauncher_host_shell",
  "axlauncher_worker",
  "tracing",
+]
+
+[[package]]
+name = "axlauncher_host_shell"
+version = "2.0.0-beta.0"
+dependencies = [
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1220,6 +1228,7 @@ dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
  "axlauncher_game_window",
+ "axlauncher_host_shell",
  "axlauncher_network_spi",
  "axlauncher_spi",
  "axlauncher_storage",
@@ -1230,7 +1239,6 @@ dependencies = [
  "serde_json",
  "tracing",
  "uuid",
- "windows-sys 0.101.0",
  "zip",
 ]
 
