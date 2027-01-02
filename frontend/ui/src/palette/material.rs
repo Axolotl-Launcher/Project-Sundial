@@ -73,22 +73,22 @@ fn paint_grain(bounds: Bounds<Pixels>, radius: Pixels, window: &mut Window) {
     let rows = (bounds.size.height / side).ceil() as usize;
     let width = bounds.size.width / columns as f32;
     let height = bounds.size.height / rows as f32;
-    for row in 0..rows {
-        for column in 0..columns {
-            let origin = bounds.origin + point(width * column as f32, height * row as f32);
-            let corner = |outer| if outer { radius } else { Pixels::ZERO };
-            let corners = Corners {
-                top_left: corner(column == 0 && row == 0),
-                top_right: corner(column + 1 == columns && row == 0),
-                bottom_left: corner(column == 0 && row + 1 == rows),
-                bottom_right: corner(column + 1 == columns && row + 1 == rows),
-            };
-            let tile = Bounds::new(origin, size(width, height));
-            let image = Bounds::new(origin, size(side, side));
-            if let Err(error) = window.paint_image(tile, image, corners, GRAIN.clone(), 0, false) {
-                tracing::warn!(%error, "Could not paint surface grain");
-                return;
-            }
+    let corner = |outer| if outer { radius } else { Pixels::ZERO };
+    for index in 0..rows * columns {
+        let row = index / columns;
+        let column = index % columns;
+        let origin = bounds.origin + point(width * column as f32, height * row as f32);
+        let corners = Corners {
+            top_left: corner(column == 0 && row == 0),
+            top_right: corner(column + 1 == columns && row == 0),
+            bottom_left: corner(column == 0 && row + 1 == rows),
+            bottom_right: corner(column + 1 == columns && row + 1 == rows),
+        };
+        let tile = Bounds::new(origin, size(width, height));
+        let image = Bounds::new(origin, size(side, side));
+        if let Err(error) = window.paint_image(tile, image, corners, GRAIN.clone(), 0, false) {
+            tracing::warn!(%error, "Could not paint surface grain");
+            return;
         }
     }
 }

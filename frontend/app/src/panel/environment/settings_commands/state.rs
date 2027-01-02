@@ -64,6 +64,15 @@ impl RootView {
         }
         self.last_settings_commit = Some((scope, version));
         self.remember_accent(saved.accent());
+        self.sync_committed_preferences(saved, window, cx);
+    }
+
+    fn sync_committed_preferences(
+        &mut self,
+        saved: &SettingsSnapshot,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.sync_download_limits(saved, window, cx);
         if self
             .settings

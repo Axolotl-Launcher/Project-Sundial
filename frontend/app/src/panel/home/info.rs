@@ -112,6 +112,15 @@ impl RootView {
         result.child(body)
     }
 
+    fn pinned_play(&self, instance: &Instance, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
+        self.library_play_with_tone(instance, false, library::Tone::Primary, cx)
+            .min_w(PINNED_ACTION)
+            .size(PINNED_ACTION)
+            .px_0()
+            .content_gap(px(0.))
+            .label("")
+    }
+
     fn pinned_tile(
         &self,
         instance: &Instance,
@@ -126,13 +135,7 @@ impl RootView {
         let caption = tile_caption(instance, time, list, cx);
         let id =
             axlauncher_ui::ElementId::Name(format!("home-pinned:{}", directory.display()).into());
-        let play = self
-            .library_play_with_tone(instance, false, library::Tone::Primary, cx)
-            .min_w(PINNED_ACTION)
-            .size(PINNED_ACTION)
-            .px_0()
-            .content_gap(px(0.))
-            .label("");
+        let play = self.pinned_play(instance, cx);
         let art = self
             .resolved_cover(instance, id.clone(), window, cx)
             .map(|(image, opacity)| {

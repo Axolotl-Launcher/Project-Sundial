@@ -352,7 +352,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
         })
     };
     let bounds = trigger(&mut window);
-    assert_eq!(bounds.size, size(px(88.), px(46.)));
+    assert_eq!(bounds.size, size(px(88.), px(36.)));
     window.simulate_click(bounds.center(), gpui::Modifiers::default());
     for (provider, target) in [
         (Provider::CurseForge, SearchScope::Only(Provider::Modrinth)),
@@ -368,7 +368,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
                 .filter(|node| node.role() == Some(gpui::Role::CheckBox))
                 .collect();
             assert_eq!(items.len(), 3);
-            assert!(items.iter().all(|row| row.bounds().size.height == px(34.)));
+            assert!(items.iter().all(|row| row.bounds().size.height == px(36.)));
             items
                 .into_iter()
                 .find(|row| row.label() == Some(provider_label(provider)))

@@ -8,7 +8,7 @@ fn grain_is_sparse_white_and_never_exceeds_eight_percent() {
     let pixels = GRAIN.as_bytes(0).expect("grain frame");
     let mut transparent = 0;
     let mut peak = 0;
-    for pixel in pixels.chunks_exact(4) {
+    for pixel in pixels.as_chunks::<4>().0 {
         assert_eq!(&pixel[..3], &[255, 255, 255]);
         transparent += usize::from(pixel[3] == 0);
         peak = peak.max(pixel[3]);

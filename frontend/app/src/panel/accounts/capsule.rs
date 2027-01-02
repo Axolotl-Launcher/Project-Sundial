@@ -150,19 +150,7 @@ impl AccountMenu {
                     })
                     .child(row.name),
             )
-            .child(title_popup_detail(row.detail, cx).truncate().when(
-                cx.theme().is_dark(),
-                |detail| {
-                    if row.selected {
-                        detail.text_color(cx.theme().accent_foreground)
-                    } else {
-                        let foreground = cx.theme().foreground;
-                        detail.group_hover(SharedGroup::name(&group), move |style| {
-                            style.text_color(foreground)
-                        })
-                    }
-                },
-            ));
+            .child(row_detail(row.detail, row.selected, &group, cx));
         let content = h_flex()
             .gap_3()
             .child(avatar(portrait, key.id(), cx))
@@ -254,6 +242,20 @@ impl SharedGroup {
     fn name(id: &ElementId) -> axlauncher_ui::SharedString {
         format!("{id:?}").into()
     }
+}
+
+fn row_detail(text: String, selected: bool, group: &ElementId, cx: &App) -> Div {
+    let detail = title_popup_detail(text, cx).truncate();
+    if !cx.theme().is_dark() {
+        return detail;
+    }
+    if selected {
+        return detail.text_color(cx.theme().accent_foreground);
+    }
+    let foreground = cx.theme().foreground;
+    detail.group_hover(SharedGroup::name(group), move |style| {
+        style.text_color(foreground)
+    })
 }
 
 fn managed(account: &Account, persistence: Option<Persistence>, cx: &App) -> Managed {

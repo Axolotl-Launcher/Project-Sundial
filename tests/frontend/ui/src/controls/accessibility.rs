@@ -80,27 +80,31 @@ fn search_field_switches_fill_only_while_focused() -> kit::Result<()> {
         })
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);
-    window.update(|w, cx| {
-        let focus = view.read(cx).0.read(cx).focus_handle(cx);
-        for focused in [false, true, false] {
-            if focused {
-                focus.focus(w, cx);
-            } else {
-                w.blur(cx);
-            }
-            w.draw(cx).clear(cx);
-            let color = if focused { 0xFFFFFF } else { 0xF0F3F6 };
-            assert!(
-                w.painted_quads().into_iter().any(|q| {
-                    q.bounds.size.width == px(220.).scale(w.scale_factor())
-                        && q.bounds.size.height == px(36.).scale(w.scale_factor())
-                        && q.background.as_solid() == Some(rgb(color).into())
-                        && q.corner_radii.top_left == px(18.).scale(w.scale_factor())
-                }),
-                "search fill when focused={focused}"
-            );
+    let focus = window.update(|_, cx| view.read(cx).0.read(cx).focus_handle(cx));
+    for (focused, color) in [(false, 0xF0F3F6), (true, 0xFFFFFF), (false, 0xF0F3F6)] {
+        if focused {
+            window.update(|w, cx| focus.focus(w, cx));
+        } else {
+            window.update(|w, cx| w.blur(cx));
         }
-    });
+        window.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            assert_search_fill(w, color, focused);
+        });
+    }
     app.quit();
     Ok(())
+}
+
+#[cfg(feature = "test-support")]
+fn assert_search_fill(w: &Window, color: u32, focused: bool) {
+    assert!(
+        w.painted_quads().into_iter().any(|q| {
+            q.bounds.size.width == px(220.).scale(w.scale_factor())
+                && q.bounds.size.height == px(36.).scale(w.scale_factor())
+                && q.background.as_solid() == Some(rgb(color).into())
+                && q.corner_radii.top_left == px(18.).scale(w.scale_factor())
+        }),
+        "search fill when focused={focused}"
+    );
 }

@@ -3,7 +3,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui_kit::base::ElementExt as _;
+use gpui_kit::{base::ElementExt as _, prelude::FluentBuilder};
 
 use crate::{
     Bounds, Context, Div, EventEmitter, Hsla, InteractiveElement, IntoElement, MouseButton,
@@ -195,18 +195,15 @@ fn indicator(x: f32, y: f32) -> Div {
 }
 
 fn hue_bar() -> Div {
-    h_flex()
-        .w_full()
-        .h_4()
-        .rounded_full()
-        .overflow_hidden()
-        .children((0..6).map(|index| {
-            let stop = |i: i32, position| linear_color_stop(hue_color(i as f32 / 6.), position);
-            div()
-                .h_full()
-                .flex_1()
-                .bg(linear_gradient(90., stop(index, 0.), stop(index + 1, 1.)))
-        }))
+    h_flex().w_full().h_4().children((0..6).map(|index| {
+        let stop = |i: i32, position| linear_color_stop(hue_color(i as f32 / 6.), position);
+        div()
+            .h_full()
+            .flex_1()
+            .when(index == 0, |bar| bar.rounded_l_full())
+            .when(index == 5, |bar| bar.rounded_r_full())
+            .bg(linear_gradient(90., stop(index, 0.), stop(index + 1, 1.)))
+    }))
 }
 
 fn saturation_plane(hue: f32) -> Div {
@@ -217,14 +214,13 @@ fn saturation_plane(hue: f32) -> Div {
         .w_full()
         .h(px(140.))
         .rounded_lg()
-        .overflow_hidden()
         .bg(hue_color(hue))
-        .child(div().absolute().inset_0().bg(linear_gradient(
+        .child(div().absolute().inset_0().rounded_lg().bg(linear_gradient(
             90.,
             linear_color_stop(white, 0.),
             linear_color_stop(white.opacity(0.), 1.),
         )))
-        .child(div().absolute().inset_0().bg(linear_gradient(
+        .child(div().absolute().inset_0().rounded_lg().bg(linear_gradient(
             180.,
             linear_color_stop(black.opacity(0.), 0.),
             linear_color_stop(black, 1.),

@@ -50,34 +50,38 @@ fn custom_extremes_and_presets_keep_contrast_in_both_modes() {
         0, WHITE, 0xFFFF00, 0x00FF00, 0xFF0000, 0x0000FF, 0xCCCCCC, 0x8954D9, 0x5965D8, 0x1674D1,
         0x00877F, 0x288448, 0xC45B18, 0xD13D50,
     ] {
-        let [_, r, g, b] = value.to_be_bytes();
         for mode in [Palette::Light, Palette::Dark] {
-            for atmosphere in [true, false] {
-                let accent = Accent {
-                    rgb: [r, g, b],
-                    atmosphere,
-                };
-                assert!(contrast(accent.swatch_ink(), value) >= 4.5);
-                let colors = accent.scheme(mode).colors;
-                assert_ne!(colors.primary, colors.primary_hover);
-                assert_ne!(colors.primary_hover, colors.primary_active);
-                for bg in [colors.primary, colors.primary_hover, colors.primary_active] {
-                    assert!(contrast(WHITE, bg) >= 4.5, "{value:x} button {bg:x}");
-                }
-                for bg in [
-                    colors.card,
-                    colors.sidebar,
-                    colors.accent_soft,
-                    colors.accent_soft_active,
-                    colors.menu_hover >> 8,
-                ] {
-                    assert!(
-                        contrast(colors.accent_text, bg) >= 7.,
-                        "{value:x} text on {bg:x}"
-                    );
-                    assert!(contrast(colors.focus, bg) >= 3., "{value:x} ring on {bg:x}");
-                }
-            }
+            check_contrast(value, mode);
+        }
+    }
+}
+
+fn check_contrast(value: u32, mode: Palette) {
+    let [_, r, g, b] = value.to_be_bytes();
+    for atmosphere in [true, false] {
+        let accent = Accent {
+            rgb: [r, g, b],
+            atmosphere,
+        };
+        assert!(contrast(accent.swatch_ink(), value) >= 4.5);
+        let colors = accent.scheme(mode).colors;
+        assert_ne!(colors.primary, colors.primary_hover);
+        assert_ne!(colors.primary_hover, colors.primary_active);
+        for bg in [colors.primary, colors.primary_hover, colors.primary_active] {
+            assert!(contrast(WHITE, bg) >= 4.5, "{value:x} button {bg:x}");
+        }
+        for bg in [
+            colors.card,
+            colors.sidebar,
+            colors.accent_soft,
+            colors.accent_soft_active,
+            colors.menu_hover >> 8,
+        ] {
+            assert!(
+                contrast(colors.accent_text, bg) >= 7.,
+                "{value:x} text on {bg:x}"
+            );
+            assert!(contrast(colors.focus, bg) >= 3., "{value:x} ring on {bg:x}");
         }
     }
 }

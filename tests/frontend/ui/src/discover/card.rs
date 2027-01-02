@@ -86,7 +86,6 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
     });
-    use gpui_kit::component::Colorize as _;
     let dark = Palette::Dark;
     let light = Palette::Light;
     for (palette, selected, expected) in [
@@ -103,25 +102,7 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
             palette.apply(cx);
             window.simulate_mouse_move(point(px(320.), px(40.)), cx);
             let rest = painted_card_fill(window, cx);
-            let expected_fill = |hover: bool| {
-                let tint = |color| {
-                    let base = Hsla::from(rgb(color));
-                    if hover {
-                        cx.theme().foreground.mix_oklab(base, 0.045)
-                    } else {
-                        base
-                    }
-                };
-                if palette == Palette::Dark && !selected {
-                    crate::linear_gradient(
-                        180.,
-                        crate::linear_color_stop(tint(0x292838), 0.),
-                        crate::linear_color_stop(tint(0x21202F), 1.),
-                    )
-                } else {
-                    tint(expected).into()
-                }
-            };
+            let expected_fill = |hover| expected_card_fill(palette, selected, expected, hover, cx);
             let highlight = expected_fill(true);
             assert!(rest == expected_fill(false));
             assert_eq!(action_opacity(window), 0.);
@@ -134,6 +115,34 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
         });
     }
     app.quit();
+}
+
+#[cfg(feature = "test-support")]
+fn expected_card_fill(
+    palette: Palette,
+    selected: bool,
+    expected: u32,
+    hover: bool,
+    cx: &App,
+) -> crate::Background {
+    use gpui_kit::component::Colorize as _;
+    let tint = |color| {
+        let base = Hsla::from(rgb(color));
+        if hover {
+            cx.theme().foreground.mix_oklab(base, 0.045)
+        } else {
+            base
+        }
+    };
+    if palette == Palette::Dark && !selected {
+        crate::linear_gradient(
+            180.,
+            crate::linear_color_stop(tint(0x292838), 0.),
+            crate::linear_color_stop(tint(0x21202F), 1.),
+        )
+    } else {
+        tint(expected).into()
+    }
 }
 
 #[cfg(feature = "test-support")]
@@ -279,25 +288,24 @@ fn instance_and_project_covers_share_the_same_inset_corners() {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         let scale = window.scale_factor();
-        let covers = window
+        let mut covers = window
             .painted_quads()
             .into_iter()
             .filter(|quad| quad.bounds.size.width.as_f32() == 280. * scale)
-            .map(|quad| {
-                (
-                    quad.bounds.size.height.as_f32() / scale,
-                    quad.corner_radii.top_left.as_f32() / scale,
-                    quad.corner_radii.bottom_left.as_f32() / scale,
-                )
-            })
+            .filter(|quad| quad.bounds.size.height == px(160.).scale(scale))
+            .filter(|quad| quad.content_mask.bounds.contains(&quad.bounds.origin))
+            .map(|quad| (quad.bounds.top(), quad.corner_radii))
             .collect::<Vec<_>>();
-        assert_eq!(
-            covers
-                .iter()
-                .filter(|cover| **cover == (160., 14., 4.))
-                .count(),
-            2
-        );
+        covers.sort_by(|a, b| a.0.as_f32().total_cmp(&b.0.as_f32()));
+        covers.dedup();
+        assert_eq!(covers.len(), 2);
+        assert_ne!(covers[0].0, covers[1].0);
+        for (_, corners) in covers {
+            assert_eq!(corners.top_left, px(14.).scale(scale));
+            assert_eq!(corners.top_right, corners.top_left);
+            assert_eq!(corners.bottom_left, px(4.).scale(scale));
+            assert_eq!(corners.bottom_right, corners.bottom_left);
+        }
     });
     app.quit();
 }

@@ -50,16 +50,17 @@ impl Styled for TextField {
 
 impl crate::RenderOnce for TextField {
     fn render(self, window: &mut crate::Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let focused = if theme.is_dark() {
+            theme.secondary
+        } else {
+            theme.background
+        };
         if self.disabled {
             self.input.text_color(rgb(Palette::active(cx).disabled))
         } else if self.focus.is_focused(window) {
-            let theme = cx.theme();
             self.input
-                .bg(if theme.is_dark() {
-                    theme.secondary
-                } else {
-                    theme.background
-                })
+                .bg(focused)
                 .shadow(crate::surfaces::focus_shadows(cx))
         } else if cx.theme().is_dark() {
             crate::surfaces::highlight_control(self.input)

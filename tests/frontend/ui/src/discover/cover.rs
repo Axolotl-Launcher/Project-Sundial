@@ -41,28 +41,27 @@ fn cover_dimming_and_the_lower_fade_are_exclusive_to_dark_cards() {
         image::RgbaImage::new(4, 4),
     )]));
     let (_, host) = app.add_window_view(|_, _| Artwork(image));
-    host.update(|window, cx| {
-        let bottom = crate::Hsla::from(rgb(0x21202F));
-        let gradient = linear_gradient(
-            180.,
-            linear_color_stop(bottom.opacity(0.), 0.55),
-            linear_color_stop(bottom, 1.),
-        );
-        for palette in [Palette::Dark, Palette::Light] {
+    for palette in [Palette::Dark, Palette::Light] {
+        host.update(|window, cx| {
+            let bottom = crate::Hsla::from(rgb(0x21202F));
+            let gradient = linear_gradient(
+                180.,
+                linear_color_stop(bottom.opacity(0.), 0.55),
+                linear_color_stop(bottom, 1.),
+            );
             palette.apply(cx);
             window.draw(cx).clear(cx);
             let quads = window.painted_quads();
-            let dimmed = quads.iter().any(|quad| {
-                quad.background
-                    .as_solid()
-                    .is_some_and(|ink| ink.l == 0. && (ink.a - 0.12).abs() < 0.001)
-            });
+            let dimmed = quads
+                .iter()
+                .filter_map(|quad| quad.background.as_solid())
+                .any(|ink| ink.l == 0. && (ink.a - 0.12).abs() < 0.001);
             assert_eq!(dimmed, palette == Palette::Dark);
             assert_eq!(
                 quads.iter().any(|quad| quad.background == gradient),
                 palette == Palette::Dark
             );
-        }
-    });
+        });
+    }
     app.quit();
 }

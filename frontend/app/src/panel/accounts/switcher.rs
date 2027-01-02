@@ -183,6 +183,19 @@ impl AccountsPanel {
     }
 }
 
+fn account_add_trigger(id: &'static str, placement: Option<AccountPlacement>, cx: &App) -> Button {
+    let tone = match placement {
+        Some(AccountPlacement::Home) => return add_account_button(id, cx),
+        Some(_) => library::Tone::Subtle,
+        None => library::Tone::Chrome,
+    };
+    library::button((id, 0usize), tone, cx)
+        .debug_selector(|| "account-capsule".into())
+        .h(px(34.))
+        .icon(DesignIcon::UserPlus)
+        .label(tr(cx, "accounts.offline.add"))
+}
+
 fn account_control(
     panel: &Entity<AccountsPanel>,
     id: &'static str,
@@ -193,20 +206,7 @@ fn account_control(
 ) -> Option<AnyElement> {
     let Trigger::Choose(who) = panel.read(cx).account_trigger(cx)? else {
         let adding = panel.clone();
-        let button = if placement == Some(AccountPlacement::Home) {
-            add_account_button(id, cx)
-        } else {
-            let tone = if placement.is_none() {
-                library::Tone::Chrome
-            } else {
-                library::Tone::Subtle
-            };
-            library::button((id, 0usize), tone, cx)
-                .debug_selector(|| "account-capsule".into())
-                .h(px(34.))
-                .icon(DesignIcon::UserPlus)
-                .label(tr(cx, "accounts.offline.add"))
-        };
+        let button = account_add_trigger(id, placement, cx);
         return Some(
             button
                 .on_click(move |_, _, cx| {

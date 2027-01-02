@@ -63,7 +63,7 @@ fn checked_cover_corners(
             let corners = layer.corner_radii;
             assert_eq!(corners.top_left, px(14.).scale(scale));
             assert_eq!(corners.top_right, corners.top_left);
-            assert_eq!(corners.bottom_left, px(0.).scale(scale));
+            assert_eq!(corners.bottom_left, px(4.).scale(scale));
             assert_eq!(corners.bottom_right, corners.bottom_left);
             checked_top = true;
         }
@@ -71,7 +71,7 @@ fn checked_cover_corners(
             let corners = layer.corner_radii;
             assert_eq!(corners.top_left, px(14.).scale(scale));
             assert_eq!(corners.top_right, corners.top_left);
-            assert_eq!(corners.bottom_left, px(0.).scale(scale));
+            assert_eq!(corners.bottom_left, px(4.).scale(scale));
             assert_eq!(corners.bottom_right, corners.bottom_left);
             checked_bottom = true;
         }
