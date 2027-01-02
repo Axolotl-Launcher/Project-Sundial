@@ -214,6 +214,7 @@ impl Inspector {
         }
     }
 
+    #[track_caller]
     pub(super) fn slice_controls(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let slider = self.slice.as_ref()?;
         let state = slider.read(cx);
@@ -245,6 +246,7 @@ impl Inspector {
         )
     }
 
+    #[track_caller]
     pub(super) fn layout_controls(
         &self,
         layout: &Layout,

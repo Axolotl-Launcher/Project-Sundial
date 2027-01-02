@@ -145,7 +145,12 @@ impl SeedMap {
                 b.child(img(icon).size(px(TOGGLE_ICON)).flex_shrink_0())
             })
             .when(named, |b| {
-                b.child(Label::new(features::label(kind, cx)).text_xs().truncate())
+                b.child(
+                    Label::new(features::label(kind, cx))
+                        .id(("map-layer-label", kind.mask() as usize))
+                        .text_xs()
+                        .truncate(),
+                )
             })
             .into_any_element()
     }

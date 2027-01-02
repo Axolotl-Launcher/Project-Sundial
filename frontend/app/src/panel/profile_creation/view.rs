@@ -138,6 +138,7 @@ impl ProfileCreation {
         feedback.into_any_element()
     }
 
+    #[track_caller]
     pub(super) fn minecraft_feedback(
         status: &CatalogStatus,
         cx: &mut Context<'_, Self>,
@@ -168,6 +169,7 @@ impl ProfileCreation {
         ))
     }
 
+    #[track_caller]
     pub(super) fn loader_feedback(
         catalog: &LoaderCatalog,
         cx: &mut Context<'_, Self>,

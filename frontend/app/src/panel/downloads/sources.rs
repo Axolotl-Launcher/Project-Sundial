@@ -50,16 +50,18 @@ fn row(kind: &'static str, [source, status, latency, rate]: [&str; 4]) -> axlaun
         .gap_2()
         .text_sm()
         .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .child(Label::new(source.to_owned()).text_sm()),
+            h_flex().flex_1().min_w_0().child(
+                Label::new(source.to_owned())
+                    .id(format!("download-source-{kind}-name"))
+                    .text_sm(),
+            ),
         )
         .child(
-            h_flex()
-                .w_20()
-                .flex_none()
-                .child(Label::new(status.to_owned()).text_sm()),
+            h_flex().w_20().flex_none().child(
+                Label::new(status.to_owned())
+                    .id(format!("download-source-{kind}-status"))
+                    .text_sm(),
+            ),
         )
         .child(
             h_flex()
@@ -67,7 +69,11 @@ fn row(kind: &'static str, [source, status, latency, rate]: [&str; 4]) -> axlaun
                 .debug_selector(move || format!("{kind}-latency"))
                 .flex_none()
                 .justify_end()
-                .child(Label::new(latency.to_owned()).text_sm()),
+                .child(
+                    Label::new(latency.to_owned())
+                        .id(format!("download-source-{kind}-latency"))
+                        .text_sm(),
+                ),
         )
         .child(
             h_flex()
@@ -75,7 +81,11 @@ fn row(kind: &'static str, [source, status, latency, rate]: [&str; 4]) -> axlaun
                 .debug_selector(move || format!("{kind}-rate"))
                 .flex_none()
                 .justify_end()
-                .child(Label::new(rate.to_owned()).text_sm()),
+                .child(
+                    Label::new(rate.to_owned())
+                        .id(format!("download-source-{kind}-rate"))
+                        .text_sm(),
+                ),
         )
 }
 

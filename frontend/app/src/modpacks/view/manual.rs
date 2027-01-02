@@ -133,7 +133,7 @@ impl ManualDownloads {
         self.chosen.clone()
     }
 
-    fn row(&self, file: &ManualFilePrompt, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn row(&self, index: usize, file: &ManualFilePrompt, cx: &mut Context<'_, Self>) -> AnyElement {
         let path = file.path().to_owned();
         let muted = cx.theme().muted_foreground;
         let chosen = self
@@ -142,6 +142,7 @@ impl ManualDownloads {
             .and_then(|path| path.file_name())
             .map(|value| value.to_string_lossy().into_owned());
         v_flex()
+            .id(("modpack-manual-row", index))
             .gap_1()
             .child(Label::new(path.clone()).text_sm())
             .when_some(file.reason().map(str::to_owned), |column, reason| {
@@ -233,7 +234,12 @@ impl Render for ManualDownloads {
         v_flex()
             .gap_2()
             .child(Label::new(tr(cx, "modpacks.manual.files")).text_sm())
-            .children(self.pending.iter().map(|file| self.row(file, cx)))
+            .children(
+                self.pending
+                    .iter()
+                    .enumerate()
+                    .map(|(index, file)| self.row(index, file, cx)),
+            )
             .when_some(self.error.clone(), |column, error| {
                 column.child(Label::new(error).text_sm().text_color(danger))
             })

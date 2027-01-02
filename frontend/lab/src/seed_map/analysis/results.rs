@@ -10,19 +10,17 @@ use axlauncher_ui::{
     secondary_button, v_flex,
 };
 
-pub(super) fn note(text: impl Into<String>, cx: &App) -> AnyElement {
-    let text = text.into();
-    Label::new(text.clone())
-        .id(format!("area-note-{text}"))
+pub(super) fn note(id: &'static str, text: impl Into<String>, cx: &App) -> AnyElement {
+    Label::new(text.into())
+        .id(id)
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .into_any_element()
 }
 
-pub(super) fn small(text: impl Into<String>, cx: &App) -> AnyElement {
-    let text = text.into();
-    Label::new(text.clone())
-        .id(format!("area-small-{text}"))
+pub(super) fn small(id: &'static str, text: impl Into<String>, cx: &App) -> AnyElement {
+    Label::new(text.into())
+        .id(id)
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .into_any_element()
@@ -73,7 +71,7 @@ impl AreaPanel {
             Status::Canceled | Status::Failed => "seed-map.area.incomplete",
             _ => return None,
         };
-        Some(note(tr(cx, key), cx))
+        Some(note(key, tr(cx, key), cx))
     }
 
     pub(super) fn ore_results(&self, tally: &OreTally, cx: &App) -> Vec<AnyElement> {
@@ -86,11 +84,11 @@ impl AreaPanel {
         ];
         parts.extend(self.state_note(cx));
         if tally.truncated {
-            parts.push(note(tr(cx, "seed-map.area.partial"), cx));
+            parts.push(note("area-partial", tr(cx, "seed-map.area.partial"), cx));
         }
         let counts = tally.counts();
         if counts.is_empty() && self.status == Status::Complete {
-            parts.push(note(tr(cx, "seed-map.area.no-ores"), cx));
+            parts.push(note("area-no-ores", tr(cx, "seed-map.area.no-ores"), cx));
         }
         if counts.is_empty() {
             return parts;
@@ -133,18 +131,26 @@ impl AreaPanel {
             .replace("{count}", &tally.containers.to_string())
             .replace("{unsupported}", &tally.unsupported.to_string())
             .replace("{failed}", &tally.failed.to_string());
-        parts.push(small(checked, cx));
+        parts.push(small("area-checked", checked, cx));
         if tally.unresolved {
-            parts.push(small(tr(cx, "seed-map.area.missing"), cx));
+            parts.push(small("area-missing", tr(cx, "seed-map.area.missing"), cx));
         }
         if tally.partial_layout {
-            parts.push(note(tr(cx, "seed-map.area.partial-layout"), cx));
+            parts.push(note(
+                "area-partial-layout",
+                tr(cx, "seed-map.area.partial-layout"),
+                cx,
+            ));
         }
         if tally.truncated {
-            parts.push(note(tr(cx, "seed-map.area.truncated"), cx));
+            parts.push(note(
+                "area-truncated",
+                tr(cx, "seed-map.area.truncated"),
+                cx,
+            ));
         }
         if tally.matches.is_empty() && self.status == Status::Complete {
-            parts.push(note(tr(cx, "seed-map.area.no-loot"), cx));
+            parts.push(note("area-no-loot", tr(cx, "seed-map.area.no-loot"), cx));
         }
         parts
     }
@@ -189,12 +195,20 @@ impl AreaPanel {
                     .text_sm()
                     .font_weight(axlauncher_ui::FontWeight::BOLD),
             )
-            .child(small(coordinates, cx))
+            .child(small("area-match-coordinates", coordinates, cx))
             .when(found.estimated, |card| {
-                card.child(small(tr(cx, "seed-map.area.estimated"), cx))
+                card.child(small(
+                    "area-estimated",
+                    tr(cx, "seed-map.area.estimated"),
+                    cx,
+                ))
             })
             .when(found.position_estimated, |card| {
-                card.child(small(tr(cx, "seed-map.area.position-estimated"), cx))
+                card.child(small(
+                    "area-position-estimated",
+                    tr(cx, "seed-map.area.position-estimated"),
+                    cx,
+                ))
             })
             .children(items.collect::<Vec<_>>())
             .child(self.match_actions(index, found, cx))

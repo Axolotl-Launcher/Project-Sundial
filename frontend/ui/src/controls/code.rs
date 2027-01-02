@@ -59,8 +59,14 @@ pub fn code_block(
         )
 }
 
-pub fn field_row(label: impl Into<SharedString>, value: impl crate::IntoElement, cx: &App) -> Div {
+pub fn field_row(
+    id: impl Into<crate::ElementId>,
+    label: impl Into<SharedString>,
+    value: impl crate::IntoElement,
+    cx: &App,
+) -> Stateful<Div> {
     h_flex()
+        .id(id)
         .min_w_0()
         .items_start()
         .gap(tokens::COMPACT_INLINE_GAP)

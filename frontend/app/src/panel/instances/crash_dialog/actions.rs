@@ -114,7 +114,7 @@ pub(super) fn no_log_output(guide: &Guide, cx: &App) -> Div {
     let Some(report) = guide.report.clone().filter(|r| destination(r).is_some()) else {
         return body;
     };
-    let export = secondary_button("crash-export", false, cx)
+    let export = secondary_button("crash-export-no-log", false, cx)
         .icon(DesignIcon::Download)
         .label(tr(cx, "crash.export"))
         .on_click(move |_, window, cx| {

@@ -165,6 +165,7 @@ impl Inspector {
         if count == 0 {
             return Some(
                 Label::new(tr(cx, "seed-map.jigsaw.no-points"))
+                    .id("seed-map-jigsaw-empty")
                     .text_xs()
                     .into_any_element(),
             );
@@ -193,7 +194,11 @@ impl Inspector {
                     IconName::ChevronLeft,
                     previous,
                 ))
-                .child(Label::new(format!("{} / {count}", selected + 1)).text_xs())
+                .child(
+                    Label::new(format!("{} / {count}", selected + 1))
+                        .id("seed-map-jigsaw-position")
+                        .text_xs(),
+                )
                 .child(step("seed-map.jigsaw.next", IconName::ChevronRight, next))
                 .into_any_element(),
         )

@@ -618,6 +618,18 @@ started it, and the UI thread never waits on disk or CPU work.
   persistent accessible name taken from the selected object or the action
   itself; the name never depends on the visible text node existing. Positive
   and negative tests cover the expanded and collapsed states.
+- **MUST** (review and tests). An element rendered more than once in one frame
+  under one ancestor element-id path carries a stable unique element id.
+  `Label::new` defaults to its call-site id, so a label built in a loop,
+  iterator closure, or multi-instance helper sets `.id(...)` from its business
+  key, and a label helper serving several call sites is `#[track_caller]` or
+  takes an id parameter; a constant element id never repeats by iteration or
+  co-rendered instances. The `ui_element_ids` policy test enforces this, with
+  allowlist entries recording the ancestor id or branch exclusivity that
+  already distinguishes a site. Duplicate ids silently drop accessibility
+  nodes in release builds and panic debug builds while assistive technology
+  is connected.
+
 - **MUST** (review). A confirmation or danger dialog renders its title,
   buttons, and warning from the snapshot of one selection, not live props;
   optimistic selection, navigation highlight, and filter state share the real

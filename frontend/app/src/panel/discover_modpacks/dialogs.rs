@@ -235,6 +235,7 @@ fn files_dialog(
         )
 }
 
+#[track_caller]
 fn dialog_description(
     message: impl Into<axlauncher_ui::SharedString>,
     cx: &App,

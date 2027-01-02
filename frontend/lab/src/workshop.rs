@@ -320,10 +320,19 @@ impl Filters {
 }
 
 fn action(key: &'static str, active: bool, cx: &axlauncher_ui::App) -> Button {
+    action_with_id(key, key, active, cx)
+}
+
+fn action_with_id(
+    id: &'static str,
+    key: &'static str,
+    active: bool,
+    cx: &axlauncher_ui::App,
+) -> Button {
     let button = if active {
-        primary_button(key, false, cx)
+        primary_button(id, false, cx)
     } else {
-        secondary_button(key, false, cx)
+        secondary_button(id, false, cx)
     };
     button.compact().label(tr(cx, key))
 }

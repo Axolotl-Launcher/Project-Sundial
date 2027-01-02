@@ -56,7 +56,8 @@ impl AreaPanel {
             .when(count > 0, |row| {
                 let caption =
                     tr(cx, "seed-map.area.matches").replace("{count}", &count.to_string());
-                row.child(small(caption, cx)).child(self.top_button(cx))
+                row.child(small("area-matches", caption, cx))
+                    .child(self.top_button(cx))
             })
             .child(close)
             .into_any_element()
@@ -86,10 +87,11 @@ impl AreaPanel {
         v_flex()
             .gap_1()
             .child(small(
+                "area-bounds",
                 format!("X {}…{} · Z {}…{}", min[0], max[0], min[1], max[1]),
                 cx,
             ))
-            .child(small(chunks, cx))
+            .child(small("area-chunks", chunks, cx))
             .into_any_element()
     }
 
@@ -135,10 +137,14 @@ impl AreaPanel {
             let text = tr(cx, "seed-map.area.invalid-y")
                 .replace("{min}", &low.to_string())
                 .replace("{max}", &high.to_string());
-            parts.push(small(text, cx));
+            parts.push(small("area-invalid-y", text, cx));
         }
         if !available {
-            parts.push(note(tr(cx, "seed-map.area.unavailable"), cx));
+            parts.push(note(
+                "area-unavailable",
+                tr(cx, "seed-map.area.unavailable"),
+                cx,
+            ));
         }
         let disabled = busy || self.too_large() || !valid || !available;
         parts.push(
@@ -209,7 +215,7 @@ impl AreaPanel {
         if self.too_large() {
             let text =
                 tr(cx, "seed-map.area.too-large").replace("{max}", &self.max_chunks().to_string());
-            parts.push(note(text, cx));
+            parts.push(note("area-too-large", text, cx));
         }
         match self.tab {
             AreaTab::Ores => {
@@ -237,7 +243,7 @@ impl AreaPanel {
             Status::Failed => Some("seed-map.area.failed"),
             _ => None,
         };
-        parts.extend(ended.map(|key| note(tr(cx, key), cx)));
+        parts.extend(ended.map(|key| note(key, tr(cx, key), cx)));
         parts
     }
 

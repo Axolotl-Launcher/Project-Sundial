@@ -119,12 +119,17 @@ impl SeedMap {
                     .gap_2()
                     .text_xs()
                     .child(compass(row.direction, cx))
-                    .child(Label::new(row.at.clone()).flex_shrink_0())
+                    .child(
+                        Label::new(row.at.clone())
+                            .id(("map-nearby-at", i))
+                            .flex_shrink_0(),
+                    )
                     .when(self.is_completed(marker), |row| {
                         row.child(Icon::new(IconName::Check).size_3())
                     })
                     .child(
                         Label::new(row.bearing.clone())
+                            .id(("map-nearby-bearing", i))
                             .ml_auto()
                             .flex_shrink_0()
                             .text_color(cx.theme().muted_foreground),

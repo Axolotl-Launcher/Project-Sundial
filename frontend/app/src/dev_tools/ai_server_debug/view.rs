@@ -8,7 +8,7 @@ use axlauncher_ui::{
     Input, IntoElement, Label, Render, Window, h_flex, v_flex,
 };
 
-use super::feedback::Feedback;
+use super::feedback::{Feedback, rendered_feedback};
 use super::format::{features, option_number, option_price};
 use super::{AiServerDebug, MAX_VISIBLE_MODELS, MAX_VISIBLE_PROVIDERS};
 use crate::i18n::tr;
@@ -231,7 +231,7 @@ impl AiServerDebug {
                     .text_color(muted),
             )
             .when_some(self.selection_feedback.as_ref(), |column, feedback| {
-                column.child(rendered_feedback(feedback, cx))
+                column.child(rendered_feedback("ai-selection-feedback", feedback, cx))
             })
             .into_any_element()
     }
@@ -261,7 +261,7 @@ impl Render for AiServerDebug {
             .child(self.render_status(cx))
             .child(self.render_controls(cx))
             .when_some(self.feedback.as_ref(), |column, feedback| {
-                column.child(rendered_feedback(feedback, cx))
+                column.child(rendered_feedback("ai-feedback", feedback, cx))
             })
             .child(
                 Label::new(tr(cx, "ai-server.attribution"))
@@ -378,21 +378,4 @@ fn section_list(
             column.child(Label::new(note).text_xs().text_color(muted))
         })
         .into_any_element()
-}
-
-fn rendered_feedback(
-    feedback: &Feedback,
-    cx: &Context<'_, AiServerDebug>,
-) -> impl IntoElement + use<> {
-    Label::new(feedback.text.clone())
-        .text_sm()
-        .text_color(feedback_color(feedback.error, cx))
-}
-
-fn feedback_color(error: bool, cx: &Context<'_, AiServerDebug>) -> Hsla {
-    if error {
-        cx.theme().danger
-    } else {
-        cx.theme().success
-    }
 }
