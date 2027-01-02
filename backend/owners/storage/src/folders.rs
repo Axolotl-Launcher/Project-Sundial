@@ -7,6 +7,7 @@ use std::{fs, io};
 pub use axlauncher_storage_layout::portable::is_real_directory;
 use axlauncher_storage_layout::portable::is_reparse_point;
 
+pub mod launcher_paths;
 #[cfg(target_os = "macos")]
 mod macos;
 

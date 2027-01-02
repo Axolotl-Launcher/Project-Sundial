@@ -227,3 +227,73 @@ fn profile_locks_serialize_one_instance_without_blocking_its_neighbors() {
         .expect("the neighbor must lock before release")
         .unwrap();
 }
+
+#[test]
+fn selected_bytes_cover_exactly_the_requested_range_and_reject_a_short_read() {
+    let directory = TempDir::new();
+    let path = directory.0.join("selected.jar");
+    fs::write(&path, b"abcde").unwrap();
+    let mut file = open_selected_file(&path).unwrap();
+    let mut output = Vec::new();
+    let digest = copy_selected_bytes(&mut file, &mut output, 3, || false).unwrap();
+    assert_eq!(output, b"abc");
+    assert_eq!(
+        hex::encode(digest),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    let error = copy_selected_bytes(&mut file, io::sink(), 3, || false).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+}
+
+#[test]
+fn selected_bytes_stop_between_chunks_when_cancelled() {
+    let directory = TempDir::new();
+    let path = directory.0.join("cancel.jar");
+    let bytes = vec![7; 1 << 20];
+    fs::write(&path, &bytes).unwrap();
+    let mut file = open_selected_file(&path).unwrap();
+    let mut output = Vec::new();
+    let started = std::cell::Cell::new(false);
+    let error = copy_selected_bytes(
+        &mut file,
+        &mut output,
+        u64::try_from(bytes.len()).unwrap(),
+        || started.replace(true),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(!output.is_empty() && output.len() < bytes.len());
+    assert_eq!(output, bytes[..output.len()]);
+}
+
+struct InterruptedOnce(bool);
+
+impl io::Read for InterruptedOnce {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if !self.0 {
+            self.0 = true;
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        b"abc".as_slice().read(buffer)
+    }
+}
+
+#[test]
+fn selected_bytes_retry_interrupted_reads_but_respect_cancellation() {
+    let mut bytes = Vec::new();
+    let digest = copy_selected_bytes(InterruptedOnce(false), &mut bytes, 3, || false).unwrap();
+    assert_eq!(bytes, b"abc");
+    assert_eq!(
+        hex::encode(digest),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+
+    let cancelled = std::cell::Cell::new(false);
+    bytes.clear();
+    let error = copy_selected_bytes(InterruptedOnce(false), &mut bytes, 3, || {
+        cancelled.replace(true)
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(bytes.is_empty());
+}

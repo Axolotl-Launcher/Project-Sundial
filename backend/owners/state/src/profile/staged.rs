@@ -1,15 +1,44 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use axlauncher_domain::pack::PackLock;
 use axlauncher_storage::{move_instance_folder, stage_instance};
 
-use super::{
-    ContentStage, Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save,
-};
+use super::{Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save};
+
+pub struct ContentStage(tempfile::TempDir);
+
+impl ContentStage {
+    pub(super) fn new_in(directory: &Path) -> io::Result<Self> {
+        tempfile::tempdir_in(directory).map(Self)
+    }
+
+    // no-trace: content.stage_local covers the entire batch, including these private copies.
+    pub fn copy_selected(
+        &self,
+        index: usize,
+        source: &mut fs::File,
+        size: u64,
+        expected: &[u8; 32],
+        cancelled: impl Fn() -> bool,
+    ) -> io::Result<PathBuf> {
+        let path = self.path().join(index.to_string());
+        let mut output = fs::File::create_new(&path)?;
+        let digest = axlauncher_storage::copy_selected_bytes(source, &mut output, size, cancelled)?;
+        if &digest != expected {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(path)
+    }
+
+    // no-trace: borrows the temporary directory path.
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
 
 pub struct StagedProfile {
     staging: tempfile::TempDir,

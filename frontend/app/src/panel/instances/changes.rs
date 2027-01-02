@@ -75,11 +75,8 @@ impl RootView {
         paths: &DataRoot,
         cx: &mut Context<'_, Self>,
     ) {
-        if self
-            .instance_subscriptions
-            .get(&scope)
-            .is_some_and(|binding| binding.root == root)
-        {
+        if let Some(binding) = self.instance_subscriptions.get_mut(&scope) {
+            binding.root = root;
             return;
         }
         let binding = self.subscribe_instances(root, scope, paths, cx);

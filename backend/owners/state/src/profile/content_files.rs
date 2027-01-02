@@ -8,6 +8,7 @@ use axlauncher_storage::{
     ContentWriterLock, DataDir, ManagedFile, move_file, recycle_file, remove_file_permanently,
 };
 
+use super::ContentStage;
 use super::content_journal;
 use super::resource_directory::{
     ContentFileError, ContentFileStamp, ResourceDirectory, file_error, require_directory,
@@ -45,18 +46,6 @@ pub struct ContentReplacement<'a> {
 pub struct ReplacedContent {
     pub relative_path: String,
     pub backup: BackupOutcome,
-}
-
-pub struct ContentStage(tempfile::TempDir);
-
-impl ContentStage {
-    pub(super) fn new_in(directory: &Path) -> io::Result<Self> {
-        tempfile::tempdir_in(directory).map(Self)
-    }
-
-    pub fn path(&self) -> &Path {
-        self.0.path()
-    }
 }
 
 pub fn stage_content(

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_storage::{GameAccess, VersionPath};
+use axlauncher_storage::{GameAccess, GameLayout, VersionPath};
 use serde_json::{Value, json};
 
 use super::*;

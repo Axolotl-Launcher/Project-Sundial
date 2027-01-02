@@ -4,7 +4,7 @@
 mod digest;
 mod fingerprint;
 mod manifest;
-pub use manifest::{ModManifest, read_manifest};
+pub use manifest::{ArchiveKind, ModManifest, archive_kinds, read_manifest};
 
 pub use digest::{FileDigest, FileDigests, sha1, sha512};
 pub use fingerprint::{Fingerprint, fingerprint_length, murmurhash2};

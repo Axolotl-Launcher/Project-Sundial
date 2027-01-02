@@ -177,14 +177,7 @@ impl StagedInstall {
                 additions: &additions,
                 enables: &enables,
             })
-            .map_err(|error| match error {
-                ContentChangeError::Stale => OperationError::Stale,
-                ContentChangeError::TargetExists => OperationError::TargetExists,
-                error => {
-                    tracing::warn!(%error, "could not commit content change set");
-                    OperationError::Runtime
-                }
-            })
+            .map_err(change_failure)
     }
 
     fn report(&self) -> ContentInstallReport {
@@ -228,10 +221,30 @@ fn validate_target(instance: &ContentInstance, plan: &ContentPlan) -> Result<(),
     Ok(())
 }
 
-fn file_failure(error: ContentFileError) -> OperationError {
+pub(super) fn change_failure(error: ContentChangeError) -> OperationError {
+    match error {
+        ContentChangeError::Stale => OperationError::Stale,
+        ContentChangeError::TargetExists => OperationError::TargetExists,
+        ContentChangeError::File(error) => file_failure(error),
+        ContentChangeError::InvalidPath => {
+            tracing::warn!("invalid content change path");
+            OperationError::Runtime
+        }
+        ContentChangeError::RollbackIncomplete(error) => {
+            tracing::warn!(kind = ?error.kind(), "content rollback incomplete");
+            OperationError::Runtime
+        }
+    }
+}
+
+pub(super) fn file_failure(error: ContentFileError) -> OperationError {
     match error {
         ContentFileError::InstanceChanged => OperationError::InstanceChanged,
         ContentFileError::InUse => OperationError::Running,
+        ContentFileError::Io(error) => {
+            tracing::warn!(kind = ?error.kind(), "could not access instance content files");
+            OperationError::Runtime
+        }
         error => {
             tracing::warn!(%error, "could not access instance content files");
             OperationError::Runtime

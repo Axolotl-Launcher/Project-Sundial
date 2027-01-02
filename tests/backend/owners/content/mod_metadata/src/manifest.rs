@@ -53,3 +53,84 @@ fn oversized_descriptors_are_skipped_and_malformed_descriptors_report_errors() {
     );
     assert!(read_manifest(archive(&[("fabric.mod.json", "{")])).is_err());
 }
+
+#[test]
+fn drop_classification_uses_root_content_and_preserves_ambiguous_packs() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":15}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let data = ("data/example/function/test.mcfunction", "say hello");
+    assert_eq!(
+        archive_kinds(archive(&[meta, assets, data])).unwrap(),
+        [ArchiveKind::Resources, ArchiveKind::Data]
+    );
+    assert_eq!(
+        archive_kinds(archive(&[
+            meta,
+            assets,
+            data,
+            ("fabric.mod.json", r#"{"id":"demo"}"#)
+        ]))
+        .unwrap(),
+        [ArchiveKind::Mod]
+    );
+    assert_eq!(
+        archive_kinds(archive(&[("shaders/world0/main.fsh", "source")])).unwrap(),
+        [ArchiveKind::Shaders]
+    );
+}
+
+#[test]
+fn drop_classification_prioritizes_forge_mods_over_assets() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":3}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let info = (
+        "mcmod.info",
+        r#"[{"modid":"example","mcversion":"1.12.2"}]"#,
+    );
+    let class = ("example/Mod.class", "class");
+    let manifest = "META-INF/MANIFEST.MF";
+    for entries in [
+        vec![info],
+        vec![info, assets, meta],
+        vec![
+            class,
+            (manifest, "FMLCorePlugin: example.Mod\r\n"),
+            assets,
+            meta,
+        ],
+        vec![class, (manifest, "TweakClass: example.Mod\n")],
+    ] {
+        assert_eq!(
+            archive_kinds(archive(&entries)).unwrap(),
+            [ArchiveKind::Mod]
+        );
+    }
+    for entries in [
+        vec![("assets/mcmod.info", "[]")],
+        vec![(manifest, "FMLCorePlugin: example.Mod")],
+        vec![class, (manifest, "TweakClass: ")],
+        vec![
+            class,
+            (manifest, "Manifest-Version: 1.0\n\nTweakClass: example.Mod"),
+        ],
+    ] {
+        assert!(archive_kinds(archive(&entries)).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn drop_classification_rejects_unrelated_and_invalid_archives() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":15}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let data = ("data/example/function/test.mcfunction", "say hello");
+    for entries in [
+        vec![("lib/fabric.mod.json", "{}")],
+        vec![("shaders/license.txt", "")],
+        vec![meta],
+        vec![assets],
+        vec![("pack.mcmeta", "invalid"), data],
+    ] {
+        assert!(archive_kinds(archive(&entries)).unwrap().is_empty());
+    }
+    assert!(archive_kinds(Cursor::new(b"not a zip")).is_err());
+}

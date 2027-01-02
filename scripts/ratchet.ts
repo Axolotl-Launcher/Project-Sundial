@@ -21,7 +21,7 @@ import {
 import { RepositorySnapshot } from "./ratchet-snapshot.ts";
 import type { Offender } from "./ratchet-types.ts";
 
-const BASELINE_PATH = "tests/ci-ratchet.toml";
+export const BASELINE_PATH = "tests/ci-ratchet.toml";
 const SUMMARY_ENV = "GITHUB_STEP_SUMMARY";
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -32,7 +32,7 @@ const NO_ACTUAL = "unmeasured";
 
 type MetricStatus = "pass" | "regression" | "improvement" | "unmeasured";
 
-interface MetricResult {
+export interface MetricResult {
   readonly metric: string;
   readonly baseline: number;
   readonly actual: number | null;
@@ -141,8 +141,8 @@ function classify(
   return growth ? "regression" : "improvement";
 }
 
-function evaluate(snapshot: RepositorySnapshot, lcov: string | undefined): MetricResult[] {
-  const baseline = parseBaseline(snapshot.readText(BASELINE_PATH));
+export function evaluate(snapshot: RepositorySnapshot, lcov?: string, policy = snapshot): MetricResult[] {
+  const baseline = parseBaseline(policy.readText(BASELINE_PATH));
   validateSchemaVersion(baseline);
   validateCounterVersion(baseline);
   validateMetricKeys(baseline);

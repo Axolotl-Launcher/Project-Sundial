@@ -99,8 +99,10 @@ impl ContentDestination {
         }
     }
 
+    // no-trace: Pure filename and extension check within the content operation.
     pub fn accepts(&self, name: &str) -> bool {
-        is_portable_directory_name(name)
+        name.len() <= super::folders::MAX_NAME_BYTES
+            && is_portable_directory_name(name)
             && toggle_state(self.kind(), name).is_some_and(|state| state.enabled)
     }
 }

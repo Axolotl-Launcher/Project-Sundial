@@ -23,6 +23,8 @@ mod discover_cover;
 mod discover_markers;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
+#[path = "controls/drop_text.rs"]
+mod drop_text;
 mod feedback;
 #[path = "palette/fonts.rs"]
 pub mod fonts;
@@ -51,6 +53,7 @@ mod palette_colors;
 #[path = "shell/library/settings.rs"]
 mod settings_controls;
 mod shell;
+pub use drop_text::{DropRead, drop_reader, install_drop_reader};
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;

@@ -65,9 +65,11 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
             data: data.clone(),
             tasks: Arc::clone(&self.tasks),
         };
+        let trace = crate::desktop::events::trace(*command.metadata());
         let instance = instance.clone();
+        let commit = move || commit_with_trace(writer, &instance, prepared, trace);
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || commit_prepared(writer, &instance, prepared))
+            tokio::task::spawn_blocking(commit)
                 .await
                 .map_err(|_| OperationError::Runtime)?
         })
@@ -100,11 +102,16 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
         let event = terminal.envelope(metadata.origin, payload, Some(metadata));
         let delivery = publish_reserved(terminal, event);
         drop(hold);
-        if matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0) {
-            self.events.publish(EventEnvelope::new(
+        let failed_local = matches!(request, super::command::ContentRequest::Local(_))
+            && matches!(outcome, OperationOutcome::Failed(_));
+        if failed_local
+            || matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0)
+        {
+            self.events.publish(EventEnvelope::caused_by(
                 payload.subject,
                 metadata.origin,
                 ContentInventoryChanged,
+                metadata,
             ));
         }
         if refreshes_metadata(request.kind()) {
@@ -140,6 +147,20 @@ fn refreshes_metadata(kind: ContentOperationKind) -> bool {
     )
 }
 
+fn commit_with_trace(
+    writer: ContentWriter,
+    instance: &ContentInstance,
+    prepared: Prepared,
+    trace: axlauncher_observability::TraceContext,
+) -> Result<(Report, OperationOutcome), OperationError> {
+    if !matches!(&prepared, Prepared::Local(_)) {
+        return commit_prepared(writer, instance, prepared);
+    }
+    super::local::traced("content.commit_local", trace, || {
+        commit_prepared(writer, instance, prepared)
+    })
+}
+
 fn commit_prepared(
     writer: ContentWriter,
     instance: &ContentInstance,
@@ -149,6 +170,12 @@ fn commit_prepared(
         return Err(OperationError::Cancelled);
     }
     let (result, owner) = match prepared {
+        Prepared::Local(staged) => (
+            writer
+                .commit_local(instance, staged)
+                .map(|(report, outcome)| (Report::Local(report), outcome)),
+            None,
+        ),
         Prepared::Install(owner, staged) => {
             let result = owner
                 .begin_commit()

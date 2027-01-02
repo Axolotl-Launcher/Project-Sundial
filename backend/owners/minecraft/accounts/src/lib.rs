@@ -10,6 +10,7 @@ mod response;
 pub mod rooms;
 mod runtime;
 mod wardrobe;
+pub use accounts::yggdrasil::dropped_server;
 pub use client::Client;
 pub use response::ObserveCommit;
 pub use runtime::AccountRuntime;

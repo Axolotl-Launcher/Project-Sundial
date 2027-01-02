@@ -14,6 +14,9 @@ mod command;
 mod download_task;
 mod finalize;
 mod install;
+#[path = "operations/install/local.rs"]
+mod local;
+pub use local::{LocalArchive, LocalInstall, LocalReport};
 mod installed_projects;
 mod plan;
 mod remove;

@@ -17,7 +17,7 @@ fn minecraft_upgrade_opens_from_settings_and_only_offers_a_workspace_copy() {
     let launcher = temp.path().join("launcher");
     let data = DataDir::isolated(&launcher).unwrap();
     axlauncher_state::locations::update_locations(&data, |locations| {
-        locations.add_minecraft_root(axlauncher_state::MinecraftRoot::new(root));
+        locations.save_minecraft_root(axlauncher_state::MinecraftRoot::new(root));
         Ok(())
     })
     .unwrap();

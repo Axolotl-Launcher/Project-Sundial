@@ -82,6 +82,33 @@ pub const fn redact_url(value: &str) -> UrlSummary<'_> {
     UrlSummary(value)
 }
 
+pub(crate) struct DropPrivacy;
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for DropPrivacy {
+    fn event_enabled(
+        &self,
+        event: &tracing::Event<'_>,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) -> bool {
+        if event.metadata().level() != &tracing::Level::ERROR {
+            return true;
+        }
+        let mut visitor = DropDiagnostic(false);
+        event.record(&mut visitor);
+        !visitor.0
+    }
+}
+
+struct DropDiagnostic(bool);
+
+impl tracing::field::Visit for DropDiagnostic {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}").starts_with("Failed turn Url {");
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/observability/src/redact.rs"]
 mod tests;
