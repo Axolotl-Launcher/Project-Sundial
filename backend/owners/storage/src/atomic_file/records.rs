@@ -9,7 +9,10 @@ use crate::{DataDir, Document, FileLock, folders::optional_file};
 pub fn lock_history(data: &DataDir, document: Document) -> io::Result<fs::File> {
     if !matches!(
         document,
-        Document::SeedMap | Document::Schematics | Document::BannerDesigner
+        Document::SeedMap
+            | Document::Schematics
+            | Document::BannerDesigner
+            | Document::RecipeGenerator
     ) {
         return Err(io::ErrorKind::InvalidInput.into());
     }

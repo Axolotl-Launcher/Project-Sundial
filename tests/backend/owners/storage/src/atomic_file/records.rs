@@ -12,6 +12,7 @@ fn each_history_moves_once_and_an_existing_destination_wins() -> io::Result<()> 
     fs::create_dir(&old)?;
     for (kind, name) in [
         (Document::BannerDesigner, "banner-designer.json"),
+        (Document::RecipeGenerator, "recipe-generator.json"),
         (Document::Schematics, "schematics.json"),
         (Document::SeedMap, "seed-map.json"),
     ] {
