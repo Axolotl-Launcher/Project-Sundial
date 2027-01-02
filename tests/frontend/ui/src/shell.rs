@@ -38,9 +38,11 @@ fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
 }
 
 #[test]
-fn caption_buttons_are_nearly_square_on_the_44px_bar() {
+fn caption_controls_fit_the_title_bar_and_traffic_lights_are_centered() {
     assert_eq!(TITLE_BAR_HEIGHT, px(44.));
     assert!(CONTROL_WIDTH >= TITLE_BAR_HEIGHT && CONTROL_WIDTH - TITLE_BAR_HEIGHT <= px(4.));
+    assert_eq!(title_tools::TOOL_HEIGHT, px(34.));
+    assert!(title_tools::TOOL_HEIGHT < TITLE_BAR_HEIGHT);
     assert_eq!(TRAFFIC_LIGHT_Y * 2. + px(14.), TITLE_BAR_HEIGHT);
 }
 

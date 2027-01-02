@@ -71,7 +71,7 @@ impl RootView {
         let add = library::button("widget-slot", library::Tone::Plain, cx)
             .w_full()
             .h(px(330.))
-            .rounded(px(18.))
+            .rounded(axlauncher_ui::CARD_RADIUS)
             .border_1()
             .border_color(cx.theme().border)
             .accessibility_label(text)

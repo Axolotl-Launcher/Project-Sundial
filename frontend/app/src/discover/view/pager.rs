@@ -192,7 +192,7 @@ fn page_item(
                 return Button::new(id)
                     .ghost()
                     .small()
-                    .size(px(32.))
+                    .size(axlauncher_ui::BUTTON_HEIGHT)
                     .loading(true)
                     .accessibility_label(message.clone())
                     .tooltip(message)
@@ -210,8 +210,8 @@ fn page_item(
             };
             button
                 .small()
-                .min_w(px(32.))
-                .h(px(32.))
+                .min_w(axlauncher_ui::BUTTON_HEIGHT)
+                .h(axlauncher_ui::BUTTON_HEIGHT)
                 .px_1p5()
                 .rounded_full()
                 .label(number.to_string())

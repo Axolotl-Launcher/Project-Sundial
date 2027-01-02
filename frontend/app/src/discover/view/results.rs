@@ -87,7 +87,7 @@ impl Discover {
             .and_then(|url| images.load(url, window, cx));
         let compact = self.presentation.compact();
         let size = if compact { px(42.) } else { px(50.) };
-        let art = result_icon(&name, icon.map(img), size, px(15.), cx);
+        let art = result_icon(&name, icon.map(img), size, size * 0.28, cx);
         let title = h_flex()
             .min_w_0()
             .gap_2()
@@ -247,7 +247,12 @@ impl Discover {
             enabled && !picked && command != ResultCommand::Instance(InstanceAction::Retry);
         let project = project.clone();
         let target = self.cart_key();
-        shape(card_action(id, emphasized, cx))
+        let button = if picked {
+            card_action_shape(axlauncher_ui::tonal_button(id, false, cx))
+        } else {
+            card_action(id, emphasized, cx)
+        };
+        shape(button)
             .icon(icon)
             .label(if picked {
                 tr(cx, "discover.picked")

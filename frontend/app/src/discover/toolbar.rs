@@ -6,10 +6,10 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{Query, SourceStatus};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Focusable,
-    FontWeight, Icon, IntoElement, PageLayout, QuietMenu, QuietMenuItem, Role, SurfaceLevels,
-    Window, active_filter_button, bare_search_input, control_shadow, div, filter_button, h_flex,
-    px, quiet_dropdown, search_field, secondary_button, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Focusable, FontWeight, Icon,
+    IntoElement, PageLayout, QuietMenu, QuietMenuItem, Role, Window, active_filter_button,
+    bare_search_input, div, filter_button, h_flex, px, quiet_dropdown, search_field,
+    secondary_button, v_flex,
 };
 
 use super::presentation::{
@@ -24,16 +24,7 @@ mod more;
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 fn segment(key: &'static str, active: bool, cx: &App) -> Button {
-    Button::new(key)
-        .ghost()
-        .h(px(28.))
-        .rounded_full()
-        .when(active, |button| {
-            button
-                .bg(SurfaceLevels::current(cx).card)
-                .shadow(control_shadow(cx))
-        })
-        .toggled(active)
+    axlauncher_ui::library::choice(key, active, cx)
 }
 
 impl Discover {
@@ -84,8 +75,6 @@ impl Discover {
             .h(SEARCH_HEIGHT)
             .rounded_full()
             .px_3()
-            .bg(SurfaceLevels::current(cx).card)
-            .shadow(control_shadow(cx))
             .child(
                 bare_search_input(&self.input, cx)
                     .id("catalog-query")
@@ -114,9 +103,7 @@ impl Discover {
         h_flex()
             .id("discover-layout")
             .h(CONTROL_HEIGHT)
-            .rounded_full()
-            .bg(axlauncher_ui::DiscoverColors::current(cx).track)
-            .p(axlauncher_ui::LAYOUT_INSET)
+            .gap_1()
             .children(layouts.map(|(layout, icon, key)| self.layout_button(layout, icon, key, cx)))
             .into_any_element()
     }
@@ -135,6 +122,7 @@ impl Discover {
             cx.theme().muted_foreground
         };
         segment(key, active, cx)
+            .px_0()
             .w(axlauncher_ui::BUTTON_HEIGHT)
             .icon(Icon::new(icon).size_4().text_color(color))
             .accessibility_label(tr(cx, key))
@@ -208,14 +196,21 @@ impl Discover {
         let current = self.sort_label(cx);
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_sort));
         quiet_dropdown(
-            Button::new("catalog-sort")
-                .ghost()
-                .rounded_full()
-                .h(CONTROL_HEIGHT)
-                .icon(DesignIcon::ArrowUpDown)
-                .when(compact, |b| b.size(CONTROL_HEIGHT).tooltip(current))
-                .when(!compact, |b| b.label(current).dropdown_caret(true))
-                .accessibility_label(format!("{} · {}", tr(cx, "discover.sort.label"), current)),
+            axlauncher_ui::library::button(
+                "catalog-sort",
+                axlauncher_ui::library::Tone::Normal,
+                cx,
+            )
+            .rounded_full()
+            .h(CONTROL_HEIGHT)
+            .icon(DesignIcon::ArrowUpDown)
+            .when(compact, |b| b.size(CONTROL_HEIGHT).px_0().tooltip(current))
+            .when(!compact, |b| b.label(current).dropdown_caret(true))
+            .accessibility_label(format!(
+                "{} · {}",
+                tr(cx, "discover.sort.label"),
+                current
+            )),
             Anchor::TopLeft,
             false,
             move |menu, _, cx| sort_menu(menu, selected, &select, cx),

@@ -78,7 +78,7 @@ impl Focusable for QuietFilterView {
 
 impl Render for QuietFilterView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let colors = crate::Palette::current(cx).colors();
+        let colors = crate::Palette::active(cx);
         let selected_count = self.draft.iter().filter(|checked| **checked).count();
         menu_surface(cx)
             .id("quiet-filter-menu")
@@ -111,8 +111,8 @@ impl Render for QuietFilterView {
 
 fn render_header(
     config: &QuietFilterMenu,
-    colors: &'static crate::palette_colors::Colors,
-    cx: &mut Context<'_, QuietFilterView>,
+    colors: &crate::palette_colors::Colors,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
     h_flex()
         .h(tokens::MENU_ITEM_HEIGHT)
@@ -145,9 +145,15 @@ fn render_header(
 
 fn render_filter_checkbox(
     checked: bool,
-    colors: &'static crate::palette_colors::Colors,
+    colors: &crate::palette_colors::Colors,
     cx: &App,
 ) -> AnyElement {
+    if checked && cx.theme().is_dark() {
+        return Icon::new(IconName::Check)
+            .size(tokens::MENU_CHECKBOX_SIZE)
+            .text_color(cx.theme().ring)
+            .into_any_element();
+    }
     h_flex()
         .size(tokens::MENU_CHECKBOX_SIZE)
         .flex_shrink_0()
@@ -170,14 +176,49 @@ fn render_filter_checkbox(
         .into_any_element()
 }
 
+fn filter_label(
+    item: &QuietFilterItem,
+    checked: bool,
+    foreground: crate::Hsla,
+    colors: &crate::palette_colors::Colors,
+    cx: &App,
+) -> crate::Div {
+    h_flex()
+        .min_w_0()
+        .flex_1()
+        .items_center()
+        .gap(tokens::MENU_ITEM_INSET)
+        .child(render_filter_checkbox(checked, colors, cx))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(tokens::SELECT_TEXT)
+                .line_height(tokens::SELECT_LINE)
+                .font_weight(if checked {
+                    FontWeight::BOLD
+                } else {
+                    tokens::INPUT_WEIGHT
+                })
+                .text_color(foreground)
+                .child(item.label.clone()),
+        )
+}
+
 fn render_filter_row(
     index: usize,
     item: &QuietFilterItem,
     checked: bool,
-    colors: &'static crate::palette_colors::Colors,
-    cx: &mut Context<'_, QuietFilterView>,
+    colors: &crate::palette_colors::Colors,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
-    let foreground = cx.theme().popover_foreground;
+    let selected = checked && cx.theme().is_dark();
+    let foreground = if selected {
+        cx.theme().accent_foreground
+    } else {
+        cx.theme().popover_foreground
+    };
+    let hover = crate::SurfaceLevels::menu_hover(selected, cx);
     let row_id = item.id.clone().unwrap_or(ElementId::Integer(index as u64));
     h_flex()
         .id(row_id)
@@ -197,31 +238,12 @@ fn render_filter_row(
         .justify_between()
         .gap(tokens::MENU_ITEM_INSET)
         .cursor_pointer()
-        .hover(|row| row.bg(rgba(colors.menu_hover)))
+        .group("filter-option")
+        .when(selected, |row| row.bg(rgb(colors.menu_selected_bg)))
+        .hover(move |row| row.bg(hover))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(move |view, _, _, cx| view.toggle(index, cx)))
-        .child(
-            h_flex()
-                .min_w_0()
-                .flex_1()
-                .items_center()
-                .gap(tokens::MENU_ITEM_INSET)
-                .child(render_filter_checkbox(checked, colors, cx))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(tokens::SELECT_TEXT)
-                        .line_height(tokens::SELECT_LINE)
-                        .font_weight(if checked {
-                            FontWeight::BOLD
-                        } else {
-                            tokens::INPUT_WEIGHT
-                        })
-                        .text_color(foreground)
-                        .child(item.label.clone()),
-                ),
-        )
+        .child(filter_label(item, checked, foreground, colors, cx))
         .when_some(item.count.clone(), |row, count| {
             row.child(
                 div()
@@ -229,7 +251,15 @@ fn render_filter_row(
                     .text_size(tokens::TAG_TEXT)
                     .line_height(tokens::MENU_SECTION_LINE)
                     .font_weight(tokens::SELECT_WEIGHT)
-                    .text_color(rgb(colors.menu_section))
+                    .text_color(if selected {
+                        foreground
+                    } else {
+                        rgb(colors.menu_section).into()
+                    })
+                    .when(cx.theme().is_dark(), |count| {
+                        count
+                            .group_hover("filter-option", move |style| style.text_color(foreground))
+                    })
                     .child(count),
             )
         })
@@ -239,7 +269,7 @@ fn render_filter_row(
 fn render_footer(
     config: &QuietFilterMenu,
     selected_count: usize,
-    cx: &mut Context<'_, QuietFilterView>,
+    cx: &Context<'_, QuietFilterView>,
 ) -> AnyElement {
     let apply_text = (config.apply_label)(selected_count);
     let reset = secondary_button("quiet-filter-reset", false, cx)

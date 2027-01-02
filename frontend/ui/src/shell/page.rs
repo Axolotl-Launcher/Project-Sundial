@@ -9,7 +9,7 @@ use gpui_kit::base::{MotionReveal, Spring, Transition, spring, transition};
 const COMPACT_WIDTH: Pixels = px(900.);
 const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
-pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
+pub(crate) const SEARCH_HEIGHT: Pixels = tokens::CONTROL_HEIGHT;
 
 pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
@@ -167,6 +167,10 @@ impl PageLayout {
             .bg(cx.theme().background)
             .rounded(crate::PAGE_RADIUS)
             .overflow_hidden()
+            .when(cx.theme().is_dark(), |page| {
+                page.child(crate::material::page_light())
+            })
+            .children(crate::material::grain(crate::PAGE_RADIUS, cx))
             .child(content)
             .child(edge)
     }

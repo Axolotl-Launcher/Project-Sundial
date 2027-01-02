@@ -209,6 +209,20 @@ fn qualified_raw_dialog_inside_helper_functions_is_allowed() {
     assert!(offences.is_empty(), "{offences:?}");
 }
 
+#[test]
+fn scans_frontend_sources_once_without_installed_package_copies() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("ui/src/overlays.rs");
+    let installed = root
+        .path()
+        .join("app/node_modules/@axlauncher/ui/src/overlays.rs");
+    for path in [&source, &installed] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    assert_eq!(rust_files(root.path()), [source]);
+}
+
 fn rust_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     collect_rust_files(root, &mut files);
@@ -219,6 +233,9 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
 fn collect_rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("read frontend directory") {
         let path = entry.expect("read frontend entry").path();
+        if path.file_name().is_some_and(|name| name == "node_modules") {
+            continue;
+        }
         if path.is_dir() {
             collect_rust_files(&path, files);
         } else if path.extension().is_some_and(|extension| extension == "rs") {

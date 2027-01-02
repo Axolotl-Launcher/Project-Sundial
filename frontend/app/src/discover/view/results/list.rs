@@ -4,11 +4,10 @@
 use axlauncher_ui::kit::component::Colorize;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Div, ElementId, IntoElement, ListRowKind, Pixels, Stateful,
-    SurfaceLevels, div, h_flex, list_row, px, relative, v_flex,
+    ActiveTheme, AnyElement, App, Div, ElementId, IntoElement, LIST_ROW_RADIUS, ListRowKind,
+    Pixels, Stateful, SurfaceLevels, div, h_flex, list_row, px, relative, v_flex,
 };
 
-const LIST_RADIUS: Pixels = px(14.);
 const STATS_WIDTH: Pixels = px(284.);
 const STATS_MIN_WIDTH: Pixels = px(200.);
 const CATEGORY_WIDTH: Pixels = px(96.);
@@ -21,6 +20,7 @@ pub(in crate::discover::view) fn catalog_row(
 ) -> Stateful<Div> {
     let card = SurfaceLevels::current(cx).card;
     list_row(id, ListRowKind::Resource, index, selected, cx)
+        .rounded(px(0.))
         .when(!selected, |row| {
             row.bg(if index.is_multiple_of(2) {
                 card
@@ -28,8 +28,8 @@ pub(in crate::discover::view) fn catalog_row(
                 cx.theme().foreground.mix_oklab(card, 0.065)
             })
         })
-        .when(index == 0, |row| row.rounded_t(LIST_RADIUS))
-        .when(index + 1 == count, |row| row.rounded_b(LIST_RADIUS))
+        .when(index == 0, |row| row.rounded_t(LIST_ROW_RADIUS))
+        .when(index + 1 == count, |row| row.rounded_b(LIST_ROW_RADIUS))
 }
 
 pub(in crate::discover::view) fn category_chip(
@@ -61,7 +61,7 @@ pub(in crate::discover::view) fn list_viewport(
     let corners = canvas(
         |_, _, _| (),
         move |bounds, (), window, _| {
-            let radius = LIST_RADIUS
+            let radius = LIST_ROW_RADIUS
                 .min(bounds.size.height / 2.)
                 .min(bounds.size.width / 2.);
             if radius <= px(0.) {
@@ -108,11 +108,10 @@ pub(in crate::discover::view) fn list_viewport(
         )
 }
 
-pub(in crate::discover::view) fn list_surface(rows: Vec<AnyElement>, cx: &App) -> AnyElement {
+pub(in crate::discover::view) fn list_surface(rows: Vec<AnyElement>, _: &App) -> AnyElement {
     v_flex()
         .w_full()
-        .rounded(LIST_RADIUS)
-        .shadow(axlauncher_ui::panel_shadow(cx))
+        .rounded(LIST_ROW_RADIUS)
         .children(rows)
         .into_any_element()
 }

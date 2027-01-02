@@ -138,7 +138,7 @@ fn toolbar_switches_layout_and_density_without_submitting_a_search() -> gpui::Re
     let target = bounds(&mut window, "discover-target");
     let sort = bounds(&mut window, "catalog-sort");
     let more = bounds(&mut window, "catalog-more");
-    assert_eq!(source.size, size(px(88.), px(46.)));
+    assert_eq!(source.size, size(px(88.), px(36.)));
     assert_eq!(source.top(), target.top());
     assert_eq!(source.bottom(), target.bottom());
     assert!(source.bottom() < sort.top());

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::selection::RailSelection;
 use crate::{App, Div, Global, Pixels, Styled, Window, h_flex, motion, px, tokens};
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::prelude::FluentBuilder;
@@ -91,6 +92,7 @@ impl NavigationLayout {
             menu_width: Pixels::ZERO,
             menu_left: Pixels::ZERO,
             account: AccountSlot::default(),
+            rail_selection: None,
             top_active,
             show_labels,
             top,
@@ -104,6 +106,7 @@ pub struct NavigationFrame {
     pub(super) menu_width: Pixels,
     pub(super) menu_left: Pixels,
     pub(super) account: AccountSlot,
+    pub(super) rail_selection: Option<RailSelection>,
     top_active: bool,
     show_labels: bool,
     pub(super) top: f32,
@@ -111,6 +114,18 @@ pub struct NavigationFrame {
 }
 
 impl NavigationFrame {
+    pub fn prepare_sidebar_selection(
+        &mut self,
+        index: usize,
+        primary: usize,
+        footer: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.rail_selection =
+            RailSelection::follow(self.tile_height(), index, primary, footer, window, cx);
+    }
+
     pub fn top_is_active(self) -> bool {
         self.top_active
     }

@@ -4,9 +4,9 @@
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, ClickEvent, Context, DesignIcon,
-    Disableable, ElementId, Icon, IconName, IntoElement, Window, div, drawer_action, drawer_footer,
-    h_flex, motion, secondary_button, target_selector, v_flex,
+    ActiveTheme, AnyElement, App, Button, ClickEvent, Context, DesignIcon, Disableable, ElementId,
+    Icon, IconName, IntoElement, Window, div, drawer_action, drawer_footer, h_flex, motion,
+    secondary_button, target_selector, v_flex,
 };
 
 use super::super::super::instance::{InstanceAction, InstanceChoice};
@@ -16,7 +16,6 @@ use super::super::muted;
 use crate::i18n::tr;
 
 const PICKER_TRAVEL: axlauncher_ui::Pixels = axlauncher_ui::px(8.);
-const FOOTER_ACTION_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(44.);
 const CHOICE_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(48.);
 const PICKER_MAX_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(260.);
 const VANILLA: &str = "vanilla";
@@ -74,9 +73,11 @@ impl Discover {
         };
         match action {
             InstanceAction::Checking => primary("content-cart.checking-installed", true),
-            InstanceAction::Installed => {
-                primary("content-cart.installed", true).icon(IconName::Check)
-            }
+            InstanceAction::Installed => axlauncher_ui::installed_content_button(
+                "discover-drawer-install",
+                tr(cx, "content-cart.installed"),
+                cx,
+            ),
             InstanceAction::Retry => primary("content-cart.retry-installed", false)
                 .on_click(cx.listener(Self::retry_from_drawer)),
             InstanceAction::Available { selected } => {
@@ -194,12 +195,11 @@ impl Discover {
             format!("{} · {}", choice.version, choice.loader)
         };
         let carried = project.cloned();
-        Button::new(ElementId::named_usize(
-            "discover-drawer-target-choice",
-            index,
-        ))
-        .ghost()
-        .w_full()
+        axlauncher_ui::menu_option(
+            ElementId::named_usize("discover-drawer-target-choice", index),
+            false,
+            cx,
+        )
         .h(CHOICE_HEIGHT)
         .justify_start()
         .disabled(unavailable)
@@ -213,8 +213,7 @@ impl Discover {
 
 fn selection_button(selected: bool, cx: &App) -> Button {
     if selected {
-        return secondary_button("discover-drawer-select", false, cx)
-            .h(FOOTER_ACTION_HEIGHT)
+        return axlauncher_ui::tonal_button("discover-drawer-select", false, cx)
             .icon(IconName::Check)
             .label(tr(cx, "discover.picked"))
             .accessibility_label(tr(cx, "discover.unpick"));

@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn the_drawer_follows_the_reference_metrics() {
-    assert_eq!((DRAWER_WIDTH, DRAWER_RADIUS), (px(478.), px(21.)));
+    assert_eq!((DRAWER_WIDTH, DRAWER_RADIUS), (px(478.), px(20.)));
     assert_eq!(COVER_HEIGHT, px(234.));
 }
 

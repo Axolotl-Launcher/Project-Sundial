@@ -17,7 +17,7 @@ const SECTION_INSET: crate::Pixels = px(16.);
 const SECTION_BOTTOM: crate::Pixels = px(14.);
 const SECTION_GAP: crate::Pixels = px(12.);
 pub(super) const SELECTOR_HEIGHT: crate::Pixels = px(60.);
-pub(super) const SELECTOR_RADIUS: crate::Pixels = px(12.);
+const SELECTOR_RADIUS: crate::Pixels = px(30.);
 pub(super) const SELECTOR_INSET: crate::Pixels = px(10.);
 const SELECTOR_ART: crate::Pixels = px(40.);
 const HEADER_HEIGHT: crate::Pixels = px(44.);
@@ -27,19 +27,19 @@ const ROW_START: crate::Pixels = px(16.);
 const ROW_END: crate::Pixels = px(14.);
 const ROW_GAP: crate::Pixels = px(10.);
 const ROW_ART: crate::Pixels = px(32.);
-const ROW_ART_RADIUS: crate::Pixels = px(8.);
+const ROW_ART_RADIUS: crate::Pixels = px(9.);
 const ROW_NAME_TEXT: crate::Pixels = px(13.);
 const ROW_NAME_LINE: crate::Pixels = px(18.);
 pub(super) const ROW_VERSION_TEXT: crate::Pixels = px(11.);
 pub(super) const ROW_VERSION_LINE: crate::Pixels = px(14.);
-const REMOVE_SIZE: crate::Pixels = px(24.);
-const REMOVE_RADIUS: crate::Pixels = px(7.);
+const REMOVE_SIZE: crate::Pixels = tokens::CONTROL_HEIGHT;
+const REMOVE_RADIUS: crate::Pixels = tokens::CONTROL_RADIUS;
 const REMOVE_ICON: crate::Pixels = px(14.);
 const META_GAP: crate::Pixels = px(6.);
 const META_MARK: crate::Pixels = px(13.);
 const TITLE_TEXT: crate::Pixels = px(13.);
 const TITLE_LINE: crate::Pixels = px(20.);
-const HEADER_ACTION_HEIGHT: crate::Pixels = px(24.);
+const HEADER_ACTION_HEIGHT: crate::Pixels = tokens::CONTROL_HEIGHT;
 const HEADER_ACTION_GAP: crate::Pixels = px(5.);
 const HEADER_ACTION_INSET: crate::Pixels = px(4.);
 const KIT_ICON_SCALE: f32 = 0.75;
@@ -55,11 +55,11 @@ fn hairline(color: u32, x: crate::Pixels, y: crate::Pixels) -> BoxShadow {
 }
 
 pub fn cart_panel(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .w(PANEL_WIDTH)
         .flex_shrink_0()
-        .bg(rgb(colors.toolbar))
+        .bg(cx.theme().background)
         .shadow(vec![hairline(colors.menu_separator, px(1.), px(0.))])
 }
 
@@ -95,7 +95,7 @@ pub fn cart_instance_meta(
         .text_size(list::META_TEXT)
         .line_height(list::META_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
-        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .text_color(rgb(Palette::active(cx).icon_button_foreground))
         .children(mark)
         .child(div().flex_shrink_0().child(loader.into()))
         .child(div().min_w_0().truncate().child(version.into()))
@@ -108,8 +108,7 @@ pub fn cart_instance_selector(
     meta: impl crate::IntoElement,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
-    let tone = rgb(colors.icon_button_foreground);
+    let tone = Palette::current(cx).supporting_icon();
     crate::secondary_button(id, false, cx)
         .w_full()
         .h(SELECTOR_HEIGHT)
@@ -158,7 +157,7 @@ pub(super) fn selector_body(
 }
 
 pub fn cart_list(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     v_flex()
         .w_full()
         .flex_1()
@@ -190,11 +189,12 @@ pub fn cart_header_action(
     disabled: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
-        .foreground(cx.theme().muted_foreground)
+        .color(cx.theme().secondary)
+        .foreground(cx.theme().foreground)
         .hover(hover)
         .active(active);
     Button::new(id)
@@ -221,13 +221,11 @@ pub fn cart_install_button(
 ) -> Button {
     crate::prepend_icon_button(id, crate::DesignIcon::Download, disabled, cx)
         .flex_1()
-        .h(tokens::COMPACT_BUTTON_HEIGHT)
-        .rounded(tokens::SMALL_BUTTON_RADIUS)
         .label(label.into())
 }
 
 pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Div> {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let fill = if index.is_multiple_of(2) {
         colors.odd
     } else {
@@ -241,6 +239,7 @@ pub fn cart_row(id: impl Into<ElementId>, index: usize, cx: &App) -> Stateful<Di
         .pl(ROW_START)
         .pr(ROW_END)
         .gap(ROW_GAP)
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(rgb(fill))
 }
 
@@ -286,11 +285,12 @@ pub fn cart_remove_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
-        .foreground(cx.theme().muted_foreground)
+        .color(cx.theme().secondary)
+        .foreground(cx.theme().foreground)
         .hover(hover)
         .active(active);
     let label = label.into();
