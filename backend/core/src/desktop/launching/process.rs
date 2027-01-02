@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_launch::FlowError;
 use axlauncher_multiplayer::Launch;
-use axlauncher_spi::game::{GameObserver, GameSignal};
+use axlauncher_spi::game::{GameObserver, GameSignal, StartupFailure};
 use axlauncher_storage::GameAccess;
 use std::{
     fs::File,
@@ -11,6 +12,21 @@ use std::{
 };
 
 use super::{JavaPreference, LaunchFailure, LaunchJob};
+
+pub(super) fn launch_error(error: FlowError) -> LaunchFailure {
+    match error {
+        FlowError::Launch {
+            source: axlauncher_spi::game::LaunchError::Canceled,
+            ..
+        } => LaunchFailure::Canceled,
+        FlowError::NoMatchingJava { required, .. } => LaunchFailure::JavaRequired(required),
+        FlowError::Launch {
+            source: axlauncher_spi::game::LaunchError::NotFound(_),
+            ..
+        } => LaunchFailure::StartupFailed(StartupFailure::SpawnFailed),
+        error => LaunchFailure::Failed(error.to_string()),
+    }
+}
 
 impl LaunchJob {
     pub(super) fn lock_version(&self) -> Result<Option<[File; 2]>, LaunchFailure> {
@@ -53,8 +69,8 @@ impl LaunchJob {
             )
             .map_err(|e| e.to_string()),
         };
-        if let Err(error) = result {
-            tracing::warn!(%error,"could not record playtime");
+        if result.is_err() {
+            tracing::warn!(error_kind = "playtime", "could not record playtime");
         }
     }
 }

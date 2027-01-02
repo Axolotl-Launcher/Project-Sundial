@@ -5,7 +5,7 @@ use super::*;
 use axlauncher_spi::game::{ConsoleRecord, Stream};
 use axlauncher_spi::game::{CrashKind, ExitStatusFacts, GameTermination};
 
-fn input(report: Option<&str>) -> AnalysisInput<'_> {
+pub(super) fn input(report: Option<&str>) -> AnalysisInput<'_> {
     AnalysisInput {
         exit: ExitStatusFacts {
             code: Some(-1),
@@ -36,7 +36,7 @@ fn scoped_rules_prefer_terminal_exceptions_and_ignore_normal_runs() {
 }
 
 #[test]
-fn every_rule_has_messages_in_both_locales() {
+fn every_rule_has_messages_in_all_locales() {
     for (locale, catalog) in [
         (
             "en-US",
@@ -209,6 +209,10 @@ fn every_rule_has_a_positive_scoped_example() {
             "mixin-tweaker",
             "java.lang.ClassNotFoundException: MixinTweaker",
         ),
+        (
+            "missing-main-class",
+            "Error: Could not find or load main class net.minecraft.client.main.Main",
+        ),
         ("forge-installation", "Cannot find launch target fmlclient"),
         ("graphics-driver", "# C [nvoglv64.dll+0x124]"),
         (
@@ -226,13 +230,10 @@ fn every_rule_has_a_positive_scoped_example() {
             "java.lang.Throwable: Manually triggered debug crash",
         ),
     ];
+    let examples = std::collections::HashMap::from(examples);
     for rule in rules::rules().unwrap() {
-        let example = examples
-            .iter()
-            .find(|(id, _)| *id == rule.definition.id)
-            .unwrap()
-            .1;
-        assert!(rule.pattern.is_match(example), "{}", rule.definition.id);
+        let id = rule.definition.id.as_str();
+        assert!(rule.pattern.is_match(examples[id]), "{id}");
     }
 }
 

@@ -10,13 +10,19 @@ pub struct JvmFatalError {
 }
 
 impl JvmFatalError {
-    pub fn parse(text: &str) -> Self {
-        let mut lines = text.lines();
+    // no-trace: pure JVM crash text parser inside launch analysis.
+    pub(crate) fn frame(text: &str) -> Option<(usize, &str)> {
+        let mut lines = text.lines().enumerate();
         lines
             .by_ref()
-            .find(|line| line.contains("Problematic frame:"));
+            .find(|(_, line)| line.contains("Problematic frame:"))?;
+        lines.next().map(|(index, line)| (index + 1, line))
+    }
+
+    // no-trace: pure JVM crash text parser inside launch analysis.
+    pub fn parse(text: &str) -> Self {
         Self {
-            problematic_frame: lines.next().map(|line| line.chars().take(1000).collect()),
+            problematic_frame: Self::frame(text).map(|(_, line)| line.chars().take(1000).collect()),
             siginfo: field(text, "siginfo:", 1000),
             java_version: field(text, "JRE version:", 1000),
             command_line: field(text, "Command Line:", 4000),

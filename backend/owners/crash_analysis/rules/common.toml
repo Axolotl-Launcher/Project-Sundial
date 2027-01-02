@@ -125,6 +125,17 @@ body_key = "crash.rule.mixin-tweaker.body"
 source = "pcl-ce"
 
 [[rule]]
+id = "missing-main-class"
+scopes = ["jvm-stderr"]
+pattern = '(?m)^(?:Error: Could not find or load main class|错误: 找不到或无法加载主类|錯誤: 找不到或無法載入主要類別) [^\s]+\r?$'
+priority = 85
+confidence = "high"
+actions = ["repair-installation"]
+title_key = "crash.rule.missing-main-class.title"
+body_key = "crash.rule.missing-main-class.body"
+source = "codex"
+
+[[rule]]
 id = "forge-installation"
 scopes = ["jvm-stderr"]
 pattern = "Cannot find launch target fmlclient"

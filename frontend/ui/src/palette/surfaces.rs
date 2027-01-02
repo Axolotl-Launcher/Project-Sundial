@@ -51,6 +51,7 @@ pub struct SurfaceLevels {
     pub border: Hsla,
     pub accent_soft: Hsla,
     pub accent_text: Hsla,
+    pub danger_text: Hsla,
 }
 
 impl SurfaceLevels {
@@ -65,6 +66,7 @@ impl SurfaceLevels {
             border: cx.theme().border,
             accent_soft: rgb(colors.accent_soft).into(),
             accent_text: rgb(colors.accent_text).into(),
+            danger_text: rgb(colors.danger_text).into(),
         }
     }
 

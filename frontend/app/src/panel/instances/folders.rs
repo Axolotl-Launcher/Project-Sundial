@@ -175,7 +175,7 @@ impl RootView {
             || self
                 .launches
                 .get(directory)
-                .is_some_and(|(_, launch)| launch.is_active())
+                .is_some_and(|record| record.status.is_active())
             || self.exports.contains_key(directory)
     }
 
