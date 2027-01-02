@@ -51,6 +51,37 @@ pub(in crate::desktop::events::content::operations) async fn fixture_for(
     }))
 }
 
+#[tokio::test]
+async fn install_title_limits_names_and_falls_back_to_files() {
+    let root = tempfile::tempdir().unwrap();
+    let data = axlauncher_storage::DataDir::isolated(root.path()).unwrap();
+    let profiles = data.path(axlauncher_storage::DataPath::Profiles);
+    profile::create(
+        profiles,
+        "Mods",
+        profile::Game::new("1.21.11").with_loader("fabric", None),
+    )
+    .unwrap();
+    let instance = ContentInstance::new(&profile::discover(profiles).instances.remove(0));
+    let single = fixture(instance.clone(), &["alpha"]).await;
+    assert_eq!(single.download_summary().0, "alpha.jar");
+    let mut batch = fixture(instance, &["alpha", "beta", "gamma", "omega"]).await;
+    let projects = batch
+        .installs()
+        .map(|(project, _, _)| project.clone())
+        .collect::<Vec<_>>();
+    for (project, title) in projects.into_iter().zip(["One", "Two", "Three", "Four"]) {
+        Arc::get_mut(&mut batch.0).unwrap().projects.insert(
+            project,
+            ProjectDetails {
+                name: title.into(),
+                icon: None,
+            },
+        );
+    }
+    assert_eq!(batch.download_summary().0, "One、Two、Three…");
+}
+
 struct Catalog;
 
 impl ModrinthCatalog for Catalog {

@@ -133,10 +133,27 @@ impl From<TaskOutcome> for TaskState {
     }
 }
 
+pub const TASK_ICON_LIMIT: usize = 5;
+
+#[derive(Clone, Default)]
+pub struct TaskArtwork {
+    pub instance: Option<std::path::PathBuf>,
+    pub cover: Option<String>,
+    pub icons: Vec<String>,
+    pub local_icons: Vec<std::path::PathBuf>,
+}
+
+impl std::fmt::Debug for TaskArtwork {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskArtwork").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TaskSnapshot {
     id: TaskId,
     kind: DownloadTaskKind,
+    artwork: std::sync::Arc<TaskArtwork>,
     label: String,
     state: TaskState,
     stages: Vec<StageSnapshot>,
@@ -150,7 +167,7 @@ impl TaskSnapshot {
     pub(super) fn new(
         id: TaskId,
         kind: DownloadTaskKind,
-        label: String,
+        (label, artwork): (String, std::sync::Arc<TaskArtwork>),
         state: TaskState,
         stages: Vec<StageSnapshot>,
         timing: (Instant, Option<Instant>),
@@ -161,6 +178,7 @@ impl TaskSnapshot {
             id,
             kind,
             label,
+            artwork,
             state,
             stages,
             started,
@@ -175,6 +193,10 @@ impl TaskSnapshot {
     }
     pub const fn kind(&self) -> DownloadTaskKind {
         self.kind
+    }
+    // no-trace: borrows presentation metadata from a task snapshot.
+    pub fn artwork(&self) -> &TaskArtwork {
+        &self.artwork
     }
     pub fn label(&self) -> &str {
         &self.label

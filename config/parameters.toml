@@ -690,6 +690,13 @@ value = "Duration::from_millis(20)"
 summary = "Retry delay for publishing download center updates."
 
 [[parameter]]
+name = "TASK_ICON_LIMIT"
+owner = "backend/core/src/downloads/contract.rs"
+kind = "number"
+value = "5"
+summary = "Maximum number of overlapping resource icons on a download card."
+
+[[parameter]]
 name = "DRAIN_TIMEOUT"
 owner = "backend/core/src/downloads/transport.rs"
 kind = "duration"
@@ -3761,6 +3768,13 @@ owner = "frontend/app/src/panel/connections/rows.rs"
 kind = "url"
 value = "\"https://www.mcimg.com/\""
 summary = "Shimu website origin."
+
+[[parameter]]
+name = "SWEEP_DURATION"
+owner = "frontend/app/src/panel/downloads/artwork.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(1800)"
+summary = "Time for one highlight pass across a running download stage."
 
 [[parameter]]
 name = "SAMPLE_INTERVAL"

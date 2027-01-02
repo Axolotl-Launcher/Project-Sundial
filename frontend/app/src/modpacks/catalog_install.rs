@@ -24,6 +24,7 @@ use crate::i18n::{interpolate, tr};
 use crate::project_content::provider_label;
 
 pub(crate) struct CatalogInstall {
+    pub(crate) artwork: axlauncher_core::desktop::downloads::TaskArtwork,
     pub(crate) pack: DiscoverPack,
     pub(crate) folder: String,
 }
@@ -224,6 +225,7 @@ impl CatalogForm {
         let pack = self.pack(self.versions.read(cx).selected()?, cx);
         (!self.attempts.read(cx).catalog_pending(&pack)).then_some(())?;
         Some(CatalogInstall {
+            artwork: self.project.artwork.clone(),
             pack,
             folder: self.folder(cx).ok()?,
         })

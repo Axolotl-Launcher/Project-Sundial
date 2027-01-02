@@ -46,6 +46,7 @@ pub(super) struct Entry {
     pub(super) stages: Vec<Stage>,
     cancellation: Cancellation,
     kind: DownloadTaskKind,
+    pub(super) artwork: Arc<super::downloads::TaskArtwork>,
     label: String,
     started: Instant,
     finished: Option<Instant>,
@@ -161,6 +162,7 @@ impl Inner {
                 stages: planned.iter().copied().map(Stage::new).collect(),
                 cancellation,
                 kind,
+                artwork: Arc::default(),
                 label: label
                     .chars()
                     .filter(|character| !character.is_control())
@@ -251,7 +253,7 @@ impl Entry {
         TaskSnapshot::new(
             id,
             self.kind,
-            self.label.clone(),
+            (self.label.clone(), self.artwork.clone()),
             self.state,
             stages,
             (self.started, self.finished),

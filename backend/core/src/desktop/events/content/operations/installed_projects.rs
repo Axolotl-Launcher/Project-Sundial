@@ -5,18 +5,41 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use crate::desktop::modrinth::DesktopModrinth;
 use axlauncher_content_index::{ContentIndex, Freshen, IndexError, Sha1};
-use axlauncher_instance_content::file_reads::LocalHash;
-use axlauncher_state::profile::{ContentBasis, ContentDestination, content_basis};
+use axlauncher_instance_content::file_reads::{ArchivedFile, LocalHash, read_archives};
+use axlauncher_state::profile::{
+    ContentBasis, ContentDestination, content_basis, scan_destination,
+};
 use axlauncher_storage::DataDir;
 use futures::FutureExt;
 
 use crate::desktop::{content_catalog::equivalences::project_pairs, curseforge::DesktopCurseForge};
 
+use super::super::round::scan_file;
 use super::super::{
     ContentError, ContentInstance, DesktopContent, Platform, ProjectRef,
     adapters::{ModrinthPort, identify_archives, on_remote},
 };
-use super::plan::{plan_error, scan_installed};
+
+pub(super) async fn scan_installed(
+    instance: &ContentInstance,
+    destination: &ContentDestination,
+    enabled_only: bool,
+) -> Result<Vec<ArchivedFile>, ContentError> {
+    let directory = instance.game_directory();
+    let cache = instance.read_cache()?;
+    let files = scan_destination(directory, destination).map_err(plan_error)?;
+    let files = files
+        .into_iter()
+        .filter_map(scan_file)
+        .filter(|(_, _, enabled)| !enabled_only || *enabled);
+    read_archives(directory, &cache, files)
+        .await
+        .map_err(plan_error)
+}
+
+pub(super) fn plan_error(error: impl std::fmt::Display) -> ContentError {
+    ContentError::Plan(error.to_string())
+}
 
 fn providers(curseforge: bool) -> impl Iterator<Item = Platform> {
     std::iter::once(Platform::Modrinth).chain(curseforge.then_some(Platform::CurseForge))

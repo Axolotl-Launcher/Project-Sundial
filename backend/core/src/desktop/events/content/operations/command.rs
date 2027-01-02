@@ -49,6 +49,35 @@ pub(super) enum ContentRequest {
 }
 
 impl ContentRequest {
+    fn artwork(
+        &self,
+        instance: &ContentInstance,
+        entries: &[axlauncher_instance_content::ContentEntry],
+    ) -> crate::desktop::downloads::TaskArtwork {
+        use crate::desktop::downloads::{TASK_ICON_LIMIT, TaskArtwork};
+        let mut artwork = TaskArtwork {
+            instance: Some(instance.directory().to_owned()),
+            ..TaskArtwork::default()
+        };
+        let selected = match self {
+            Self::Switch(item, _) => std::slice::from_ref(item),
+            Self::Upgrade(items) => items.as_slice(),
+            _ => return artwork,
+        };
+        artwork.local_icons = selected
+            .iter()
+            .filter_map(|item| {
+                entries
+                    .iter()
+                    .find(|entry| entry.relative_path == item.relative_path)?
+                    .icon
+                    .clone()
+            })
+            .take(TASK_ICON_LIMIT)
+            .collect();
+        artwork
+    }
+
     fn report_task_created(&self) -> Result<(), OperationError> {
         let Self::Install(_, sender) = self else {
             return Ok(());
@@ -154,13 +183,22 @@ impl ContentHandler {
         context: &CommandContext<()>,
         kind: DownloadTaskKind,
     ) -> Result<Prepared, OperationError> {
+        let (title, artwork) = match &command.request {
+            ContentRequest::Install(plan, _) => {
+                let (title, artwork) = plan.download_summary();
+                (Some(title), artwork)
+            }
+            request => (None, request.artwork(&command.instance, &[])),
+        };
         let pending = PendingDownload::begin(
             &self.downloads,
             kind,
             &command.instance,
+            title,
             context.cancellation().clone(),
             &self.tasks,
         )?;
+        pending.stages()?.set_artwork(artwork);
         command.request.report_task_created()?;
         let cancellation = pending.stages()?.cancellation();
         tokio::select! {
@@ -196,6 +234,7 @@ impl ContentHandler {
             .read_list(runtime().ok_or(OperationError::Runtime)?, data, instance)
             .await?;
         let (data, instance, stages) = (data.clone(), instance.clone(), pending.stages()?);
+        stages.set_artwork(request.artwork(&instance, &listed.entries));
         match request {
             ContentRequest::Switch(selection, version) => {
                 let (selection, version) = (selection.clone(), version.clone());

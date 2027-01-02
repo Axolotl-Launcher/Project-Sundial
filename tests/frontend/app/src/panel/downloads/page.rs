@@ -29,8 +29,35 @@ fn opening_downloads_projects_finished_production_installs_without_restarting_th
     .unwrap();
     assert!(request.install(root.path()).is_err());
     let app = TestAppContext::single();
-    let panel = open_panel(&app, &events);
+    let (mut window, panel) = open_panel(&app, &events);
     app.update(|cx| panel.update(cx, observe_finished_task));
+    window.simulate_resize(axlauncher_ui::size(
+        axlauncher_ui::px(1128.),
+        axlauncher_ui::px(720.),
+    ));
+    app.update(|cx| {
+        panel.update(cx, |view, cx| {
+            view.toggle_history(cx);
+            view.sources.push(downloads::SourceStatus {
+                name: downloads::SourceName::Mcim,
+                state: downloads::SourceState::Ready,
+                latency: None,
+                bytes_per_second: None,
+            });
+        })
+    });
+    exercise_toggles(&app, &mut window);
+    app.update(|cx| {
+        panel.update(cx, |view, cx| {
+            view.set_visible(false, cx);
+            view.set_visible(true, cx);
+        })
+    });
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.executor()
+        .advance_clock(axlauncher_ui::motion::SWAP_DURATION);
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(window.debug_bounds("download-stages").is_none());
     app.quit();
 }
 
@@ -38,6 +65,14 @@ fn observe_finished_task(view: &mut DownloadsPanel, cx: &mut Context<'_, Downloa
     view.set_visible(true, cx);
     assert!(view.sampler.is_none());
     assert!(view.sources.is_empty());
+    let id = view.tasks.first().unwrap().id();
+    view.set_visible(false, cx);
+    view.show_tasks(Some(id), cx);
+    assert_eq!(view.pending_scroll, Some(id));
+    view.set_visible(true, cx);
+    assert!(view.pending_scroll.is_none());
+    view.show_tasks(Some(id), cx);
+    assert!(view.pending_scroll.is_none());
     view.show_tasks(None, cx);
     assert!(view.history);
     let task = view.tasks.first().unwrap();
@@ -64,7 +99,7 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     )
     .unwrap();
     let app = TestAppContext::single();
-    let panel = open_panel(&app, &events);
+    let (_window, panel) = open_panel(&app, &events);
     app.update(|cx| {
         panel.update(cx, |view, cx| {
             assert!(view.sampler.is_some());
@@ -111,14 +146,54 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
 fn open_panel(
     app: &TestAppContext,
     events: &DesktopEvents,
-) -> axlauncher_ui::Entity<DownloadsPanel> {
+) -> (
+    gpui::VisualTestContext,
+    axlauncher_ui::Entity<DownloadsPanel>,
+) {
     let events = events.clone();
-    axlauncher_ui::test_window!(&app, move |cx| {
+    let (handle, panel) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|cx| DownloadsPanel::new(&events, cx))
+            cx.new(|cx| DownloadsPanel::new(&events, Box::new(|_, _, _, _| None), cx))
         })
     })
-    .unwrap()
-    .1
+    .unwrap();
+    (gpui::VisualTestContext::from_window(handle, app), panel)
+}
+
+fn exercise_toggles(app: &TestAppContext, window: &mut gpui::VisualTestContext) {
+    for (name, selector, visible) in [
+        ("toggle-download-sources", "source-latency", false),
+        ("toggle-download-sources", "source-latency", true),
+        ("toggle-download-stages", "download-stages", false),
+        ("toggle-download-stages", "download-stages", true),
+        ("toggle-download-stages", "download-stages", false),
+    ] {
+        let button = window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let id = axlauncher_ui::ElementId::from(name);
+            axlauncher_ui::accessibility_snapshots(window)
+                .into_iter()
+                .find(|node| node.path().contains(&id))
+                .unwrap()
+                .bounds()
+        });
+        assert_eq!(window.debug_bounds(selector).is_some(), visible);
+        let full_height = window
+            .debug_bounds("download-stages")
+            .map(|bounds| bounds.size.height);
+        window.simulate_click(button.center(), gpui::Modifiers::default());
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        let half = axlauncher_ui::motion::SWAP_DURATION / 2;
+        app.executor().advance_clock(half);
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        if name == "toggle-download-stages" {
+            let height = window.debug_bounds("download-stages").unwrap().size.height;
+            assert!(height > axlauncher_ui::px(0.));
+            assert!(!visible || height < full_height.unwrap());
+        }
+        app.executor().advance_clock(half);
+    }
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(window.debug_bounds("download-stages").is_some());
 }

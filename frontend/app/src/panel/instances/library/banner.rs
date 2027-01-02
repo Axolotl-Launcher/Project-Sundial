@@ -34,6 +34,19 @@ impl RootView {
             })
     }
 
+    pub(in crate::panel) fn download_cover(
+        &self,
+        entry: &Instance,
+        cx: &axlauncher_ui::App,
+    ) -> Div {
+        let image = crate::panel::downloads::artwork::background(self.instance_cover(entry), cx);
+        self.track_cover(image, entry)
+    }
+
+    pub(in crate::panel) fn instance_cover_ready(&self, entry: &Instance) -> bool {
+        self.library.art.cover_ready(entry)
+    }
+
     pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::Img {
         self.library.art.cover(entry)
     }
