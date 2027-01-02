@@ -23,6 +23,7 @@ fn cancellation_of_a_download_after_commit_begins_is_ignored() {
         &downloads,
         DownloadTaskKind::ContentUpgrade,
         &instance,
+        None,
         Cancellation::default(),
         events.content_tasks(),
     )

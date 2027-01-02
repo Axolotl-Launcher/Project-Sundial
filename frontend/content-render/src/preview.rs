@@ -39,7 +39,7 @@ impl ContentRenderer {
     {
         Self {
             video_label: |_| "YouTube video",
-            fetch: std::sync::Arc::new(move |url| Box::pin(fetch(url))),
+            fetch: Arc::new(move |url| Box::pin(fetch(url))),
         }
     }
 
@@ -50,6 +50,10 @@ impl ContentRenderer {
 
     pub fn images(&self, cx: &mut App) -> ContentImages {
         ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Page, cx))
+    }
+
+    pub fn download_images(&self, cx: &mut App) -> ContentImages {
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Downloads, cx))
     }
 
     pub fn cover_images(&self, cx: &mut App) -> ContentImages {
@@ -65,7 +69,7 @@ impl ContentRenderer {
     ) -> ContentDocument {
         let resources = DocumentResources {
             video_label: (self.video_label)(cx),
-            base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
+            base_url: base_url.filter(is_web_url).map(Arc::new),
             images: ImageCache::new(self.fetch.clone(), ImageUse::Document, cx),
         };
         let html = (content_type == ContentType::Html)
@@ -107,10 +111,10 @@ impl ContentImages {
     }
 
     pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
-        let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
-            return ImageState::Unavailable;
-        };
-        ImageCache::state(&self.0, image_uri(url), window, cx)
+        url.and_then(|url| web_url(url.trim(), None))
+            .map_or(ImageState::Unavailable, |url| {
+                ImageCache::state(&self.0, image_uri(url), window, cx)
+            })
     }
 
     pub fn load_cover(
@@ -176,11 +180,8 @@ impl ContentDocument {
     }
 
     pub fn retry_images(&self, cx: &mut App) {
-        let changed = self
-            .resources
-            .images
-            .update(cx, |cache, cx| cache.retry(cx));
-        if changed {
+        let images = &self.resources.images;
+        if images.update(cx, |cache, cx| cache.retry(cx)) {
             self.state.update(cx, |_, cx| cx.notify());
         }
     }
@@ -189,7 +190,7 @@ impl ContentDocument {
 #[derive(Clone)]
 struct DocumentResources {
     video_label: &'static str,
-    base_url: Option<std::sync::Arc<Url>>,
+    base_url: Option<Arc<Url>>,
     images: Entity<ImageCache>,
 }
 

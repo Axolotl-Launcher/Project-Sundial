@@ -69,7 +69,7 @@ fn trigger(
     let rate = panel.task_speed(task.id());
     let speed = (rate > 0.).then(|| speed_label(rate).into());
     title_download_active(
-        task.label().to_owned(),
+        super::summary::task_title(task, cx),
         speed,
         panel.unfinished().count(),
         task_percent(task),
@@ -164,7 +164,11 @@ impl DownloadPopup {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(title_popup_row_name(dot, task.label().to_owned(), cx))
+                    .child(title_popup_row_name(
+                        dot,
+                        super::summary::task_title(task, cx),
+                        cx,
+                    ))
                     .child(cancel),
             )
             .child(title_popup_detail_line(
@@ -173,7 +177,7 @@ impl DownloadPopup {
             ))
             .child(quiet_progress(
                 "download-progress",
-                task.label().to_owned(),
+                super::summary::task_title(task, cx),
                 progress,
                 cx,
             ))

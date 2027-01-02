@@ -278,7 +278,21 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<downloads::DownloadsPanel> {
-        let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, cx));
+        let root = cx.weak_entity();
+        let instance: Box<downloads::artwork::InstanceArt> =
+            Box::new(move |directory, pack, expanded, cx| {
+                let root = root.upgrade()?;
+                let view = root.read(cx);
+                let entry = view.instances.find(directory)?;
+                use axlauncher_ui::prelude::*;
+                Some(downloads::artwork::InstanceHeader {
+                    name: entry.name().to_owned(),
+                    cover: expanded.then(|| view.download_cover(entry, cx)),
+                    icon: pack.then(|| view.instance_icon(entry, false, cx).border_0()),
+                    ready: expanded && view.instance_cover_ready(entry),
+                })
+            });
+        let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, instance, cx));
         cx.subscribe_in(&panel, window, Self::modpack_download_action)
             .detach();
         panel

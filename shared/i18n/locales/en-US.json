@@ -2633,6 +2633,8 @@
   "downloads.active-count": "{count} in progress",
   "downloads.limits": "Download limits",
   "downloads.none-active": "No downloads in progress",
+  "downloads.expand": "Expand download stages",
+  "downloads.collapse": "Collapse download stages",
   "downloads.history": "View download history",
   "downloads.details": "View details",
   "downloads.phase.processing": "Working",
