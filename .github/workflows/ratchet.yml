@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: Ratchet command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  measure:
+    if: >-
+      github.event.issue.pull_request && github.event.comment.user.type == 'User' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event.comment.body == '/ratchet' || github.event.comment.body == '/ratchet check')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      head: ${{ steps.plan.outputs.head }}
+      branch: ${{ steps.plan.outputs.branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: &base
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: &node
+          node-version-file: package.json
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check permission and preview the merge
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ratchet-comment.ts
+
+  refresh:
+    needs: measure
+    if: needs.measure.outputs.head != '' && github.event.comment.body == '/ratchet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ratchet
+    concurrency:
+      group: ratchet-write-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: *base
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: *node
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Request temporary write access to this repository
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: Iv23li9GUEeJTDXiuZ1m
+          private-key: ${{ secrets.RATCHET_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Recheck revisions and publish the measured update
+        if: ${{ !cancelled() && (steps.app.outcome == 'success' || steps.app.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RATCHET_HEAD: ${{ needs.measure.outputs.head }}
+          RATCHET_BRANCH: ${{ needs.measure.outputs.branch }}
+          RATCHET_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: node scripts/ratchet-comment.ts

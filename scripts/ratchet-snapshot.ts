@@ -3,13 +3,15 @@
 
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { countLines, isCodeFile } from "./check-file-length.ts";
 import { stripRust } from "./ratchet-rust.ts";
 
 const MAX_GIT_OUTPUT = 67_108_864;
+const SCAN_CHUNK_BYTES = 65_536;
 const NOT_FOUND = -1;
 const NUL = "\0";
 const NEWLINE = "\n";
@@ -42,6 +44,54 @@ function isRegularFile(path: string): boolean {
 
 const TREE_ENTRY = /^100(?:644|755) blob ([a-f0-9]+)\t([^]*)$/;
 
+function containsZeroByte(file: number): boolean {
+  const buffer = Buffer.alloc(SCAN_CHUNK_BYTES);
+  let offset = 0;
+  for (;;) {
+    const count = readSync(file, buffer, 0, buffer.length, offset);
+    if (count === 0) return false;
+    if (buffer.subarray(0, count).includes(BYTE_ZERO)) return true;
+    offset += count;
+  }
+}
+
+function oversizedBinary(root: string, object: string): boolean {
+  const directory = mkdtempSync(join(tmpdir(), "ratchet-blob-"));
+  try {
+    const file = openSync(join(directory, "blob"), "wx+");
+    try {
+      execFileSync("git", ["cat-file", "blob", object], { cwd: root, stdio: ["ignore", file, "pipe"] });
+      return containsZeroByte(file);
+    } finally {
+      closeSync(file);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function readBatch(root: string, objects: Map<string, number>, cache: Map<string, Buffer | null>): void {
+  const data = execFileSync("git", ["cat-file", "--batch"], {
+    cwd: root,
+    input: [...objects.keys()].join(NEWLINE) + NEWLINE,
+    maxBuffer: MAX_GIT_OUTPUT,
+  });
+  let offset = 0;
+  for (const [object, size] of objects) {
+    const end = data.indexOf(NEWLINE, offset);
+    if (end < offset || data.toString("ascii", offset, end) !== `${object} blob ${String(size)}`) {
+      throw new Error(`ratchet: unexpected object header for ${object}`);
+    }
+    offset = end + 1;
+    const bytes = data.subarray(offset, offset + size);
+    if (bytes.length !== size || data.toString("ascii", offset + size, offset + size + 1) !== NEWLINE) {
+      throw new Error(`ratchet: incomplete blob ${object}`);
+    }
+    cache.set(object, bytes.includes(BYTE_ZERO) ? null : Buffer.from(bytes));
+    offset += size + 1;
+  }
+}
+
 function snapshotSources(root: string, revision: string | undefined): ReadonlyMap<string, string> {
   const args = revision === undefined ? ["ls-files", "-z"] : ["ls-tree", "-rz", "--full-tree", revision];
   const output = execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
@@ -69,6 +119,7 @@ export class RepositorySnapshot {
   private readonly revision: string | undefined;
   private readonly textCache = new Map<string, string>();
   private readonly byteCache = new Map<string, Buffer>();
+  private readonly binaryFiles = new Set<string>();
   private readonly strippedCache = new Map<string, string>();
 
   constructor(root: string, revision?: string) {
@@ -81,6 +132,42 @@ export class RepositorySnapshot {
 
   has(file: string): boolean {
     return this.fileSet.has(file);
+  }
+
+  preload(): this {
+    if (!this.revision || !this.files.length) return this;
+    const objects = [...new Set(this.sourcePaths.values())];
+    const sizes = execFileSync("git", ["cat-file", "--batch-check=%(objectsize)"], {
+      cwd: this.root, input: objects.join(NEWLINE) + NEWLINE, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT,
+    }).trimEnd().split(NEWLINE);
+    const cache = new Map<string, Buffer | null>();
+    const pending = new Map<string, number>();
+    let bytes = 0;
+    for (const [index, object] of objects.entries()) {
+      const size = Number(sizes[index]);
+      if (!Number.isSafeInteger(size) || size < 0) throw new Error(`ratchet: invalid blob size for ${object}`);
+      const length = size + `${object} blob ${String(size)}\n\n`.length;
+      if (length > MAX_GIT_OUTPUT) {
+        if (!oversizedBinary(this.root, object)) throw new Error(`ratchet: oversized text blob ${object}`);
+        cache.set(object, null);
+        continue;
+      }
+      if (pending.size && bytes + length > MAX_GIT_OUTPUT) {
+        readBatch(this.root, pending, cache);
+        pending.clear();
+        bytes = 0;
+      }
+      pending.set(object, size);
+      bytes += length;
+    }
+    if (pending.size) readBatch(this.root, pending, cache);
+    for (const [file, object] of this.sourcePaths) {
+      const content = cache.get(object);
+      if (content === undefined) throw new Error(`ratchet: missing blob ${object}`);
+      if (content === null) this.binaryFiles.add(file);
+      else this.byteCache.set(file, content);
+    }
+    return this;
   }
 
   readBytes(file: string): Buffer {
@@ -122,7 +209,7 @@ export class RepositorySnapshot {
   }
 
   isBinary(file: string): boolean {
-    return this.readBytes(file).includes(BYTE_ZERO);
+    return this.binaryFiles.has(file) || this.readBytes(file).includes(BYTE_ZERO);
   }
 
   codeFiles(): readonly string[] {
