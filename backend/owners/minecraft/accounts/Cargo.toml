@@ -13,6 +13,7 @@ license.workspace = true
 [dependencies]
 axlauncher_attributes = { workspace = true }
 axlauncher_expected_discard = { workspace = true }
+axlauncher_image_format = { workspace = true }
 axlauncher_launch = { workspace = true }
 axlauncher_network = { workspace = true }
 axlauncher_network_spi = { workspace = true }
