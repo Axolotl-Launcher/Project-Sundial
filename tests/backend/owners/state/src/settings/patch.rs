@@ -27,8 +27,8 @@ fn accent_defaults_are_sparse_and_invalid_channels_do_not_reset_other_settings()
         assert_eq!(load_settings(&paths).unwrap().data.accent(), choice);
     }
     let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert!(doc["data"].get("accent").is_none());
-    assert_eq!(doc["data"]["theme"], "light");
+    assert!(doc.get("accent").is_none());
+    assert_eq!(doc["theme"], "light");
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn accent_edits_keep_unknown_keys_in_the_same_document() {
     })
     .unwrap();
     let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(doc["data"]["accent"]["future"], 123);
+    assert_eq!(doc["accent"]["future"], 123);
     assert_eq!(load_settings(&paths).unwrap().data.accent(), choice);
 }
 
@@ -74,9 +74,9 @@ fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
     assert_eq!(saved.navigation(), navigation);
     assert_eq!(saved.theme(), ThemeChoice::Light);
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["data"]["future"], 123);
-    assert_eq!(document["data"]["navigation"]["position"], "left");
-    assert!(document["data"]["navigation"].get("separate_row").is_none());
+    assert_eq!(document["future"], 123);
+    assert_eq!(document["navigation"]["position"], "left");
+    assert!(document["navigation"].get("separate_row").is_none());
 }
 
 #[test]
@@ -95,8 +95,8 @@ fn navigation_ignores_the_retired_row_preference_and_keeps_unknown_data() {
     })
     .unwrap();
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["data"]["navigation"]["future"], "keep");
-    assert_eq!(document["data"]["navigation"]["separate_row"], true);
+    assert_eq!(document["navigation"]["future"], "keep");
+    assert_eq!(document["navigation"]["separate_row"], true);
     let saved = load_settings(&paths).unwrap().data.navigation();
     assert_eq!(saved.position, NavigationPosition::Top);
     assert!(!saved.show_labels);
@@ -128,9 +128,9 @@ fn launcher_language_edits_preserve_the_retired_game_language_as_unknown_data() 
         data.launcher_language(),
         LauncherLanguage::SimplifiedChinese
     );
-    assert_eq!(data.extra["default_game_language"], "ja_jp");
     let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["data"]["launcher_language"], "zh-CN");
+    assert_eq!(document["launcher_language"], "zh-CN");
+    assert_eq!(document["default_game_language"], "ja_jp");
 }
 
 #[test]
@@ -150,20 +150,18 @@ fn an_unrecognized_launcher_language_survives_unrelated_updates() {
         assert_eq!(loaded.origin, SettingsOrigin::Stored);
         assert_eq!(loaded.data.launcher_language(), LauncherLanguage::English);
         assert_eq!(loaded.data.theme(), ThemeChoice::Light);
-        assert_eq!(loaded.data.extra["default_game_language"], "ja_jp");
 
         let saved = update_settings(root, |data| {
             data.apply_change(SettingsChange::Theme(ThemeChoice::Dark));
         })
         .unwrap();
         assert_eq!(saved.data.theme(), ThemeChoice::Dark);
-        assert_eq!(saved.data.extra["default_game_language"], "ja_jp");
         let document: Value = serde_json::from_slice(
             &fs::read(root.document(Document::Settings)).expect("read settings"),
         )
         .expect("parse settings");
         assert_eq!(
-            document["data"]["launcher_language"],
+            document["launcher_language"],
             serde_json::from_str::<Value>(invalid).expect("test value")
         );
 
@@ -176,7 +174,7 @@ fn an_unrecognized_launcher_language_survives_unrelated_updates() {
             &fs::read(root.document(Document::Settings)).expect("read settings"),
         )
         .expect("parse settings");
-        assert_eq!(document["data"]["launcher_language"], "en-US");
+        assert!(document.get("launcher_language").is_none());
     }
 }
 
@@ -209,7 +207,7 @@ fn unused_preferences_survive_edits_without_invalidating_the_document() {
         })
         .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert_eq!(saved["data"].get(key), Some(&value));
+        assert_eq!(saved.get(key), Some(&value));
         let reloaded = load_settings(&paths).unwrap().data;
         assert_eq!(reloaded.theme(), ThemeChoice::Dark);
         assert_eq!(
@@ -247,7 +245,7 @@ fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
         })
         .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert!(saved["data"].get("max_concurrent_downloads").is_none());
+        assert!(saved.get("max_concurrent_downloads").is_none());
         assert_eq!(
             load_settings(&paths)
                 .unwrap()
@@ -277,7 +275,7 @@ fn a_deferred_language_stays_on_disk_without_changing_the_interface() {
     })
     .unwrap();
     let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["data"]["launcher_language"], "zh-CN");
+    assert_eq!(document["launcher_language"], "zh-CN");
 }
 
 #[test]
@@ -294,7 +292,7 @@ fn existing_screenshot_groups_survive_unrelated_settings_edits() {
     .unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(
-        saved["data"]["screenshot_groups"],
+        saved["screenshot_groups"],
         serde_json::json!({"Trips": ["Alpha/Frame.png"]})
     );
 }

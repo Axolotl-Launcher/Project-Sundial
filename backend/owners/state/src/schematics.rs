@@ -16,11 +16,11 @@ pub enum Change {
     Clear,
 }
 
+// no-trace: The Lab operation owns the schematic history read and locked update.
 pub fn recent(data: &DataDir, change: Option<Change>) -> Result<Vec<PathBuf>, String> {
     let path = data.document(Document::Schematics);
-    let _guard = data
-        .lock_document(Document::Schematics)
-        .map_err(|e| e.to_string())?;
+    let _guard =
+        axlauncher_storage::lock_history(data, Document::Schematics).map_err(|e| e.to_string())?;
     let mut history: History = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => History {

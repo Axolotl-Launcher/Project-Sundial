@@ -18,7 +18,6 @@ fn unknown_motion_preference_falls_back_to_follow_system() {
         assert_eq!(loaded.origin, SettingsOrigin::Stored);
         assert_eq!(loaded.data.motion_preference(), MotionPreference::System);
         assert_eq!(loaded.data.theme(), ThemeChoice::Light);
-        assert_eq!(loaded.data.extra["default_game_language"], "ja_jp");
     }
 }
 
@@ -64,5 +63,4 @@ fn motion_preference_defaults_when_absent_and_survives_unrelated_updates() {
     let loaded = load_settings(&paths).unwrap().data;
     assert_eq!(loaded.motion_preference(), MotionPreference::Reduced);
     assert_eq!(loaded.theme(), ThemeChoice::Dark);
-    assert_eq!(loaded.extra["default_game_language"], "ja_jp");
 }

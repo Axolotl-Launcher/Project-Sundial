@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::num::{NonZeroU32, NonZeroU64};
 
 use axlauncher_domain::memory::MemoryAllocation;
@@ -9,7 +9,7 @@ use axlauncher_mode::MotionPreference;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::document;
+use super::settings_patch::{Patch, Setting, overlay, store};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -35,20 +35,6 @@ impl Default for AccentPreferences {
             rgb: DEFAULT_ACCENT_RGB,
             atmosphere: false,
         }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct PreferenceDocument<T> {
-    #[serde(flatten)]
-    preferences: T,
-    #[serde(flatten)]
-    extra: BTreeMap<String, Value>,
-}
-
-impl<T: Default + PartialEq> PreferenceDocument<T> {
-    fn is_default(&self) -> bool {
-        self == &Self::default()
     }
 }
 
@@ -110,49 +96,24 @@ pub enum SettingsChange {
     DownloadSpeedLimit(Option<NonZeroU64>),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SettingsData {
-    #[serde(default, deserialize_with = "document::read_preference")]
-    memory: MemoryAllocation,
-    #[serde(default)]
-    theme: ThemeChoice,
-    #[serde(
-        default,
-        deserialize_with = "document::read_preference",
-        skip_serializing_if = "PreferenceDocument::is_default"
-    )]
-    accent: PreferenceDocument<AccentPreferences>,
-    #[serde(default, deserialize_with = "document::read_preference")]
-    navigation: PreferenceDocument<NavigationPreferences>,
-    #[serde(default, deserialize_with = "document::read_preference")]
-    motion_preference: MotionPreference,
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    favorite_instances: BTreeSet<String>,
-    #[serde(default, deserialize_with = "document::read_preference")]
+    memory: Setting<MemoryAllocation>,
+    theme: Setting<ThemeChoice>,
+    accent: AccentPreferences,
+    navigation: NavigationPreferences,
+    motion_preference: Setting<MotionPreference>,
+    favorite_instances: Setting<BTreeSet<String>>,
     home: axlauncher_domain::home::Preferences,
-    #[serde(default)]
-    launcher_language: LauncherLanguagePreference,
-    #[serde(
-        default = "default_download_connections",
-        deserialize_with = "read_download_connections"
-    )]
-    download_connections: NonZeroU32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    download_speed_limit: Option<NonZeroU64>,
-    #[serde(default)]
-    minecraft_metadata_source: SourcePreference,
-    #[serde(default)]
-    minecraft_file_source: SourcePreference,
-    #[serde(default)]
-    maven_central_source: SourcePreference,
-    #[serde(default)]
-    content_file_source: SourcePreference,
-    #[serde(default)]
-    use_fallen_proxy: bool,
-    #[serde(default = "default_use_doh")]
-    use_doh: bool,
-    #[serde(flatten, default)]
-    pub extra: BTreeMap<String, serde_json::Value>,
+    launcher_language: Setting<LauncherLanguage>,
+    download_connections: Setting<NonZeroU32>,
+    download_speed_limit: Setting<Option<NonZeroU64>>,
+    minecraft_metadata_source: Setting<SourcePreference>,
+    minecraft_file_source: Setting<SourcePreference>,
+    maven_central_source: Setting<SourcePreference>,
+    content_file_source: Setting<SourcePreference>,
+    use_fallen_proxy: Setting<bool>,
+    use_doh: Setting<bool>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,40 +125,27 @@ pub enum LauncherLanguage {
     SimplifiedChinese,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-enum LauncherLanguagePreference {
-    Known(LauncherLanguage),
-    Unknown(Value),
-}
-
-impl Default for LauncherLanguagePreference {
-    fn default() -> Self {
-        Self::Known(LauncherLanguage::default())
-    }
-}
-
 impl SettingsData {
-    pub fn launcher_language(&self) -> LauncherLanguage {
-        match self.launcher_language {
-            LauncherLanguagePreference::Known(language) => language,
-            LauncherLanguagePreference::Unknown(_) => LauncherLanguage::default(),
-        }
+    // no-trace: Copies the resolved locale from the in-memory settings snapshot.
+    pub const fn launcher_language(&self) -> LauncherLanguage {
+        *self.launcher_language.get()
     }
 
+    // no-trace: Copies the resolved heap preference without I/O.
     pub const fn memory(&self) -> MemoryAllocation {
-        self.memory
+        *self.memory.get()
     }
 
+    // no-trace: The settings.commit span covers the in-memory heap comparison and replacement.
     pub fn replace_memory_if_current(
         &mut self,
         expected: MemoryAllocation,
         memory: MemoryAllocation,
     ) -> bool {
-        if self.memory != expected {
+        if *self.memory.get() != expected {
             return false;
         }
-        self.memory = memory;
+        self.memory = Setting::new(memory);
         true
     }
 
@@ -209,96 +157,104 @@ impl SettingsData {
         self.home.servers.get(key).map_or(&[], Vec::as_slice)
     }
 
+    // no-trace: Looks up an instance key in the cached favorites set.
     pub fn is_favorite(&self, key: &str) -> bool {
         self.favorite_instances.contains(key)
     }
 
+    // no-trace: Copies the resolved theme choice without I/O.
     pub const fn theme(&self) -> ThemeChoice {
-        self.theme
+        *self.theme.get()
     }
 
     // no-trace: Reads the parsed accent preference without dispatch or I/O.
     pub const fn accent(&self) -> AccentPreferences {
-        self.accent.preferences
+        self.accent
     }
 
     // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
-        self.navigation.preferences
+        self.navigation
     }
 
     // no-trace: pure preference accessor on parsed settings data.
     pub const fn motion_preference(&self) -> MotionPreference {
-        self.motion_preference
+        *self.motion_preference.get()
     }
 
+    // no-trace: Copies the resolved limits without dispatching a download.
     pub const fn download_limits(&self) -> (NonZeroU32, Option<NonZeroU64>) {
-        (self.download_connections, self.download_speed_limit)
+        (
+            *self.download_connections.get(),
+            *self.download_speed_limit.get(),
+        )
     }
 
+    // no-trace: Selects a source preference from the snapshot without network access.
     pub const fn download_source(&self, source: DownloadSource) -> SourcePreference {
         match source {
-            DownloadSource::MinecraftMetadata => self.minecraft_metadata_source,
-            DownloadSource::MinecraftFiles => self.minecraft_file_source,
-            DownloadSource::MavenCentral => self.maven_central_source,
-            DownloadSource::ContentFiles => self.content_file_source,
+            DownloadSource::MinecraftMetadata => *self.minecraft_metadata_source.get(),
+            DownloadSource::MinecraftFiles => *self.minecraft_file_source.get(),
+            DownloadSource::MavenCentral => *self.maven_central_source.get(),
+            DownloadSource::ContentFiles => *self.content_file_source.get(),
         }
     }
 
+    // no-trace: Reads the cached proxy switch without changing the transport.
     pub const fn use_fallen_proxy(&self) -> bool {
-        self.use_fallen_proxy
+        *self.use_fallen_proxy.get()
     }
 
+    // no-trace: Reads the cached DNS switch without resolving any host.
     pub const fn use_doh(&self) -> bool {
-        self.use_doh
+        *self.use_doh.get()
     }
 
     // no-trace: The settings.commit span covers this in-memory mutation of the prepared document.
     pub fn apply_change(&mut self, change: SettingsChange) -> bool {
         match change {
-            SettingsChange::InstanceFavorite(key, true) => {
-                self.favorite_instances.insert(key);
-            }
-            SettingsChange::InstanceFavorite(key, false) => {
-                self.favorite_instances.remove(&key);
+            SettingsChange::InstanceFavorite(key, enabled) => {
+                self.favorite_instances.set_member(key, enabled);
             }
             SettingsChange::Home(value) => self.home = value,
-            SettingsChange::Theme(theme) => self.theme = theme,
-            SettingsChange::Accent(accent) => self.accent.preferences = accent,
-            SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
-            SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
+            SettingsChange::Theme(theme) => self.theme = Setting::new(theme),
+            SettingsChange::Accent(accent) => self.accent = accent,
+            SettingsChange::Navigation(preferences) => self.navigation = preferences,
+            SettingsChange::MotionPreference(preference) => {
+                self.motion_preference = Setting::new(preference)
+            }
             SettingsChange::LauncherLanguage(language) => {
-                self.launcher_language = LauncherLanguagePreference::Known(language);
+                self.launcher_language = Setting::new(language);
             }
             SettingsChange::DownloadSource(source, preference) => {
                 self.set_download_source(source, preference);
             }
-            SettingsChange::FallenProxy(enabled) => self.use_fallen_proxy = enabled,
-            SettingsChange::Doh(enabled) => self.use_doh = enabled,
-            SettingsChange::DownloadConnections(maximum) => self.download_connections = maximum,
-            SettingsChange::DownloadSpeedLimit(value) => self.download_speed_limit = value,
+            SettingsChange::FallenProxy(enabled) => self.use_fallen_proxy = Setting::new(enabled),
+            SettingsChange::Doh(enabled) => self.use_doh = Setting::new(enabled),
+            SettingsChange::DownloadConnections(maximum) => {
+                self.download_connections.update_if_changed(maximum)
+            }
+            SettingsChange::DownloadSpeedLimit(value) => {
+                self.download_speed_limit.update_if_changed(value)
+            }
         }
         true
     }
 
     fn set_download_source(&mut self, source: DownloadSource, preference: SourcePreference) {
         match source {
-            DownloadSource::MinecraftMetadata => self.minecraft_metadata_source = preference,
-            DownloadSource::MinecraftFiles => self.minecraft_file_source = preference,
-            DownloadSource::MavenCentral => self.maven_central_source = preference,
-            DownloadSource::ContentFiles => self.content_file_source = preference,
+            DownloadSource::MinecraftMetadata => {
+                self.minecraft_metadata_source = Setting::new(preference)
+            }
+            DownloadSource::MinecraftFiles => self.minecraft_file_source = Setting::new(preference),
+            DownloadSource::MavenCentral => self.maven_central_source = Setting::new(preference),
+            DownloadSource::ContentFiles => self.content_file_source = Setting::new(preference),
         }
     }
 }
 
 const fn default_use_doh() -> bool {
     true
-}
-
-fn read_download_connections<'de, D: serde::Deserializer<'de>>(
-    value: D,
-) -> Result<NonZeroU32, D::Error> {
-    Ok(NonZeroU32::new(u32::deserialize(value)?).unwrap_or_else(default_download_connections))
 }
 
 const DEFAULT_DOWNLOAD_CONNECTIONS: u32 = 256;
@@ -309,23 +265,81 @@ fn default_download_connections() -> NonZeroU32 {
 impl Default for SettingsData {
     fn default() -> Self {
         Self {
-            memory: MemoryAllocation::default(),
-            theme: ThemeChoice::default(),
-            accent: PreferenceDocument::default(),
-            navigation: PreferenceDocument::default(),
-            motion_preference: MotionPreference::default(),
-            launcher_language: LauncherLanguagePreference::default(),
-            download_connections: default_download_connections(),
-            download_speed_limit: None,
-            minecraft_metadata_source: SourcePreference::default(),
-            minecraft_file_source: SourcePreference::default(),
-            maven_central_source: SourcePreference::default(),
-            content_file_source: SourcePreference::default(),
-            use_fallen_proxy: false,
-            use_doh: default_use_doh(),
-            favorite_instances: BTreeSet::new(),
+            memory: Setting::new(MemoryAllocation::default()),
+            theme: Setting::new(ThemeChoice::default()),
+            accent: AccentPreferences::default(),
+            navigation: NavigationPreferences::default(),
+            motion_preference: Setting::new(MotionPreference::default()),
+            launcher_language: Setting::new(LauncherLanguage::default()),
+            download_connections: Setting::new(default_download_connections()),
+            download_speed_limit: Setting::new(None),
+            minecraft_metadata_source: Setting::new(SourcePreference::default()),
+            minecraft_file_source: Setting::new(SourcePreference::default()),
+            maven_central_source: Setting::new(SourcePreference::default()),
+            content_file_source: Setting::new(SourcePreference::default()),
+            use_fallen_proxy: Setting::new(false),
+            use_doh: Setting::new(default_use_doh()),
+            favorite_instances: Setting::new(BTreeSet::new()),
             home: axlauncher_domain::home::Preferences::default(),
-            extra: BTreeMap::new(),
         }
     }
 }
+
+macro_rules! preferences {
+    ($($field:ident),+; $($group:ident { $($leaf:ident),+ }),+ $(,)?) => {
+        impl SettingsData {
+            // no-trace: Pure in-memory resolution of a single JSON layer.
+            pub(crate) fn overlay(&mut self, patch: &Patch, local: bool) {
+                $(
+                    self.$field.apply(patch, stringify!($field), local);
+                )+
+                $(
+                    if let Some(Value::Object(group)) = patch.get(stringify!($group)) {
+                        $(overlay(&mut self.$group.$leaf, group, stringify!($leaf));)+
+                    }
+                )+
+            }
+
+            // no-trace: Computes a JSON patch in memory before the settings.commit write.
+            pub(crate) fn write_changes(
+                &self,
+                before: &Self,
+                inherited: &Self,
+                patch: &mut Patch,
+            ) -> serde_json::Result<()> {
+                $(
+                    if self.$field != before.$field {
+                        store(patch, stringify!($field), self.$field.get(), inherited.$field.get())?;
+                    }
+                )+
+                $(
+                    if self.$group != before.$group {
+                        let key = stringify!($group);
+                        let mut group = match patch.remove(key) {
+                            Some(Value::Object(raw)) => raw,
+                            _ => Patch::new(),
+                        };
+                        $(
+                            if self.$group.$leaf != before.$group.$leaf {
+                                store(&mut group, stringify!($leaf), &self.$group.$leaf, &inherited.$group.$leaf)?;
+                            }
+                        )+
+                        if !group.is_empty() {
+                            patch.insert(key.into(), Value::Object(group));
+                        }
+                    }
+                )+
+                Ok(())
+            }
+        }
+    };
+}
+
+preferences!(
+    memory, theme, motion_preference, favorite_instances, launcher_language,
+    download_connections, download_speed_limit, minecraft_metadata_source,
+    minecraft_file_source, maven_central_source, content_file_source, use_fallen_proxy, use_doh;
+    accent { rgb, atmosphere },
+    navigation { position, show_labels },
+    home { widgets, servers, challenge },
+);

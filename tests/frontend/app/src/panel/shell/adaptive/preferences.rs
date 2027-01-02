@@ -164,8 +164,8 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
     with_settings_data(|app, window, view, data| {
         let path = data.document(axlauncher_storage::Document::Settings);
         let original = std::fs::read(&path).unwrap();
-        let unsupported = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
-        std::fs::write(&path, unsupported).unwrap();
+        let malformed = b"{invalid";
+        std::fs::write(&path, malformed).unwrap();
         let lock = data
             .lock_document(axlauncher_storage::Document::Settings)
             .unwrap();
@@ -174,7 +174,7 @@ fn an_unwritable_document_rolls_back_the_preview_and_allows_retry() -> gpui::Res
         drop(lock);
         wait_for_save(app, view, |saved| saved.theme() == ThemeChoice::Dark);
         assert_eq!(app.read(|cx| view.read(cx).theme), ThemeChoice::Dark);
-        assert_eq!(std::fs::read(&path).unwrap(), unsupported);
+        assert_eq!(std::fs::read(&path).unwrap(), malformed);
         window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
         std::fs::write(&path, original).unwrap();
         click(window, "navigation-labels");

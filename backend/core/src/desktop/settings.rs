@@ -14,8 +14,7 @@ pub use axlauncher_domain::memory::{MaximumHeap, MemoryAllocation};
 pub use axlauncher_state::locations::{PendingWorkspace, WorkspaceAction, WorkspaceStage};
 pub use axlauncher_state::{
     AccentPreferences, DownloadSource, LauncherLanguage, MinecraftRoot, MotionPreference,
-    NavigationPosition, NavigationPreferences, SETTINGS_SCHEMA_VERSION, SourcePreference,
-    ThemeChoice,
+    NavigationPosition, NavigationPreferences, SourcePreference, ThemeChoice,
 };
 pub use command::{
     SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome, SettingsReply,

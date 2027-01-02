@@ -119,7 +119,7 @@ fn setting_the_current_theme_again_publishes_only_a_settled_terminal() {
 fn a_rejected_navigation_change_preserves_the_entire_document() {
     let fixture = fixture();
     let path = fixture.data.document(Document::Settings);
-    let original = br#"{"schema_version":999,"data":{"theme":"dark"}}"#;
+    let original = b"[false]";
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, original).unwrap();
     let mut navigation = NavigationPreferences::default();
@@ -132,7 +132,7 @@ fn a_rejected_navigation_change_preserves_the_entire_document() {
     .unwrap_err();
     assert!(matches!(
         error,
-        SettingsCommandError::Settings(SettingsError::RefusedSchema { .. })
+        SettingsCommandError::Settings(SettingsError::RefusedUnreadable { .. })
     ));
     assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
     assert_eq!(std::fs::read(path).unwrap(), original);

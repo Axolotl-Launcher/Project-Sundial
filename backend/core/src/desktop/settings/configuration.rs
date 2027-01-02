@@ -19,15 +19,6 @@ pub enum SettingsOriginView {
     Quarantined {
         path: PathBuf,
     },
-    ReadOnlyOtherSchema {
-        found: u32,
-    },
-}
-
-impl SettingsOriginView {
-    pub const fn is_read_only(&self) -> bool {
-        matches!(self, Self::ReadOnlyOtherSchema { .. })
-    }
 }
 
 impl From<SettingsOrigin> for SettingsOriginView {
@@ -36,7 +27,6 @@ impl From<SettingsOrigin> for SettingsOriginView {
             SettingsOrigin::Created => Self::Created,
             SettingsOrigin::Stored => Self::Stored,
             SettingsOrigin::Quarantined { path } => Self::Quarantined { path },
-            SettingsOrigin::ReadOnlyOtherSchema { found } => Self::ReadOnlyOtherSchema { found },
         }
     }
 }
@@ -191,10 +181,6 @@ impl SettingsSnapshot {
 
     pub fn origin(&self) -> &SettingsOriginView {
         &self.origin
-    }
-
-    pub fn is_read_only(&self) -> bool {
-        self.origin.is_read_only()
     }
 
     pub(crate) fn from_state(

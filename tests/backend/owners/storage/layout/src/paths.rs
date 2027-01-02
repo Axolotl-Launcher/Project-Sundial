@@ -40,6 +40,10 @@ fn platform_defaults_keep_data_cache_and_temporary_roots_separate() {
         paths.document(Document::Settings),
         data.join("AXLauncher/settings/settings.json")
     );
+    assert_eq!(
+        paths.document(Document::SettingsConfig),
+        data.join("AXLauncher/settings/config.json")
+    );
 }
 
 #[test]

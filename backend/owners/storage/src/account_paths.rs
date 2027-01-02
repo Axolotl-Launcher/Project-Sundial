@@ -14,6 +14,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct AccountPaths {
     settings: PathBuf,
+    data: PathBuf,
     installed: PathBuf,
     active: PathBuf,
     mode: RunMode,
@@ -43,6 +44,7 @@ impl AccountPaths {
         let root = installed.clone();
         Ok(Self {
             settings: root.join("settings"),
+            data: root.join("data"),
             active: installed.clone(),
             installed,
             mode: RunMode::Installed,
@@ -52,10 +54,12 @@ impl AccountPaths {
     pub fn context() -> io::Result<DataDir> {
         Self::current()?.installed_data()
     }
+    // no-trace: Resolves account paths for the caller without accessing account records.
     pub fn for_data(data: &DataDir) -> io::Result<Self> {
         let mut paths = if let Some(home) = data.account_home() {
             Self {
                 settings: home.join("settings"),
+                data: home.join("data"),
                 installed: home.to_owned(),
                 active: home.to_owned(),
                 mode: data.mode(),
@@ -77,42 +81,75 @@ impl AccountPaths {
     fn installed_data(&self) -> io::Result<DataDir> {
         DataDir::isolated(&self.installed)
     }
+    // no-trace: Constructs the account document path without I/O.
     pub fn document(&self) -> PathBuf {
-        self.settings.join("accounts.json")
+        self.data.join("accounts.json")
     }
+    // no-trace: Constructs the account recovery path without I/O.
     pub fn journal(&self) -> PathBuf {
-        self.settings.join("accounts.recovery.json")
+        self.data.join("accounts.recovery.json")
     }
 
+    // no-trace: The account transaction owns the lock and any first-use file relocation.
     pub fn lock(&self) -> io::Result<File> {
-        fs::create_dir_all(&self.settings)?;
-        if !crate::is_real_directory(&fs::symlink_metadata(&self.settings)?) {
-            return Err(io::Error::other(
-                "Account settings must be a local directory.",
-            ));
-        }
+        crate::records::ensure_directory(&self.data)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.settings, fs::Permissions::from_mode(0o700))?;
+            fs::set_permissions(&self.data, fs::Permissions::from_mode(0o700))?;
         }
-        lock_file(&self.settings.join("accounts.lock"))
+        let guard = lock_file(&self.data.join("accounts.lock"))?;
+        if !crate::folders::optional_file(&self.document())? {
+            self.adopt_records()?;
+        }
+        Ok(guard)
     }
 
+    fn adopt_records(&self) -> io::Result<()> {
+        if !self.settings.try_exists()? {
+            return Ok(());
+        }
+        if !crate::is_real_directory(&self.settings.symlink_metadata()?) {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        let names = [
+            "accounts.pre-v5.json",
+            "accounts.recovery.json",
+            "accounts.json",
+        ];
+        let mut found = false;
+        for name in names {
+            found |= crate::folders::optional_file(&self.settings.join(name))?;
+        }
+        if !found {
+            return Ok(());
+        }
+        let _guard = lock_file(&self.settings.join("accounts.lock"))?;
+        for name in names {
+            crate::records::move_record(&self.settings.join(name), &self.data.join(name))?;
+        }
+        Ok(())
+    }
+
+    // no-trace: The enclosing account refresh owns this per-record file lock.
     pub fn lock_refresh(&self, record: Uuid) -> io::Result<File> {
-        lock_file(&self.settings.join(format!("refresh-{record}.lock")))
+        lock_file(&self.data.join(format!("refresh-{record}.lock")))
     }
 
+    // no-trace: Enumerates candidate paths without opening any account source.
     pub fn sources(&self) -> Vec<AccountSource> {
-        let installed = AccountSource::at(&self.installed, RunMode::Installed, true);
-        if self.active == self.installed {
+        let installed = AccountSource::installed(&self.installed, &self.settings, &self.data);
+        if self.active == self.installed || self.active.join("data") == self.data {
             return vec![installed];
         }
-        vec![installed, AccountSource::at(&self.active, self.mode, false)]
+        let active = AccountSource::at(&self.active, self.mode, false);
+        let records = AccountSource::records(&self.active, self.mode);
+        vec![installed, active, records]
     }
 
+    // no-trace: The account upgrade operation covers the protected pre-upgrade backup.
     pub fn backup(&self, bytes: &[u8]) -> io::Result<()> {
-        let path = self.settings.join("accounts.pre-v5.json");
+        let path = self.data.join("accounts.pre-v5.json");
         if path.try_exists()? {
             return verify_backup(&path, bytes);
         }
@@ -157,6 +194,21 @@ pub struct AccountSource {
 }
 
 impl AccountSource {
+    fn installed(root: &Path, settings: &Path, data: &Path) -> Self {
+        let mut source = Self::at(root, RunMode::Installed, true);
+        if source.path == settings.join("accounts.json") {
+            source.path = data.join("accounts.json");
+        }
+        source
+    }
+
+    fn records(root: &Path, mode: RunMode) -> Self {
+        Self {
+            path: root.join("data/accounts.json"),
+            ..Self::at(root, mode, false)
+        }
+    }
+
     fn at(root: &Path, mode: RunMode, installed: bool) -> Self {
         Self {
             root: root.to_owned(),

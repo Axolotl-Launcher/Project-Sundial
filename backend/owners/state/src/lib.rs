@@ -12,13 +12,15 @@ pub mod schematics;
 pub mod seed_map;
 mod settings;
 mod settings_data;
+#[path = "settings/patch.rs"]
+mod settings_patch;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/state/src/test_support.rs"]
 mod test_support;
 
 pub use settings::{
     AccentPreferences, DownloadSource, LauncherLanguage, LoadedSettings, MinecraftRoot,
-    MotionPreference, NavigationPosition, NavigationPreferences, SETTINGS_SCHEMA_VERSION,
-    SettingsChange, SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference,
-    ThemeChoice, load_settings, save_settings, try_update_settings, update_settings,
+    MotionPreference, NavigationPosition, NavigationPreferences, SettingsChange, SettingsData,
+    SettingsError, SettingsOrigin, SettingsWrite, SourcePreference, ThemeChoice, load_settings,
+    save_settings, try_update_settings, update_settings,
 };

@@ -339,11 +339,8 @@ fn java_reload_is_disabled_without_a_data_directory() {
 fn instance_memory_readonly_mode_disables_the_editor() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let data = super::DataDir::isolated(root.path()).unwrap();
-    let path = data.document(axlauncher_storage::Document::Settings);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, r#"{"schema_version":999,"data":{}}"#).unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    app.update(|cx| view.update(cx, |root, _| root.settings = None));
     assert!(app.read(|cx| view.read(cx).settings_readonly()));
     click(&mut window, "tile-cover:Alpha");
     click(&mut window, "instance-detail-settings");
