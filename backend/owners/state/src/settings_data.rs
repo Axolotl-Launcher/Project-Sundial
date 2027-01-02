@@ -44,12 +44,62 @@ impl Default for NavigationPreferences {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum NavigationPositionPreference {
+    Known(NavigationPosition),
+    Unknown(Value),
+}
+
+impl Default for NavigationPositionPreference {
+    fn default() -> Self {
+        Self::Known(NavigationPosition::default())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct NavigationDocument {
-    #[serde(flatten)]
-    preferences: NavigationPreferences,
+    #[serde(default)]
+    position: NavigationPositionPreference,
+    #[serde(default = "default_show_labels")]
+    show_labels: bool,
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
+}
+
+impl Default for NavigationDocument {
+    fn default() -> Self {
+        Self {
+            position: NavigationPositionPreference::default(),
+            show_labels: default_show_labels(),
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
+impl NavigationDocument {
+    fn preferences(&self) -> NavigationPreferences {
+        NavigationPreferences {
+            position: match self.position {
+                NavigationPositionPreference::Known(position) => position,
+                NavigationPositionPreference::Unknown(_) => NavigationPosition::default(),
+            },
+            show_labels: self.show_labels,
+        }
+    }
+
+    fn apply(&mut self, preferences: NavigationPreferences) {
+        let preserves_unknown = matches!(self.position, NavigationPositionPreference::Unknown(_))
+            && preferences.position == NavigationPosition::default();
+        if !preserves_unknown {
+            self.position = NavigationPositionPreference::Known(preferences.position);
+        }
+        self.show_labels = preferences.show_labels;
+    }
+}
+
+const fn default_show_labels() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,8 +236,8 @@ impl SettingsData {
     }
 
     // no-trace: Copies the navigation preferences from the in-memory settings document.
-    pub const fn navigation(&self) -> NavigationPreferences {
-        self.navigation.preferences
+    pub fn navigation(&self) -> NavigationPreferences {
+        self.navigation.preferences()
     }
 
     // no-trace: pure preference accessor on parsed settings data.
@@ -227,7 +277,7 @@ impl SettingsData {
             }
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
-            SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
+            SettingsChange::Navigation(preferences) => self.navigation.apply(preferences),
             SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);

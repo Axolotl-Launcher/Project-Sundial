@@ -54,6 +54,53 @@ fn navigation_ignores_the_retired_row_preference_and_keeps_unknown_data() {
 }
 
 #[test]
+fn an_unrecognized_navigation_position_survives_saves_until_replaced() {
+    for invalid in [r#""right""#, "42", "null"] {
+        let root = TempRoot::new();
+        let paths = DataDir::isolated(root.path()).unwrap();
+        let path = seed(
+            &paths,
+            &format!(
+                r#"{{"schema_version":1,"data":{{"navigation":{{"position":{invalid},"show_labels":false,"future":"keep"}}}}}}"#
+            ),
+        );
+        let navigation = load_settings(&paths).unwrap().data.navigation();
+        assert_eq!(navigation.position, NavigationPosition::Top, "{invalid}");
+        assert!(!navigation.show_labels, "{invalid}");
+
+        update_settings(&paths, |data| {
+            data.apply_change(SettingsChange::Theme(ThemeChoice::Light));
+            let mut navigation = data.navigation();
+            navigation.show_labels = true;
+            data.apply_change(SettingsChange::Navigation(navigation));
+        })
+        .unwrap();
+        let document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            document["data"]["navigation"]["position"],
+            serde_json::from_str::<Value>(invalid).unwrap(),
+            "{invalid}"
+        );
+        assert_eq!(document["data"]["navigation"]["show_labels"], true);
+        assert_eq!(document["data"]["navigation"]["future"], "keep");
+
+        update_settings(&paths, |data| {
+            let mut navigation = data.navigation();
+            navigation.position = NavigationPosition::Left;
+            data.apply_change(SettingsChange::Navigation(navigation));
+        })
+        .unwrap();
+        let document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(document["data"]["navigation"]["position"], "left");
+        assert_eq!(document["data"]["navigation"]["future"], "keep");
+        assert_eq!(
+            load_settings(&paths).unwrap().data.navigation().position,
+            NavigationPosition::Left
+        );
+    }
+}
+
+#[test]
 fn launcher_language_edits_preserve_the_retired_game_language_as_unknown_data() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
