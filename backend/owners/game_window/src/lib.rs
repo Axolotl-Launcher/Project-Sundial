@@ -20,7 +20,10 @@ use x11 as platform;
 pub struct GameWindow {
     pid: u32,
     title: Option<String>,
+    #[cfg(not(windows))]
     id: usize,
+    #[cfg(windows)]
+    token: axlauncher_host_shell::windows::WindowToken,
 }
 impl GameWindow {
     pub fn pid(&self) -> u32 {

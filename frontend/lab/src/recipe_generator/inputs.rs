@@ -106,3 +106,12 @@ pub(super) fn set_input(
 ) {
     input.update(cx, |state, cx| state.set_value(value, window, cx));
 }
+
+pub(super) fn set_textarea(
+    input: &Entity<TextareaState>,
+    value: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    input.update(cx, |state, cx| state.set_value(value, window, cx));
+}

@@ -275,9 +275,7 @@ impl RecipeGenerator {
     }
 
     fn set_tag_values(&self, text: &str, window: &mut Window, cx: &mut App) {
-        self.inputs
-            .custom_tag_values
-            .update(cx, |state, cx| state.set_value(text, window, cx));
+        set_textarea(&self.inputs.custom_tag_values, text, window, cx);
     }
 
     pub(super) fn edit_custom_tag(

@@ -99,6 +99,11 @@ fn scheduler_edge(owner: &str, dependency: &str) -> bool {
 
 #[path = "event_paths/content_boundaries.rs"]
 mod content;
+#[path = "crate_boundaries/lab_edge.rs"]
+mod lab_edge;
+use lab_edge::lab_edge;
+#[path = "event_paths/win32_boundary.rs"]
+mod win32_boundary;
 use content::instance_content_edge;
 
 fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
@@ -108,6 +113,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     match owner {
         "axlauncher_attributes"
         | "axlauncher_expected_discard"
+        | "axlauncher_host_shell"
         | "axlauncher_single_flight"
         | "axlauncher_event"
         | "axlauncher_schematic"
@@ -147,24 +153,16 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
-        "axlauncher_host" => matches!(
-            dependency,
-            "axlauncher_core" | "axlauncher_frontend" | "axlauncher_worker"
-        ),
+        "axlauncher_host" => host_edge(dependency),
         _ => implementation_edge(owner, dependency),
     }
 }
 
-fn lab_edge(owner: &str, dependency: &str) -> bool {
+fn host_edge(dependency: &str) -> bool {
     matches!(
         dependency,
-        "axlauncher_ui"
-            | "axlauncher_core"
-            | "axlauncher_i18n"
-            | "axlauncher_render"
-            | "axlauncher_recipe"
-    ) || (owner == "axlauncher_frontend"
-        && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
+        "axlauncher_core" | "axlauncher_frontend" | "axlauncher_host_shell" | "axlauncher_worker"
+    )
 }
 
 fn minecraft_instances_edge(dependency: &str) -> bool {
@@ -199,6 +197,9 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
         "axlauncher_crash_analysis" | "axlauncher_log_share" => false,
         "axlauncher_mod_metadata" => owner == "axlauncher_crash_analysis",
         "axlauncher_game_window" => owner == "axlauncher_launch",
+        "axlauncher_host_shell" => {
+            matches!(owner, "axlauncher_game_window" | "axlauncher_launch")
+        }
         "axlauncher_launch" => {
             matches!(
                 owner,
@@ -242,6 +243,7 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
         "reqwest" => Some(&["axlauncher_network"]),
         "libloading" => Some(&["axlauncher_worker"]),
         "keyring" | "sysinfo" | "windows-registry" => Some(&["axlauncher_storage"]),
+        "windows-sys" => Some(&["axlauncher_host_shell", "axlauncher_storage"]),
         "wgpu" => Some(&["axlauncher_render"]),
         "gpui-kit" => Some(&["axlauncher_ui"]),
         "rusqlite" => Some(&["axlauncher_content_index", "axlauncher_content_names"]),

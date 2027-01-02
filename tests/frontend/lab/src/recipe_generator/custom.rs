@@ -23,9 +23,7 @@ fn custom_tag_saves_reject_duplicate_ids_and_invalid_entries() -> gpui::Result<(
                 Some(tr(cx, "recipe-generator.custom.duplicate-tag"))
             );
             set_input(&this.inputs.custom_tag_id, "example:stone", window, cx);
-            this.inputs
-                .custom_tag_values
-                .update(cx, |state, cx| state.set_value("not valid", window, cx));
+            set_textarea(&this.inputs.custom_tag_values, "not valid", window, cx);
             this.save_custom_tag(cx);
             assert_eq!(this.project.custom_tags.len(), 1);
             assert_eq!(
@@ -33,9 +31,12 @@ fn custom_tag_saves_reject_duplicate_ids_and_invalid_entries() -> gpui::Result<(
                 Some(tr(cx, "recipe-generator.custom.invalid-entry"))
             );
             set_input(&this.inputs.custom_tag_id, "not valid", window, cx);
-            this.inputs
-                .custom_tag_values
-                .update(cx, |state, cx| state.set_value("minecraft:stick", window, cx));
+            set_textarea(
+                &this.inputs.custom_tag_values,
+                "minecraft:stick",
+                window,
+                cx,
+            );
             this.save_custom_tag(cx);
             assert_eq!(this.project.custom_tags.len(), 1);
             assert_eq!(

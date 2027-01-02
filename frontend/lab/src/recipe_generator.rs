@@ -40,7 +40,7 @@ use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
 
 use icons::Icons;
-use inputs::{Inputs, make_picker, set_input};
+use inputs::{Inputs, make_picker, set_input, set_textarea};
 use resources::{LoadedResources, load_version_data};
 use resources::{
     category_options, result_count_max, result_count_slot, trim_options, type_label, type_options,
