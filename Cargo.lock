@@ -804,6 +804,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_ai_client"
+version = "2.0.0-beta.0"
+dependencies = [
+ "axlauncher_ai_server",
+ "axlauncher_network_spi",
+ "bytes",
+ "futures",
+ "serde_json",
+ "thiserror 2.0.30",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "axlauncher_ai_server"
 version = "2.0.0-beta.0"
 dependencies = [
@@ -911,6 +926,7 @@ name = "axlauncher_core"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_accounts",
+ "axlauncher_ai_client",
  "axlauncher_ai_server",
  "axlauncher_attributes",
  "axlauncher_banner",
@@ -1421,6 +1437,7 @@ name = "axlauncher_network_spi"
 version = "2.0.0-beta.0"
 dependencies = [
  "bytes",
+ "futures",
  "serde",
 ]
 

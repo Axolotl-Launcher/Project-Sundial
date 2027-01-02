@@ -8,11 +8,15 @@ use axlauncher_modpack::Download;
 use axlauncher_worker::Cancellation;
 use futures::{StreamExt, stream};
 
-use super::{ManualFilePrompt, ModpackPackState, StageKind, StagedPack, offer_manual};
+use super::{
+    ManualFilePrompt, ModpackPackState, StageKind, StagedPack, offer_manual,
+    offer_manual_after_failure,
+};
 
 const FIRST_RETRY: Duration = Duration::from_secs(2);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 const RETRY_CONCURRENCY: usize = 4;
+const MAX_STALLED_RETRY_ROUNDS: usize = 30;
 const CANCELLED: &str = "Modpack installation cancelled.";
 
 struct Batch<'a> {
@@ -72,9 +76,13 @@ impl StagedPack {
         };
         progress(0, 0);
         batch.download_pass(downloader, &progress).await?;
+        if let Some(result) = batch.take_failure() {
+            return result;
+        }
         batch.limit = batch.limit.min(RETRY_CONCURRENCY);
         let mut delay = FIRST_RETRY;
-        while !batch.pending.is_empty() {
+        let mut stalled_rounds = 0;
+        while !batch.pending.is_empty() && stalled_rounds < MAX_STALLED_RETRY_ROUNDS {
             let pending = batch.pending.len();
             self.stages
                 .stage(StageKind::PackFiles)
@@ -86,11 +94,10 @@ impl StagedPack {
             );
             tokio::time::sleep(delay).await;
             batch.download_pass(downloader, &progress).await?;
-            delay = match batch.pending.len() < pending {
-                true => FIRST_RETRY,
-                false => (delay * 2).min(MAX_RETRY_DELAY),
-            };
+            batch.failure_or_continue()?;
+            (delay, stalled_rounds) = batch.next_retry(pending, delay, stalled_rounds);
         }
+        batch.exhaust_stalled(&progress);
         batch.failure.map_or(Ok(()), Err)
     }
 }
@@ -131,6 +138,10 @@ impl Batch<'_> {
             }
             Transfer::Downloaded => {}
             Transfer::Manual(file) => self.manual.push(file),
+            Transfer::FailedManual(file, error) => {
+                self.manual.push(file);
+                self.failure.get_or_insert(error);
+            }
             Transfer::Failed(error) => {
                 self.remaining.push(index);
                 self.failure.get_or_insert(error);
@@ -142,6 +153,43 @@ impl Batch<'_> {
             .saturating_add(self.files[index].size_hint().unwrap_or(0));
         progress(self.processed, self.done_bytes);
         Ok(())
+    }
+
+    fn failure_or_continue(&mut self) -> Result<(), String> {
+        self.take_failure().unwrap_or(Ok(()))
+    }
+
+    fn take_failure(&mut self) -> Option<Result<(), String>> {
+        let failure = self.failure.take()?;
+        self.remaining.append(&mut self.pending);
+        Some(Err(failure))
+    }
+
+    fn next_retry(&self, pending: usize, delay: Duration, stalled: usize) -> (Duration, usize) {
+        if self.pending.len() < pending {
+            (FIRST_RETRY, 0)
+        } else {
+            ((delay * 2).min(MAX_RETRY_DELAY), stalled + 1)
+        }
+    }
+
+    fn exhaust_stalled(&mut self, progress: &impl Fn(usize, u64)) {
+        for index in std::mem::take(&mut self.pending) {
+            let error = format!(
+                "{}: still unavailable after {MAX_STALLED_RETRY_ROUNDS} retry rounds without progress",
+                self.files[index].path()
+            );
+            match offer_manual_after_failure(&self.files[index], error.clone()) {
+                Some(file) => self.manual.push(file),
+                None => self.remaining.push(index),
+            }
+            self.failure.get_or_insert(error);
+            self.processed += 1;
+            self.done_bytes = self
+                .done_bytes
+                .saturating_add(self.files[index].size_hint().unwrap_or(0));
+            progress(self.processed, self.done_bytes);
+        }
     }
 
     fn pending_bytes(&self) -> u64 {
@@ -156,6 +204,7 @@ enum Transfer {
     Downloaded,
     Retry,
     Manual(ManualFilePrompt),
+    FailedManual(ManualFilePrompt, String),
     Failed(String),
     Cancelled,
 }
@@ -168,7 +217,13 @@ async fn acquire(downloader: &impl FileDownloader, directory: &Path, file: &Down
         Ok(()) => Transfer::Downloaded,
         Err(DownloadFailure::Cancelled) => Transfer::Cancelled,
         Err(DownloadFailure::Unavailable(_)) => Transfer::Retry,
-        Err(error) => Transfer::Failed(format!("{}: {error}", file.path())),
+        Err(error) => {
+            let error = format!("{}: {error}", file.path());
+            match offer_manual_after_failure(file, error.clone()) {
+                Some(prompt) => Transfer::FailedManual(prompt, error),
+                None => Transfer::Failed(error),
+            }
+        }
     }
 }
 

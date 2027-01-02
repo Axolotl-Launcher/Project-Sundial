@@ -178,16 +178,13 @@ impl PendingInstall {
     }
 
     fn suspend(mut self, error: Option<String>) -> Publication<Box<PendingInstall>> {
-        let manual_files = if error.is_some() {
-            Vec::new()
-        } else {
-            self.pack.manual_files()
-        };
+        let manual_files = self.pack.manual_files();
         let action = if manual_files.is_empty() {
             NeedsAction::Retry
         } else {
             NeedsAction::ManualFiles {
                 count: manual_files.len(),
+                retry: error.is_some(),
             }
         };
         if !self.owner.needs_action(action) {

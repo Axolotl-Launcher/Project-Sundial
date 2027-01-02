@@ -19,3 +19,10 @@ pub(super) fn instance_content_edge(owner: &str, dependency: &str) -> bool {
             | "axlauncher_domain"
     )
 }
+
+pub(super) fn ai_client_edge(dependency: &str) -> bool {
+    matches!(
+        dependency,
+        "axlauncher_ai_server" | "axlauncher_network_spi"
+    )
+}

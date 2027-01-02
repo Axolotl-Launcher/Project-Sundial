@@ -229,11 +229,19 @@ integrity failure only when a single source supplied the failing file.
 A modpack task can wait for optional choices, a retry or manual files.
 Automatically retry temporarily unavailable files after the batch, with
 at most four concurrent files. Start at two seconds, doubling to a minute
-when the pending count does not shrink. Reset the delay after progress.
-Keep the same task and staging directory until success or cancellation.
-Permanent errors keep their files and diagnostics for a later attempt.
-Only files with no automatic source and a verifiable manual page enter
-the manual list. Show that list once automatic preparation succeeds.
+when the pending count does not shrink. Reset the delay and the stalled
+round count after progress, and stop after 30 consecutive retry rounds
+without progress. A permanent error also stops the retry loop at once;
+unavailable files stay pending for a later attempt instead of retrying
+behind a failure that already decides the outcome. Keep the same task and
+staging directory until success or cancellation, so a retry only fetches
+the files that are still missing. Files with no automatic source and a
+verifiable manual page enter the manual list, and so do files whose
+automatic download failed permanently or exhausted the stalled retry
+rounds when a verifiable manual page exists. Show that list whenever the
+task waits for files, including after a failure, with Retry offered
+beside manual resolution; retrying re-attempts the failed files
+automatically, while supplying a file settles it without a download.
 The Downloads page routes actions by task ID to the session's modpack attempt
 registry. Skipping resumes without the missing files. Abandoning releases
 the staging lease and cancels the task.

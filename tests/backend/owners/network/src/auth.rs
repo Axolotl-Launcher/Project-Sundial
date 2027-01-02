@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::stream::TrackedStream;
 use super::*;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::thread;
 
-use axlauncher_network_spi::auth::ApiKey;
+use axlauncher_network_spi::auth::{ApiKey, RequestOptions};
 
 #[test]
 fn fallen_proxy_preserves_minecraft_methods_paths_and_queries() {
@@ -148,7 +149,9 @@ fn loopback(timeout: Duration) -> AuthHttp {
         .build()
         .unwrap();
     AuthHttp {
-        client,
+        client: client.clone(),
+        local_client: client.clone(),
+        stream_client: client,
         fallen_proxy: None,
     }
 }
@@ -230,6 +233,106 @@ fn check_gzip_delete(stream: &mut TcpStream, method: String, headers: Vec<(Strin
     stream
         .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_request_timeout_overrides_a_longer_client_timeout() {
+    let (stop, wait) = std::sync::mpsc::channel();
+    let (url, server) = serve_once(move |_, _, _| {
+        let _ = wait.recv_timeout(Duration::from_secs(5));
+    });
+    let request = Request::new(&url, "test").with_timeout(Duration::from_millis(150));
+    let started = std::time::Instant::now();
+    let result = loopback(Duration::from_secs(30)).send(request).await;
+    assert!(matches!(result, Err(TransportError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let _ = stop.send(());
+    server.join().unwrap();
+}
+
+#[tokio::test]
+async fn stream_body_failure_marks_network_failure_metric() {
+    let failures = Metrics::global().counter(metric::NETWORK_FAILURES);
+    let before = failures.get();
+    let chunks: Vec<Result<bytes::Bytes, TransportError>> = vec![Err(TransportError::Unavailable)];
+    let mut body = TrackedStream::new(
+        futures::stream::iter(chunks).boxed(),
+        std::time::Instant::now(),
+    );
+    assert!(body.next().await.unwrap().is_err());
+    assert!(failures.get() > before);
+}
+
+#[tokio::test]
+async fn custom_headers_and_streaming_chunks_reach_the_provider() {
+    let (url, server) = serve_once(|stream, method, headers| {
+        assert_eq!(method, "POST");
+        assert!(has_header(&headers, "anthropic-version", "2023-06-01"));
+        assert!(has_header(&headers, "accept", "text/event-stream"));
+        assert!(
+            headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("x-api-key"))
+        );
+        let mut body = vec![0u8; 15];
+        stream.read_exact(&mut body).unwrap();
+        assert_eq!(body, br#"{"stream":true}"#);
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\
+Content-Length: 11\r\nConnection: close\r\n\r\ndata: one\n\n",
+            )
+            .unwrap();
+    });
+    let key = ApiKey::new("sk-test").unwrap();
+    let headers = [
+        ("anthropic-version", "2023-06-01"),
+        ("accept", "text/event-stream"),
+    ];
+    let request = Request::keyed(&url, "test", &key)
+        .with_options(RequestOptions {
+            headers: &headers,
+            http_allowed: true,
+        })
+        .with_body(Body::Json(r#"{"stream":true}"#.into()));
+    let (status, _, mut body) = loopback(Duration::from_secs(3))
+        .send_stream(request)
+        .await
+        .unwrap();
+    assert_eq!(status, 200);
+    let mut bytes = Vec::new();
+    while let Some(chunk) = body.next().await {
+        bytes.extend_from_slice(&chunk.unwrap());
+    }
+    assert_eq!(bytes, b"data: one\n\n");
+    server.join().unwrap();
+}
+
+fn has_header(headers: &[(String, String)], expected: &str, value: &str) -> bool {
+    headers
+        .iter()
+        .any(|(name, actual)| name.eq_ignore_ascii_case(expected) && actual == value)
+}
+
+#[tokio::test]
+async fn streaming_rejects_plain_http_without_opt_in() {
+    let request = Request::new("http://127.0.0.1:9/test", "test");
+    let result = loopback(Duration::from_secs(3)).send_stream(request).await;
+    assert!(matches!(result, Err(TransportError::InvalidResponse)));
+}
+
+#[tokio::test]
+async fn streaming_rejects_forbidden_headers_before_connecting() {
+    let headers = [
+        ("authorization", "Bearer smuggled"),
+        ("host", "evil.example"),
+    ];
+    let request = Request::new("http://127.0.0.1:9/test", "test").with_options(RequestOptions {
+        headers: &headers,
+        http_allowed: true,
+    });
+    let result = loopback(Duration::from_secs(3)).send_stream(request).await;
+    assert!(matches!(result, Err(TransportError::InvalidResponse)));
 }
 
 #[tokio::test]

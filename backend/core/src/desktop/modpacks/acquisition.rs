@@ -26,7 +26,7 @@ pub(super) mod lock;
 mod manual;
 mod staging;
 mod transfer;
-use manual::{offer_manual, supply_manual_files};
+use manual::{offer_manual, offer_manual_after_failure, supply_manual_files};
 use staging::Staging;
 
 pub(super) struct StagedPack {
@@ -101,7 +101,13 @@ impl StagedPack {
         cancellation: Cancellation,
         report: impl Fn(ModpackPackState) + Clone + Send + Sync + 'static,
     ) -> Result<(Self, Option<String>), SchedulerError> {
+        let supplied: std::collections::BTreeSet<String> = local.keys().cloned().collect();
+        let had_manual = !self.manual.is_empty();
         self = self.supply(local, &report).await?;
+        self.requeue_failed_manual(&supplied);
+        if had_manual && self.manual.is_empty() {
+            self.stages.stage(StageKind::ManualFiles).done();
+        }
         if cancellation.is_cancelled() {
             return Err(SchedulerError::Cancelled);
         }
@@ -124,6 +130,32 @@ impl StagedPack {
             return Ok((pack, None));
         }
         pack.prepare_bundled(&report).await
+    }
+
+    fn requeue_failed_manual(&mut self, supplied: &std::collections::BTreeSet<String>) {
+        let manual = std::mem::take(&mut self.manual);
+        for prompt in manual {
+            match self.failed_manual_index(&prompt, supplied) {
+                Some(index) => self.remaining.push(index),
+                None => self.manual.push(prompt),
+            }
+        }
+    }
+
+    fn failed_manual_index(
+        &self,
+        prompt: &ManualFilePrompt,
+        supplied: &std::collections::BTreeSet<String>,
+    ) -> Option<usize> {
+        prompt.reason.as_ref()?;
+        if supplied.contains(&prompt.path) {
+            return None;
+        }
+        self.plan
+            .downloads()
+            .iter()
+            .position(|download| download.path() == prompt.path)
+            .filter(|&index| !self.plan.downloads()[index].urls().is_empty())
     }
 
     async fn supply(
