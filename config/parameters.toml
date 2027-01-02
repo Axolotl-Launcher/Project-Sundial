@@ -676,18 +676,18 @@ value = "100"
 summary = "Maximum finished downloads kept in the download center."
 
 [[parameter]]
-name = "LABEL_LIMIT"
-owner = "backend/core/src/downloads/center.rs"
-kind = "number"
-value = "160"
-summary = "Maximum label length in the download center."
-
-[[parameter]]
 name = "PUBLISH_RETRY"
 owner = "backend/core/src/downloads/center.rs"
 kind = "duration"
 value = "Duration::from_millis(20)"
 summary = "Retry delay for publishing download center updates."
+
+[[parameter]]
+name = "LABEL_LIMIT"
+owner = "backend/core/src/downloads/contract.rs"
+kind = "number"
+value = "160"
+summary = "Maximum label length in the download center."
 
 [[parameter]]
 name = "TASK_ICON_LIMIT"
