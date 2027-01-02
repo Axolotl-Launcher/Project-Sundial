@@ -52,16 +52,10 @@ const MODULE_LABELS: readonly LabelSpec[] = MODULE_SLUGS.map(([slug, description
   description,
 }));
 
-const STATUS_LABELS: readonly LabelSpec[] = [
-  { name: "status: unreviewed", color: "fbca04", description: "No maintainer has reviewed this yet" },
-  { name: "status: reviewed", color: "0e8a16", description: "A maintainer has reviewed this" },
-];
-
 export const LABELS: readonly LabelSpec[] = [
   ...TYPE_LABELS,
   ...PLATFORM_LABELS,
   ...MODULE_LABELS,
-  ...STATUS_LABELS,
 ];
 
 function upsert(label: LabelSpec): void {

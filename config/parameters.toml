@@ -662,6 +662,13 @@ value = "Duration::from_secs(30)"
 summary = "Timeout for desktop Java command lane tasks."
 
 [[parameter]]
+name = "SINGLE_FLIGHT_WAIT_TIMEOUT"
+owner = "backend/core/src/desktop_lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Bounded wait for another thread initializing the Lab Minecraft bundle before reporting busy."
+
+[[parameter]]
 name = "FINISHED_LIMIT"
 owner = "backend/core/src/downloads/center.rs"
 kind = "number"
@@ -3399,6 +3406,20 @@ value = "64 * 1024"
 summary = "Number of cached UI font bytes read and hashed per chunk."
 
 [[parameter]]
+name = "CACHE_LOCK_RETRY_INTERVAL"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_millis(25)"
+summary = "Polling interval while waiting for the Lab Minecraft cache lock."
+
+[[parameter]]
+name = "CACHE_LOCK_WAIT_TIMEOUT"
+owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Bounded cross-process wait for the Lab Minecraft cache lock before extracting to scratch."
+
+[[parameter]]
 name = "MAX_CACHED_DIGESTS"
 owner = "backend/owners/storage/src/atomic_file/lab_minecraft.rs"
 kind = "number"
@@ -4658,6 +4679,13 @@ kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum size of a single file in the Lab Minecraft bundle."
 
+[[parameter]]
+name = "MAX_WAIT_SATURATION"
+owner = "shared/single-flight/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(31_536_000)"
+summary = "Saturation deadline for single-flight waits whose timeout cannot be represented as an Instant."
+
 [[excluded]]
 name = "SHA1_HEX_LENGTH"
 owner = "backend/contracts/domain/src/pack/locks.rs"
@@ -4717,11 +4745,6 @@ reason = "Address-space limit of a 32-bit JVM, fixed by the platform."
 name = "MIB_PER_GIB"
 owner = "backend/owners/launch/src/java/memory.rs"
 reason = "Unit conversion factor, not a tunable."
-
-[[excluded]]
-name = "CREATE_NO_WINDOW"
-owner = "backend/owners/launch/src/platform.rs"
-reason = "Win32 process creation flag, fixed by the platform."
 
 [[excluded]]
 name = "MAX_DNS_MESSAGE"

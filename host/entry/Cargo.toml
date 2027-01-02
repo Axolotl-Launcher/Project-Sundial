@@ -18,6 +18,7 @@ startup-probe = ["axlauncher_frontend/startup-probe"]
 [dependencies]
 axlauncher_core = { workspace = true }
 axlauncher_frontend = { workspace = true }
+axlauncher_host_shell = { workspace = true }
 axlauncher_worker = { workspace = true }
 tracing = { workspace = true }
 

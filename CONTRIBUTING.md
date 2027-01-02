@@ -779,7 +779,9 @@ Issue forms (`.github/ISSUE_TEMPLATE/`) ask for the platform, the affected
 module and the version. `.github/workflows/triage.yml` turns those answers into
 `platform:`, `module:` and `version:` labels; pull requests get `module:` labels
 from the paths they touch and `version:` from the target branch's workspace
-version. The status label follows active approvals and change requests.
+version. Review state is not labelled; use GitHub's native `review:required`,
+`review:approved` and `review:changes_requested` search qualifiers, which
+always reflect the current reviews.
 
 The label vocabulary lives in `scripts/sync-labels.ts`. Run it after changing
 it:

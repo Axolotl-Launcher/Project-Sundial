@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "axlauncher_single_flight"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "In-process single-flight coalescing for expensive keyed initialization"
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

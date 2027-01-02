@@ -13,6 +13,7 @@ fn unsafe_is_local_to_the_embedded_library_boundary() {
         "frontend",
         "host/linux",
         "host/macos",
+        "host/shell",
         "host/windows",
         "shared",
         "tools",
@@ -74,14 +75,20 @@ impl Boundary<'_> {
         matches!(
             (self.file, self.function.as_deref()),
             (
-                "backend/owners/launch/src/process/contained/windows.rs",
-                Some("new" | "attach" | "terminate" | "is_empty")
-            ) | (
-                "backend/owners/launch/src/process/tree/windows.rs",
-                Some("new" | "attach" | "terminate" | "process_ids")
-            ) | (
-                "backend/owners/game_window/src/windows.rs",
-                Some("visible_windows" | "collect" | "describe" | "request_close")
+                "host/shell/src/windows.rs",
+                Some(
+                    "visible_windows"
+                        | "collect"
+                        | "describe"
+                        | "request_close"
+                        | "resume_primary_thread"
+                        | "kill_on_close"
+                        | "detached"
+                        | "assign"
+                        | "terminate"
+                        | "active_processes"
+                        | "process_ids",
+                )
             ) | (
                 "backend/owners/game_window/src/macos.rs",
                 Some("visible_windows")

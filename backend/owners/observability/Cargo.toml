@@ -12,6 +12,7 @@ license.workspace = true
 
 [dependencies]
 axlauncher_expected_discard = { workspace = true }
+axlauncher_single_flight = { workspace = true }
 cap-fs-ext = { workspace = true }
 cap-std = { workspace = true }
 jiff = { workspace = true }
