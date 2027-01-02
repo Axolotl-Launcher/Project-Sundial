@@ -6,12 +6,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isBaselineCurrent, rewriteBaseline } from "./ratchet-baseline.ts";
-import { BASELINE_PATH, evaluate, readBaseline, reference } from "./ratchet-compare.ts";
+import { BASELINE_PATH, REVISION, evaluate, measurements, readBaseline, reference } from "./ratchet-compare.ts";
 import type { MetricResult } from "./ratchet-compare.ts";
 import { COUNTER_VERSION, METRIC_DEFINITIONS } from "./ratchet-metrics.ts";
 import { RepositorySnapshot } from "./ratchet-snapshot.ts";
 
-const SHA = /^[a-f0-9]{40}$/;
 const ACTOR = "axl-bot[bot]";
 const EMAIL = "320374640+axl-bot[bot]@users.noreply.github.com";
 
@@ -36,7 +35,7 @@ function mergeTree(root: string, head: string, base: string): string {
   ], { cwd: root, encoding: "utf8" });
   if (result.error) throw result.error;
   const [tree, ...paths] = result.stdout.split("\0").filter(Boolean);
-  if (!tree || !SHA.test(tree) || (result.status !== 0 && result.status !== 1)) {
+  if (!tree || !REVISION.test(tree) || (result.status !== 0 && result.status !== 1)) {
     throw new RatchetStop("Git could not calculate the merge. Check the branch history.");
   }
   if (result.status === 1 && (paths.length !== 1 || paths[0] !== BASELINE_PATH)) {
@@ -75,7 +74,7 @@ function ensureGeneratedChanges(before: RepositorySnapshot, after: RepositorySna
 }
 
 export function planRefresh(root: string, head: string, base: string): Plan {
-  if (!SHA.test(head) || !SHA.test(base)) throw new RatchetStop("Invalid PR revision.");
+  if (!REVISION.test(head) || !REVISION.test(base)) throw new RatchetStop("Invalid PR revision.");
   const tree = mergeTree(root, head, base);
   const ancestor = git(root, ["merge-base", head, base]);
   const main = new RepositorySnapshot(root, base).preload();
@@ -87,14 +86,6 @@ export function planRefresh(root: string, head: string, base: string): Plan {
   const rows = evaluate(candidate, reference(main));
   const refresh = !isBaselineCurrent(readBaseline(candidate), measurements(rows));
   return { base, head, tree: initial, merge, rows, refresh };
-}
-
-function measurements(rows: MetricResult[]): Map<string, number> {
-  const values = new Map<string, number>();
-  for (const { metric, actual } of rows) {
-    if (actual !== null) values.set(metric, actual);
-  }
-  return values;
 }
 
 function commit(root: string, tree: string, parents: string[], subject: string, reason: string): string {

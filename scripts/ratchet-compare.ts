@@ -11,6 +11,7 @@ import type { RepositorySnapshot } from "./ratchet-snapshot.ts";
 import type { Offender } from "./ratchet-types.ts";
 
 export const BASELINE_PATH = "tests/ci-ratchet.toml";
+export const REVISION = /^[a-f0-9]{40}$/;
 
 type MetricStatus = "pass" | "regression" | "improvement" | "unmeasured";
 
@@ -21,6 +22,14 @@ export interface MetricResult {
   readonly delta: number | null;
   readonly status: MetricStatus;
   readonly offenders: readonly Offender[];
+}
+
+export function measurements(rows: readonly MetricResult[]): Map<string, number> {
+  const values = new Map<string, number>();
+  for (const { metric, actual } of rows) {
+    if (actual !== null) values.set(metric, actual);
+  }
+  return values;
 }
 
 function validateSchemaVersion(baseline: Baseline): void {
@@ -72,8 +81,7 @@ export function readBaseline(snapshot: RepositorySnapshot, upgrade = false): Bas
   return baseline;
 }
 
-export function reference(snapshot: RepositorySnapshot): Baseline {
-  const baseline = readBaseline(snapshot);
+export function reference(snapshot: RepositorySnapshot, baseline = readBaseline(snapshot)): Baseline {
   const metrics = computeMetrics(snapshot);
   const numbers = new Map(baseline.numbers);
   for (const { name, direction } of METRIC_DEFINITIONS) {

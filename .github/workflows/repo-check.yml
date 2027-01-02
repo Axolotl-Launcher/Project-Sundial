@@ -144,7 +144,9 @@ jobs:
       - name: Check quality ratchets
         id: ratchet
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: pnpm ratchet:check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || (github.event_name == 'workflow_dispatch' && github.sha) }}
+        run: pnpm ratchet:check --base="$BASE_SHA" --candidate="$GITHUB_SHA"
 
       - name: Install pinned Rust formatter
         id: fmt

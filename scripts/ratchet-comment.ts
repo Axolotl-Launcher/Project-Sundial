@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+import { REVISION } from "./ratchet-compare.ts";
 import { planRefresh, prepareUpdate, RatchetStop } from "./ratchet-merge.ts";
 import type { Plan } from "./ratchet-merge.ts";
 
@@ -27,7 +28,6 @@ interface CommentEvent {
 }
 
 const WRITE_PERMISSIONS = new Set(["admin", "maintain", "write"]);
-const SHA = /^[a-f0-9]{40}$/;
 
 export function command(event: CommentEvent): Request | undefined {
   const { issue, comment, repository } = event;
@@ -48,7 +48,7 @@ export function validateTarget(request: Request, pull: Pull, base: string, head?
   if (request.update && pull.head.repo?.full_name !== request.repo) {
     throw new RatchetStop("Forks are read-only. Use `/ratchet check` to preview the metrics.");
   }
-  if (!SHA.test(pull.head.sha) || pull.base.sha !== base || (head && pull.head.sha !== head)) {
+  if (!REVISION.test(pull.head.sha) || pull.base.sha !== base || (head && pull.head.sha !== head)) {
     throw new RatchetStop("The PR or main changed. Run the command again on the latest revision.");
   }
 }
@@ -98,7 +98,7 @@ function fetchHead(request: Request, sha: string): void {
 }
 
 export function pushUpdate(root: string, branch: string, head: string, next: string): void {
-  if (branch === "main" || !SHA.test(head) || !SHA.test(next)) throw new RatchetStop("Invalid update target.");
+  if (branch === "main" || !REVISION.test(head) || !REVISION.test(next)) throw new RatchetStop("Invalid update target.");
   const ref = `refs/heads/${branch}`;
   const opts = { cwd: root, env: { ...process.env, GH_TOKEN: process.env.RATCHET_TOKEN } };
   execFileSync("git", ["check-ref-format", ref], opts);
@@ -115,7 +115,7 @@ export function pushUpdate(root: string, branch: string, head: string, next: str
 
 function run(request: Request): void {
   const expected = process.env.RATCHET_HEAD;
-  if (expected !== undefined && !SHA.test(expected)) throw new RatchetStop("Missing the preview revision.");
+  if (expected !== undefined && !REVISION.test(expected)) throw new RatchetStop("Missing the preview revision.");
   const pull = current(request, expected);
   if (expected && process.env.RATCHET_BRANCH !== pull.head.ref) throw new RatchetStop("The feature branch changed.");
   fetchHead(request, pull.head.sha);
