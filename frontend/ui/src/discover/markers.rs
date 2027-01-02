@@ -15,15 +15,15 @@ const HOVER_DELAY: Duration = Duration::from_millis(140);
 const MARK_WIDTH: Pixels = px(24.);
 
 pub fn card_status(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
-    let accent = crate::DiscoverColors::current(cx).selected_text;
+    let colors = Palette::active(cx);
+    let accent = rgb(colors.teal);
     h_flex()
         .h(MARKER_HEIGHT)
         .flex_shrink_0()
         .px(PILL_INSET)
         .gap_1()
         .rounded_full()
-        .bg(rgb(colors.card))
+        .bg(crate::rgba(colors.teal_fill))
         .text_size(LABEL_SIZE)
         .font_weight(tokens::SELECT_WEIGHT)
         .text_color(accent)
@@ -40,8 +40,11 @@ pub fn installed_content_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let tone = rgb(Palette::current(cx).colors().accent_text);
-    crate::secondary_button(id, true, cx)
+    let colors = Palette::active(cx);
+    let tone = rgb(colors.teal);
+    crate::secondary_button(id, false, cx)
+        .status()
+        .bg(crate::rgba(colors.teal_fill))
         .border_0()
         .text_color(tone)
         .icon_color(tone)
@@ -55,7 +58,12 @@ pub fn card_stat(icon: impl Into<Icon>, value: impl Into<SharedString>, cx: &App
         .gap_1()
         .text_size(CARD_META)
         .text_color(crate::DiscoverColors::current(cx).metadata)
-        .child(icon.into().size(META_ICON).flex_shrink_0())
+        .child(
+            icon.into()
+                .size(META_ICON)
+                .flex_shrink_0()
+                .text_color(Palette::current(cx).supporting_icon()),
+        )
         .child(div().min_w_0().truncate().child(value.into()))
 }
 

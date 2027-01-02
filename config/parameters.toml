@@ -3343,6 +3343,13 @@ value = "30"
 summary = "The history keeps this many seeds; the oldest entry leaves first."
 
 [[parameter]]
+name = "DEFAULT_ACCENT_RGB"
+owner = "backend/owners/state/src/settings_data.rs"
+kind = "array"
+value = "[218, 37, 118]"
+summary = "The original pink accent for existing installations and reset preferences."
+
+[[parameter]]
 name = "DEFAULT_DOWNLOAD_CONNECTIONS"
 owner = "backend/owners/state/src/settings_data.rs"
 kind = "number"
@@ -3791,6 +3798,13 @@ value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
 
 [[parameter]]
+name = "RECENT_ACCENT_LIMIT"
+owner = "frontend/app/src/panel/environment/state.rs"
+kind = "number"
+value = "6"
+summary = "Number of recently applied custom colors retained in the active launcher session."
+
+[[parameter]]
 name = "SCAN_INTERVAL"
 owner = "frontend/app/src/panel/home/inventory.rs"
 kind = "duration"
@@ -3914,7 +3928,7 @@ name = "CHROME_TINT_RATIO"
 owner = "frontend/app/src/panel/shell/backdrop.rs"
 kind = "number"
 value = "0.7"
-summary = "Opacity of the shell tint over macOS blur or when the app and Windows themes differ."
+summary = "Opacity of the shell tint over macOS blur and Windows Mica Alt."
 
 [[parameter]]
 name = "SAKURA_DOWNLOAD_URL"
@@ -4656,7 +4670,7 @@ name = "UNDERLINE_DURATION"
 owner = "frontend/ui/src/motion/curves.rs"
 kind = "duration"
 value = "Duration::from_millis(600)"
-summary = "Time for the top navigation underline to stretch and settle."
+summary = "Time for the top and sidebar selection indicators to stretch and settle."
 
 [[parameter]]
 name = "MAX_BYTES"

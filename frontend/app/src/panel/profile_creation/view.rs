@@ -224,7 +224,6 @@ impl ProfileCreation {
             return text_input(&self.manual_build, disabled, cx)
                 .id("new-profile-loader-manual")
                 .aria_label(tr(cx, "instances.create.loader.version"))
-                .disabled(disabled)
                 .into_any_element();
         }
         compact_select(&self.loader_version, disabled, cx)

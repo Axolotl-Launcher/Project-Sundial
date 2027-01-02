@@ -172,7 +172,7 @@ impl Discover {
         let cover_url = project.and_then(|project| project.cover_url.as_deref());
         let cover = cover_url
             .and_then(|url| self.project_images.load(url, window, cx))
-            .map(img);
+            .map(Into::into);
         let icon = drawer_icon(icon, cx).when(cover_url.is_none(), |icon| icon.mt_0().ml_0());
         let name = project.map_or_else(
             || preview.origin.name.clone(),

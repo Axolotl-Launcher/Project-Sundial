@@ -292,58 +292,50 @@ impl JobObject {
     }
 
     pub fn process_ids(&self) -> io::Result<Vec<u32>> {
-        self.process_ids_with_capacity(64)
+        process_ids(&self.handle)
     }
+}
 
-    #[allow(
-        unsafe_code,
-        reason = "The aligned bounded buffer holds the job PID header and its usize process IDs."
-    )]
-    fn process_ids_with_capacity(&self, capacity: usize) -> io::Result<Vec<u32>> {
-        let slots = checked_slots(capacity)?;
+#[allow(
+    unsafe_code,
+    reason = "The aligned bounded buffer holds the job PID header and its usize process IDs."
+)]
+fn process_ids(handle: &OwnedHandle) -> io::Result<Vec<u32>> {
+    let mut capacity: usize = 64;
+    loop {
+        let slots = capacity
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job buffer overflow"))?;
         let mut buffer = vec![0usize; slots];
         let bytes = byte_len(buffer.len())?;
         let success = unsafe {
             QueryInformationJobObject(
-                self.handle.as_raw_handle(),
+                handle.as_raw_handle(),
                 JobObjectBasicProcessIdList,
                 buffer.as_mut_ptr().cast(),
                 bytes,
                 std::ptr::null_mut(),
             )
         };
-        if success == 0 {
-            return self.retry_or_error(capacity, io::Error::last_os_error());
+        if success != 0 {
+            let count = (buffer[0] >> 32) as usize;
+            return buffer
+                .iter()
+                .skip(1)
+                .take(count.min(capacity))
+                .map(|pid| process_id(*pid))
+                .collect();
         }
-        collect_process_ids(&buffer, capacity)
-    }
-
-    fn retry_or_error(&self, capacity: usize, error: io::Error) -> io::Result<Vec<u32>> {
+        let error = io::Error::last_os_error();
         if error.raw_os_error() != Some(234) || capacity >= 4096 {
             return Err(error);
         }
-        self.process_ids_with_capacity(grow_capacity(capacity)?)
+        capacity = grow_capacity(capacity)?;
     }
 }
 
 fn checked_u32(value: usize, kind: io::ErrorKind, message: &'static str) -> io::Result<u32> {
     u32::try_from(value).map_err(|_| io::Error::new(kind, message))
-}
-
-fn checked_slots(capacity: usize) -> io::Result<usize> {
-    capacity
-        .checked_add(1)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "job buffer overflow"))
-}
-
-fn collect_process_ids(buffer: &[usize], capacity: usize) -> io::Result<Vec<u32>> {
-    let count = buffer[0] >> 32;
-    buffer
-        .iter()
-        .skip(1)
-        .take(count.min(capacity))
-        .map(|pid| process_id(*pid))
-        .collect()
 }
 
 fn byte_len(length: usize) -> io::Result<u32> {

@@ -12,8 +12,8 @@ use gpui_kit::base::{LogicalStyledExt, Presence, Transition, transition};
 
 use crate::{
     ActiveTheme, Animation, AnimationElement, AnimationExt, AnyElement, App, Bounds, Div,
-    ElementId, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, canvas, div,
-    fill, px,
+    ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, canvas, div, fill,
+    px,
 };
 
 pub const ENTER_DURATION: Duration = Duration::from_millis(240);
@@ -288,13 +288,7 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
 
 pub(crate) type SelectionBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-pub(crate) fn selection_indicator(
-    selected: SelectionBounds,
-    radius: Pixels,
-    inset: Pixels,
-    opacity: f32,
-    border: Option<Hsla>,
-) -> impl IntoElement {
+pub(crate) fn selection_indicator(selected: SelectionBounds, radius: Pixels) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |track, _, window, cx| {
@@ -305,16 +299,16 @@ pub(crate) fn selection_indicator(
             let slide = Transition::new(SWAP_DURATION).easing(DECELERATE_MIN);
             let mut bounds = transition("selection-indicator", target, slide, window, cx);
             bounds.origin += track.origin;
-            let visible = bounds.intersect(&track.dilate(-inset));
-            let mut quad = fill(
-                visible,
-                crate::SurfaceLevels::current(cx).raised.opacity(opacity),
-            )
-            .corner_radii(radius);
-            if let Some(color) = border {
-                quad = quad.border_widths(px(1.)).border_color(color);
-            }
+            let visible = bounds.intersect(&track);
+            let quad = fill(visible, cx.theme().secondary).corner_radii(radius);
             window.paint_quad(quad);
+            if cx.theme().is_dark() {
+                window.paint_inset_shadows(
+                    visible,
+                    radius.into(),
+                    &crate::surfaces::control_edges(),
+                );
+            }
         },
     )
     .absolute()

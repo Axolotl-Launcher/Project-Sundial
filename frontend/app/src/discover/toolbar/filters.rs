@@ -3,9 +3,9 @@ use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::settings::{DownloadOptions, SettingsSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    Entity, FontWeight, IntoElement, PageLayout, Pixels, SharedString, SurfaceLevels, Window,
-    control_shadow, div, h_flex, px, quiet_view_popover,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Entity,
+    FontWeight, IntoElement, PageLayout, Pixels, SharedString, Window, div, h_flex, px,
+    quiet_view_popover,
 };
 
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT};
@@ -280,14 +280,7 @@ impl Discover {
             label.into()
         };
         space.reserve(label.clone(), MENU_EXTRA);
-        let button = pill(id, count > 0, cx)
-            .when(count == 0, |button| {
-                button
-                    .bg(cx.theme().transparent)
-                    .text_color(cx.theme().muted_foreground)
-            })
-            .label(label)
-            .dropdown_caret(true);
+        let button = pill(id, count > 0, cx).label(label).dropdown_caret(true);
         ChoiceMenu::popup(
             id,
             button,
@@ -310,7 +303,7 @@ struct FilterSpace<'a> {
 
 impl FilterSpace<'_> {
     fn reserve_actions(&mut self, sort: &'static str) -> bool {
-        let toggle = (axlauncher_ui::BUTTON_HEIGHT + axlauncher_ui::LAYOUT_INSET) * 2.;
+        let toggle = axlauncher_ui::BUTTON_HEIGHT * 2. + axlauncher_ui::TOOLBAR_GAP / 2.;
         self.remaining -= toggle + CONTROL_HEIGHT + axlauncher_ui::TOOLBAR_GAP * 3.;
         let available = self.remaining;
         self.reserve(sort.into(), TRIGGER_EXTRA);
@@ -344,10 +337,6 @@ fn trigger(
     let label: SharedString = label.to_owned().into();
     space.reserve(label.clone(), TRIGGER_EXTRA);
     pill(id, selected, cx)
-        .when(!selected, |button| {
-            button.bg(SurfaceLevels::current(cx).card)
-        })
-        .shadow(control_shadow(cx))
         .font_weight(FontWeight::SEMIBOLD)
         .icon(icon)
         .label(label)
@@ -355,25 +344,11 @@ fn trigger(
 }
 
 fn pill(id: &'static str, selected: bool, cx: &App) -> Button {
-    let colors = axlauncher_ui::DiscoverColors::current(cx);
-    Button::new(id)
-        .ghost()
-        .h(CONTROL_HEIGHT)
-        .rounded_full()
-        .px_3()
+    use axlauncher_ui::library::{Tone, button};
+    button(id, if selected { Tone::Strong } else { Tone::Normal }, cx)
         .icon_size(px(14.))
         .content_gap(px(8.))
         .text_size(FILTER_LABEL_TEXT)
-        .text_color(if selected {
-            colors.selected_text
-        } else {
-            colors.body
-        })
-        .bg(if selected {
-            colors.selected
-        } else {
-            colors.surface
-        })
         .debug_selector(move || id.into())
 }
 

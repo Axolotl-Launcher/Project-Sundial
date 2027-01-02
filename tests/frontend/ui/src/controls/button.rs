@@ -18,3 +18,7 @@ fn labeled_buttons_use_the_ardot_metrics_for_each_size() {
         );
     }
 }
+
+#[cfg(feature = "test-support")]
+#[path = "button/interaction.rs"]
+mod interaction;

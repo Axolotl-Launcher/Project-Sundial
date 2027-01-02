@@ -2,10 +2,10 @@ use std::rc::Rc;
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, CheckboxState, Context,
-    DesignIcon, DismissEvent, Div, ElementId, EventEmitter, FocusHandle, Focusable, Icon,
-    IntoElement, LoaderMark, Render, SurfaceLevels, Window, div, h_flex, loader_mark, px,
-    quiet_checkbox, quiet_view_popover, title_popup, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, CheckboxState, Context, DesignIcon, DismissEvent,
+    Div, ElementId, EventEmitter, FocusHandle, Focusable, Icon, IntoElement, LoaderMark, Render,
+    SurfaceLevels, Window, div, h_flex, loader_mark, px, quiet_checkbox, quiet_view_popover,
+    title_popup, v_flex,
 };
 
 use super::{
@@ -142,11 +142,12 @@ impl ChoiceMenu {
             .text_size(CONTROL_TEXT)
             .on_change(move |state, _, window, cx| change(&state, window, cx));
         let row = if selected {
-            row.bg(SurfaceLevels::current(cx).plate)
+            row.bg(SurfaceLevels::current(cx).accent_soft)
+                .text_color(SurfaceLevels::current(cx).accent_text)
         } else {
             row
         };
-        let hover = cx.theme().secondary_hover;
+        let hover = SurfaceLevels::menu_hover(selected, cx);
         row.hover(move |style| style.bg(hover)).into_any_element()
     }
 }
@@ -171,7 +172,7 @@ fn loader_icon(name: &str, cx: &App) -> AnyElement {
 }
 
 pub(super) fn menu_surface(cx: &App) -> Div {
-    title_popup(px(224.), cx).p(px(6.)).gap_0().rounded(px(14.))
+    title_popup(px(224.), cx).gap_0()
 }
 
 pub(super) fn hint(key: &'static str, cx: &App) -> Div {
@@ -195,17 +196,11 @@ pub(super) fn choice(
     let check = selected.then(|| {
         Icon::new(DesignIcon::Check)
             .size(px(16.))
-            .text_color(cx.theme().primary)
+            .text_color(cx.theme().ring)
     });
-    Button::new(id)
-        .ghost()
-        .h(CONTROL_HEIGHT)
-        .w_full()
-        .px_2()
-        .rounded(px(8.))
+    axlauncher_ui::menu_option(id, selected, cx)
         .toggled(selected)
         .accessibility_label(label.to_owned())
-        .when(selected, |row| row.bg(SurfaceLevels::current(cx).plate))
         .child(
             h_flex()
                 .w_full()

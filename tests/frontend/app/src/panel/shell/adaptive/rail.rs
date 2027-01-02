@@ -38,11 +38,13 @@ fn check_round_trip(app: &TestAppContext, window: &mut VisualTestContext, width:
 }
 
 fn sample_rail(app: &TestAppContext, window: &mut VisualTestContext, top: bool) -> Vec<Pixels> {
+    let account_right = bounds(window, "title-account-slot").right();
     position(window, top);
     let mut samples = vec![rail_width(window)];
     for _ in 0..32 {
         app.executor().advance_clock(Duration::from_millis(8));
         samples.push(rail_width(window));
+        assert_eq!(bounds(window, "title-account-slot").right(), account_right);
     }
     samples
 }
@@ -159,5 +161,101 @@ fn downloads_expand_only_after_the_title_menu_has_left() -> gpui::Result<()> {
         assert!(bounds(window, "download-center-trigger").size.width > compact.size.width);
         assert!(center.cancel(id));
         assert!(matches!(transfer(), Err(debug::ProbeError::Cancelled)));
+    })
+}
+
+#[test]
+fn sidebar_selection_stretches_across_the_footer_then_retracts() -> gpui::Result<()> {
+    with_shell(|app, window, _| {
+        window.simulate_resize(size(px(1128.), px(820.)));
+        draw(window);
+        position(window, false);
+        app.update(crate::enable_standard_balanced_motion);
+        let line = "sidebar-selection";
+        let start = bounds(window, line);
+        let end = bounds(window, "navigate-instances").center().y;
+        click(window, "navigate-instances");
+        assert_eq!(bounds(window, line), start);
+        motion::advance(app, window, 120);
+        let extending = bounds(window, line);
+        assert!(extending.top() < start.top());
+        assert_eq!(extending.bottom(), start.bottom());
+        motion::advance(app, window, 80);
+        let full = bounds(window, line);
+        assert_eq!(full.top(), end - start.size.height / 2.);
+        assert_eq!(full.bottom(), start.bottom());
+        assert_visible_selection(window, full);
+        motion::advance(app, window, 100);
+        let shrinking = bounds(window, line);
+        assert_eq!(shrinking.top(), full.top());
+        assert!(shrinking.bottom() < full.bottom());
+        motion::advance(app, window, 300);
+        let settled = bounds(window, line);
+        assert_eq!(settled.size, start.size);
+        assert_eq!(settled.center().y, end);
+        click(window, "navigate-settings");
+        motion::advance(app, window, 120);
+        let returning = bounds(window, line);
+        assert_eq!(returning.top(), settled.top());
+        assert!(returning.bottom() > settled.bottom());
+        assert!((returning.size.height - extending.size.height).abs() <= px(1.));
+        app.update(crate::enable_reduced_motion);
+        draw(window);
+        assert_eq!(bounds(window, line), start);
+    })
+}
+
+fn assert_visible_selection(window: &mut VisualTestContext, line: Bounds<Pixels>) {
+    let (scale, quads, ring) =
+        window.update(|w, cx| (w.scale_factor(), w.painted_quads(), cx.theme().ring));
+    let area = line.scale(scale);
+    let inset = line.size.width;
+    for y in [line.top() + inset, line.center().y, line.bottom() - inset] {
+        let sample = point(line.center().x, y).scale(scale);
+        assert!(
+            quads.iter().any(|quad| {
+                quad.bounds == area
+                    && quad.background.as_solid() == Some(ring)
+                    && quad.content_mask.bounds.contains(&sample)
+            }),
+            "selection clipped at {y:?}"
+        );
+    }
+}
+
+#[test]
+fn compact_sidebar_redirects_a_stretched_selection_without_jumping() -> gpui::Result<()> {
+    with_shell(|app, window, view| {
+        position(window, false);
+        click(window, "navigation-labels");
+        window.simulate_resize(size(px(640.), px(660.)));
+        draw(window);
+        app.update(crate::enable_standard_balanced_motion);
+        let line = "sidebar-selection";
+        let start = bounds(window, line);
+        click(window, "navigate-home");
+        motion::advance(app, window, 200);
+        let stretched = bounds(window, line);
+        assert_eq!(stretched.bottom(), start.bottom());
+        assert_eq!(
+            stretched.top(),
+            bounds(window, "navigate-home").center().y - start.size.height / 2.
+        );
+        let target = bounds(window, "navigate-instances");
+        click_point(window, point(stretched.center().x, target.center().y));
+        draw(window);
+        assert_eq!(bounds(window, line), stretched);
+        motion::advance(app, window, 100);
+        let redirected = bounds(window, line);
+        assert!(redirected.top() > stretched.top());
+        assert!(redirected.bottom() < stretched.bottom());
+        motion::advance(app, window, 500);
+        let end = bounds(window, line);
+        assert_eq!(end.size, start.size);
+        assert_eq!(
+            end.center().y,
+            bounds(window, "navigate-instances").center().y
+        );
+        app.read(|cx| assert_eq!(view.read(cx).page, Page::Instances));
     })
 }

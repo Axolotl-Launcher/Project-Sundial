@@ -6,9 +6,12 @@ use super::*;
 use crate::{AppContext, Context, Render, Window, WindowOptions, kit, v_flex};
 
 #[test]
-fn title_tools_share_one_height_inside_the_44px_bar() {
+fn download_geometry_is_independent_of_the_account_capsule() {
     assert_eq!(TOOL_HEIGHT, px(34.));
     assert_eq!(COUNT_LIMIT, 99);
+    assert_eq!(PILL_RADIUS, px(12.));
+    assert_eq!(PILL_RING, px(30.));
+    assert_eq!(CAPSULE_AVATAR, px(24.));
     assert!(CAPSULE_AVATAR < TOOL_HEIGHT && COUNT_SIZE < TOOL_HEIGHT);
 }
 
@@ -97,7 +100,9 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         let scale = window.scale_factor();
-        let color = rgb(Palette::current(cx).colors().progress_fill).into();
+        let color = rgb(0x3D485F).into();
+        assert_eq!(PILL_RADIUS, px(12.));
+        assert_eq!(PILL_RING, px(30.));
         let mut rows: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
         for quad in window
             .painted_quads()

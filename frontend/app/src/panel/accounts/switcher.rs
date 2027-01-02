@@ -51,7 +51,7 @@ pub(in crate::panel) fn account_block(
     };
     account_control(panel, id, anchor, Some(placement), cx, move |who, _, cx| {
         let large = placement != AccountPlacement::Pinned;
-        let radius = px(if large { 12. } else { 8. });
+        let radius = px(if large { 28. } else { 16. });
         let portrait = portrait(who.avatar(radius), large, cx);
         let name = h_flex()
             .gap_2()
@@ -101,7 +101,7 @@ fn portrait(art: AnyElement, large: bool, cx: &App) -> axlauncher_ui::Div {
         .flex_shrink_0()
         .justify_center()
         .overflow_hidden()
-        .rounded(px(if large { 12. } else { 8. }))
+        .rounded(px(if large { 28. } else { 16. }))
         .bg(SurfaceLevels::current(cx).raised)
         .child(art)
 }
@@ -183,6 +183,19 @@ impl AccountsPanel {
     }
 }
 
+fn account_add_trigger(id: &'static str, placement: Option<AccountPlacement>, cx: &App) -> Button {
+    let tone = match placement {
+        Some(AccountPlacement::Home) => return add_account_button(id, cx),
+        Some(_) => library::Tone::Subtle,
+        None => library::Tone::Chrome,
+    };
+    library::button((id, 0usize), tone, cx)
+        .debug_selector(|| "account-capsule".into())
+        .h(px(34.))
+        .icon(DesignIcon::UserPlus)
+        .label(tr(cx, "accounts.offline.add"))
+}
+
 fn account_control(
     panel: &Entity<AccountsPanel>,
     id: &'static str,
@@ -193,15 +206,7 @@ fn account_control(
 ) -> Option<AnyElement> {
     let Trigger::Choose(who) = panel.read(cx).account_trigger(cx)? else {
         let adding = panel.clone();
-        let button = if placement == Some(AccountPlacement::Home) {
-            add_account_button(id, cx)
-        } else {
-            library::button((id, 0usize), library::Tone::Subtle, cx)
-                .debug_selector(|| "account-capsule".into())
-                .h(px(34.))
-                .icon(DesignIcon::UserPlus)
-                .label(tr(cx, "accounts.offline.add"))
-        };
+        let button = account_add_trigger(id, placement, cx);
         return Some(
             button
                 .on_click(move |_, _, cx| {

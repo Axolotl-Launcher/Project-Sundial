@@ -23,11 +23,10 @@ impl Connections {
             .child(key_guide(cx))
             .child(Label::new(label).font_weight(FontWeight::SEMIBOLD))
             .child(
-                Input::new(&self.input)
+                text_input(&self.input, busy, cx)
                     .id("sakura-key")
                     .aria_label(label)
-                    .w_full()
-                    .disabled(busy),
+                    .w_full(),
             )
     }
 
@@ -99,10 +98,9 @@ impl Connections {
             )
             .child(Label::new(label).font_weight(FontWeight::SEMIBOLD))
             .child(
-                Input::new(&self.input)
+                text_input(&self.input, !expanded, cx)
                     .id("shimu-callback")
                     .aria_label(label)
-                    .disabled(!expanded)
                     .w_full(),
             )
     }

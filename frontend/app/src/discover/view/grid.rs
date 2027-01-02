@@ -155,7 +155,7 @@ fn card_cover(
     if let ImageState::Ready(image) = &cover
         && shown >= 1.
     {
-        return project_cover(Some(img(image.clone())), cx);
+        return project_cover(Some(image.clone().into()), cx);
     }
     let backdrop = icon.and_then(|icon| {
         let image = images.blurred_backdrop(icon, cover_fallback_background(cx), window, cx)?;
@@ -169,7 +169,7 @@ fn card_cover(
     let fallback = cover_fallback(name, backdrop, blur, cx);
     if let ImageState::Ready(image) = cover {
         fallback.child(
-            project_cover(Some(img(image)), cx)
+            project_cover(Some(image.into()), cx)
                 .absolute()
                 .inset_0()
                 .size_full()

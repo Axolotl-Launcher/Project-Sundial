@@ -271,6 +271,7 @@ impl ProfileCreation {
             .min_w_0()
             .px_1()
             .h(if compact { px(56.) } else { px(72.) })
+            .rounded(axlauncher_ui::CARD_RADIUS)
             .relative()
             .child(content)
             .when(active, |card| {

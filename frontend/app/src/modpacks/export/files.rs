@@ -75,7 +75,6 @@ impl ExportPage {
             .child(
                 div().flex_1().min_w_0().child(
                     search_input(&self.search, false, false, cx)
-                        .appearance(false)
                         .cleanable(true)
                         .aria_label(tr(cx, "instance-export.search")),
                 ),
