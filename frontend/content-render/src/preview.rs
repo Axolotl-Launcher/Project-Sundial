@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::{BackdropRequest, IconBackdrop, ImageState};
+use super::images::{BackdropRequest, IconBackdrop, ImageState, ImageUse};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -39,7 +39,7 @@ impl ContentRenderer {
     {
         Self {
             video_label: |_| "YouTube video",
-            fetch: std::sync::Arc::new(move |url| Box::pin(fetch(url))),
+            fetch: Arc::new(move |url| Box::pin(fetch(url))),
         }
     }
 
@@ -49,7 +49,15 @@ impl ContentRenderer {
     }
 
     pub fn images(&self, cx: &mut App) -> ContentImages {
-        ContentImages(ImageCache::new(self.fetch.clone(), cx))
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Page, cx))
+    }
+
+    pub fn download_images(&self, cx: &mut App) -> ContentImages {
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Downloads, cx))
+    }
+
+    pub fn cover_images(&self, cx: &mut App) -> ContentImages {
+        ContentImages(ImageCache::new(self.fetch.clone(), ImageUse::Cover, cx))
     }
 
     pub fn document(
@@ -61,8 +69,8 @@ impl ContentRenderer {
     ) -> ContentDocument {
         let resources = DocumentResources {
             video_label: (self.video_label)(cx),
-            base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
-            images: ImageCache::new(self.fetch.clone(), cx),
+            base_url: base_url.filter(is_web_url).map(Arc::new),
+            images: ImageCache::new(self.fetch.clone(), ImageUse::Document, cx),
         };
         let html = (content_type == ContentType::Html)
             .then(|| ImageLinks::prepare(source, resources.video_label))
@@ -87,6 +95,10 @@ impl ContentRenderer {
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
+    pub fn suspend(&self, cx: &mut App) {
+        self.0.update(cx, ImageCache::suspend);
+    }
+
     pub fn clear(&self, cx: &mut App) {
         self.0.update(cx, |cache, cx| cache.clear(cx));
     }
@@ -99,10 +111,33 @@ impl ContentImages {
     }
 
     pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
+        url.and_then(|url| web_url(url.trim(), None))
+            .map_or(ImageState::Unavailable, |url| {
+                ImageCache::state(&self.0, image_uri(url), window, cx)
+            })
+    }
+
+    pub fn load_cover(
+        &self,
+        url: Option<&str>,
+        preview: &Self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> ImageState {
         let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
             return ImageState::Unavailable;
         };
-        ImageCache::state(&self.0, image_uri(url), window, cx)
+        let uri = image_uri(url);
+        if let Some(image) = ImageCache::loaded(&preview.0, uri.clone(), cx) {
+            return ImageState::Ready(image);
+        }
+        let state = ImageCache::state(&self.0, uri.clone(), window, cx);
+        if matches!(state, ImageState::Unavailable)
+            && self.0.update(cx, |cache, cx| cache.retry_cover(&uri, cx))
+        {
+            return ImageCache::state(&self.0, uri, window, cx);
+        }
+        state
     }
 
     pub fn blurred_backdrop(
@@ -145,11 +180,8 @@ impl ContentDocument {
     }
 
     pub fn retry_images(&self, cx: &mut App) {
-        let changed = self
-            .resources
-            .images
-            .update(cx, |cache, cx| cache.retry(cx));
-        if changed {
+        let images = &self.resources.images;
+        if images.update(cx, |cache, cx| cache.retry(cx)) {
             self.state.update(cx, |_, cx| cx.notify());
         }
     }
@@ -158,7 +190,7 @@ impl ContentDocument {
 #[derive(Clone)]
 struct DocumentResources {
     video_label: &'static str,
-    base_url: Option<std::sync::Arc<Url>>,
+    base_url: Option<Arc<Url>>,
     images: Entity<ImageCache>,
 }
 

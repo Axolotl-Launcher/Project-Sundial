@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::{
@@ -22,6 +22,7 @@ const VERSION_MENU_HEIGHT: axlauncher_ui::Rems = axlauncher_ui::rems(22.5);
 
 #[derive(Clone)]
 pub(crate) struct CatalogProject {
+    pub(crate) artwork: axlauncher_core::desktop::downloads::TaskArtwork,
     pub(crate) provider: Provider,
     pub(crate) project_id: String,
     pub(crate) name: String,

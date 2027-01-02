@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::{HashMap, VecDeque};
@@ -20,7 +20,6 @@ use super::downloads::{
 };
 
 const FINISHED_LIMIT: usize = 100;
-const LABEL_LIMIT: usize = 160;
 const PUBLISH_RETRY: Duration = Duration::from_millis(20);
 
 #[derive(Clone)]
@@ -46,6 +45,7 @@ pub(super) struct Entry {
     pub(super) stages: Vec<Stage>,
     cancellation: Cancellation,
     kind: DownloadTaskKind,
+    pub(super) artwork: Arc<super::downloads::TaskArtwork>,
     label: String,
     started: Instant,
     finished: Option<Instant>,
@@ -161,11 +161,8 @@ impl Inner {
                 stages: planned.iter().copied().map(Stage::new).collect(),
                 cancellation,
                 kind,
-                label: label
-                    .chars()
-                    .filter(|character| !character.is_control())
-                    .take(LABEL_LIMIT)
-                    .collect(),
+                artwork: Arc::default(),
+                label: super::downloads::clean_label(label),
                 started: Instant::now(),
                 finished: None,
             },
@@ -251,7 +248,7 @@ impl Entry {
         TaskSnapshot::new(
             id,
             self.kind,
-            self.label.clone(),
+            (self.label.clone(), self.artwork.clone()),
             self.state,
             stages,
             (self.started, self.finished),

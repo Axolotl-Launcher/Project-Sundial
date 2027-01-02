@@ -1,11 +1,11 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
 
 #[test]
 fn grid_cards_use_the_ardot_metrics_and_footer_bands() {
-    assert_eq!((CARD_WIDTH, CARD_RADIUS), (px(261.), px(14.)));
+    assert_eq!((CARD_WIDTH, CARD_RADIUS), (px(261.), px(20.)));
     assert_eq!((ART_SIZE, ART_RADIUS), (px(44.), px(12.)));
     assert_eq!(NEW_MIN_HEIGHT, px(178.));
     let dark = card_colors(Palette::Dark);
@@ -13,7 +13,7 @@ fn grid_cards_use_the_ardot_metrics_and_footer_bands() {
     let light = card_colors(Palette::Light);
     assert_eq!(light.footer, 0x00000006);
     assert_eq!((COVER_HEIGHT, COVER_INSET), (px(172.), px(12.)));
-    assert_eq!((FAVORITE_SIZE, FAVORITE_RADIUS), (px(30.), px(9.)));
+    assert_eq!((FAVORITE_SIZE, FAVORITE_RADIUS), (px(36.), px(18.)));
     assert_eq!((dark.badge, dark.favorite), (0x14121E73, 0x14121E8C));
     assert_eq!((light.badge, light.favorite), (0xFFFFFF8C, 0xFFFFFFBF));
 }

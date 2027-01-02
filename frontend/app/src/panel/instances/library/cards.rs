@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{RootView, instance_row};
@@ -7,73 +7,65 @@ use crate::{
     launches::Launch,
 };
 use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    Div, ElementId, FontWeight, QuietMenuItem, Window, div, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
+    FontWeight, QuietMenuItem, Window, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
 
-fn cover_play_button(id: ElementId, cx: &App) -> Button {
-    let tint = axlauncher_ui::Hsla::from(axlauncher_ui::rgb(0xFF8AB4));
-    let style = axlauncher_ui::kit::component::button::ButtonCustomVariant::new(cx)
-        .color(tint)
-        .foreground(tint)
-        .hover(tint.opacity(0.34))
-        .active(tint.opacity(0.46));
-    Button::new(id)
-        .custom(style)
-        .border_1()
-        .border_color(tint.opacity(0.58))
-        .icon_color(tint)
-}
-
 impl RootView {
-    pub(super) fn instance_tile(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
+    pub(super) fn instance_tile(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
         let path = entry.location().directory().to_owned();
-        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
-        let launch = self.library_play(entry, false, cx);
+        let id = ElementId::Name(format!("instance-card:{}", path.display()).into());
+        let image = self.resolved_cover(entry, id.clone(), window, cx);
+        let art = &self.library.art;
+        let frame = axlauncher_ui::instance_cover(image, cx);
+        let cover = art.track(frame, entry, InstanceArt::Cover);
+        let badge = art.instance_badge(entry, false, cx);
+        let launch = self
+            .library_play_with_tone(entry, false, Tone::Cover, cx)
+            .debug_selector(|| format!("tile-play:{}", entry.name()));
+        let title = self.tile_title(entry, cx);
         let foot = v_flex()
             .w_full()
             .min_w_0()
-            .px_3()
-            .gap_2()
-            .child(self.tile_title(entry, cx))
+            .px(px(10.))
+            .gap_1()
+            .child(title)
             .child(Self::version_line(entry, cx))
             .child(Self::time_line(entry, cx));
         v_flex()
-            .id(ElementId::Name(
-                format!("instance-card:{}", path.display()).into(),
-            ))
+            .id(id)
             .debug_selector(|| format!("instance-tile:{}", entry.name()))
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(19.))
-            .p(px(5.))
+            .p(px(6.))
             .pb(px(15.))
-            .bg(library::surface(cx))
-            .shadow(axlauncher_ui::panel_shadow(cx))
+            .map(|tile| library::tile_surface(tile, axlauncher_ui::CARD_RADIUS, cx))
             .cursor_pointer()
-            .hover(|s| s.bg(cx.theme().secondary_hover))
+            .hover(|s| s.bg(library::tile_hover(cx)))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )
             .child(
                 cover
                     .debug_selector(|| format!("tile-cover:{}", entry.name()))
-                    .h(px(155.)),
+                    .child(launch.absolute().right_2().bottom_2()),
             )
             .child(
-                h_flex()
-                    .w_full()
-                    .px_2()
-                    .mt(-px(36.))
-                    .justify_between()
-                    .items_end()
-                    .child(badge.debug_selector(|| format!("tile-badge:{}", entry.name())))
-                    .child(div().mb_1().child(launch)),
+                badge
+                    .debug_selector(|| format!("tile-badge:{}", entry.name()))
+                    .ml_2()
+                    .mt(-px(28.)),
             )
             .child(foot)
             .into_any_element()
@@ -102,7 +94,7 @@ impl RootView {
                     .min_w_0()
                     .truncate()
                     .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .child(entry.name().to_owned()),
             )
             .children(
@@ -127,8 +119,8 @@ impl RootView {
         .icon(DesignIcon::Ellipsis)
         .tooltip(tr(cx, "instances.more"))
         .accessibility_label(tr(cx, "instances.more"))
-        .w(px(27.))
-        .h(px(27.))
+        .size(axlauncher_ui::BUTTON_HEIGHT)
+        .rounded_full()
         .px_0();
         let view = cx.weak_entity();
         let label = tr(
@@ -186,7 +178,9 @@ impl RootView {
         } else {
             ElementId::Name(format!("card-launch:{}", directory.display()).into())
         };
-        let tone = if large {
+        let tone = if large && !stopping && !disabled {
+            Tone::Primary
+        } else if large {
             Tone::Strong
         } else if stopping || disabled {
             Tone::Normal
@@ -194,13 +188,15 @@ impl RootView {
             tone
         };
         let accent_icon = !stopping && !disabled && !matches!(tone, Tone::Primary);
-        let play = if matches!(tone, Tone::Plain) {
-            cover_play_button(id, cx)
+        let glyph = if !large && matches!(tone, Tone::Primary | Tone::Cover) {
+            library::solid_play_icon()
         } else {
-            button(id, tone, cx).when(accent_icon, |b| b.icon_color(cx.theme().link))
+            icon.into()
         };
-        play.disabled(disabled)
-            .icon(icon)
+        button(id, tone, cx)
+            .when(accent_icon, |b| b.icon_color(cx.theme().ring))
+            .disabled(disabled)
+            .icon(glyph)
             .accessibility_label(format!("{} · {}", tr(cx, label), entry.name()))
             .label(tr(cx, label))
             .rounded_full()

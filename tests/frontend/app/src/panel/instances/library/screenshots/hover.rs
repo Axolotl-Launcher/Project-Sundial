@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -56,7 +56,7 @@ fn open_two_thumbnails(
     wait_for_thumbnails(window, view, THUMBNAIL_PAIR);
 }
 
-fn wait_for_thumbnails(
+pub(super) fn wait_for_thumbnails(
     window: &mut VisualTestContext,
     view: &Entity<RootView>,
     selectors: &[&'static str],
@@ -122,7 +122,12 @@ fn screenshot_hover_passes_between_thumbnails_without_another_wait() {
     app.update(crate::enable_standard_balanced_motion);
     let sample = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
-        window.update(|w, cx| w.draw(cx).clear(cx));
+        wait_until(window, "hover thumbnails after decode", |window| {
+            window.update(|w, cx| w.draw(cx).clear(cx));
+            THUMBNAIL_PAIR
+                .iter()
+                .all(|key| window.debug_bounds(key).is_some())
+        });
         ["thumbnail-0", "thumbnail-1"].map(|key| window.debug_bounds(key).unwrap())
     };
     let [first, second] = sample(&mut window, 0);
@@ -215,12 +220,16 @@ fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     app.update(crate::enable_standard_balanced_motion);
     let sample = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
-        window.update(|w, cx| w.draw(cx).clear(cx));
+        wait_until(window, "hover thumbnail after decode", |window| {
+            window.update(|w, cx| w.draw(cx).clear(cx));
+            window.debug_bounds("thumbnail-0").is_some()
+        });
         window.debug_bounds("thumbnail-0").unwrap()
     };
     let outside = window.debug_bounds("page-title").unwrap().center();
     window.simulate_mouse_move(outside, None, Modifiers::default());
     let first = sample(&mut window, 0);
+    wait_for(&mut window, "thumbnail-1");
     let next = window.debug_bounds("thumbnail-1").unwrap();
     window.simulate_mouse_move(first.center(), None, Modifiers::default());
     sample(&mut window, 0);
@@ -236,6 +245,7 @@ fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     assert!(first.size.width < entering.size.width && entering.size.width < enlarged.size.width);
     assert!(enlarged.top() < first.top() && enlarged.bottom() > first.bottom());
     assert!(enlarged.left() < first.left() && enlarged.right() < next.left());
+    wait_for(&mut window, "thumbnail-1");
     assert_eq!(window.debug_bounds("thumbnail-1").unwrap(), next);
     window.simulate_mouse_move(outside, None, Modifiers::default());
     sample(&mut window, 0);

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{future::Future, sync::OnceLock, time::Duration};
@@ -77,7 +77,10 @@ async fn run_image_request(
                 let result = result.unwrap_or_else(|_| {
                     Err(ProjectImageError::Timeout("request deadline elapsed".into()))
                 });
-                let _ = reply.send(result);
+                axlauncher_expected_discard::discard_expected(
+                    reply.send(result),
+                    axlauncher_expected_discard::DiscardReason::ReceiverGone,
+                );
             }
         }
     });

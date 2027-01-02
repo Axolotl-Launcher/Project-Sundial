@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Screenshot, Viewer, ViewerRequest, ZoomAction};
@@ -39,6 +39,7 @@ impl Viewer {
         let entry = shot.instance();
         let directory = entry.location().directory().to_owned();
         let instance = button("screenshot-instance", Tone::Plain, cx)
+            .rounded_full()
             .debug_selector(|| "screenshot-instance".into())
             .icon(DesignIcon::Boxes)
             .label(entry.name().to_owned())

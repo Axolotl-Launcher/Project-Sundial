@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::event_subscriptions::PanelSubscriptions;
@@ -206,7 +206,10 @@ impl RoomsPanel {
         apply: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> impl Fn(&mut Window, &mut App) {
         move |window, cx| {
-            owner.update(cx, |view, cx| apply(view, window, cx)).ok();
+            axlauncher_expected_discard::discard_expected(
+                owner.update(cx, |view, cx| apply(view, window, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }
     }
 

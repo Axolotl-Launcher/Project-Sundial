@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::environment::RootInit;
@@ -57,8 +57,8 @@ impl RootView {
     }
 
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
+        let (theme, accent) = startup.apply_palette(window, cx);
         let Startup {
-            palette: _,
             loaded,
             instances,
             events,
@@ -75,8 +75,6 @@ impl RootView {
         let ui = ui_scheduler(cx);
         let workspace_input = Self::new_workspace_input(loaded.settings.as_ref(), window, cx);
         let profile_creation = Self::new_profile_creation(&loaded, events.clone(), window, cx);
-        let (theme, language) = environment::settings_appearance(loaded.settings.as_ref());
-        let game_language = Self::new_game_language_field(language, window, cx);
         let modpack_attempts = cx.new(|_| ModpackAttempts::new(modpacks.clone()));
         let download_sources = Self::new_download_sources(loaded.settings.as_ref(), window, cx);
         let accounts = Self::new_accounts(&loaded, events.clone(), window, cx);
@@ -88,6 +86,7 @@ impl RootView {
         let content_index = Self::new_content_index(events.clone(), content.clone(), window, cx);
         let mut view = Self::assemble(
             RootInit {
+                accent,
                 loaded,
                 instances,
                 events,
@@ -97,7 +96,6 @@ impl RootView {
                 profile_creation,
                 theme,
                 motion_preference,
-                game_language,
                 modpacks,
                 modpack_attempts,
                 download_sources,
@@ -118,6 +116,10 @@ impl RootView {
     }
 
     fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.observe_window_appearance(window, |view, window, cx| {
+            view.system_appearance_changed(window.appearance(), cx)
+        })
+        .detach();
         view.configure_backdrop(window, cx);
         view.apply_navigation_layout(cx);
         view.initialize_events(window, cx);
@@ -176,7 +178,6 @@ impl RootView {
             rooms: shell::rooms::RoomsPanel::create(&init.events, &init.accounts, window, cx),
             events: init.events,
             ui: init.ui,
-            game_language: init.game_language,
             download_limits: Self::new_download_limits(&loaded, window, cx),
             paths: loaded.paths,
             notice: loaded.notice,
@@ -187,6 +188,8 @@ impl RootView {
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
+            accent: init.accent,
+            recent_accents: Vec::new(),
             motion_preference: init.motion_preference,
             workspace_input: init.workspace_input,
             root_editing: false,
@@ -203,6 +206,7 @@ impl RootView {
             download_sources: init.download_sources,
             memory_edits: memory_edits::MemoryEdits::default(),
             launches: HashMap::new(),
+            appearance_saves: environment::settings_commands::AppearanceSaves::default(),
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),
@@ -273,7 +277,21 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<downloads::DownloadsPanel> {
-        let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, cx));
+        let root = cx.weak_entity();
+        let instance: Box<downloads::artwork::InstanceArt> =
+            Box::new(move |directory, pack, expanded, cx| {
+                let root = root.upgrade()?;
+                let view = root.read(cx);
+                let entry = view.instances.find(directory)?;
+                use axlauncher_ui::prelude::*;
+                Some(downloads::artwork::InstanceHeader {
+                    name: entry.name().to_owned(),
+                    cover: expanded.then(|| view.download_cover(entry, cx)),
+                    icon: pack.then(|| view.instance_icon(entry, false, cx).border_0()),
+                    ready: expanded && view.instance_cover_ready(entry),
+                })
+            });
+        let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, instance, cx));
         cx.subscribe_in(&panel, window, Self::modpack_download_action)
             .detach();
         panel

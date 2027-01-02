@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs;
@@ -9,10 +9,9 @@ use axlauncher_storage::{DataDir, Document};
 use serde_json::{Map, Value};
 
 use super::{
-    RawSettings, SETTINGS_SCHEMA_VERSION, SettingsData, SettingsError, lock_settings,
-    read_settings_data, write_document, write_settings,
+    RawSettings, SETTINGS_SCHEMA_VERSION, SettingsData, SettingsError, ThemeChoice,
+    decode_settings, lock_settings, write_document, write_settings,
 };
-use crate::document::Schema;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsWrite {
@@ -34,6 +33,7 @@ pub fn update_settings(
     })
 }
 
+// no-trace: The desktop settings.commit operation covers this locked read and atomic write.
 pub fn try_update_settings(
     paths: &DataDir,
     update: impl FnOnce(&mut SettingsData) -> Result<(), SettingsError>,
@@ -58,6 +58,9 @@ pub fn try_update_settings(
             serialized_fields(&path, &before)?,
             serialized_fields(&path, &data)?,
         );
+        if data.theme() == ThemeChoice::System || document.data.contains_key("accent") {
+            document.schema_version = SETTINGS_SCHEMA_VERSION;
+        }
         write_document(&path, &document)?;
     }
     Ok(SettingsWrite { data, changed })
@@ -74,19 +77,7 @@ fn editable_settings(path: &Path) -> Result<Option<(SettingsData, RawSettings)>,
             });
         }
     };
-    let unreadable = || SettingsError::RefusedUnreadable {
-        path: path.to_owned(),
-    };
-    let schema: Schema = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
-    if schema.schema_version != SETTINGS_SCHEMA_VERSION {
-        return Err(SettingsError::RefusedSchema {
-            path: path.to_owned(),
-            found: schema.schema_version,
-        });
-    }
-    let mut document: RawSettings = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
-    let data = read_settings_data(&mut document.data).map_err(|_| unreadable())?;
-    Ok(Some((data, document)))
+    decode_settings(path, &bytes).map(Some)
 }
 
 fn serialized_fields(

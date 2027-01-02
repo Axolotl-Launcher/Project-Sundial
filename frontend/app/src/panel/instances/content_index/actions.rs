@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::feedback::{
@@ -100,7 +100,10 @@ impl ContentIndexDebug {
         let title = interpolate(tr(cx, title), &[("files", &count.to_string())]);
         let mut description = tr(cx, body).to_owned();
         if let Some(warning) = warning {
-            let _ = write!(description, "\n\n{warning}");
+            axlauncher_expected_discard::discard_expected(
+                write!(description, "\n\n{warning}"),
+                axlauncher_expected_discard::DiscardReason::InfallibleFormat,
+            );
         }
         let kind = match command {
             Command::Remove(..) => ConfirmationKind::Destructive,
@@ -359,10 +362,16 @@ impl ContentIndexDebug {
         result: Result<ContentOutput<R>, OperationError>,
         report: impl FnOnce(&mut Self, R, &mut Window, &mut Context<'_, Self>),
     ) {
-        let _ = cx.update(|window, cx| {
-            let settled = (instance, result);
-            let _ = panel.update(cx, |p, cx| p.apply_operation(settled, report, window, cx));
-        });
+        axlauncher_expected_discard::discard_expected(
+            cx.update(|window, cx| {
+                let settled = (instance, result);
+                axlauncher_expected_discard::discard_expected(
+                    panel.update(cx, |p, cx| p.apply_operation(settled, report, window, cx)),
+                    axlauncher_expected_discard::DiscardReason::EntityGone,
+                );
+            }),
+            axlauncher_expected_discard::DiscardReason::EntityGone,
+        );
     }
 
     fn report_counts(

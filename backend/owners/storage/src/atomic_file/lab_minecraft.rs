@@ -1,11 +1,11 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::cmp::Reverse;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axlauncher_lab_minecraft as minecraft;
 
@@ -17,6 +17,8 @@ const LEASE_FILE: &str = ".lease";
 const STAGING_PREFIX: &str = ".staging-";
 const STAGING_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CACHED_DIGESTS: usize = 2;
+const CACHE_LOCK_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+const CACHE_LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(25);
 
 pub struct LabMinecraft {
     root: PathBuf,
@@ -33,7 +35,14 @@ impl LabMinecraft {
 
 // no-trace: On-demand cache extraction with bounded diagnostics, not a business command.
 pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
-    match cached(data) {
+    cached_lab_minecraft_with_timeout(data, CACHE_LOCK_WAIT_TIMEOUT)
+}
+
+fn cached_lab_minecraft_with_timeout(
+    data: &DataDir,
+    lock_wait_timeout: Duration,
+) -> io::Result<LabMinecraft> {
+    match cached(data, lock_wait_timeout) {
         Ok((root, lease)) => Ok(LabMinecraft {
             root,
             _lease: Some(lease),
@@ -55,15 +64,20 @@ pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
     }
 }
 
-fn cached(data: &DataDir) -> io::Result<(PathBuf, fs::File)> {
+fn cached(data: &DataDir, lock_wait_timeout: Duration) -> io::Result<(PathBuf, fs::File)> {
     let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
     ensure_directory(&parent)?;
     let digest = minecraft::archive_digest_hex()?;
     let target = parent.join(digest);
-    let _lock = lock_directory(&parent)?;
+    let deadline = lock_deadline(lock_wait_timeout);
+    if let Some(lease) = warm_cache_hit(&parent, &target, deadline)? {
+        prune_opportunistic(&parent, digest, &target);
+        return Ok((target, lease));
+    }
+    let _lock = lock_directory(&parent, deadline, LockMode::Exclusive)?;
     let exists = target_is_real_directory(&target)?;
     if exists && minecraft::verify(&target).is_ok() {
-        let lease = open_lease(&target)?;
+        let lease = open_lease(&target, true)?;
         prune(&parent, digest);
         return Ok((target, lease));
     }
@@ -72,9 +86,23 @@ fn cached(data: &DataDir) -> io::Result<(PathBuf, fs::File)> {
         fs::remove_dir_all(&target)?;
     }
     publish(&parent, &target)?;
-    let lease = open_lease(&target)?;
+    let lease = open_lease(&target, true)?;
     prune(&parent, digest);
     Ok((target, lease))
+}
+
+fn warm_cache_hit(parent: &Path, target: &Path, deadline: Instant) -> io::Result<Option<fs::File>> {
+    let _shared = lock_directory(parent, deadline, LockMode::Shared)?;
+    if !target_is_real_directory(target)? || minecraft::verify(target).is_err() {
+        return Ok(None);
+    }
+    open_lease(target, false).map(Some)
+}
+
+fn lock_deadline(timeout: Duration) -> Instant {
+    let now = Instant::now();
+    now.checked_add(timeout)
+        .unwrap_or_else(|| now + CACHE_LOCK_WAIT_TIMEOUT)
 }
 
 fn target_is_real_directory(path: &Path) -> io::Result<bool> {
@@ -89,24 +117,78 @@ fn target_is_real_directory(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn lock_directory(parent: &Path) -> io::Result<fs::File> {
-    let file = fs::File::options()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LockMode {
+    Shared,
+    Exclusive,
+}
+
+fn open_lock_file(parent: &Path) -> io::Result<fs::File> {
+    fs::File::options()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(parent.join(LOCK_FILE))?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(std::fs::TryLockError::WouldBlock) => Err(io::Error::new(
-            io::ErrorKind::ResourceBusy,
-            "the Lab Minecraft data cache is being updated by another process",
-        )),
-        Err(std::fs::TryLockError::Error(error)) => Err(error),
+        .open(parent.join(LOCK_FILE))
+}
+
+fn try_lock_mode(file: &fs::File, mode: LockMode) -> Result<(), std::fs::TryLockError> {
+    match mode {
+        LockMode::Shared => file.try_lock_shared(),
+        LockMode::Exclusive => file.try_lock(),
     }
 }
 
-fn open_lease(target: &Path) -> io::Result<fs::File> {
+fn lock_directory(parent: &Path, deadline: Instant, mode: LockMode) -> io::Result<fs::File> {
+    let file = open_lock_file(parent)?;
+    loop {
+        match try_lock_mode(&file, mode) {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) => wait_for_lock_retry(deadline)?,
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
+        }
+    }
+}
+
+fn wait_for_lock_retry(deadline: Instant) -> io::Result<()> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining == Duration::ZERO {
+        return Err(io::Error::new(
+            io::ErrorKind::ResourceBusy,
+            "the Lab Minecraft data cache is being updated by another process",
+        ));
+    }
+    std::thread::sleep(remaining.min(CACHE_LOCK_RETRY_INTERVAL));
+    if Instant::now() >= deadline {
+        return Err(io::Error::new(
+            io::ErrorKind::ResourceBusy,
+            "the Lab Minecraft data cache is being updated by another process",
+        ));
+    }
+    Ok(())
+}
+
+fn prune_opportunistic(parent: &Path, current: &str, target: &Path) {
+    let Ok(file) = open_lock_file(parent) else {
+        return;
+    };
+    if try_lock_mode(&file, LockMode::Exclusive).is_ok() {
+        touch_lease(target);
+        prune(parent, current);
+    }
+}
+
+fn touch_lease(target: &Path) {
+    let touched = fs::File::options()
+        .write(true)
+        .open(target.join(LEASE_FILE))
+        .and_then(|file| file.set_modified(SystemTime::now()));
+    if let Err(error) = touched {
+        tracing::debug!(%error, "could not update the Lab Minecraft cache lease timestamp");
+    }
+}
+
+fn open_lease(target: &Path, touch: bool) -> io::Result<fs::File> {
     let file = fs::File::options()
         .read(true)
         .write(true)
@@ -123,7 +205,7 @@ fn open_lease(target: &Path) -> io::Result<fs::File> {
         }
         Err(std::fs::TryLockError::Error(error)) => return Err(error),
     }
-    if let Err(error) = file.set_modified(SystemTime::now()) {
+    if touch && let Err(error) = file.set_modified(SystemTime::now()) {
         tracing::debug!(%error, "could not update the Lab Minecraft cache lease timestamp");
     }
     Ok(file)

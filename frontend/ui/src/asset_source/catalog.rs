@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::{Arc, LazyLock};
@@ -30,7 +30,7 @@ pub enum CatalogMark {
 
 impl CatalogMark {
     pub fn render(self, cx: &App) -> AnyElement {
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         let modern = || {
             Icon::default()
                 .data(include_bytes!("../../assets/catalog/modrinth.svg"))

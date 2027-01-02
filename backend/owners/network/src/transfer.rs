@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::time::{Duration, SystemTime};
@@ -257,7 +257,10 @@ fn is_transient_status(status: StatusCode) -> bool {
 
 async fn rejection_excerpt(response: &mut Response) -> Vec<u8> {
     let mut excerpt = Vec::new();
-    let _ = tokio::time::timeout(REJECTION_TIMEOUT, read_excerpt(response, &mut excerpt)).await;
+    axlauncher_expected_discard::discard_expected(
+        tokio::time::timeout(REJECTION_TIMEOUT, read_excerpt(response, &mut excerpt)).await,
+        axlauncher_expected_discard::DiscardReason::BestEffortTimeout,
+    );
     excerpt
 }
 

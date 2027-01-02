@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::prelude::*;
@@ -223,7 +223,6 @@ impl ProfileCreation {
             return text_input(&self.manual_build, disabled, cx)
                 .id("new-profile-loader-manual")
                 .aria_label(tr(cx, "instances.create.loader.version"))
-                .disabled(disabled)
                 .into_any_element();
         }
         compact_select(&self.loader_version, disabled, cx)

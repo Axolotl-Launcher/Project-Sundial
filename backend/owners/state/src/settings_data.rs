@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,39 @@ pub enum ThemeChoice {
     #[default]
     Dark,
     Light,
+    System,
+}
+
+const DEFAULT_ACCENT_RGB: [u8; 3] = [218, 37, 118];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccentPreferences {
+    pub rgb: [u8; 3],
+    pub atmosphere: bool,
+}
+
+impl Default for AccentPreferences {
+    fn default() -> Self {
+        Self {
+            rgb: DEFAULT_ACCENT_RGB,
+            atmosphere: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct PreferenceDocument<T> {
+    #[serde(flatten)]
+    preferences: T,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+impl<T: Default + PartialEq> PreferenceDocument<T> {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +66,6 @@ pub enum NavigationPosition {
 pub struct NavigationPreferences {
     pub position: NavigationPosition,
     pub show_labels: bool,
-    pub separate_row: bool,
 }
 
 impl Default for NavigationPreferences {
@@ -41,17 +73,8 @@ impl Default for NavigationPreferences {
         Self {
             position: NavigationPosition::default(),
             show_labels: true,
-            separate_row: false,
         }
     }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct NavigationDocument {
-    #[serde(flatten)]
-    preferences: NavigationPreferences,
-    #[serde(flatten)]
-    extra: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,10 +99,10 @@ pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
+    Accent(AccentPreferences),
     Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
-    DefaultGameLanguage(String),
     DownloadSource(DownloadSource, SourcePreference),
     FallenProxy(bool),
     Doh(bool),
@@ -93,8 +116,14 @@ pub struct SettingsData {
     memory: MemoryAllocation,
     #[serde(default)]
     theme: ThemeChoice,
+    #[serde(
+        default,
+        deserialize_with = "document::read_preference",
+        skip_serializing_if = "PreferenceDocument::is_default"
+    )]
+    accent: PreferenceDocument<AccentPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
-    navigation: NavigationDocument,
+    navigation: PreferenceDocument<NavigationPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
     motion_preference: MotionPreference,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -103,8 +132,6 @@ pub struct SettingsData {
     home: axlauncher_domain::home::Preferences,
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
-    #[serde(default)]
-    default_game_language: String,
     #[serde(
         default = "default_download_connections",
         deserialize_with = "read_download_connections"
@@ -190,6 +217,11 @@ impl SettingsData {
         self.theme
     }
 
+    // no-trace: Reads the parsed accent preference without dispatch or I/O.
+    pub const fn accent(&self) -> AccentPreferences {
+        self.accent.preferences
+    }
+
     // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
         self.navigation.preferences
@@ -198,9 +230,6 @@ impl SettingsData {
     // no-trace: pure preference accessor on parsed settings data.
     pub const fn motion_preference(&self) -> MotionPreference {
         self.motion_preference
-    }
-    pub fn default_game_language(&self) -> &str {
-        &self.default_game_language
     }
 
     pub const fn download_limits(&self) -> (NonZeroU32, Option<NonZeroU64>) {
@@ -235,12 +264,12 @@ impl SettingsData {
             }
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
+            SettingsChange::Accent(accent) => self.accent.preferences = accent,
             SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
             SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
             }
-            SettingsChange::DefaultGameLanguage(language) => self.default_game_language = language,
             SettingsChange::DownloadSource(source, preference) => {
                 self.set_download_source(source, preference);
             }
@@ -282,10 +311,10 @@ impl Default for SettingsData {
         Self {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
-            navigation: NavigationDocument::default(),
+            accent: PreferenceDocument::default(),
+            navigation: PreferenceDocument::default(),
             motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),
-            default_game_language: String::new(),
             download_connections: default_download_connections(),
             download_speed_limit: None,
             minecraft_metadata_source: SourcePreference::default(),

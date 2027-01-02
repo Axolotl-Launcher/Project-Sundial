@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -75,7 +75,6 @@ fn closing_a_polling_window_releases_its_panel_only() -> gpui::Result<()> {
     let (_second, sibling) = rooms_window(
         &app,
         crate::Startup {
-            palette: Palette::Dark,
             mode: axlauncher_mode::ModeSource::default(),
             instances: Vec::new(),
             loaded,

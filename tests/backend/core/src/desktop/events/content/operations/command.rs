@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs;
@@ -42,6 +42,27 @@ impl Fixture {
         assert_eq!(
             fs::read(self.instance.game_directory().join("mods/example.jar")).unwrap(),
             b"abc"
+        );
+    }
+}
+
+#[test]
+fn switch_and_upgrade_titles_use_selected_files_before_listing() {
+    let fixture = Fixture::new();
+    let item = ContentSelection {
+        relative_path: "mods/example.jar".into(),
+        sha1: None,
+    };
+    let version = VersionRef::new(crate::desktop::content::Platform::Modrinth, "example");
+    for request in [
+        ContentRequest::Switch(item.clone(), version),
+        ContentRequest::Upgrade(vec![item]),
+    ] {
+        let artwork = request.artwork(&fixture.instance, &[]);
+        assert_eq!(artwork.item_names, ["example.jar"]);
+        assert_eq!(
+            artwork.instance.as_deref(),
+            Some(fixture.instance.directory())
         );
     }
 }

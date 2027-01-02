@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
@@ -32,7 +32,15 @@ pub struct CleanerTrigger {
 
 impl CleanerTrigger {
     pub fn trigger_sweep(&self) {
-        let _ = self.wake.try_send(());
+        use axlauncher_expected_discard::DiscardReason as Reason;
+        use std::sync::mpsc::TrySendError;
+        if let Err(error) = self.wake.try_send(()) {
+            let reason = match error {
+                TrySendError::Full(()) => Reason::WakeAlreadyPending,
+                TrySendError::Disconnected(()) => Reason::ReceiverGone,
+            };
+            axlauncher_expected_discard::discard_expected(Err::<(), _>(error), reason);
+        }
     }
 }
 

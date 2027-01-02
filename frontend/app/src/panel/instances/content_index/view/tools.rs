@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::super::super::filters;
@@ -194,6 +194,7 @@ impl ContentIndexDebug {
     fn refresh_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
         let trigger = button("inventory-refresh", Tone::Plain, cx)
             .debug_selector(|| "inventory-refresh".into())
+            .rounded_full()
             .icon(DesignIcon::Ellipsis)
             .w(px(28.))
             .px_0()

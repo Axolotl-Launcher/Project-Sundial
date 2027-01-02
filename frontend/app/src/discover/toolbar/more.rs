@@ -3,9 +3,9 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window,
-    div, drawer_icon_button, h_flex, px, quiet_view_popover, title_popup,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, DismissEvent,
+    Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, div,
+    drawer_icon_button, h_flex, px, quiet_view_popover, title_popup,
 };
 
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, Discover, segment, tr};
@@ -114,9 +114,7 @@ impl MoreMenu {
         ];
         h_flex()
             .h(CONTROL_HEIGHT)
-            .p(px(3.))
-            .rounded_full()
-            .bg(axlauncher_ui::DiscoverColors::current(cx).track)
+            .gap_1()
             .children(options.map(|(dense, key)| self.density_button(dense, key, cx)))
     }
 
@@ -131,12 +129,7 @@ impl MoreMenu {
 
     fn action(key: &'static str, cx: &App) -> Button {
         let label = tr(cx, key);
-        Button::new(key)
-            .ghost()
-            .h(CONTROL_HEIGHT)
-            .w_full()
-            .px_2()
-            .rounded(px(8.))
+        axlauncher_ui::menu_option(key, false, cx)
             .accessibility_label(label)
             .child(div().w_full().text_size(CONTROL_TEXT).child(label))
     }
@@ -158,8 +151,6 @@ impl Render for MoreMenu {
         ));
         title_popup(px(224.), cx)
             .track_focus(&self.focus)
-            .p(px(6.))
-            .rounded(px(14.))
             .gap_0()
             .child(
                 div()

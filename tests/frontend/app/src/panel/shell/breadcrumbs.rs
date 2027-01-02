@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Page, RootView};
@@ -52,12 +52,12 @@ fn check_project_trail(window: &mut VisualTestContext, view: gpui::Entity<RootVi
             .unwrap()
             .bounds()
     });
-    assert!(back.bottom() <= px(44.) && back.size.width > px(0.));
+    assert!(back.bottom() <= axlauncher_ui::TITLE_BAR_HEIGHT && back.size.width > px(0.));
     let arrow = window.debug_bounds("navigate-back").unwrap();
     let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
     let divider = window.debug_bounds("title-path-divider").unwrap();
     assert!(brand.right() < divider.left() && divider.right() < arrow.left());
-    assert!(arrow.right() <= back.left() && arrow.bottom() <= px(44.));
+    assert!(arrow.right() <= back.left() && arrow.bottom() <= axlauncher_ui::TITLE_BAR_HEIGHT);
     assert_eq!(arrow.center().y, brand.center().y);
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| window.draw(cx).clear(cx));
@@ -167,7 +167,7 @@ fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>)
         let nodes = accessibility_snapshots(window);
         assert!(nodes.iter().any(|node| node.label()
             == Some(crate::i18n::tr(cx, "seed-map.title"))
-            && node.bounds().bottom() <= px(44.)));
+            && node.bounds().bottom() <= axlauncher_ui::TITLE_BAR_HEIGHT));
         nodes
             .iter()
             .find(|node| node.path().last() == Some(&gpui::ElementId::from("lab-back-to-tools")))

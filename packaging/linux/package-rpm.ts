@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 
@@ -15,12 +15,12 @@ import {
   binaryArchitecture,
   copyInto,
   repoRoot,
-  workspaceVersion,
+  distributionVersion,
 } from "./package.ts";
 
 const binary = argument(process.argv[2], "axlauncher binary");
 const outDir = argument(process.argv[3], "output directory");
-const version = workspaceVersion();
+const version = distributionVersion();
 const architecture = binaryArchitecture(binary);
 const top = mkdtempSync(join(tmpdir(), "axlauncher-rpm-"));
 const name = `axlauncher-${version}-1.${architecture}.rpm`;
@@ -71,7 +71,7 @@ Requires:       freetype
 %global _build_id_links none
 
 %description
-Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
+Axolotl installs, launches and manages Minecraft instances. It reads
 the upstream manifests, bundles no Mojang code, and keeps its own data under
 AXLauncher in the system data directory.
 

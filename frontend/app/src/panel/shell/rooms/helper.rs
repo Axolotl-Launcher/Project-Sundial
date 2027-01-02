@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -34,6 +34,7 @@ impl RoomsPanel {
         );
         let trigger = button("room-helper-options", Tone::Plain, cx)
             .debug_selector(|| "room-helper-options".into())
+            .rounded_full()
             .icon(DesignIcon::Ellipsis)
             .accessibility_label(tr(cx, "rooms.helper-options"))
             .tooltip(tr(cx, "rooms.helper-options"));
@@ -104,8 +105,10 @@ impl RoomsPanel {
     ) {
         self.helper_choice = Some(cx.spawn(async move |view, cx| {
             let result = pick.await;
-            view.update(cx, |v, cx| v.accept_helper(provider, result, cx))
-                .ok();
+            axlauncher_expected_discard::discard_expected(
+                view.update(cx, |v, cx| v.accept_helper(provider, result, cx)),
+                axlauncher_expected_discard::DiscardReason::EntityGone,
+            );
         }));
     }
     fn accept_helper(

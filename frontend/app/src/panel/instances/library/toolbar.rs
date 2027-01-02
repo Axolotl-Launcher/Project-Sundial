@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::super::{loader_kind, loader_label};
@@ -8,7 +8,6 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, DesignIcon, Div, PageLayout, Window, div, h_flex,
     library::{self, Tone, button, choice},
-    px,
 };
 use std::collections::BTreeSet;
 
@@ -55,26 +54,18 @@ impl RootView {
             tr(cx, "navigation.instances"),
             self.library_tools(cx),
             self.library_filters(width, cx),
-            self.library_sort(count, width, cx),
+            self.library_sort(count, cx),
             cx,
         )
     }
 
     fn library_tools(&self, cx: &mut Context<'_, Self>) -> Div {
         let mode = &self.library.filters;
-        let accent = cx.theme().sidebar_accent_foreground;
         let mut head = h_flex().gap_2();
-        for (fav, icon, key) in [
-            (false, DesignIcon::Boxes, "library.all"),
-            (true, DesignIcon::Star, "library.favorites"),
-        ] {
-            let active = mode.favorites == fav;
+        for (fav, key) in [(false, "library.all"), (true, "library.favorites")] {
             head = head.child(
-                button(key, active_tone(active), cx)
-                    .when(active, |b| b.text_color(accent))
-                    .icon(icon)
+                choice(key, mode.favorites == fav, cx)
                     .label(tr(cx, key))
-                    .toggled(active)
                     .on_click(Self::change(cx, move |f| f.favorites = fav)),
             );
         }
@@ -87,7 +78,7 @@ impl RootView {
                 choice(key, list == mode.list, cx)
                     .debug_selector(move || key.into())
                     .px_0()
-                    .w(px(30.))
+                    .w(axlauncher_ui::BUTTON_HEIGHT)
                     .icon(icon)
                     .tooltip(tr(cx, key))
                     .accessibility_label(tr(cx, key))
@@ -159,7 +150,7 @@ impl RootView {
         )
     }
 
-    fn library_sort(&self, count: usize, width: f32, cx: &Context<'_, Self>) -> Div {
+    fn library_sort(&self, count: usize, cx: &Context<'_, Self>) -> Div {
         let f = &self.library.filters;
         let mut modes = library::track(cx);
         for (group, key) in [(false, "library.flat"), (true, "library.grouped")] {
@@ -195,7 +186,6 @@ impl RootView {
                     .truncate()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .when(width > 880., |v| v.mr_5())
                     .child(label),
             )
             .child(modes)
@@ -203,9 +193,6 @@ impl RootView {
             .child(menu)
             .child(self.import_modpack_button(cx))
     }
-}
-fn active_tone(active: bool) -> Tone {
-    if active { Tone::Subtle } else { Tone::Plain }
 }
 
 impl RootView {

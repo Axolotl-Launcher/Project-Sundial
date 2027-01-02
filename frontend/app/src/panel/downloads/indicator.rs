@@ -1,13 +1,13 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::downloads::{TaskId, TaskSnapshot, TaskState};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable as _, DismissEvent,
-    Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ProgressState, Render, Window, div,
-    h_flex, library, px, quiet_progress, quiet_view_popover, title_count_badge,
-    title_download_active, title_download_idle, title_popup, title_popup_detail,
+    Entity, EventEmitter, FocusHandle, Focusable, IntoElement, NavigationFrame, ProgressState,
+    Render, Window, div, h_flex, library, px, quiet_progress, quiet_view_popover,
+    title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
     title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
     title_popup_row, title_popup_row_name,
 };
@@ -22,19 +22,45 @@ const POPUP_LIST_MAX: axlauncher_ui::Pixels = px(420.);
 
 pub(in crate::panel) struct DownloadIndicator {
     panel: Entity<DownloadsPanel>,
+    compact: bool,
 }
 
 impl DownloadIndicator {
     pub(in crate::panel) fn new(panel: Entity<DownloadsPanel>, cx: &mut Context<'_, Self>) -> Self {
         cx.observe(&panel, |_, _, cx| cx.notify()).detach();
-        Self { panel }
+        Self {
+            panel,
+            compact: false,
+        }
+    }
+
+    pub(in crate::panel) fn for_title(
+        indicator: &Entity<Self>,
+        frame: NavigationFrame,
+        cx: &mut App,
+    ) -> AnyElement {
+        let compact = frame.shows_top_menu();
+        let element = indicator.clone().into_any_element();
+        if indicator.read(cx).compact == compact {
+            return element;
+        }
+        indicator.update(cx, |view, cx| {
+            view.compact = compact;
+            cx.notify();
+        });
+        element
     }
 }
 
-fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
+fn trigger(
+    panel: &Entity<DownloadsPanel>,
+    open: bool,
+    compact_shrink: Option<f32>,
+    cx: &App,
+) -> AnyElement {
     let panel = panel.read(cx);
     let Some(task) = panel.featured_task() else {
-        return title_download_idle(open, cx)
+        return title_download_idle(open, compact_shrink.unwrap_or_default(), cx)
             .id("download-center-trigger")
             .debug_selector(|| "download-center-trigger".into())
             .cursor_pointer()
@@ -43,10 +69,11 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
     let rate = panel.task_speed(task.id());
     let speed = (rate > 0.).then(|| speed_label(rate).into());
     title_download_active(
-        task.label().to_owned(),
+        super::summary::task_title(task, cx),
         speed,
         panel.unfinished().count(),
         task_percent(task),
+        compact_shrink,
         cx,
     )
     .id("download-center-trigger")
@@ -56,12 +83,16 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
 }
 
 impl Render for DownloadIndicator {
-    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let active = self.panel.read(cx).featured_task().is_some();
+        let compact_shrink = self
+            .compact
+            .then(|| axlauncher_ui::motion::swap_progress("download-glyph", active, window, cx));
         let (shown, opened) = (self.panel.clone(), self.panel.clone());
         quiet_view_popover(
             "download-center",
             Anchor::TopRight,
-            move |open, cx| trigger(&shown, open, cx),
+            move |open, cx| trigger(&shown, open, compact_shrink, cx),
             move |_, cx| {
                 let panel = opened.clone();
                 cx.new(|cx| DownloadPopup::new(panel, cx))
@@ -133,7 +164,11 @@ impl DownloadPopup {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(title_popup_row_name(dot, task.label().to_owned(), cx))
+                    .child(title_popup_row_name(
+                        dot,
+                        super::summary::task_title(task, cx),
+                        cx,
+                    ))
                     .child(cancel),
             )
             .child(title_popup_detail_line(
@@ -142,7 +177,7 @@ impl DownloadPopup {
             ))
             .child(quiet_progress(
                 "download-progress",
-                task.label().to_owned(),
+                super::summary::task_title(task, cx),
                 progress,
                 cx,
             ))

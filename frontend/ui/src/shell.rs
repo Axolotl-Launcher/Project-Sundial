@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod breadcrumb;
@@ -6,6 +6,7 @@ pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
 mod indicators;
 mod layout;
+mod selection;
 pub use layout::{NavigationFrame, NavigationLayout, TitleAccount};
 mod tabs;
 mod title_bar;
@@ -47,7 +48,6 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
-pub const PAGE_RADIUS: crate::Pixels = px(10.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
@@ -55,7 +55,6 @@ const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const TOOLS_GAP: crate::Pixels = px(10.);
-const TOOLS_END: crate::Pixels = px(16.);
 const BRAND_GAP: crate::Pixels = px(10.);
 const BRAND_MARK_SIZE: crate::Pixels = px(28.);
 const BRAND_TEXT: crate::Pixels = px(18.);
@@ -85,6 +84,21 @@ pub fn shell_window_options(
     }
 }
 
+pub fn window_content_size(window: &Window) -> crate::gpui::Size<crate::Pixels> {
+    let mut size = window.viewport_size();
+    if let Decorations::Client { tiling } = window.window_decorations() {
+        let padding = gpui_kit::component::window_paddings(window);
+        let border = crate::tokens::WINDOW_FRAME_BORDER;
+        size.width -= padding.left
+            + padding.right
+            + border * (f32::from(!tiling.left) + f32::from(!tiling.right));
+        size.height -= padding.top
+            + padding.bottom
+            + border * (f32::from(!tiling.top) + f32::from(!tiling.bottom));
+    }
+    size
+}
+
 fn client_decorations() -> Option<crate::WindowDecorations> {
     cfg!(target_os = "linux").then_some(crate::WindowDecorations::Client)
 }
@@ -101,7 +115,20 @@ fn title_tools(tools: Vec<AnyElement>) -> Div {
         .flex_shrink_0()
         .gap(TOOLS_GAP)
         .children(tools)
-        .when(has_tools, |row| row.pr(TOOLS_END))
+        .when(has_tools, |row| row.pr(crate::tokens::NAV_TITLE_GUTTER))
+}
+
+fn navigation_button(
+    id: impl Into<crate::ElementId>,
+    selected: bool,
+    style: gpui_kit::component::button::ButtonCustomVariant,
+) -> Button {
+    Button::new(id)
+        .custom(style)
+        .toggled(selected)
+        .p_0()
+        .rounded(crate::tokens::NAV_RADIUS)
+        .active(|style| style.opacity(crate::tokens::NAV_PRESS_OPACITY))
 }
 
 fn macos_fullscreen_controls(
@@ -115,6 +142,7 @@ fn macos_fullscreen_controls(
         .child(
             Button::new("shell-close")
                 .ghost()
+                .rounded_full()
                 .icon(IconName::WindowClose)
                 .accessibility_label(close_label)
                 .tooltip(close_label)
@@ -123,6 +151,7 @@ fn macos_fullscreen_controls(
         .child(
             Button::new("shell-exit-fullscreen")
                 .ghost()
+                .rounded_full()
                 .icon(IconName::WindowRestore)
                 .accessibility_label(exit_fullscreen_label)
                 .tooltip(exit_fullscreen_label)
@@ -292,9 +321,10 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
     } else {
         (theme.secondary_hover, theme.secondary_foreground)
     };
-    let tone = crate::rgb(crate::Palette::current(cx).colors().icon_button_foreground);
+    let tone = crate::rgb(crate::Palette::active(cx).icon_button_foreground);
     div()
         .id(control.id())
+        .group(control.id())
         .debug_selector(move || control.id().into())
         .flex()
         .items_center()
@@ -303,7 +333,6 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
         .h_full()
         .flex_shrink_0()
         .text_color(tone)
-        .hover(move |style| style.bg(hover_bg).text_color(hover_fg))
         .when(cfg!(target_os = "windows"), |button| {
             button.window_control_area(control.area())
         })
@@ -322,7 +351,16 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
                     }
                 })
         })
-        .child(Icon::new(control.icon()).size(CONTROL_ICON))
+        .child(
+            h_flex()
+                .size(crate::BUTTON_HEIGHT)
+                .rounded_full()
+                .justify_center()
+                .group_hover(control.id(), move |style| {
+                    style.bg(hover_bg).text_color(hover_fg)
+                })
+                .child(Icon::new(control.icon()).size(CONTROL_ICON)),
+        )
         .into_any_element()
 }
 

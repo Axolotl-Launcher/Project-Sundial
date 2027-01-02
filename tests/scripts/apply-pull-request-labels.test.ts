@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
@@ -19,18 +19,19 @@ example = "3.0.0"
   assert.equal(workspaceVersion('[package]\nversion = "1.0.0"\n'), undefined);
 });
 
-void test("keeps the reviewed label and removes conflicting and superseded labels", () => {
+void test("removes retired status labels and superseded versions, keeps the rest", () => {
   assert.deepEqual(labelChanges(
     ["status: reviewed", "status: unreviewed", "version: 1.0.0", "keep"],
-    ["state"], ["APPROVED"], "version: 2.0.0",
-  ), { add: ["module: state", "version: 2.0.0"], remove: ["status: unreviewed", "version: 1.0.0"] });
+    ["state"], "version: 2.0.0",
+  ), {
+    add: ["module: state", "version: 2.0.0"],
+    remove: ["status: reviewed", "status: unreviewed", "version: 1.0.0"],
+  });
 });
 
-void test("a dismissal clears the reviewed label only when no active decision remains", () => {
-  assert.deepEqual(labelChanges(["status: reviewed"], [], ["DISMISSED", "COMMENTED"]), {
-    add: ["status: unreviewed"], remove: ["status: reviewed"],
-  });
-  assert.deepEqual(labelChanges(["status: reviewed"], [], ["DISMISSED", "CHANGES_REQUESTED"]), {
+void test("never adds a review status label", () => {
+  assert.deepEqual(labelChanges([], []), { add: [], remove: [] });
+  assert.deepEqual(labelChanges(["module: state", "version: 2.0.0"], ["state"], "version: 2.0.0"), {
     add: [], remove: [],
   });
 });

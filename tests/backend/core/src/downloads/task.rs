@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::time::Duration;
@@ -81,4 +81,53 @@ async fn cancelling_a_task_stops_a_stage_download_and_settles_the_pipeline() {
         StageState::Done | StageState::Skipped | StageState::Failed
     )));
     server.abort();
+}
+
+#[tokio::test]
+async fn artwork_stays_with_the_right_task_after_completion() {
+    use crate::desktop::downloads::TaskArtwork;
+    let bus = EventBus::new(BusConfig::default()).unwrap();
+    let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
+    let drivers = crate::desktop::composition::DesktopDrivers::desktop();
+    let center = DownloadCenter::new(bus, &runtime, drivers);
+    let task = || {
+        center
+            .begin(
+                DownloadTaskKind::Modpack,
+                "Same name",
+                &[StageKind::PackArchive],
+            )
+            .unwrap()
+    };
+    let first = task();
+    let other = task();
+    let id = first.id();
+    let stages = first.stages();
+    let before = center.snapshot();
+    stages.set_artwork(TaskArtwork {
+        item_names: vec!["One、A".into(), "Two".into(), "Three…".into()],
+        cover: Some("cover".into()),
+        icons: vec!["icon".into()],
+        ..Default::default()
+    });
+    assert!(center.snapshot().0 > before.0);
+    assert!(before.1.iter().all(|item| item.artwork().icons.is_empty()));
+    first.finish(TaskOutcome::Completed);
+    stages.set_artwork(TaskArtwork::default());
+    let tasks = center.snapshot().1;
+    let task = tasks.iter().find(|t| t.id() == id).unwrap();
+    let art = task.artwork();
+    assert_eq!(art.item_label(", ").as_deref(), Some("One、A, Two, Three…"));
+    assert_eq!(art.item_label("、").as_deref(), Some("One、A、Two、Three…"));
+    assert_eq!(art.cover.as_deref(), Some("cover"));
+    assert_eq!(art.icons, ["icon"]);
+    assert!(
+        tasks
+            .iter()
+            .find(|t| t.id() == other.id())
+            .unwrap()
+            .artwork()
+            .icons
+            .is_empty()
+    );
 }

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
@@ -11,8 +11,8 @@ use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoo
 use axlauncher_core::desktop::launching::{LaunchFailureKind, LaunchJob, LaunchOutcome, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError, SettingsCommitted,
-    SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
+    AccentPreferences, MinecraftRoot, NavigationPreferences, SettingsClient, SettingsCommandError,
+    SettingsCommitted, SettingsReply, SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{AppContext, Context, Entity, InputState, NotificationType, Task, Window};
@@ -78,6 +78,8 @@ pub(crate) struct RootView {
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,
+    accent: AccentPreferences,
+    recent_accents: Vec<[u8; 3]>,
     navigation_preferences: NavigationPreferences,
     motion_preference: axlauncher_mode::MotionPreference,
     workspace_input: Entity<InputState>,
@@ -104,7 +106,7 @@ pub(crate) struct RootView {
     download_sources: service_sources::DownloadSources,
     memory_edits: memory_edits::MemoryEdits,
     launches: HashMap<PathBuf, instances::LaunchRecord>,
-    game_language: environment::GameLanguageField,
+    appearance_saves: environment::settings_commands::AppearanceSaves,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::launching::MinecraftVersionKind;
@@ -323,6 +323,7 @@ impl ProfileCreation {
                 )
             }));
         library::button(key, tone, cx)
+            .rounded(axlauncher_ui::LIST_ROW_RADIUS)
             .accessibility_label(format!("{id} · {category}"))
             .tooltip(format!("{id} · {category}"))
             .toggled(selected)

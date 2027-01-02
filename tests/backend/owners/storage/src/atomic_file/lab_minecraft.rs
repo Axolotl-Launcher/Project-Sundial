@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
 use std::fs;
 use std::sync::Arc;
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -131,7 +132,7 @@ fn a_busy_cache_lock_falls_back_to_scratch_until_released() -> io::Result<()> {
     lock.try_lock()?;
     let expected = parent.join(minecraft::archive_digest_hex()?);
     let scratch_root = {
-        let bundle = cached_lab_minecraft(&data)?;
+        let bundle = cached_lab_minecraft_with_timeout(&data, Duration::from_millis(50))?;
         assert_ne!(bundle.root(), expected.as_path());
         minecraft::verify(bundle.root())?;
         bundle.root().to_path_buf()
@@ -140,6 +141,100 @@ fn a_busy_cache_lock_falls_back_to_scratch_until_released() -> io::Result<()> {
     drop(lock);
     let cached = cached_lab_minecraft(&data)?;
     assert_eq!(cached.root(), expected);
+    Ok(())
+}
+
+fn open_cache_lock(parent: &Path) -> io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(parent.join(LOCK_FILE))
+}
+
+#[test]
+fn a_shared_cache_lock_does_not_block_a_warm_cache_hit() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let first = cached_lab_minecraft(&data)?;
+    let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
+    let verifying = open_cache_lock(&parent)?;
+    verifying.try_lock_shared()?;
+    let second = cached_lab_minecraft_with_timeout(&data, Duration::from_millis(50))?;
+    assert_eq!(second.root(), first.root());
+    Ok(())
+}
+
+#[test]
+fn a_briefly_held_exclusive_lock_is_waited_out() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = Arc::new(DataDir::isolated(root.path())?);
+    let first = cached_lab_minecraft(&data)?;
+    let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
+    let updating = open_cache_lock(&parent)?;
+    updating.try_lock()?;
+    let (sender, receiver) = mpsc::channel();
+    let waiter = {
+        let data = Arc::clone(&data);
+        thread::spawn(move || {
+            let bundle = cached_lab_minecraft_with_timeout(&data, Duration::from_secs(5));
+            sender
+                .send(bundle.map(|bundle| bundle.root().to_path_buf()))
+                .expect("receiver dropped");
+        })
+    };
+    assert!(matches!(
+        receiver.recv_timeout(Duration::from_millis(300)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    drop(updating);
+    let second_root = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("waiter did not finish after the lock was released")?;
+    waiter.join().expect("waiter panicked");
+    assert_eq!(second_root, first.root());
+    Ok(())
+}
+
+#[test]
+fn revalidation_under_the_exclusive_lock_reuses_a_repaired_bundle() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = Arc::new(DataDir::isolated(root.path())?);
+    let first = cached_lab_minecraft(&data)?;
+    let marker = first.root().join("items/26.3.json");
+    let original = fs::read(&marker)?;
+    fs::write(&marker, b"[]")?;
+    let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
+    let updating = open_cache_lock(&parent)?;
+    updating.try_lock_shared()?;
+    let (sender, receiver) = mpsc::channel();
+    let waiter = {
+        let data = Arc::clone(&data);
+        thread::spawn(move || {
+            let bundle = cached_lab_minecraft_with_timeout(&data, Duration::from_secs(5));
+            sender
+                .send(bundle.map(|bundle| bundle.root().to_path_buf()))
+                .expect("receiver dropped");
+        })
+    };
+    assert!(matches!(
+        receiver.recv_timeout(Duration::from_millis(300)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    fs::write(&marker, &original)?;
+    let modified = SystemTime::now() - Duration::from_secs(60);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&marker)?
+        .set_modified(modified)?;
+    drop(updating);
+    let bundle_root = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("waiter did not finish after the lock was released")?;
+    waiter.join().expect("waiter panicked");
+    assert_eq!(bundle_root, first.root());
+    assert_eq!(fs::metadata(&marker)?.modified()?, modified);
     Ok(())
 }
 
@@ -165,7 +260,7 @@ fn concurrent_cache_access_yields_verified_bundles() -> io::Result<()> {
         .into_iter()
         .map(|handle| handle.join().expect("thread panicked"))
         .collect::<io::Result<Vec<_>>>()?;
-    assert!(roots.iter().any(|root| root == &expected));
+    assert!(roots.iter().all(|root| root == &expected));
     assert!(expected.is_dir());
     let cached = cached_lab_minecraft(&data)?;
     assert_eq!(cached.root(), expected);

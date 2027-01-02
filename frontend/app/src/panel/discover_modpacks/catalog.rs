@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::rc::Rc;
@@ -104,7 +104,8 @@ impl RootView {
             folder,
             SettingsSnapshot::download_options(self.settings.as_ref()),
             pack.destination.clone(),
-        );
+        )
+        .with_artwork(install.artwork);
         let message = interpolate(tr(cx, "modpack-toast.started"), &[("name", &pack.name)]);
         self.modpack_attempts.update(cx, |attempts, cx| {
             attempts.submit(

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use tokio::sync::watch;
@@ -50,11 +50,13 @@ impl Cancellation {
 
     // no-trace: waits on cancellation state owned by the cancellable operation span
     pub async fn cancelled(&self) {
-        self.0
-            .subscribe()
-            .wait_for(|state| state.is_cancelled())
-            .await
-            .ok();
+        axlauncher_expected_discard::discard_expected(
+            self.0
+                .subscribe()
+                .wait_for(|state| state.is_cancelled())
+                .await,
+            axlauncher_expected_discard::DiscardReason::WatchSenderGone,
+        );
     }
 }
 

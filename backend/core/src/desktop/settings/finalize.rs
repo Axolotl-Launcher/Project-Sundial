@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
@@ -164,7 +164,6 @@ fn error_kind(error: &SettingsCommandError) -> &'static str {
         SettingsCommandError::Scheduler(_) => "scheduler",
         SettingsCommandError::Settings(_) => "storage",
         SettingsCommandError::HeapEdit(_) => "heap_edit",
-        SettingsCommandError::InvalidGameLanguage => "invalid_game_language",
     }
 }
 

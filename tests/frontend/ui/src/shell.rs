@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
@@ -10,7 +10,7 @@ use crate::{Modifiers, Pixels, Role, kit::VisualTestContext};
 fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
     let bounds = Bounds::new(crate::Point::default(), size(px(1200.), px(800.)));
     let options = shell_window_options(
-        "Axolotl 2",
+        "Axolotl",
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             app_id: Some("axolotl".into()),
@@ -20,7 +20,7 @@ fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
     let titlebar = options.titlebar.expect("the shell configures a title bar");
     assert_eq!(
         titlebar.title.as_ref().map(|title| title.as_ref()),
-        Some("Axolotl 2")
+        Some("Axolotl")
     );
     assert!(titlebar.appears_transparent);
     assert_eq!(
@@ -38,9 +38,11 @@ fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
 }
 
 #[test]
-fn caption_buttons_are_nearly_square_on_the_44px_bar() {
+fn caption_controls_fit_the_title_bar_and_traffic_lights_are_centered() {
     assert_eq!(TITLE_BAR_HEIGHT, px(44.));
     assert!(CONTROL_WIDTH >= TITLE_BAR_HEIGHT && CONTROL_WIDTH - TITLE_BAR_HEIGHT <= px(4.));
+    assert_eq!(title_tools::TOOL_HEIGHT, px(34.));
+    assert!(title_tools::TOOL_HEIGHT < TITLE_BAR_HEIGHT);
     assert_eq!(TRAFFIC_LIGHT_Y * 2. + px(14.), TITLE_BAR_HEIGHT);
 }
 
@@ -64,7 +66,7 @@ impl crate::Render for TitleBarFixture {
     ) -> impl IntoElement {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
-            "Axolotl 2",
+            "Axolotl",
             Some(TitleNavigation {
                 back: self.detail.then(|| {
                     crate::square_icon_button(
@@ -79,7 +81,7 @@ impl crate::Render for TitleBarFixture {
             }),
             Vec::new(),
             [CLOSE_WINDOW, EXIT_FULL_SCREEN],
-            (NavigationLayout::Sidebar.frame(window, cx), None),
+            (NavigationLayout::Sidebar.frame(true, window, cx), None),
             window,
             cx,
         )
@@ -94,7 +96,7 @@ fn shell_title_bar_shows_functional_fullscreen_controls_only_on_macos() -> crate
     let app = TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         crate::Palette::Dark.install(cx);
-        let options = shell_window_options("Axolotl 2", WindowOptions::default());
+        let options = shell_window_options("Axolotl", WindowOptions::default());
         crate::kit::open_window(options, cx, |_, cx| cx.new(|_| TitleBarFixture::default()))
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

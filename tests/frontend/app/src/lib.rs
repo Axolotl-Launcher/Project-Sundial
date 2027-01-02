@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::mpsc;
@@ -14,6 +14,44 @@ use axlauncher_storage::{DataDir, DataPath};
 
 use super::*;
 
+struct ImageProbe {
+    images: axlauncher_content_render::ContentImages,
+    url: String,
+    loaded: Option<std::sync::Weak<axlauncher_ui::RenderImage>>,
+}
+
+impl axlauncher_ui::Render for ImageProbe {
+    fn render(
+        &mut self,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut axlauncher_ui::Context<'_, Self>,
+    ) -> impl axlauncher_ui::IntoElement {
+        if self.loaded.is_none() {
+            self.loaded = self
+                .images
+                .load(&self.url, window, cx)
+                .map(|image| std::sync::Arc::downgrade(&image));
+        }
+        axlauncher_ui::div()
+    }
+}
+
+pub(crate) fn watch_image(
+    app: &mut gpui::TestAppContext,
+    images: axlauncher_content_render::ContentImages,
+    url: String,
+) -> std::sync::Weak<axlauncher_ui::RenderImage> {
+    let (probe, window) = app.add_window_view(|_, _| ImageProbe {
+        images,
+        url,
+        loaded: None,
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.read(|cx| probe.read(cx).loaded.clone().unwrap())
+}
+
 #[test]
 fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Result<()> {
     let root = tempfile::tempdir()?;
@@ -22,13 +60,21 @@ fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Resu
         settings: None,
         notice: None,
     };
-    let ((), faces) = prepare_ui(|| startup.load_fonts(fonts::DIGESTS, fonts::decode), || ())?;
+    let ((), faces) = prepare_ui(
+        || startup.load_fonts(fonts::DIGESTS, fonts::decode_into),
+        || (),
+    )?;
     assert_eq!(faces.len(), fonts::DIGESTS.len());
-    drop(faces);
-    let cached = startup.load_fonts(fonts::DIGESTS, || {
+    for face in faces {
+        assert!(!face?.is_empty());
+    }
+    let cached = startup.load_fonts(fonts::DIGESTS, |_| {
         Err(std::io::Error::other("unexpected font decompression"))
     })?;
     assert_eq!(cached.len(), fonts::DIGESTS.len());
+    for face in cached {
+        assert!(!face?.is_empty());
+    }
     Ok(())
 }
 
@@ -53,7 +99,7 @@ fn desktop_preparation_overlaps_main_thread_setup_and_preserves_font_errors() {
     )
     .unwrap();
     assert_ne!(thread, main);
-    assert_eq!(faces.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(faces.err().unwrap().kind(), std::io::ErrorKind::InvalidData);
 }
 
 #[test]
@@ -164,14 +210,15 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
     assert!(snapshot.state.paths.is_none());
     assert_eq!(faces.as_ref().unwrap().len(), fonts::DIGESTS.len());
     let lifecycle = Rc::new(RefCell::new(lifecycle));
+    axlauncher_ui::test_window!(&app, |cx| Palette::Dark.install_with_fonts(cx, faces));
     app.update(|cx| {
-        Palette::Dark.install_with_fonts(cx, faces);
         workspace_relocation::open(
             cx,
             client,
             &snapshot.events,
             lifecycle.clone(),
             Rc::new(|| {}),
+            None,
         );
     });
     let initial = wait_for_first_window(&app);

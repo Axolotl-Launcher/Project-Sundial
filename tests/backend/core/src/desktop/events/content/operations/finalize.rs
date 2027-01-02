@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_scheduler_backend::Cancellation;
@@ -23,6 +23,7 @@ fn cancellation_of_a_download_after_commit_begins_is_ignored() {
         &downloads,
         DownloadTaskKind::ContentUpgrade,
         &instance,
+        None,
         Cancellation::default(),
         events.content_tasks(),
     )

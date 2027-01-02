@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [package]
@@ -19,6 +19,7 @@ axlauncher_attributes = { workspace = true }
 axlauncher_content_index = { workspace = true }
 axlauncher_domain = { workspace = true }
 axlauncher_download_spi = { workspace = true }
+axlauncher_expected_discard = { workspace = true }
 axlauncher_spi = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }

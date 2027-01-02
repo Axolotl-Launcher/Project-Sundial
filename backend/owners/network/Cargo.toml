@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 # SPDX-License-Identifier: GPL-3.0-only
 
 [package]
@@ -13,6 +13,7 @@ license.workspace = true
 [dependencies]
 aws-lc-rs = { workspace = true }
 axlauncher_attributes = { workspace = true }
+axlauncher_expected_discard = { workspace = true }
 axlauncher_network_spi = { workspace = true }
 axlauncher_observability = { workspace = true }
 bytes = { workspace = true }

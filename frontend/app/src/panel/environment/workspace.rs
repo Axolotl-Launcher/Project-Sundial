@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::Path;
 
 use axlauncher_core::desktop::settings::{
-    PendingWorkspace, SettingsRequest, SettingsSnapshot, WorkspaceAction, WorkspaceStage,
+    PendingWorkspace, SettingsCommandError, SettingsRequest, SettingsSnapshot, WorkspaceAction,
+    WorkspaceStage,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -189,9 +190,28 @@ impl RootView {
         self.submit_settings(
             "settings.workspace",
             reply,
-            Self::apply_environment_save,
+            Self::apply_workspace_save,
             window,
             cx,
         );
+    }
+    fn apply_workspace_save(
+        &mut self,
+        result: Result<(), SettingsCommandError>,
+        _: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match result {
+            Ok(()) => {
+                self.environment_feedback.show_saved(cx);
+                self.activity.success("Saved settings");
+            }
+            Err(_) => {
+                let message = tr(cx, "settings.save-error");
+                self.environment_feedback.show_error(message);
+                self.activity.error(message);
+            }
+        }
+        cx.notify();
     }
 }

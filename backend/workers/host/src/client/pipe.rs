@@ -21,11 +21,15 @@ impl<Reply> Request<Reply> {
         event
     }
 
+    // no-trace: signals cancellation through the existing writer channel
     pub fn cancel(&self) {
         if !self.finished
             && let Ok(frame) = protocol::encode(&Input::<()>::Cancel { id: self.id })
         {
-            let _ = self.writer.send(WriteFrame::Data(frame));
+            axlauncher_expected_discard::discard_expected(
+                self.writer.send(WriteFrame::Data(frame)),
+                axlauncher_expected_discard::DiscardReason::ReceiverGone,
+            );
         }
     }
 

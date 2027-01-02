@@ -1,30 +1,32 @@
-// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
 use gpui_kit::{
     base::{LogicalStyledExt, Transition, transition},
-    component::Colorize,
+    prelude::FluentBuilder,
 };
 
 use crate::{
-    ActiveTheme, AnyElement, App, Button, Div, ElementId, FontWeight, Icon, Img,
-    InteractiveElement, IntoElement, ObjectFit, Palette, ParentElement, Pixels, SharedString,
-    Skeleton, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, div, h_flex, hsla,
-    px, relative, rgb, tokens, v_flex,
+    ActiveTheme, App, Button, CARD_RADIUS, Div, ElementId, FontWeight, Img, InteractiveElement,
+    Palette, ParentElement, Pixels, SharedString, Skeleton, Stateful, StatefulInteractiveElement,
+    Styled, Window, div, h_flex, px, relative, rgb, tokens, v_flex,
 };
 
-const CARD_RADIUS: Pixels = px(20.);
+#[cfg(all(test, feature = "test-support"))]
+use crate::IntoElement;
+use crate::discover_cover::{
+    COVER_BOTTOM_RADIUS, COVER_RADIUS, project_cover, project_cover_height, result_icon,
+};
+#[cfg(test)]
+use crate::discover_cover::{COVER_HEIGHT, FALLBACK_ICON, name_color};
+
 const CARD_INSET: Pixels = px(6.);
-const COVER_HEIGHT: Pixels = px(160.);
-const COMPACT_COVER_HEIGHT: Pixels = px(124.);
-const COVER_RADIUS: Pixels = px(15.);
-const COVER_BOTTOM_RADIUS: Pixels = px(8.);
 const BADGE_SIZE: Pixels = px(50.);
-const BADGE_RADIUS: Pixels = px(15.);
-const BADGE_RING: Pixels = px(3.);
+const BADGE_RADIUS: Pixels = px(14.);
+const BADGE_RING: Pixels = px(4.);
 const BADGE_OVERLAP: Pixels = px(26.);
-const PILL_HEIGHT: Pixels = px(34.);
-const PILL_RADIUS: Pixels = px(17.);
+const PILL_HEIGHT: Pixels = tokens::CONTROL_HEIGHT;
+const PILL_RADIUS: Pixels = tokens::CONTROL_RADIUS;
 const PILL_WIDTH: Pixels = px(76.);
 pub(super) const PILL_INSET: Pixels = px(10.);
 const CARD_BODY_TOP: Pixels = px(4.);
@@ -36,21 +38,11 @@ const CARD_META_LINE: Pixels = px(18.);
 const CARD_SUMMARY: Pixels = px(13.);
 const CARD_SUMMARY_LINE: Pixels = px(20.);
 pub(super) const META_ICON: Pixels = px(14.);
-const FALLBACK_ICON: Pixels = px(72.);
-const FALLBACK_RADIUS: Pixels = px(20.);
-pub(super) const MARKER_HEIGHT: Pixels = px(26.);
+pub(super) const MARKER_HEIGHT: Pixels = tokens::TAG_HEIGHT;
 const HOVER_LIFT: Pixels = px(2.);
 
 fn card_padding() -> Pixels {
     CARD_INSET - px(1.)
-}
-
-pub fn project_cover_height(compact: bool) -> Pixels {
-    if compact {
-        COMPACT_COVER_HEIGHT
-    } else {
-        COVER_HEIGHT
-    }
 }
 
 pub fn project_card_height(compact: bool) -> Pixels {
@@ -94,29 +86,21 @@ pub fn project_card(
                 cx.notify();
             });
         });
-    let colors = Palette::current(cx).colors();
-    let fill: crate::Hsla = rgb(if selected {
-        colors.project_selected
-    } else {
-        colors.card
-    })
-    .into();
-    let hover = if progress > 0. {
-        cx.theme().foreground.mix_oklab(fill, 0.045 * progress)
-    } else {
-        fill
-    };
+    let background = crate::surfaces::tile_background(selected, progress, cx);
     let border = cx.theme().ring.opacity(if previewed { 0.68 } else { 0. });
-    let opacity = if focus.contains_focused(window, cx) {
-        1.
+    let focused = focus.contains_focused(window, cx);
+    let opacity = if focused { 1. } else { progress };
+    let shadow = if focused && window.last_input_was_keyboard() {
+        crate::surfaces::focus_shadows(cx)
     } else {
-        progress
+        crate::panel_shadow(cx)
     };
     let surface = card_surface()
         .size_full()
         .top(-HOVER_LIFT * progress)
-        .bg(hover)
-        .shadow(crate::panel_shadow(cx))
+        .bg(background)
+        .children(crate::material::grain(CARD_RADIUS, cx))
+        .shadow(shadow)
         .border_color(border);
     ProjectCard {
         frame,
@@ -134,91 +118,6 @@ fn card_surface() -> Div {
         .rounded(CARD_RADIUS)
 }
 
-pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
-    cover(image, COVER_HEIGHT, COVER_RADIUS, COVER_BOTTOM_RADIUS, cx)
-}
-
-pub fn instance_cover(image: Option<Img>, cx: &App) -> Div {
-    cover(image, px(158.), px(14.), Pixels::ZERO, cx)
-}
-
-fn cover(image: Option<Img>, height: Pixels, top: Pixels, bottom: Pixels, cx: &App) -> Div {
-    div()
-        .relative()
-        .w_full()
-        .h(height)
-        .flex_shrink_0()
-        .overflow_hidden()
-        .rounded_t(top)
-        .rounded_b(bottom)
-        .bg(rgb(Palette::current(cx).colors().project_cover))
-        .children(image.map(|image| {
-            image
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .rounded_t(top)
-                .rounded_b(bottom)
-        }))
-}
-
-fn name_color(name: &str) -> crate::Hsla {
-    let hue = name
-        .bytes()
-        .fold(0_u16, |hash, byte| (hash * 31 + u16::from(byte)) % 360);
-    hsla(f32::from(hue) / 360., 0.36, 0.45, 1.)
-}
-
-pub fn result_icon(name: &str, icon: Option<Img>, size: Pixels, radius: Pixels, cx: &App) -> Div {
-    let well = h_flex()
-        .size(size)
-        .flex_shrink_0()
-        .justify_center()
-        .rounded(radius);
-    if icon.is_some() {
-        return well.child(project_icon_image(icon, radius, cx));
-    }
-    let initial = name
-        .trim_start()
-        .chars()
-        .next()
-        .unwrap_or('?')
-        .to_uppercase()
-        .to_string();
-    well.bg(name_color(name))
-        .text_color(rgb(Palette::Light.colors().card))
-        .text_size(size * 0.46)
-        .font_weight(FontWeight::BOLD)
-        .child(initial)
-}
-
-pub fn cover_fallback(name: &str, icon: Option<Img>, backdrop: Option<Img>, cx: &App) -> Div {
-    let fill = if icon.is_some() {
-        rgb(Palette::current(cx).colors().project_cover).into()
-    } else {
-        name_color(name).mix_oklab(cx.theme().background, 0.8)
-    };
-    h_flex()
-        .relative()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .rounded_t(COVER_RADIUS)
-        .rounded_b(COVER_BOTTOM_RADIUS)
-        .bg(fill)
-        .children(backdrop.map(|image| {
-            image
-                .absolute()
-                .size_full()
-                .object_fit(ObjectFit::Fill)
-                .rounded_t(COVER_RADIUS)
-                .rounded_b(COVER_BOTTOM_RADIUS)
-        }))
-        .child(
-            result_icon(name, icon, FALLBACK_ICON, FALLBACK_RADIUS, cx)
-                .shadow(crate::panel_shadow(cx)),
-        )
-}
-
 pub fn project_badge(name: &str, icon: Option<Img>, compact: bool, cx: &App) -> Div {
     badge_surface(compact, cx).child(result_icon(name, icon, BADGE_SIZE, BADGE_RADIUS, cx))
 }
@@ -233,7 +132,7 @@ fn badge_surface(compact: bool, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded(BADGE_RADIUS + BADGE_RING)
-        .bg(rgb(Palette::current(cx).colors().card))
+        .bg(rgb(Palette::active(cx).card))
 }
 
 pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<Div> {
@@ -282,24 +181,12 @@ pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<D
         .id(("catalog-loading-card", slot))
         .h(project_card_height(compact))
         .border_color(theme.transparent)
-        .bg(rgb(Palette::current(cx).colors().card))
+        .bg(crate::surfaces::tile_background(false, 0., cx))
+        .when(theme.is_dark(), |tile| tile.shadow(crate::panel_shadow(cx)))
+        .children(crate::material::grain(CARD_RADIUS, cx))
         .child(cover)
         .child(badge)
         .child(text)
-}
-
-pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {
-    match image {
-        Some(image) => image
-            .size_full()
-            .object_fit(ObjectFit::Contain)
-            .rounded(radius)
-            .into_any_element(),
-        None => Icon::new(crate::DesignIcon::Package)
-            .size_4()
-            .text_color(cx.theme().muted_foreground)
-            .into_any_element(),
-    }
 }
 
 fn card_action_slot() -> Div {

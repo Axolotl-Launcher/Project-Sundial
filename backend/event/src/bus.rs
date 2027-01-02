@@ -414,7 +414,10 @@ impl Shared {
         let Some(observer) = &self.observer else {
             return;
         };
-        let _ = catch_unwind(AssertUnwindSafe(|| notify(observer.as_ref())));
+        axlauncher_expected_discard::discard_expected(
+            catch_unwind(AssertUnwindSafe(|| notify(observer.as_ref()))),
+            axlauncher_expected_discard::DiscardReason::ObserverPanicked,
+        );
     }
 }
 
