@@ -5,23 +5,20 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isBaselineCurrent, parseBaseline, rewriteBaseline } from "./ratchet-baseline.ts";
-import type { Baseline } from "./ratchet-baseline.ts";
-import { coverage } from "./ratchet-coverage.ts";
+import { isBaselineCurrent, rewriteBaseline } from "./ratchet-baseline.ts";
+import { BASELINE_PATH, evaluate, readBaseline } from "./ratchet-compare.ts";
+import type { MetricResult } from "./ratchet-compare.ts";
 import { formatDelta, formatOffender } from "./ratchet-format.ts";
 import {
   COUNTER_VERSION,
   COVERAGE_METRICS,
   COVERAGE_RULE,
   METRIC_DEFINITIONS,
-  SCHEMA_VERSION,
   computeMetrics,
   isFloorMetric,
 } from "./ratchet-metrics.ts";
 import { RepositorySnapshot } from "./ratchet-snapshot.ts";
-import type { Offender } from "./ratchet-types.ts";
 
-const BASELINE_PATH = "tests/ci-ratchet.toml";
 const SUMMARY_ENV = "GITHUB_STEP_SUMMARY";
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -29,17 +26,6 @@ const EXIT_USAGE = 2;
 const JSON_INDENT = 2;
 const NODE_ARGUMENT_OFFSET = 2;
 const NO_ACTUAL = "unmeasured";
-
-type MetricStatus = "pass" | "regression" | "improvement" | "unmeasured";
-
-interface MetricResult {
-  readonly metric: string;
-  readonly baseline: number;
-  readonly actual: number | null;
-  readonly delta: number | null;
-  readonly status: MetricStatus;
-  readonly offenders: readonly Offender[];
-}
 
 interface CheckOptions {
   readonly lcov: string | undefined;
@@ -98,84 +84,6 @@ function parseUpdateOptions(args: readonly string[]): UpdateOptions {
     }
   }
   return { dryRun, allowDebt };
-}
-
-function validateSchemaVersion(baseline: Baseline): void {
-  if (baseline.schemaVersion !== SCHEMA_VERSION) {
-    throw new Error(
-      `${BASELINE_PATH}: schema_version is ${String(baseline.schemaVersion)}, expected ${String(SCHEMA_VERSION)}`,
-    );
-  }
-}
-
-function validateCounterVersion(baseline: Baseline): void {
-  if (baseline.counterVersion !== COUNTER_VERSION) {
-    throw new Error(
-      `${BASELINE_PATH}: counter_version is ${String(baseline.counterVersion)}, expected ${String(COUNTER_VERSION)}; run \`pnpm ratchet:update\``,
-    );
-  }
-}
-
-function validateMetricKeys(baseline: Baseline): void {
-  for (const definition of METRIC_DEFINITIONS) {
-    if (!baseline.numbers.has(definition.name)) {
-      throw new Error(`metric ${definition.name} is missing from ${BASELINE_PATH}`);
-    }
-  }
-  for (const metric of COVERAGE_METRICS) {
-    if (!baseline.numbers.has(metric)) {
-      throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
-    }
-  }
-}
-
-function classify(
-  direction: "ceiling" | "floor",
-  baseline: number,
-  actual: number,
-): MetricStatus {
-  if (actual === baseline) {
-    return "pass";
-  }
-  const growth = direction === "ceiling" ? actual > baseline : actual < baseline;
-  return growth ? "regression" : "improvement";
-}
-
-function evaluate(snapshot: RepositorySnapshot, lcov: string | undefined): MetricResult[] {
-  const baseline = parseBaseline(snapshot.readText(BASELINE_PATH));
-  validateSchemaVersion(baseline);
-  validateCounterVersion(baseline);
-  validateMetricKeys(baseline);
-  const metrics = computeMetrics(snapshot);
-  const rows: MetricResult[] = [];
-  for (const definition of METRIC_DEFINITIONS) {
-    const base = baseline.numbers.get(definition.name);
-    const measured = metrics.get(definition.name);
-    if (base === undefined || measured === undefined) {
-      throw new Error(`metric ${definition.name} is missing from ${BASELINE_PATH}`);
-    }
-    rows.push({
-      metric: definition.name,
-      baseline: base,
-      actual: measured.actual,
-      delta: measured.actual - base,
-      status: classify(definition.direction, base, measured.actual),
-      offenders: measured.offenders,
-    });
-  }
-  const report = lcov === undefined ? undefined : coverage(snapshot, lcov);
-  for (const metric of COVERAGE_METRICS) {
-    const base = baseline.numbers.get(metric);
-    if (base === undefined) throw new Error(`coverage metric ${metric} is missing from ${BASELINE_PATH}`);
-    const actual = report?.get(metric) ?? null;
-    const below = actual !== null && baseline.coverageMeasured && actual < base;
-    rows.push({
-      metric, baseline: base, actual, offenders: [],
-      delta: actual === null ? null : actual - base,
-      status: actual === null ? "unmeasured" : below ? "regression" : "pass",
-    });
-  }
-  return rows;
 }
 
 function formatTable(rows: readonly MetricResult[]): string {
@@ -262,7 +170,7 @@ function appendSummary(table: string, failures: string): void {
 
 function check(root: string, options: CheckOptions): number {
   const snapshot = new RepositorySnapshot(root);
-  const rows = evaluate(snapshot, options.lcov);
+  const rows = evaluate(snapshot, readBaseline(snapshot), options.lcov);
   const table = formatTable(rows);
   const failures = failureText(rows);
   if (options.explain) {
@@ -310,9 +218,7 @@ function writeBaseline(snapshot: RepositorySnapshot, original: string, text: str
 function update(root: string, options: UpdateOptions): number {
   const snapshot = new RepositorySnapshot(root);
   const text = snapshot.readText(BASELINE_PATH);
-  const baseline = parseBaseline(text);
-  validateSchemaVersion(baseline);
-  validateMetricKeys(baseline);
+  const baseline = readBaseline(snapshot, true);
   const metrics = computeMetrics(snapshot);
   const values = new Map(
     [...metrics].map(([name, value]) => [name, value.actual]),

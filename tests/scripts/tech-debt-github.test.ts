@@ -56,7 +56,7 @@ const GIT_MOCK = `
         if (commit) return commit;
       }
       if (operation === 'ls-tree') {
-        return '100644 blob ' + args.at(-1) + '\\tdocs/tech-debt-ledger.toml\\0';
+        return '100644 blob ' + args.at(-1) + '      58\\tdocs/tech-debt-ledger.toml\\0';
       }
       if (operation === 'cat-file') {
         if (mode === 'git-error') throw new Error('Git object read failed');
