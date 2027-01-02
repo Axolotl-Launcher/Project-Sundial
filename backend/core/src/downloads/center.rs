@@ -20,15 +20,6 @@ use super::downloads::{
 };
 
 const FINISHED_LIMIT: usize = 100;
-const LABEL_LIMIT: usize = 160;
-
-pub(super) fn clean_label(label: &str) -> String {
-    label
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(LABEL_LIMIT)
-        .collect()
-}
 const PUBLISH_RETRY: Duration = Duration::from_millis(20);
 
 #[derive(Clone)]
@@ -171,7 +162,7 @@ impl Inner {
                 cancellation,
                 kind,
                 artwork: Arc::default(),
-                label: clean_label(label),
+                label: super::downloads::clean_label(label),
                 started: Instant::now(),
                 finished: None,
             },

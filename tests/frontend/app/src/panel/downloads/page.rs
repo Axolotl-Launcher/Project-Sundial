@@ -112,32 +112,7 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     let (_window, panel) = open_panel(&app, &events);
     app.update(|cx| {
         panel.update(cx, |view, cx| {
-            assert_eq!(view.tasks.len(), 2);
-            view.clear_finished(cx);
-            assert_eq!(view.tasks.len(), 1);
-            assert_eq!(view.tasks[0].id(), id);
-            assert!(view.sampler.is_some());
-            assert!(view.sources.is_empty());
-            view.set_visible(true, cx);
-            assert!(view.sample(cx));
-            let sample = downloads::SourceStatus {
-                name: downloads::SourceName::Mcim,
-                state: downloads::SourceState::Ready,
-                latency: None,
-                bytes_per_second: None,
-            };
-            view.sources.push(sample);
-            view.set_visible(false, cx);
-            assert!(view.sources.is_empty());
-            assert!(view.sample(cx));
-            assert!(view.sources.is_empty());
-            view.show_tasks(Some(id), cx);
-            view.set_visible(true, cx);
-            view.sources.push(sample);
-            view.toggle_history(cx);
-            assert!(view.sources.is_empty());
-            view.toggle_history(cx);
-            assert_eq!(view.tasks.first().unwrap().id(), id);
+            check_active_task(view, id, cx);
             view.cancel_task(id, cx);
             assert!(view.tasks.first().unwrap().cancelling());
         })
@@ -155,6 +130,36 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
         TaskState::Cancelled
     );
     app.quit();
+}
+
+#[cfg(feature = "dev-tools")]
+fn check_active_task(view: &mut DownloadsPanel, id: TaskId, cx: &mut Context<'_, DownloadsPanel>) {
+    assert_eq!(view.tasks.len(), 2);
+    view.clear_finished(cx);
+    assert_eq!(view.tasks.len(), 1);
+    assert_eq!(view.tasks[0].id(), id);
+    assert!(view.sampler.is_some());
+    assert!(view.sources.is_empty());
+    view.set_visible(true, cx);
+    assert!(view.sample(cx));
+    let sample = downloads::SourceStatus {
+        name: downloads::SourceName::Mcim,
+        state: downloads::SourceState::Ready,
+        latency: None,
+        bytes_per_second: None,
+    };
+    view.sources.push(sample);
+    view.set_visible(false, cx);
+    assert!(view.sources.is_empty());
+    assert!(view.sample(cx));
+    assert!(view.sources.is_empty());
+    view.show_tasks(Some(id), cx);
+    view.set_visible(true, cx);
+    view.sources.push(sample);
+    view.toggle_history(cx);
+    assert!(view.sources.is_empty());
+    view.toggle_history(cx);
+    assert_eq!(view.tasks.first().unwrap().id(), id);
 }
 
 fn open_panel(

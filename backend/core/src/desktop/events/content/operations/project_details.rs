@@ -131,25 +131,28 @@ impl super::ContentPlan {
         let mut artwork = TaskArtwork {
             instance: Some(self.0.instance.directory().to_owned()),
             icons: self
-                .installs()
-                .map(|(project, _, _)| project)
-                .chain(self.enables().map(|(project, _)| project))
-                .filter_map(|project| self.0.projects.get(project)?.icon.clone())
+                .items()
+                .filter_map(|(project, _)| self.project_icon(project))
                 .take(TASK_ICON_LIMIT)
+                .map(str::to_owned)
                 .collect(),
             ..TaskArtwork::default()
         };
-        artwork.set_names(self.item_names());
+        artwork.set_names(
+            self.items()
+                .map(|(project, file)| self.item_name(project, file)),
+        );
         artwork
     }
 
-    fn item_names(&self) -> impl Iterator<Item = &str> {
+    fn project_icon(&self, project: &ProjectRef) -> Option<&str> {
+        self.0.projects.get(project)?.icon.as_deref()
+    }
+
+    fn items(&self) -> impl Iterator<Item = (&ProjectRef, &str)> {
         self.installs()
-            .map(|(project, _, file)| self.item_name(project, file))
-            .chain(
-                self.enables()
-                    .map(|(project, path)| self.item_name(project, path)),
-            )
+            .map(|(project, _, file)| (project, file))
+            .chain(self.enables())
     }
 }
 

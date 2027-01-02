@@ -116,9 +116,9 @@ async fn artwork_stays_with_the_right_task_after_completion() {
     stages.set_artwork(TaskArtwork::default());
     let tasks = center.snapshot().1;
     let task = tasks.iter().find(|t| t.id() == id).unwrap();
-    assert_eq!(task.display_label(", "), "One、A, Two, Three…");
-    assert_eq!(task.display_label("、"), "One、A、Two、Three…");
     let art = task.artwork();
+    assert_eq!(art.item_label(", ").as_deref(), Some("One、A, Two, Three…"));
+    assert_eq!(art.item_label("、").as_deref(), Some("One、A、Two、Three…"));
     assert_eq!(art.cover.as_deref(), Some("cover"));
     assert_eq!(art.icons, ["icon"]);
     assert!(

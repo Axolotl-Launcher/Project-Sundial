@@ -68,8 +68,8 @@ impl ContentRequest {
             entries
                 .iter()
                 .find(|entry| entry.relative_path == item.relative_path)
-                .and_then(|entry| entry.project.as_ref())
-                .map(|project| project.name.trim())
+                .and_then(|entry| entry.catalog_details().project_name)
+                .map(str::trim)
                 .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| item.relative_path.rsplit('/').next().unwrap_or_default())
         }));

@@ -9,7 +9,9 @@ use super::MIB;
 use axlauncher_core::desktop::installation::InstallPurpose;
 
 pub(super) fn task_title(task: &TaskSnapshot, cx: &axlauncher_ui::App) -> String {
-    task.display_label(crate::i18n::tr(cx, "discover.list-separator"))
+    task.artwork()
+        .item_label(crate::i18n::tr(cx, "discover.list-separator"))
+        .unwrap_or_else(|| task.label().to_owned())
 }
 
 pub(super) fn active_stage(task: &TaskSnapshot) -> Option<StageSnapshot> {
@@ -122,7 +124,7 @@ pub(super) fn description(
     }
 }
 
-pub(super) fn kind_key(kind: DownloadTaskKind) -> &'static str {
+fn kind_key(kind: DownloadTaskKind) -> &'static str {
     match kind {
         DownloadTaskKind::Install { purpose } => match purpose {
             InstallPurpose::Profile | InstallPurpose::GamePreparation => "downloads.kind.install",

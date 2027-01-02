@@ -133,6 +133,16 @@ impl From<TaskOutcome> for TaskState {
     }
 }
 
+const LABEL_LIMIT: usize = 160;
+
+pub(super) fn clean_label(label: &str) -> String {
+    label
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(LABEL_LIMIT)
+        .collect()
+}
+
 pub const TASK_ICON_LIMIT: usize = 5;
 
 #[derive(Clone, Default)]
@@ -145,12 +155,13 @@ pub struct TaskArtwork {
 }
 
 impl TaskArtwork {
+    // no-trace: formats bounded presentation data for the current locale.
+    pub fn item_label(&self, separator: &str) -> Option<String> {
+        (!self.item_names.is_empty()).then(|| clean_label(&self.item_names.join(separator)))
+    }
+
     pub(in crate::desktop) fn set_names<'a>(&mut self, mut names: impl Iterator<Item = &'a str>) {
-        self.item_names = names
-            .by_ref()
-            .take(3)
-            .map(super::download_center::clean_label)
-            .collect();
+        self.item_names = names.by_ref().take(3).map(clean_label).collect();
         if names.next().is_some()
             && let Some(last) = self.item_names.last_mut()
         {
@@ -214,14 +225,6 @@ impl TaskSnapshot {
     pub fn artwork(&self) -> &TaskArtwork {
         &self.artwork
     }
-    // no-trace: formats bounded presentation data for the current locale.
-    pub fn display_label(&self, separator: &str) -> String {
-        if self.artwork.item_names.is_empty() {
-            return self.label.clone();
-        }
-        super::download_center::clean_label(&self.artwork.item_names.join(separator))
-    }
-
     pub fn label(&self) -> &str {
         &self.label
     }
