@@ -54,7 +54,7 @@ impl FileDownloader for Intermittent {
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_unavailable_files_retry_after_the_batch_and_count_once() {
+async fn permanent_failure_stops_retrying_unavailable_files() {
     let root = tempfile::tempdir().unwrap();
     let files = [
         ("retry.jar", 8),
@@ -75,18 +75,12 @@ async fn only_unavailable_files_retry_after_the_batch_and_count_once() {
         .await;
     assert!(result.unwrap_err().contains("missing.jar"));
     assert_eq!(
-        server.0.into_inner(),
-        [
-            "retry.jar",
-            "missing.jar",
-            "disk.jar",
-            "ok.jar",
-            "retry.jar"
-        ]
+        server.0.borrow().as_slice(),
+        ["retry.jar", "missing.jar", "disk.jar", "ok.jar"]
     );
     assert_eq!(
         updates.into_inner(),
-        [(0, 0), (1, 4), (2, 6), (3, 7), (4, 15)].map(|(processed, done_bytes)| {
+        [(0, 0), (1, 4), (2, 6), (3, 7)].map(|(processed, done_bytes)| {
             ModpackPackState::Downloading {
                 processed,
                 done_bytes,
@@ -95,8 +89,112 @@ async fn only_unavailable_files_retry_after_the_batch_and_count_once() {
             }
         })
     );
-    assert_eq!(pack.remaining.len(), 2);
+    assert_eq!(pack.remaining.len(), 3);
     assert!(pack.manual_files().is_empty());
+
+    let recovered = RecordingLane::default();
+    pack.download_remaining(&recovered, 1, &Cancellation::default(), &|_| {})
+        .await
+        .unwrap();
+    assert_eq!(
+        recovered.0.borrow().as_slice(),
+        ["retry.jar", "missing.jar", "disk.jar"]
+    );
+    assert!(pack.remaining.is_empty());
+}
+
+#[derive(Default)]
+struct RecordingLane(RefCell<Vec<String>>);
+
+impl FileDownloader for RecordingLane {
+    async fn download(
+        &self,
+        job: DownloadJob<'_>,
+        _: Option<ExtraDigest>,
+    ) -> Result<(), DownloadFailure> {
+        let name = job.destination.file_name().unwrap().to_str().unwrap();
+        self.0.borrow_mut().push(name.into());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct AlwaysUnavailable(RefCell<Vec<String>>);
+
+impl FileDownloader for AlwaysUnavailable {
+    async fn download(
+        &self,
+        job: DownloadJob<'_>,
+        _: Option<ExtraDigest>,
+    ) -> Result<(), DownloadFailure> {
+        let name = job.destination.file_name().unwrap().to_str().unwrap();
+        self.0.borrow_mut().push(name.into());
+        Err(DownloadFailure::Unavailable("HTTP 404".into()))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_retries_stop_after_the_round_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let owner = test_owner();
+    let mut pack = StagedPack::new(
+        fixture(root.path(), &[("gone.jar", 3)]),
+        &data,
+        None,
+        owner.stages(),
+    )
+    .unwrap();
+    let server = AlwaysUnavailable::default();
+    let result = pack
+        .download_remaining(&server, 1, &Cancellation::default(), &|_| {})
+        .await;
+    assert!(result.unwrap_err().contains("gone.jar"));
+    assert_eq!(server.0.borrow().len(), 31);
+    assert_eq!(pack.remaining.len(), 1);
+    assert!(pack.manual_files().is_empty());
+}
+
+#[derive(Default)]
+struct LateRecovery(RefCell<Vec<String>>);
+
+impl FileDownloader for LateRecovery {
+    async fn download(
+        &self,
+        job: DownloadJob<'_>,
+        _: Option<ExtraDigest>,
+    ) -> Result<(), DownloadFailure> {
+        let name = job.destination.file_name().unwrap().to_str().unwrap();
+        let mut calls = self.0.borrow_mut();
+        calls.push(name.into());
+        let finish_at = match name {
+            "slow.jar" => 36,
+            _ => 20,
+        };
+        if calls.iter().filter(|s| s.as_str() == name).count() < finish_at {
+            return Err(DownloadFailure::Unavailable("temporary outage".into()));
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn progress_resets_the_stalled_retry_rounds() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let owner = test_owner();
+    let mut pack = StagedPack::new(
+        fixture(root.path(), &[("slow.jar", 8), ("quicker.jar", 4)]),
+        &data,
+        None,
+        owner.stages(),
+    )
+    .unwrap();
+    let server = LateRecovery::default();
+    pack.download_remaining(&server, 1, &Cancellation::default(), &|_| {})
+        .await
+        .unwrap();
+    assert!(pack.remaining.is_empty());
 }
 
 #[derive(Default)]
@@ -186,4 +284,31 @@ async fn cancellation_during_the_retry_delay_stops_the_next_request() {
         std::task::Poll::Ready(Err(_))
     ));
     assert_eq!(*server.0.borrow(), ["retry.jar"]);
+}
+
+#[test]
+fn supplied_rejected_manual_files_keep_their_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let owner = test_owner();
+    let mut pack = StagedPack::new(
+        fixture(root.path(), &[("retry.jar", 3)]),
+        &data,
+        None,
+        owner.stages(),
+    )
+    .unwrap();
+    pack.remaining.clear();
+    pack.manual.push(ManualFilePrompt {
+        path: "mods/retry.jar".into(),
+        url: "https://example.invalid/retry.jar".into(),
+        reason: Some("SHA-1 mismatch".into()),
+    });
+    let supplied = ["mods/retry.jar".to_owned()].into_iter().collect();
+    pack.requeue_failed_manual(&supplied);
+    assert_eq!(pack.manual_files().len(), 1);
+    assert!(pack.remaining.is_empty());
+    pack.requeue_failed_manual(&std::collections::BTreeSet::new());
+    assert!(pack.manual_files().is_empty());
+    assert_eq!(pack.remaining.len(), 1);
 }

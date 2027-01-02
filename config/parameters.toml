@@ -550,6 +550,13 @@ value = "Duration::from_secs(60)"
 summary = "Maximum retry delay for modpack acquisition."
 
 [[parameter]]
+name = "MAX_STALLED_RETRY_ROUNDS"
+owner = "backend/core/src/desktop/modpacks/acquisition/transfer.rs"
+kind = "number"
+value = "30"
+summary = "Consecutive modpack retry rounds without progress before files need action."
+
+[[parameter]]
 name = "RETRY_CONCURRENCY"
 owner = "backend/core/src/desktop/modpacks/acquisition/transfer.rs"
 kind = "number"

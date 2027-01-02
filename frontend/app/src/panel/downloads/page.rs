@@ -5,8 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use axlauncher_core::desktop::downloads::{
-    self, DownloadCenter, DownloadTaskKind, DownloadTasksChanged, NeedsAction, TaskId,
-    TaskSnapshot, TaskState,
+    self, DownloadCenter, DownloadTasksChanged, TaskId, TaskSnapshot, TaskState,
 };
 use axlauncher_core::desktop::events::{DesktopEvents, EventScope, EventView};
 use axlauncher_ui::prelude::*;
@@ -18,6 +17,8 @@ use axlauncher_ui::{
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::{interpolate, tr};
 
+#[path = "actions.rs"]
+mod actions;
 #[path = "artwork.rs"]
 pub(super) mod artwork;
 #[path = "indicator.rs"]
@@ -30,21 +31,13 @@ mod summary;
 mod task_card;
 #[path = "toolbar.rs"]
 mod toolbar;
+pub(super) use actions::ManualAction;
+use actions::task_actions;
 pub(super) use indicator::DownloadIndicator;
 use task_card::TaskCard;
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(300);
 const MIB: f64 = 1024. * 1024.;
-
-#[derive(Clone, Copy)]
-pub(super) enum ManualAction {
-    Skip(TaskId),
-    Abandon(TaskId),
-    ChooseOptions(TaskId),
-    Review(TaskId),
-    OpenManual(TaskId),
-    Retry(TaskId),
-}
 
 impl EventEmitter<ManualAction> for DownloadsPanel {}
 
@@ -337,33 +330,6 @@ impl DownloadsPanel {
             .map(|(name, label, action)| manual_button(name, label, action, panel.clone(), cx))
             .collect()
     }
-}
-
-fn task_actions(
-    action: NeedsAction,
-    id: TaskId,
-    kind: DownloadTaskKind,
-) -> Vec<(&'static str, &'static str, ManualAction)> {
-    let mut actions = match action {
-        NeedsAction::ChooseOptions { .. } => vec![(
-            "choose-options",
-            "downloads.choose-options",
-            ManualAction::ChooseOptions(id),
-        )],
-        NeedsAction::Review => vec![("review", "downloads.review", ManualAction::Review(id))],
-        NeedsAction::ManualFiles { .. } => vec![(
-            "resolve",
-            "modpack-attempt.resolve",
-            ManualAction::OpenManual(id),
-        )],
-        NeedsAction::Retry => vec![("retry", "modpacks.retry", ManualAction::Retry(id))],
-    };
-    if matches!(action, NeedsAction::ManualFiles { .. }) && kind != DownloadTaskKind::ModpackUpgrade
-    {
-        actions.push(("skip", "downloads.skip", ManualAction::Skip(id)));
-    }
-    actions.push(("abandon", "downloads.abandon", ManualAction::Abandon(id)));
-    actions
 }
 
 fn manual_button(

@@ -59,6 +59,16 @@ pub(super) fn offer_manual(file: &Download) -> Result<ManualFilePrompt, String> 
     })
 }
 
+pub(super) fn offer_manual_after_failure(
+    file: &Download,
+    error: String,
+) -> Option<ManualFilePrompt> {
+    offer_manual(file).ok().map(|prompt| ManualFilePrompt {
+        reason: Some(error),
+        ..prompt
+    })
+}
+
 fn copy_verified(source: &Path, destination: &Path, download: &Download) -> io::Result<()> {
     let mut source = open_for_read(source)?;
     if !source.metadata()?.is_file() {
