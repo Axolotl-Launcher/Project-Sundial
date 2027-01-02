@@ -14,7 +14,7 @@ use axlauncher_ui::{
 
 fn row_height(section: InstanceFolder) -> axlauncher_ui::Pixels {
     px(match section {
-        InstanceFolder::Files => 50.,
+        InstanceFolder::Files | InstanceFolder::Schematics => 50.,
         InstanceFolder::Worlds => 92.,
         InstanceFolder::Screenshots => 212.,
         InstanceFolder::Logs => 62.,
@@ -59,7 +59,7 @@ impl Browser {
         )
         .track_scroll(&self.scroll)
         .size_full();
-        if self.origin == InstanceFolder::Files {
+        if self.origin.supports_file_actions() {
             list.interactivity()
                 .on_click(cx.listener(Self::click_file_background));
         }
@@ -156,7 +156,7 @@ impl Browser {
             .when(!selected, |row| row.hover(move |s| s.bg(hover)))
             .cursor_pointer()
             .child(contents);
-        if self.origin == InstanceFolder::Files {
+        if self.origin.supports_file_actions() {
             return self.file_row(row, index, cx);
         }
         let entry = item.clone();

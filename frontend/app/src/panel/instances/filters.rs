@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::i18n::tr;
+use axlauncher_core::desktop::content::ResourceKind;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Context, DesignIcon, Entity, Focusable, InputState, KeyDownEvent,
@@ -9,6 +10,37 @@ use axlauncher_ui::{
     library::{self, Tone},
     px, quiet_dropdown, search_input,
 };
+
+pub(super) fn content_kind(
+    selected: Option<ResourceKind>,
+    include_schematics: bool,
+    apply: impl Fn(&Option<ResourceKind>, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let kinds = [
+        (Some(ResourceKind::Mod), "library.mods"),
+        (
+            Some(ResourceKind::ResourcePack),
+            "discover.kind.resource-pack",
+        ),
+        (Some(ResourceKind::ShaderPack), "discover.kind.shader"),
+        (Some(ResourceKind::DataPack), "discover.kind.data-pack"),
+        (Some(ResourceKind::Schematic), "library.schematics"),
+        (None, "library.all"),
+    ]
+    .into_iter()
+    .filter(|(kind, _)| include_schematics || *kind != Some(ResourceKind::Schematic))
+    .map(|(kind, key)| (kind, tr(cx, key).to_owned()))
+    .collect();
+    menu(
+        "inventory-kind",
+        DesignIcon::Puzzle,
+        selected,
+        kinds,
+        apply,
+        cx,
+    )
+}
 
 pub(super) fn menu<T: Clone + PartialEq + 'static>(
     id: &'static str,

@@ -29,6 +29,7 @@ const RESOURCE_KINDS: [ResourceKind; 7] = [
     ResourceKind::World,
     ResourceKind::Screenshot,
 ];
+pub const SCHEMATICS_FOLDER: &str = "schematics";
 pub(super) const MODS_FOLDER: &str = "mods";
 pub(super) const RESOURCE_PACKS_FOLDER: &str = "resourcepacks";
 pub(super) const SHADER_PACKS_FOLDER: &str = "shaderpacks";
@@ -150,7 +151,7 @@ fn collect_kind(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) 
         ResourceKind::ResourcePack => RESOURCE_PACKS_FOLDER,
         ResourceKind::ShaderPack => SHADER_PACKS_FOLDER,
         ResourceKind::DataPack => "datapacks",
-        ResourceKind::Schematic => "schematics",
+        ResourceKind::Schematic => SCHEMATICS_FOLDER,
         ResourceKind::World => return scan_saves(root, kind, resources),
         ResourceKind::Screenshot => "screenshots",
     };

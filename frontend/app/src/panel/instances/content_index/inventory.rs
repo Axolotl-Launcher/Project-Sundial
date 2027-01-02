@@ -58,6 +58,20 @@ impl Inventory {
 }
 
 impl ContentIndexDebug {
+    pub(in crate::panel::instances) fn select_kind(
+        &mut self,
+        kind: Option<ResourceKind>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if kind == Some(ResourceKind::Schematic) {
+            cx.emit(super::BrowseContent::Schematics);
+            return;
+        }
+        self.inventory.kind = kind;
+        self.inventory.enabled = None;
+        self.reset_results(cx);
+    }
+
     fn search_changed(
         &mut self,
         _: Entity<InputState>,

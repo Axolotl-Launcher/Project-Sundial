@@ -641,6 +641,8 @@
   "library.worlds": "世界",
   "library.screenshots": "截图",
   "library.logs": "日志",
+  "library.schematics": "投影",
+  "library.import-schematics": "导入投影…",
   "library.mods": "模组",
   "library.mod-count": "{count} 个模组",
   "library.file-count": "{count} 个文件",

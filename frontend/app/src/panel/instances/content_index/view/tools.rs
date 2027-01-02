@@ -15,28 +15,10 @@ use axlauncher_ui::{
 
 impl ContentIndexDebug {
     pub(super) fn inventory_tools(&self, cx: &Context<'_, Self>) -> Div {
-        let kinds = [
-            (Some(ResourceKind::Mod), "library.mods"),
-            (
-                Some(ResourceKind::ResourcePack),
-                "discover.kind.resource-pack",
-            ),
-            (Some(ResourceKind::ShaderPack), "discover.kind.shader"),
-            (Some(ResourceKind::DataPack), "discover.kind.data-pack"),
-            (None, "library.all"),
-        ]
-        .map(|(kind, key)| (kind, tr(cx, key).to_owned()))
-        .to_vec();
-        let kind = filters::menu(
-            "inventory-kind",
-            DesignIcon::Puzzle,
+        let kind = filters::content_kind(
             self.inventory.kind,
-            kinds,
-            cx.listener(|panel, kind, _, cx| {
-                panel.inventory.kind = *kind;
-                panel.inventory.enabled = None;
-                panel.reset_results(cx);
-            }),
+            !self.debug_surface,
+            cx.listener(|panel, kind, _, cx| panel.select_kind(*kind, cx)),
             cx,
         );
         let count = self.eligible_upgrades(false).count();
@@ -54,7 +36,7 @@ impl ContentIndexDebug {
             .debug_selector(|| "content-index-browse".into())
             .label(tr(cx, "library.add"))
             .disabled(self.instance.is_none())
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(BrowseContent)));
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(BrowseContent::Catalog)));
         library::tools(cx)
             .debug_selector(|| "content-index-toolbar".into())
             .child(kind)

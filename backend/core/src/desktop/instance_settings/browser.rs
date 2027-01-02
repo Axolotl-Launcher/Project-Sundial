@@ -6,13 +6,11 @@ use super::{DataRoot, InstanceCommandError, InstanceRoot, edit_error, submit};
 use crate::desktop::instance_model::InstanceId;
 use axlauncher_event::{EventEnvelope, EventOrigin};
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
-use axlauncher_state::profile::BrowserEdit;
+use axlauncher_state::profile::{self, BrowserEdit};
 use axlauncher_storage::{DiagnosticDirectory, ManagedFile};
-use std::{
-    io::{self, Read, Seek, SeekFrom},
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BrowseError {
@@ -64,6 +62,7 @@ impl FolderLocation {
     fn directory_path(&self) -> PathBuf {
         let base = match self.section {
             InstanceFolder::Files => return self.relative.clone(),
+            InstanceFolder::Schematics => return PathBuf::from(profile::SCHEMATICS_FOLDER),
             InstanceFolder::Worlds => ManagedFile::InstanceSaves,
             InstanceFolder::Screenshots => ManagedFile::InstanceScreenshots,
             InstanceFolder::Logs => ManagedFile::InstanceLogs,
@@ -115,7 +114,30 @@ impl FolderLocation {
         query(events, move || location.entries())
     }
 
+    fn schematics(&self) -> io::Result<Vec<BrowserItem>> {
+        let files = profile::scan_kind(&self.root, profile::ResourceKind::Schematic)?;
+        Ok(files
+            .into_iter()
+            .filter(|file| file.enabled == Some(true))
+            .filter_map(|file| self.schematic_item(file))
+            .collect())
+    }
+
+    fn schematic_item(&self, file: profile::Resource) -> Option<BrowserItem> {
+        let (_, name) = file.relative_path.split_once('/')?;
+        Some(BrowserItem {
+            location: self.clone(),
+            name: name.to_owned(),
+            size: file.size_bytes,
+            modified: file.modified,
+            artwork: None,
+        })
+    }
+
     pub(super) fn entries(&self) -> io::Result<Vec<BrowserItem>> {
+        if self.section == InstanceFolder::Schematics {
+            return self.schematics();
+        }
         let folder = match self.directory() {
             Ok(dir) => dir,
             Err(e)
@@ -194,7 +216,7 @@ impl BrowserItem {
             BrowserEdit::CopyTo,
         );
         if items.iter().any(|item| {
-            item.location.section != InstanceFolder::Files || !item.location.matches(owner)
+            !item.location.section.supports_file_actions() || !item.location.matches(owner)
         }) {
             return Err(edit_error(io::ErrorKind::InvalidInput));
         }
@@ -287,6 +309,7 @@ impl BrowserItem {
     fn include(&mut self, folder: &DiagnosticDirectory) -> bool {
         match self.location.section() {
             InstanceFolder::Files => true,
+            InstanceFolder::Schematics => false,
             InstanceFolder::Worlds => self.world(folder),
             InstanceFolder::Screenshots => {
                 self.size.is_some() && axlauncher_state::profile::is_screenshot_name(&self.name)

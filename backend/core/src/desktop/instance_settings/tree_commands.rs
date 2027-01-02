@@ -54,12 +54,30 @@ pub(super) fn submit<T: Send + 'static>(
     scope: EventScope,
     commit: impl FnOnce() -> Result<T, InstanceCommandError> + Send + 'static,
 ) -> Reply<T, InstanceCommandError> {
+    submit_traced(events, scope, move |_| commit())
+}
+
+pub(super) fn submit_traced<T: Send + 'static>(
+    events: &DesktopEvents,
+    scope: EventScope,
+    commit: impl FnOnce(axlauncher_observability::TraceContext) -> Result<T, InstanceCommandError>
+    + Send
+    + 'static,
+) -> Reply<T, InstanceCommandError> {
     let request = EventEnvelope::new(scope, EventOrigin::User, TreeRequest);
-    events.commit(*request.metadata(), commit, |result| {
-        InstanceRequestSettled {
+    let trace = request.metadata().trace;
+    let context = axlauncher_observability::TraceContext::from_parts(
+        trace.trace_id,
+        trace.span_id,
+        trace.parent_span_id,
+    );
+    events.commit(
+        *request.metadata(),
+        move || commit(context.child()),
+        |result| InstanceRequestSettled {
             succeeded: result.is_ok(),
-        }
-    })
+        },
+    )
 }
 
 pub(super) fn edit_error(error: impl std::fmt::Display) -> InstanceCommandError {

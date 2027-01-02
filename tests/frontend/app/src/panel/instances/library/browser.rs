@@ -9,6 +9,59 @@ use axlauncher_ui::ActiveTheme;
 #[path = "browser/selection.rs"]
 mod selection;
 
+fn choose_content_kind(window: &mut VisualTestContext, key: &'static str) {
+    click(window, "inventory-kind");
+    window.run_until_parked();
+    let point = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let label = crate::i18n::tr(cx, key);
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.visible()
+                    && node.role() == Some(gpui::Role::MenuItem)
+                    && node.label() == Some(label)
+            })
+            .unwrap_or_else(|| panic!("Missing content kind {key}"))
+            .bounds()
+            .center()
+    });
+    window.simulate_click(point, Modifiers::default());
+}
+
+#[test]
+fn instance_content_imports_and_selects_schematics_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    let page = app.read(|cx| view.read(cx).page);
+    choose_content_kind(&mut window, "library.schematics");
+    wait_for(&mut window, "browser-import-schematics");
+    let source = root.path().join("bridge.litematic");
+    std::fs::write(&source, b"bridge").unwrap();
+    click(&mut window, "browser-import-schematics");
+    app.simulate_path_prompt_response(|_| Some(vec![source]));
+    wait_for(&mut window, "browser-entry:bridge.litematic");
+    for width in [640., 1128.] {
+        window.simulate_resize(size(px(width), px(900.)));
+        wait_for(&mut window, "browser-entry:bridge.litematic");
+        let kind = window.debug_bounds("inventory-kind").unwrap();
+        let import = window.debug_bounds("browser-import-schematics").unwrap();
+        assert!(import.right() <= px(width) && kind.right() < import.left());
+    }
+    selection::toggle(&mut window, "bridge.litematic", false);
+    wait_for(&mut window, "browser-copy");
+    wait_for(&mut window, "browser-delete");
+    click(&mut window, "browser-entry:bridge.litematic");
+    click(&mut window, "navigate-back");
+    wait_for(&mut window, "browser-entry:bridge.litematic");
+    choose_content_kind(&mut window, "library.mods");
+    wait_for(&mut window, "content-index-toolbar");
+    assert_eq!(app.read(|cx| view.read(cx).page), page);
+    app.quit();
+}
+
 #[test]
 fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     let root = tempfile::tempdir().unwrap();

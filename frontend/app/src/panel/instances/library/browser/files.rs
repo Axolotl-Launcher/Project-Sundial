@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{App, Browser, BrowserItem, Context, Div, Entity, InstanceFolder, RootView, Window};
+use super::{App, Browser, BrowserItem, Context, Div, Entity, RootView, Window};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -79,14 +79,17 @@ enum Action {
     Delete,
 }
 
-pub(super) struct FileRequest {
-    items: Vec<BrowserItem>,
-    destination: Option<PathBuf>,
+pub(super) enum FileRequest {
+    Import(Vec<PathBuf>),
+    Edit {
+        items: Vec<BrowserItem>,
+        destination: Option<PathBuf>,
+    },
 }
 
 impl Browser {
     pub(super) fn file_actions(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        if self.origin != InstanceFolder::Files || self.selection.len() == 0 {
+        if !self.origin.supports_file_actions() || self.selection.len() == 0 {
             return None;
         }
         let count = interpolate(
@@ -126,7 +129,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.origin != InstanceFolder::Files
+        if !self.origin.supports_file_actions()
             || !self.focus.is_focused(window)
             || window.has_active_dialog(cx)
         {
@@ -238,12 +241,29 @@ impl RootView {
         if !panel.update(cx, Browser::begin_edit) {
             return;
         }
-        let items = request.items.clone();
-        let reply = match &request.destination {
-            Some(folder) => {
-                BrowserItem::copy_to(items, entry.clone(), &self.events, data, folder.clone())
+        let reply = match request {
+            FileRequest::Import(paths) => {
+                axlauncher_core::desktop::instance_queries::import_schematics(
+                    &self.events,
+                    data,
+                    entry.clone(),
+                    paths.clone(),
+                )
             }
-            None => BrowserItem::recycle(items, entry.clone(), &self.events, data),
+            FileRequest::Edit {
+                items,
+                destination: Some(folder),
+            } => BrowserItem::copy_to(
+                items.clone(),
+                entry.clone(),
+                &self.events,
+                data,
+                folder.clone(),
+            ),
+            FileRequest::Edit {
+                items,
+                destination: None,
+            } => BrowserItem::recycle(items.clone(), entry.clone(), &self.events, data),
         };
 
         let panel = panel.downgrade();
@@ -337,7 +357,7 @@ impl Browser {
         destination: Option<PathBuf>,
         cx: &mut C,
     ) {
-        let request = FileRequest { items, destination };
+        let request = FileRequest::Edit { items, destination };
         view.update(cx, |_, cx| cx.emit(request))
             .unwrap_or_else(|error| tracing::debug!(%error, "Source closed"));
     }

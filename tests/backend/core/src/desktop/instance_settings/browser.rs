@@ -75,6 +75,72 @@ fn browser_edits_require_a_path_below_the_locked_instance() {
 }
 
 #[test]
+fn schematic_browser_finds_nested_files_and_copies_only_the_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let root = owner.location().working_directory();
+    let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+    assert!(panel.entries().unwrap().is_empty());
+    let builds = root.join("schematics/builds");
+    fs::create_dir_all(&builds).unwrap();
+    fs::write(builds.join("tower.LITEMATIC"), b"tower").unwrap();
+    fs::write(builds.join("notes.txt"), b"notes").unwrap();
+    fs::write(root.join("outside.schem"), b"outside").unwrap();
+    let items = panel.entries().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name(), "builds/tower.LITEMATIC");
+    assert_eq!(items[0].path(), builds.join("tower.LITEMATIC"));
+    let output = tempfile::tempdir().unwrap();
+    BrowserItem::apply_edit(&owner, &data.into(), items, Some(output.path())).unwrap();
+    assert_eq!(
+        fs::read(output.path().join("tower.LITEMATIC")).unwrap(),
+        b"tower"
+    );
+    assert!(!output.path().join("notes.txt").exists());
+}
+
+#[test]
+fn schematic_import_rejects_conflicts_before_copying_any_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let folder = owner.location().working_directory().join("schematics");
+    let files = owner.content_instance().unwrap().files(&data).unwrap();
+    let sources = [
+        "tower.litematic",
+        "arch.schem",
+        "path.schematic",
+        "tree.nbt",
+    ]
+    .map(|name| temp.path().join(name));
+    for source in &sources {
+        fs::write(source, b"original").unwrap();
+    }
+    files.import_schematics(&sources).unwrap();
+    for source in &sources {
+        assert_eq!(
+            fs::read(folder.join(source.file_name().unwrap())).unwrap(),
+            b"original"
+        );
+    }
+    fs::write(&sources[0], b"changed").unwrap();
+    let new = temp.path().join("new.schem");
+    fs::write(&new, b"new").unwrap();
+    let invalid = temp.path().join("test.exe");
+    fs::write(&invalid, b"invalid").unwrap();
+    for conflict in [sources[0].clone(), new.clone(), invalid] {
+        assert!(files.import_schematics(&[new.clone(), conflict]).is_err());
+        assert!(!folder.join("new.schem").exists());
+    }
+    assert_eq!(
+        fs::read(folder.join("tower.litematic")).unwrap(),
+        b"original"
+    );
+    assert!(!folder.join("test.exe").exists());
+}
+
+#[test]
 fn sections_only_include_their_own_files_and_worlds_require_a_marker() {
     let temp = tempfile::tempdir().unwrap();
     let instance = instance(&DataDir::isolated(temp.path()).unwrap());

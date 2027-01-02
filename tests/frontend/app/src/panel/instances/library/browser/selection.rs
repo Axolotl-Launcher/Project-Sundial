@@ -22,7 +22,7 @@ fn checkbox(
     })
 }
 
-fn toggle(window: &mut VisualTestContext, name: &str, checked: bool) {
+pub(super) fn toggle(window: &mut VisualTestContext, name: &str, checked: bool) {
     let position = checkbox(window, name, checked);
     window.simulate_click(position, Modifiers::default());
     checkbox(window, name, !checked);

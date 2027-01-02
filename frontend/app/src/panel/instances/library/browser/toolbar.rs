@@ -5,7 +5,7 @@ use super::{Browser, FolderLocation, InstanceFolder, SECTIONS, filters};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, Window, div, h_flex,
+    ActiveTheme, App, Context, DesignIcon, Disableable, Div, Window, div, h_flex,
     library::{self, Tone, button},
 };
 impl Browser {
@@ -21,6 +21,23 @@ impl Browser {
         }
     }
     pub(super) fn toolbar(&self, cx: &Context<'_, Self>) -> Div {
+        let schematics = self.origin == InstanceFolder::Schematics;
+        let kind = schematics.then(|| {
+            filters::content_kind(
+                Some(super::ResourceKind::Schematic),
+                true,
+                cx.listener(|_, kind, _, cx| cx.emit(super::SelectKind(*kind))),
+                cx,
+            )
+        });
+        let import = schematics.then(|| {
+            button("browser-import-schematics", Tone::Strong, cx)
+                .icon(DesignIcon::Plus)
+                .label(tr(cx, "library.import-schematics"))
+                .debug_selector(|| "browser-import-schematics".into())
+                .disabled(self.busy)
+                .on_click(cx.listener(|panel, _, window, cx| panel.import_schematics(window, cx)))
+        });
         let back = self
             .location
             .parent()
@@ -46,10 +63,12 @@ impl Browser {
             .label(tr(cx, "library.folder"))
             .on_click(cx.listener(|panel, _, window, cx| panel.show_folder(window, cx)));
         library::tools(cx)
+            .children(kind)
             .children(back)
             .child(filters::search(&self.input, "browser.search", cx))
             .child(refresh)
             .child(open)
+            .children(import)
     }
 
     pub(super) fn summary(&self, cx: &Context<'_, Self>) -> Div {
@@ -57,10 +76,14 @@ impl Browser {
             tr(cx, "browser.count"),
             &[("count", &self.visible.len().to_string())],
         );
-        let key = SECTIONS
-            .iter()
-            .find(|(section, _, _)| *section == Some(self.origin))
-            .map_or("library.files", |(_, _, key)| *key);
+        let key = if self.origin == InstanceFolder::Schematics {
+            "library.schematics"
+        } else {
+            SECTIONS
+                .iter()
+                .find(|(section, _, _)| *section == Some(self.origin))
+                .map_or("library.files", |(_, _, key)| *key)
+        };
         let folders = self.location.breadcrumbs(tr(cx, key));
         let path = axlauncher_ui::folder_trail(
             "browser-trail",
