@@ -4,6 +4,20 @@
 use super::*;
 
 #[test]
+fn disabled_schematics_are_previewable_but_unrelated_disabled_files_are_not() {
+    for name in ["tower.litematic.disabled", "dir/bridge.SCHEM.disabled"] {
+        assert!(matches!(
+            file_target(name, InstanceFolder::Schematics),
+            FileTarget::Preview
+        ));
+    }
+    assert!(matches!(
+        file_target("run.exe.disabled", InstanceFolder::Schematics),
+        FileTarget::Reveal
+    ));
+}
+
+#[test]
 fn only_open_known_documents_with_the_system_from_the_files_tab() {
     for name in [
         "mod.jar",

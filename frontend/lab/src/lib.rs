@@ -11,7 +11,12 @@ mod workshop;
 pub use lab_home::LabHome;
 
 pub fn is_schematic(path: &std::path::Path) -> bool {
-    path.extension()
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let label = name.to_string_lossy();
+    std::path::Path::new(label.trim_end_matches(".disabled"))
+        .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
             ["schem", "litematic", "schematic", "nbt"]

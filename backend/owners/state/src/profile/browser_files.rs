@@ -15,44 +15,37 @@ pub enum BrowserEdit<'a> {
     Recycle(&'a GameDir),
 }
 
-fn schematic_target(
-    source: &Path,
-    files: &InstanceFiles<'_>,
-    targets: &mut std::collections::BTreeSet<String>,
-) -> io::Result<String> {
-    let name = source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| axlauncher_domain::is_portable_directory_name(name))
-        .filter(|name| {
-            super::toggle_state(super::ResourceKind::Schematic, name)
-                .is_some_and(|state| state.enabled)
-        })
-        .ok_or(io::ErrorKind::InvalidInput)?;
-    let path = format!("{}/{name}", super::SCHEMATICS_FOLDER);
-    if !targets.insert(name.to_lowercase()) || files.read(&path)?.is_some() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("{name}: {}", io::ErrorKind::AlreadyExists),
-        ));
-    }
-    Ok(path)
+fn schematic_source(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let label = name.to_string_lossy();
+    axlauncher_domain::is_portable_directory_name(&label)
+        && super::toggle_state(super::ResourceKind::Schematic, &label).is_some()
 }
 
 impl ContentFiles {
     // no-trace: the instance import command spans the entire locked batch
     pub fn import_schematics(&self, sources: &[std::path::PathBuf]) -> io::Result<()> {
-        let files = InstanceFiles::new(self.directory());
-        let mut targets = std::collections::BTreeSet::new();
-        let mut pending = Vec::new();
-        for source in sources {
-            let path = schematic_target(source, &files, &mut targets)?;
-            pending.push((path, source));
+        if sources.is_empty() || !sources.iter().all(|source| schematic_source(source)) {
+            return Err(io::ErrorKind::InvalidInput.into());
         }
-        for (path, source) in pending {
-            files.install(&path, source)?;
+        InstanceFiles::new(self.directory()).import_files(super::SCHEMATICS_FOLDER, sources)
+    }
+
+    // no-trace: the browser command owns the trace for the locked selection
+    pub fn copy_schematics(
+        &self,
+        sources: impl Iterator<Item = (std::path::PathBuf, Option<u64>, Option<SystemTime>)>,
+        destination: &Path,
+    ) -> io::Result<()> {
+        let mut entries = Vec::new();
+        for (path, size, modified) in sources {
+            self.check_browser_edit(&path, BrowserEdit::CopyTo(destination))?;
+            let invalid = io::ErrorKind::InvalidData;
+            entries.push((path, size.ok_or(invalid)?, modified.ok_or(invalid)?));
         }
-        Ok(())
+        InstanceFiles::new(self.directory()).copy_files(&entries, destination)
     }
 
     pub fn check_browser_edit(&self, relative: &Path, edit: BrowserEdit<'_>) -> io::Result<()> {

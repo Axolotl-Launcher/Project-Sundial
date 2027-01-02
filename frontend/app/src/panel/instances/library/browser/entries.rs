@@ -139,7 +139,7 @@ impl Browser {
         let hover = cx.theme().list_hover;
         let row = div()
             .id(ElementId::Name(
-                format!("browser-entry:{}", item.path().display()).into(),
+                format!("browser-entry:{:?}", item.path()).into(),
             ))
             .debug_selector(|| format!("browser-entry:{}", item.name()))
             .min_w_0()
@@ -171,7 +171,7 @@ impl Browser {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let panel = cx.weak_entity();
-        let disabled = self.busy;
+        let disabled = self.busy || !self.editable;
         row.on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
             view.click_file(index, event, window, cx);

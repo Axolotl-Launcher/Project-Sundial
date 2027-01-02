@@ -671,6 +671,7 @@
   "library.screenshots": "截图",
   "library.logs": "日志",
   "library.schematics": "投影",
+  "library.schematics-read-only": "请先修复实例设置，再管理投影文件。",
   "library.import-schematics": "导入投影…",
   "library.mods": "模组",
   "library.mod-count": "{count} 个模组",

@@ -33,6 +33,9 @@ fn supported(paths: &[std::path::PathBuf]) -> bool {
 
 impl Browser {
     pub(super) fn import_schematics(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.busy || !self.editable {
+            return;
+        }
         let invalid = tr(cx, "workshop.invalid").to_owned();
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: true,

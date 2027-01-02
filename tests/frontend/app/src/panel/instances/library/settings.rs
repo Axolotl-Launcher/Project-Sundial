@@ -35,7 +35,7 @@ fn save_finished(window: &mut VisualTestContext) -> bool {
     !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
 }
 
-fn button_enabled(window: &mut VisualTestContext, id: &'static str) -> bool {
+pub(super) fn button_enabled(window: &mut VisualTestContext, id: &'static str) -> bool {
     window.update(|w, cx| {
         w.draw(cx).clear(cx);
         let nodes = accessibility_snapshots(w);

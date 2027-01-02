@@ -19,8 +19,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{
-    BrowseError, BrowserItem, DesktopEvents, FolderLocation, Instance, InstanceFolder,
-    browser::query,
+    BrowseError, BrowserItem, DesktopEvents, FolderLocation, Instance, InstanceFolder, query,
 };
 use crate::desktop::{
     data::DataRoot,

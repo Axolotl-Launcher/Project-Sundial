@@ -114,7 +114,7 @@ impl Browser {
             buttons = buttons.child(
                 library::icon_button(id, icon, tr(cx, label), cx)
                     .debug_selector(move || id.into())
-                    .disabled(self.busy)
+                    .disabled(self.busy || !self.editable)
                     .on_click(
                         cx.listener(move |view, _, window, cx| view.perform(action, window, cx)),
                     ),
@@ -149,7 +149,7 @@ impl Browser {
     }
 
     fn perform(&self, action: Action, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.busy || self.selection.len() == 0 {
+        if !self.editable || self.busy || self.selection.len() == 0 {
             return;
         }
         let items = self.selection.items(&self.items);
@@ -278,7 +278,7 @@ impl RootView {
 
 impl Browser {
     fn begin_edit(&mut self, cx: &mut Context<'_, Self>) -> bool {
-        if self.busy {
+        if !self.editable || self.busy {
             return false;
         }
         self.busy = true;

@@ -3,7 +3,7 @@
 
 use super::{
     BrowseError, DataRoot, DesktopEvents, Instance, InstanceCommandError, InstanceRoot, Reply,
-    browser, edit_error, submit,
+    edit_error, query, submit,
 };
 use axlauncher_image_format::ImageFormat as SniffedImageFormat;
 use axlauncher_storage::{DiagnosticDirectory, InstanceArt, InstanceFiles, open_for_read};
@@ -25,7 +25,7 @@ pub fn load_artwork(
     entry: &Instance,
 ) -> Reply<Option<ArtworkImage>, BrowseError> {
     let directory = entry.location().directory().to_owned();
-    browser::query(events, move || read(kind, &directory))
+    query(events, move || read(kind, &directory))
 }
 
 fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<ArtworkImage>> {

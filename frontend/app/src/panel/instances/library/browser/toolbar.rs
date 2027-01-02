@@ -31,11 +31,13 @@ impl Browser {
             )
         });
         let import = schematics.then(|| {
+            let hint = tr(cx, "library.schematics-read-only");
             button("browser-import-schematics", Tone::Strong, cx)
                 .icon(DesignIcon::Plus)
                 .label(tr(cx, "library.import-schematics"))
                 .debug_selector(|| "browser-import-schematics".into())
-                .disabled(self.busy)
+                .disabled(self.busy || !self.editable)
+                .when(!self.editable, |button| button.tooltip(hint))
                 .on_click(cx.listener(|panel, _, window, cx| panel.import_schematics(window, cx)))
         });
         let back = self

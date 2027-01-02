@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{DIRECTORY_READ, DesktopEvents, DirectoryRead, Instance, InstanceFolder};
 use super::{DataRoot, InstanceCommandError, InstanceRoot, edit_error, submit};
+use super::{DesktopEvents, Instance, InstanceFolder, query};
 use crate::desktop::instance_model::InstanceId;
-use axlauncher_event::{EventEnvelope, EventOrigin};
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use axlauncher_state::profile::{self, BrowserEdit};
 use axlauncher_storage::{DiagnosticDirectory, ManagedFile};
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -32,6 +31,7 @@ pub struct FolderLocation {
 pub struct BrowserItem {
     location: FolderLocation,
     name: String,
+    schematic_path: Option<PathBuf>,
     size: Option<u64>,
     modified: Option<SystemTime>,
     artwork: Option<PathBuf>,
@@ -100,8 +100,21 @@ impl FolderLocation {
     }
 
     fn open(&self) -> io::Result<()> {
-        self.directory()?;
-        axlauncher_storage::open_folder(&self.root.join(self.directory_path()))
+        axlauncher_storage::open_folder(&self.reveal_path()?)
+    }
+
+    fn reveal_path(&self) -> io::Result<PathBuf> {
+        let root = DiagnosticDirectory::open(&self.root)?;
+        match root.directory(&self.directory_path()) {
+            Ok(_) => Ok(self.root.join(self.directory_path())),
+            Err(error)
+                if self.section == InstanceFolder::Schematics
+                    && error.kind() == io::ErrorKind::NotFound =>
+            {
+                Ok(self.root.clone())
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn show(&self, events: &DesktopEvents) -> Reply<(), BrowseError> {
@@ -115,23 +128,25 @@ impl FolderLocation {
     }
 
     fn schematics(&self) -> io::Result<Vec<BrowserItem>> {
-        let files = profile::scan_kind(&self.root, profile::ResourceKind::Schematic)?;
+        let files = profile::schematic_files(&self.root)?;
         Ok(files
             .into_iter()
-            .filter(|file| file.enabled == Some(true))
-            .filter_map(|file| self.schematic_item(file))
+            .map(|(path, meta)| self.schematic_item(path, meta))
             .collect())
     }
 
-    fn schematic_item(&self, file: profile::Resource) -> Option<BrowserItem> {
-        let (_, name) = file.relative_path.split_once('/')?;
-        Some(BrowserItem {
+    fn schematic_item(&self, path: PathBuf, meta: std::fs::Metadata) -> BrowserItem {
+        let name = path
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        BrowserItem {
             location: self.clone(),
-            name: name.to_owned(),
-            size: file.size_bytes,
-            modified: file.modified,
+            name,
+            schematic_path: Some(path),
+            size: Some(meta.len()),
+            modified: meta.modified().ok(),
             artwork: None,
-        })
+        }
     }
 
     pub(super) fn entries(&self) -> io::Result<Vec<BrowserItem>> {
@@ -153,6 +168,7 @@ impl FolderLocation {
             let mut item = BrowserItem {
                 location: self.clone(),
                 name,
+                schematic_path: None,
                 size,
                 modified,
                 artwork: None,
@@ -220,6 +236,16 @@ impl BrowserItem {
         }) {
             return Err(edit_error(io::ErrorKind::InvalidInput));
         }
+        if let Some(destination) = folder
+            && items.iter().all(|item| item.schematic_path.is_some())
+        {
+            let sources = items
+                .iter()
+                .map(|item| (item.relative_path(), item.size, item.modified));
+            return files
+                .copy_schematics(sources, destination)
+                .map_err(edit_error);
+        }
         for item in &items {
             files
                 .check_browser_edit(&item.relative_path(), edit)
@@ -247,7 +273,11 @@ impl BrowserItem {
     }
 
     fn relative_path(&self) -> PathBuf {
-        self.location.directory_path().join(&self.name)
+        self.location.directory_path().join(
+            self.schematic_path
+                .as_deref()
+                .unwrap_or_else(|| Path::new(&self.name)),
+        )
     }
     pub fn artwork(&self) -> Option<&Path> {
         self.artwork.as_deref()
@@ -345,53 +375,18 @@ impl BrowserItem {
         if self.location.section != InstanceFolder::Logs {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        let mut file = self.open_file()?;
-        if self.name.to_ascii_lowercase().ends_with(".gz") {
-            return tail(flate2::read::GzDecoder::new(file));
-        }
-        let offset = file.metadata()?.len().saturating_sub(PREVIEW_BYTES as u64);
-        file.seek(SeekFrom::Start(offset))?;
-        tail(file.take(PREVIEW_BYTES as u64))
+        log::read(
+            self.open_file()?,
+            self.name.to_ascii_lowercase().ends_with(".gz"),
+        )
     }
 }
+
+#[path = "browser/log.rs"]
+mod log;
 
 const PREVIEW_BYTES: usize = 256 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
-
-fn tail(reader: impl Read) -> io::Result<String> {
-    let mut reader = reader.take(MAX_ARCHIVE_BYTES + 1);
-    let mut chunk = [0u8; 8192];
-    let mut bytes = std::collections::VecDeque::with_capacity(PREVIEW_BYTES);
-    loop {
-        let n = reader.read(&mut chunk)?;
-        if n == 0 {
-            break;
-        }
-        if reader.limit() == 0 {
-            return Err(io::ErrorKind::FileTooLarge.into());
-        }
-        bytes.drain(..(bytes.len() + n).saturating_sub(PREVIEW_BYTES));
-        bytes.extend(chunk.iter().take(n));
-    }
-    Ok(String::from_utf8_lossy(bytes.make_contiguous()).into_owned())
-}
-
-pub(super) fn query<T: Send + 'static>(
-    events: &DesktopEvents,
-    read: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> Reply<T, BrowseError> {
-    let event = EventEnvelope::new(
-        axlauncher_event::EventScope::System,
-        EventOrigin::User,
-        DirectoryRead(()),
-    );
-    events.query(event, DIRECTORY_READ, move |_| async move {
-        tokio::task::spawn_blocking(read)
-            .await
-            .map_err(|_| SchedulerError::Interrupted)?
-            .map_err(BrowseError::Io)
-    })
-}
 
 #[cfg(test)]
 #[path = "../../../../../tests/backend/core/src/desktop/instance_settings/browser.rs"]

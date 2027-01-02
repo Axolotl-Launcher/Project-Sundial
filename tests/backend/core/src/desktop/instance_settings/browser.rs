@@ -75,6 +75,176 @@ fn browser_edits_require_a_path_below_the_locked_instance() {
 }
 
 #[test]
+fn schematic_import_and_browser_share_the_active_minecraft_directory() {
+    for isolated in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let data = DataDir::isolated(temp.path().join("launcher")).unwrap();
+        let root = axlauncher_state::MinecraftRoot::new(temp.path().join(".minecraft"));
+        let directory = root.path().join("versions/External");
+        let settings = ManagedFile::MinecraftInstanceSettings.path(&directory);
+        fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        fs::write(
+            directory.join("External.json"),
+            r#"{"id":"External","clientVersion":"1.20.1"}"#,
+        )
+        .unwrap();
+        fs::write(
+            settings,
+            format!(r#"{{"schema_version":1,"isolated":{isolated}}}"#),
+        )
+        .unwrap();
+        axlauncher_state::locations::update_locations(&data, |locations| {
+            locations.save_minecraft_root(root.clone());
+            Ok(())
+        })
+        .unwrap();
+        let owner = discover_root(&data, &InstanceRoot::Minecraft(root.clone()))
+            .instances
+            .pop()
+            .unwrap();
+        let input = temp.path().join("arch.schem");
+        fs::write(&input, b"arch").unwrap();
+        owner
+            .content_instance()
+            .unwrap()
+            .files(&data)
+            .unwrap()
+            .import_schematics(&[input])
+            .unwrap();
+        let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+        let active = if isolated {
+            directory.as_path()
+        } else {
+            root.path()
+        };
+        let expected = active.join("schematics/arch.schem");
+        let items = panel.entries().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path(), expected);
+        assert_eq!(fs::read(expected).unwrap(), b"arch");
+    }
+}
+
+#[test]
+fn schematic_copy_rejects_duplicate_basenames_and_existing_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let root = owner.location().working_directory().join("schematics");
+    let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+    let output = tempfile::tempdir().unwrap();
+    let data = data.into();
+    let copy =
+        || BrowserItem::apply_edit(&owner, &data, panel.entries().unwrap(), Some(output.path()));
+    for folder in ["a", "b"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+        fs::write(root.join(folder).join("tower.schem"), folder).unwrap();
+    }
+    assert!(copy().is_err());
+    assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
+    fs::rename(root.join("b/tower.schem"), root.join("b/arch.schem")).unwrap();
+    fs::write(output.path().join("ARCH.SCHEM"), b"keep").unwrap();
+    assert!(copy().is_err());
+    assert_eq!(fs::read(output.path().join("ARCH.SCHEM")).unwrap(), b"keep");
+    assert!(!output.path().join("tower.schem").exists());
+}
+
+#[test]
+fn schematic_import_checks_existing_case_variants_and_missing_sources() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let files = owner.content_instance().unwrap().files(&data).unwrap();
+    let root = owner.location().working_directory().join("schematics");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("Tower.SCHEM"), b"keep").unwrap();
+    let first = temp.path().join("first.litematic");
+    let conflict = temp.path().join("tower.schem");
+    fs::write(&first, b"first").unwrap();
+    fs::write(&conflict, b"second").unwrap();
+    for source in [conflict, temp.path().join("missing.nbt")] {
+        assert!(files.import_schematics(&[first.clone(), source]).is_err());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert_eq!(fs::read(root.join("Tower.SCHEM")).unwrap(), b"keep");
+    }
+}
+
+#[test]
+fn schematic_reveal_falls_back_only_for_a_missing_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+    let root = owner.location().working_directory();
+    let folder = root.join("schematics");
+    assert_eq!(panel.reveal_path().unwrap(), root);
+    assert!(!folder.exists());
+    fs::write(&folder, b"file").unwrap();
+    assert!(panel.reveal_path().is_err());
+    fs::remove_file(&folder).unwrap();
+    fs::create_dir(&folder).unwrap();
+    assert_eq!(panel.reveal_path().unwrap(), folder);
+}
+
+#[test]
+fn disabled_schematics_keep_their_suffix_across_import_scan_and_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+    let name = "keep.litematic.disabled";
+    let input = temp.path().join(name);
+    fs::write(&input, b"build").unwrap();
+    owner
+        .content_instance()
+        .unwrap()
+        .files(&data)
+        .unwrap()
+        .import_schematics(&[input])
+        .unwrap();
+    let items = panel.entries().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name(), name);
+    let out = tempfile::tempdir().unwrap();
+    BrowserItem::apply_edit(&owner, &data.into(), items, Some(out.path())).unwrap();
+    assert_eq!(fs::read(out.path().join(name)).unwrap(), b"build");
+    assert!(!out.path().join("keep.litematic").exists());
+}
+
+#[test]
+#[cfg(any(unix, windows))]
+fn schematic_paths_preserve_non_unicode_components() {
+    use std::ffi::OsString;
+    #[cfg(unix)]
+    use std::os::unix::ffi::OsStringExt;
+    #[cfg(windows)]
+    use std::os::windows::ffi::OsStringExt;
+    #[cfg(unix)]
+    let raw = OsString::from_vec(vec![0xff]);
+    #[cfg(windows)]
+    let raw = OsString::from_wide(&[0xd800]);
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let owner = instance(&data);
+    let panel = FolderLocation::new(&owner, InstanceFolder::Schematics);
+    let folder = owner
+        .location()
+        .working_directory()
+        .join("schematics")
+        .join(&raw);
+    fs::create_dir_all(&folder).unwrap();
+    let mut name = raw;
+    name.push(".schem");
+    fs::write(folder.join(&name), b"raw").unwrap();
+    let items = panel.entries().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].path(), folder.join(&name));
+    let out = tempfile::tempdir().unwrap();
+    BrowserItem::apply_edit(&owner, &data.into(), items, Some(out.path())).unwrap();
+    assert_eq!(fs::read(out.path().join(name)).unwrap(), b"raw");
+}
+
+#[test]
 fn schematic_browser_finds_nested_files_and_copies_only_the_selection() {
     let temp = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(temp.path()).unwrap();

@@ -113,7 +113,12 @@ impl RootView {
     ) {
         let events = self.events.clone();
         self.library.browser = location.map(|location| {
-            let browser = cx.new(|cx| Browser::new(location, events, window, cx));
+            let editable = self
+                .content_instance()
+                .and_then(|id| self.content_instance_entry(id))
+                .and_then(Instance::content_instance)
+                .is_some();
+            let browser = cx.new(|cx| Browser::new(location, events, editable, window, cx));
             cx.subscribe_in(&browser, window, Self::browser_schematic)
                 .detach();
             cx.subscribe_in(&browser, window, Self::switch_kind)
@@ -169,6 +174,7 @@ pub(super) struct Browser {
     visible: Vec<usize>,
     selection: files::Selection,
     busy: bool,
+    editable: bool,
     focus: axlauncher_ui::FocusHandle,
     scroll: UniformListScrollHandle,
     loading: Option<Task<()>>,
@@ -185,6 +191,7 @@ impl Browser {
     fn new(
         location: FolderLocation,
         events: DesktopEvents,
+        editable: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -199,6 +206,7 @@ impl Browser {
             visible: vec![],
             selection: files::Selection::default(),
             busy: false,
+            editable,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             loading: None,

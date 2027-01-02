@@ -671,6 +671,7 @@
   "library.screenshots": "Screenshots",
   "library.logs": "Logs",
   "library.schematics": "Schematics",
+  "library.schematics-read-only": "Fix this instance’s settings to manage schematics.",
   "library.import-schematics": "Import schematics…",
   "library.mods": "Mods",
   "library.mod-count": "{count} mods",

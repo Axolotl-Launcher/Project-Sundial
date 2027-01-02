@@ -74,6 +74,23 @@ pub fn import_schematics(
     })
 }
 
+fn query<T: Send + 'static>(
+    events: &DesktopEvents,
+    read: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Reply<T, BrowseError> {
+    let event = EventEnvelope::new(
+        axlauncher_event::EventScope::System,
+        EventOrigin::User,
+        DirectoryRead(()),
+    );
+    events.query(event, DIRECTORY_READ, move |_| async move {
+        tokio::task::spawn_blocking(read)
+            .await
+            .map_err(|_| SchedulerError::Interrupted)?
+            .map_err(BrowseError::Io)
+    })
+}
+
 pub fn open_folder(
     events: &DesktopEvents,
     data: DataRoot,

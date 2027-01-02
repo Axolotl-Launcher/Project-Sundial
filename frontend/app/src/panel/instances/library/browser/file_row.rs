@@ -40,7 +40,7 @@ impl Browser {
             view.toggle_file(index, event, window, cx);
         });
         quiet_row_checkbox(
-            format!("browser-select:{}", item.path().display()),
+            format!("browser-select:{:?}", item.path()),
             item.name().to_owned(),
             state,
             false,
