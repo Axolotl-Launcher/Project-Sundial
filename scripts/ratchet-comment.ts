@@ -15,7 +15,7 @@ interface Request {
 
 interface Pull {
   state: string;
-  base: { sha: string; ref: string };
+  base: { ref: string };
   head: { sha: string; ref: string; repo: { full_name: string } | null };
 }
 
@@ -43,15 +43,16 @@ export function command(event: CommentEvent): Request | undefined {
   };
 }
 
-export function validateTarget(request: Request, pull: Pull, base: string, head?: string): void {
+export function validateTarget(request: Request, pull: Pull, head?: string): void {
   if (pull.state !== "open" || pull.base.ref !== "main" || (request.update && pull.head.ref === "main")) {
     throw new RatchetStop("Use an open pull request into main from a feature branch.");
   }
   if (request.update && pull.head.repo?.full_name !== request.repo) {
     throw new RatchetStop("Forks are read-only. Use `/ratchet check` to preview the metrics.");
   }
-  if (!REVISION.test(pull.head.sha) || pull.base.sha !== base || (head && pull.head.sha !== head)) {
-    throw new RatchetStop("The PR or main changed. Run the command again on the latest revision.");
+  if (!REVISION.test(pull.head.sha)) throw new RatchetStop("GitHub returned an invalid PR revision.");
+  if (head !== undefined && pull.head.sha !== head) {
+    throw new RatchetStop("The PR branch changed. Run the command again on the latest revision.");
   }
 }
 
@@ -69,7 +70,7 @@ function current(request: Request, expected?: string): Pull {
   const access = JSON.parse(api(`${repo}/collaborators/${request.author}/permission`)) as { permission: string };
   requireWrite(access.permission);
   const pull = JSON.parse(api(`${repo}/pulls/${String(request.number)}`)) as Pull;
-  validateTarget(request, pull, process.env.GITHUB_SHA ?? "", expected);
+  validateTarget(request, pull, expected);
   return pull;
 }
 
@@ -125,18 +126,23 @@ function pushFailure(error: unknown): RatchetStop {
   return new RatchetStop("Git could not push the update. Check the workflow run and the PR branch.");
 }
 
+function verifyMain(root: string, base: string, env = process.env): void {
+  if (!REVISION.test(base)) throw new RatchetStop("Missing the workflow's main revision.");
+  const main = execFileSync("git", [...GIT_AUTH, "ls-remote", "--refs", "origin", "refs/heads/main"], {
+    cwd: root, env, stdio: "pipe", encoding: "utf8",
+  });
+  if (main.trim() !== `${base}\trefs/heads/main`) {
+    throw new RatchetStop("The main branch changed. Run the command again against the latest main.");
+  }
+}
+
 export function pushUpdate(root: string, branch: string, head: string, next: string, base: string): void {
   if (branch === "main" || !REVISION.test(head) || !REVISION.test(next)) throw new RatchetStop("Invalid update target.");
   const ref = `refs/heads/${branch}`;
   const opts = { cwd: root, stdio: "pipe" as const, env: { ...process.env, GH_TOKEN: process.env.RATCHET_TOKEN } };
   execFileSync("git", ["check-ref-format", ref], opts);
   execFileSync("git", ["merge-base", "--is-ancestor", head, next], opts);
-  const main = execFileSync("git", [...GIT_AUTH, "ls-remote", "--refs", "origin", "refs/heads/main"], {
-    ...opts, encoding: "utf8",
-  });
-  if (main.trim() !== `${base}\trefs/heads/main`) {
-    throw new RatchetStop("The main branch changed. Run the command again against the latest main.");
-  }
+  verifyMain(root, base, opts.env);
   try {
     execFileSync("git", [
       ...GIT_AUTH, "push", "--porcelain",
@@ -152,9 +158,11 @@ function run(request: Request): string | undefined {
   if (expected !== undefined && !REVISION.test(expected)) throw new RatchetStop("Missing the preview revision.");
   const pull = current(request, expected);
   if (expected && process.env.RATCHET_BRANCH !== pull.head.ref) throw new RatchetStop("The feature branch changed.");
-  fetchHead(request, pull.head.sha);
   const root = process.cwd();
-  const plan = planRefresh(root, pull.head.sha, pull.base.sha);
+  const base = process.env.GITHUB_SHA ?? "";
+  verifyMain(root, base);
+  fetchHead(request, pull.head.sha);
+  const plan = planRefresh(root, pull.head.sha, base);
   const table = report(plan);
   if (plan.rows.some((row) => row.status === "regression")) {
     throw new RatchetStop(`Resolve the regressions first.\n\n${table}`);

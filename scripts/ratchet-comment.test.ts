@@ -79,19 +79,19 @@ void test("only exact user slash commands on new PR comments are actionable", ()
   assert.equal(command({ ...EVENT, comment: { ...EVENT.comment, user: { type: "Bot", login: "bot" } } }), undefined);
 });
 
-void test("permission, fork, target branch and both revisions are checked before writing", () => {
+void test("permission, fork, target branch and the expected PR head are checked before writing", () => {
   for (const permission of ["write", "maintain", "admin"]) requireWrite(permission);
   for (const permission of ["read", "triage", "none", ""]) assert.throws(() => { requireWrite(permission); });
-  validateTarget(REQUEST, PULL, MAIN, HEAD);
+  validateTarget(REQUEST, PULL, HEAD);
   const fork = { ...PULL, head: { ...PULL.head, repo: { full_name: "fork/repo" } } };
-  validateTarget({ ...REQUEST, update: false }, fork, MAIN);
-  validateTarget({ ...REQUEST, update: false }, { ...fork, head: { ...fork.head, ref: "main" } }, MAIN);
+  validateTarget({ ...REQUEST, update: false }, fork);
+  validateTarget({ ...REQUEST, update: false }, { ...fork, head: { ...fork.head, ref: "main" } });
   for (const invalid of [
     fork, { ...PULL, state: "closed" }, { ...PULL, head: { ...PULL.head, ref: "main" } },
     { ...PULL, base: { ...PULL.base, ref: "other" } },
-  ]) assert.throws(() => { validateTarget(REQUEST, invalid, MAIN); });
-  assert.throws(() => { validateTarget(REQUEST, PULL, HEAD); });
-  assert.throws(() => { validateTarget(REQUEST, PULL, MAIN, MAIN); });
+    { ...PULL, head: { ...PULL.head, sha: "invalid" } },
+  ]) assert.throws(() => { validateTarget(REQUEST, invalid); });
+  assert.throws(() => { validateTarget(REQUEST, PULL, MAIN); }, /PR branch changed/);
 });
 
 function fixture(run: (root: string) => void): void {
@@ -249,17 +249,20 @@ void test("command diagnostics survive a second failure without publishing sensi
   });
 });
 
-void test("the command previews without credentials, rechecks the PR and publishes only to its branch", () => {
+void test("both commands resolve baseline conflicts against live main even when PR metadata lags", () => {
   fixture((root) => {
-    const base = git(root, "rev-parse", "HEAD");
+    const stale = git(root, "rev-parse", "HEAD");
+    change(root, "tests/tests/main.rs", TEST);
+    const base = measure(root);
     git(root, "switch", "-q", "feature");
-    const head = change(root, "tests/tests/first.rs", TEST);
+    change(root, "tests/tests/first.rs", TEST + TEST);
+    const head = measure(root);
     git(root, "init", "--bare", "-q", "remote.git");
     git(root, "remote", "add", "origin", join(root, "remote.git"));
     git(root, "push", "-q", "origin", "main", "feature", "feature:refs/pull/1/head");
     git(root, "switch", "-q", "main");
     const output = join(root, "output");
-    const pull = { ...PULL, base: { ...PULL.base, sha: base }, head: { ...PULL.head, sha: head } };
+    const pull = { ...PULL, base: { ...PULL.base, sha: stale }, head: { ...PULL.head, sha: head } };
     function invoke(body: string, expected: number, env: NodeJS.ProcessEnv = {}): string {
       writeFixture(root, "event", JSON.stringify({ ...EVENT, comment: { ...EVENT.comment, body } }));
       const result = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(GITHUB), ENTRY], {
@@ -277,7 +280,10 @@ void test("the command previews without credentials, rechecks the PR and publish
     }
     assert.equal(invoke("/ratchet", 1, { FIXTURE_PERMISSION: "read" }), "");
     assert.equal(invoke("/ratchet check", 1, { FIXTURE_PERMISSION: "none" }), "");
-    assert.match(invoke("/ratchet check", 0), /Preview only.*rust_test_count/s);
+    const report = invoke("/ratchet check", 0);
+    assert.ok(report.includes(base));
+    assert.match(report, /Preview only.*rust_test_count. \| 1 \| 3 \| improvement/s);
+    assert.match(invoke("/ratchet", 1, { GITHUB_SHA: stale }), /main branch changed/);
     assert.equal(existsSync(output), false);
     assert.equal(invoke("/ratchet", 0), "");
     assert.equal(readFileSync(output, "utf8"), `head=${head}\nbranch=feature\n`);
@@ -286,14 +292,16 @@ void test("the command previews without credentials, rechecks the PR and publish
     const publish = { ...preview, RATCHET_TOKEN: "app-token", APP_SLUG: "axl-bot" };
     assert.equal(invoke("/ratchet", 1, { ...publish, FIXTURE_PERMISSION: "read" }), "");
     assert.match(invoke("/ratchet", 1, { ...publish, RATCHET_BRANCH: "renamed" }), /branch changed/);
-    assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_MOVED: base }), /PR or main changed/);
+    assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_MOVED: base }), /PR branch changed/);
     assert.match(invoke("/ratchet", 1, { ...publish, FIXTURE_DENIED: "yes" }), /write access/);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "feature"), head);
     const response = invoke("/ratchet", 0, publish);
     const next = git(root, "--git-dir=remote.git", "rev-parse", "feature");
     assert.notEqual(next, head);
     assert.ok(response.includes(next));
-    assert.equal(git(root, "diff", "--name-only", head, next), BASELINE_PATH);
+    assert.equal(git(root, "show", "-s", "--format=%P", next + "^"), head + " " + base);
+    assert.equal(git(root, "diff", "--name-only", next + "^", next), BASELINE_PATH);
+    assert.match(git(root, "show", next + ":" + BASELINE_PATH), /rust_test_count = 3/);
     assert.equal(git(root, "--git-dir=remote.git", "rev-parse", "main"), base);
   });
 });
