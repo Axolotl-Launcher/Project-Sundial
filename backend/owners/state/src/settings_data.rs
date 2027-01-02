@@ -17,6 +17,39 @@ pub enum ThemeChoice {
     #[default]
     Dark,
     Light,
+    System,
+}
+
+const DEFAULT_ACCENT_RGB: [u8; 3] = [218, 37, 118];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccentPreferences {
+    pub rgb: [u8; 3],
+    pub atmosphere: bool,
+}
+
+impl Default for AccentPreferences {
+    fn default() -> Self {
+        Self {
+            rgb: DEFAULT_ACCENT_RGB,
+            atmosphere: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct PreferenceDocument<T> {
+    #[serde(flatten)]
+    preferences: T,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+impl<T: Default + PartialEq> PreferenceDocument<T> {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,14 +77,6 @@ impl Default for NavigationPreferences {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct NavigationDocument {
-    #[serde(flatten)]
-    preferences: NavigationPreferences,
-    #[serde(flatten)]
-    extra: BTreeMap<String, Value>,
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourcePreference {
@@ -74,6 +99,7 @@ pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
+    Accent(AccentPreferences),
     Navigation(NavigationPreferences),
     MotionPreference(MotionPreference),
     LauncherLanguage(LauncherLanguage),
@@ -90,8 +116,14 @@ pub struct SettingsData {
     memory: MemoryAllocation,
     #[serde(default)]
     theme: ThemeChoice,
+    #[serde(
+        default,
+        deserialize_with = "document::read_preference",
+        skip_serializing_if = "PreferenceDocument::is_default"
+    )]
+    accent: PreferenceDocument<AccentPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
-    navigation: NavigationDocument,
+    navigation: PreferenceDocument<NavigationPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
     motion_preference: MotionPreference,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -185,6 +217,11 @@ impl SettingsData {
         self.theme
     }
 
+    // no-trace: Reads the parsed accent preference without dispatch or I/O.
+    pub const fn accent(&self) -> AccentPreferences {
+        self.accent.preferences
+    }
+
     // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
         self.navigation.preferences
@@ -227,6 +264,7 @@ impl SettingsData {
             }
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
+            SettingsChange::Accent(accent) => self.accent.preferences = accent,
             SettingsChange::Navigation(preferences) => self.navigation.preferences = preferences,
             SettingsChange::MotionPreference(preference) => self.motion_preference = preference,
             SettingsChange::LauncherLanguage(language) => {
@@ -273,7 +311,8 @@ impl Default for SettingsData {
         Self {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
-            navigation: NavigationDocument::default(),
+            accent: PreferenceDocument::default(),
+            navigation: PreferenceDocument::default(),
             motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),
             download_connections: default_download_connections(),

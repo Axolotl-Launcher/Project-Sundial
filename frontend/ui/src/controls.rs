@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+pub(crate) mod actions;
 mod button;
 mod code;
+mod color_picker;
 mod file_picker;
 mod input;
 mod select;
@@ -16,9 +18,10 @@ mod tests;
 
 pub use button::Button;
 pub use code::{code_block, code_tag, field_row};
+pub use color_picker::{ColorPicked, ColorPicker};
 pub use file_picker::{choose_directory, choose_file, choose_save_path};
 pub(crate) use input::menu_search_box;
-pub use input::{search_input, text_input};
+pub use input::{TextField, search_input, text_input};
 use select::SelectSurface;
 pub use select::{Select, SelectEvent, SelectState};
 pub use toggle::{CheckboxState, QuietSwitch, quiet_checkbox, quiet_row_checkbox};
@@ -29,9 +32,7 @@ pub use toolbar::{
 pub use tooltip::quiet_tooltip;
 
 use gpui_kit::{
-    base::LogicalStyledExt,
-    component::{Selectable, button::ButtonCustomVariant},
-    prelude::FluentBuilder,
+    base::LogicalStyledExt, component::button::ButtonCustomVariant, prelude::FluentBuilder,
 };
 
 use crate::{
@@ -48,16 +49,10 @@ pub fn primary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> But
 }
 
 pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let theme = cx.theme();
-    shape_action(Button::new(id).secondary(), disabled, cx)
-        .font_weight(tokens::SELECT_WEIGHT)
-        .icon_color(theme.muted_foreground)
-        .border_1()
-        .border_color(if disabled {
-            theme.input.opacity(0.5)
-        } else {
-            theme.input
-        })
+    shape_action(Button::new(id).secondary(), disabled, cx).when(
+        cx.theme().is_dark() && !disabled,
+        crate::surfaces::highlight_control,
+    )
 }
 
 pub fn compact_secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
@@ -108,6 +103,7 @@ pub fn add_button(id: impl Into<ElementId>, emphasized: bool, added: bool, cx: &
         })
         .small()
         .h(tokens::SELECT_HEIGHT)
+        .rounded(tokens::CONTROL_RADIUS)
         .icon(if added {
             IconName::Check
         } else {
@@ -148,15 +144,40 @@ pub fn prepend_icon_button(
     primary_button(id, disabled, cx).icon(icon.into())
 }
 
+pub fn menu_option(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
+    let fill =
+        crate::surfaces::choice_background(selected, false, cx).unwrap_or(cx.theme().transparent);
+    let hover = crate::SurfaceLevels::menu_hover(selected, cx);
+    let ink = if selected && cx.theme().is_dark() {
+        cx.theme().accent_foreground
+    } else {
+        cx.theme().popover_foreground
+    };
+    let variant = ButtonCustomVariant::new(cx)
+        .color(fill)
+        .foreground(ink)
+        .hover(hover)
+        .active(hover);
+    Button::new(id)
+        .custom(variant)
+        .h(tokens::CONTROL_HEIGHT)
+        .w_full()
+        .px(tokens::MENU_ITEM_INSET)
+        .rounded(tokens::MENU_ITEM_RADIUS)
+        .font_weight(if selected {
+            tokens::ACTION_WEIGHT
+        } else {
+            tokens::INPUT_WEIGHT
+        })
+}
+
 pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let fill: crate::Hsla = rgb(Palette::current(cx).colors().accent_soft).into();
     shape_action(Button::new(id).custom(soft_variant(cx)), disabled, cx)
-        .when(!disabled, |button| button.bg(fill))
         .font_weight(tokens::SELECT_WEIGHT)
 }
 
 fn soft_variant(cx: &App) -> ButtonCustomVariant {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let fill: crate::Hsla = rgb(colors.accent_soft).into();
     let hover: crate::Hsla = rgb(colors.accent_soft_hover).into();
     let active: crate::Hsla = rgb(colors.accent_soft_active).into();
@@ -168,7 +189,7 @@ fn soft_variant(cx: &App) -> ButtonCustomVariant {
 }
 
 pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let fill = rgba(colors.glass).into();
     let style = ButtonCustomVariant::new(cx)
         .color(fill)
@@ -179,8 +200,6 @@ pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .bg(fill)
         .h(tokens::GLASS_HEIGHT)
         .rounded(tokens::GLASS_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
         .shadow(colors.glass_elevation())
 }
 
@@ -195,14 +214,15 @@ pub fn square_icon_button(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = if selected {
         soft_variant(cx)
     } else {
         ButtonCustomVariant::new(cx)
-            .foreground(cx.theme().muted_foreground)
+            .color(cx.theme().secondary)
+            .foreground(cx.theme().foreground)
             .hover(hover)
             .active(active)
     };
@@ -213,8 +233,11 @@ pub fn square_icon_button(
         (tokens::COMPACT_BUTTON_HEIGHT, tokens::MENU_ICON_SIZE),
         cx,
     )
-    .selected(selected)
     .toggled(selected)
+    .when(
+        cx.theme().is_dark() && !selected,
+        crate::surfaces::highlight_control,
+    )
 }
 
 pub fn filled_icon_button(
@@ -229,8 +252,6 @@ pub fn filled_icon_button(
     } else {
         tokens::COMPACT_BUTTON_HEIGHT
     };
-    let colors = Palette::current(cx).colors();
-    let icon = icon.into().text_color(rgb(colors.icon_button_foreground));
     icon_action(
         secondary_button(id, false, cx),
         icon,
@@ -264,11 +285,11 @@ pub(crate) fn icon_action(
 fn shape_action(button: Button, disabled: bool, cx: &App) -> Button {
     button
         .disabled(disabled)
-        .h(tokens::CONTROL_HEIGHT)
+        .h(tokens::ACTION_HEIGHT)
         .line_height(tokens::CONTROL_LINE)
         .ps(tokens::BUTTON_START, cx)
         .pe(tokens::BUTTON_END, cx)
-        .rounded(tokens::CONTROL_RADIUS)
+        .rounded(tokens::ACTION_RADIUS)
         .font_weight(tokens::ACTION_WEIGHT)
 }
 
@@ -312,12 +333,10 @@ where
 }
 
 pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
-    let fill: crate::Hsla = rgb(colors.accent_soft).into();
+    let colors = Palette::active(cx);
     Button::new(id)
         .custom(soft_variant(cx))
         .small()
-        .bg(fill)
         .h(tokens::SELECT_HEIGHT)
         .ps(tokens::SELECT_END, cx)
         .pe(tokens::SELECT_START, cx)
@@ -329,7 +348,6 @@ pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx:
 }
 
 pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
     secondary_button(id, false, cx)
         .small()
         .h(tokens::SELECT_HEIGHT)
@@ -337,5 +355,8 @@ pub fn filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx: &App) 
         .pe(tokens::SELECT_START, cx)
         .text_size(tokens::SELECT_TEXT)
         .line_height(tokens::SELECT_LINE)
-        .icon(icon.into().text_color(rgb(colors.icon_button_foreground)))
+        .icon(
+            icon.into()
+                .text_color(Palette::current(cx).supporting_icon()),
+        )
 }

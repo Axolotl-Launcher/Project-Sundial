@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{ActiveTheme, App, Div, Palette, Styled, div, px, rgb, v_flex};
+use crate::{ActiveTheme, App, Div, Styled, div, px, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 
 const DIVIDER_HEIGHT: crate::Pixels = px(16.);
 const RAISED_TOP: crate::Pixels = px(16.);
@@ -26,7 +27,9 @@ pub fn toolbar_surface(cx: &App) -> Div {
         .pt(RAISED_TOP)
         .pb(RAISED_BOTTOM)
         .px(RAISED_INSET)
-        .bg(cx.theme().background)
+        .when(!cx.theme().is_dark(), |surface| {
+            surface.bg(cx.theme().background)
+        })
 }
 
 pub fn detail_toolbar_surface(cx: &App) -> Div {
@@ -38,20 +41,23 @@ pub fn detail_toolbar_surface(cx: &App) -> Div {
         .pb(DETAIL_BOTTOM)
         .pl(DETAIL_START)
         .pr(DETAIL_END)
-        .bg(cx.theme().background)
+        .when(!cx.theme().is_dark(), |surface| {
+            surface.bg(cx.theme().background)
+        })
         .border_b_1()
         .border_color(cx.theme().border)
 }
 
 pub fn detail_header_surface(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     v_flex()
         .w_full()
         .flex_shrink_0()
         .gap(HEADER_GAP)
         .pt(RAISED_TOP)
         .px(HEADER_INSET)
-        .bg(rgb(colors.toolbar))
+        .when(!cx.theme().is_dark(), |surface| {
+            surface.bg(cx.theme().background)
+        })
 }
 
 pub fn detail_header_title(

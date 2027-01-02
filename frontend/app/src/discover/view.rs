@@ -233,7 +233,7 @@ impl Discover {
             .min_w_0()
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
-                page.bg(colors.background)
+                page.when(!cx.theme().is_dark(), |page| page.bg(colors.background))
                     .rounded(axlauncher_ui::PAGE_RADIUS)
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))

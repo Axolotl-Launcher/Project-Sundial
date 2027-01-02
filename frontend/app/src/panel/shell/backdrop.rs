@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::RootView;
-use axlauncher_ui::{
-    Context, Styled, Window, WindowAppearance, WindowBackgroundAppearance, kit, transparent_black,
-};
+use axlauncher_ui::{Context, Styled, Window, WindowBackgroundAppearance, kit, transparent_black};
 
 fn shell_backdrop(os: &str, version: Option<&str>) -> WindowBackgroundAppearance {
     match os {
@@ -60,24 +58,12 @@ impl RootView {
 
 const CHROME_TINT_RATIO: f32 = 0.7;
 
-pub(super) fn chrome_opacity(
-    backdrop: WindowBackgroundAppearance,
-    dark_theme: bool,
-    appearance: WindowAppearance,
-) -> f32 {
+pub(super) fn chrome_opacity(backdrop: WindowBackgroundAppearance) -> f32 {
     match backdrop {
-        WindowBackgroundAppearance::Blurred => return CHROME_TINT_RATIO,
-        WindowBackgroundAppearance::MicaAltBackdrop => {}
-        _ => return 1.,
-    }
-    let dark_system = matches!(
-        appearance,
-        WindowAppearance::Dark | WindowAppearance::VibrantDark
-    );
-    if dark_theme == dark_system {
-        0.
-    } else {
-        CHROME_TINT_RATIO
+        WindowBackgroundAppearance::Blurred | WindowBackgroundAppearance::MicaAltBackdrop => {
+            CHROME_TINT_RATIO
+        }
+        _ => 1.,
     }
 }
 

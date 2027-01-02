@@ -8,7 +8,6 @@ use gpui_kit::{
         Checkbox, LayoutDirection, LogicalStyledExt, StyledExt as _, Switch, SwitchThumb,
         SwitchTrack, spring,
     },
-    component::ThemeStyled,
     prelude::FluentBuilder,
 };
 
@@ -110,7 +109,7 @@ impl RenderOnce for QuietSwitch {
 impl QuietSwitch {
     fn track_colors(&self, cx: &App) -> (Hsla, Hsla) {
         let theme = cx.theme();
-        let colors = Palette::current(cx).colors();
+        let colors = Palette::active(cx);
         if self.checked && self.neutral {
             (theme.foreground.opacity(0.82), theme.background)
         } else if self.checked {
@@ -167,7 +166,9 @@ impl QuietSwitch {
                     .hover(move |track| track.bg(hover).border_color(hover))
                     .active(move |track| track.bg(pressed).border_color(pressed))
             })
-            .when(focused, |track| track.focus_ring_style(window, cx))
+            .when(focused, |track| {
+                track.shadow(crate::surfaces::focus_shadows(cx))
+            })
             .child(
                 SwitchThumb::new(self.checked)
                     .rounded_full()
@@ -180,7 +181,7 @@ impl QuietSwitch {
 
 fn caption(label: SharedString, disabled: bool, cx: &App) -> Label {
     Label::new(label).when(disabled, |label| {
-        label.text_color(cx.theme().muted_foreground)
+        label.text_color(rgb(Palette::active(cx).disabled))
     })
 }
 
@@ -198,7 +199,7 @@ pub fn quiet_checkbox(
 ) -> Checkbox {
     let label = label.into();
     let caption = Label::new(label.clone()).when(disabled, |caption| {
-        caption.text_color(cx.theme().muted_foreground)
+        caption.text_color(rgb(Palette::active(cx).disabled))
     });
     checkbox_control(id.into(), label, state, disabled, window, cx).child(caption)
 }
@@ -226,7 +227,7 @@ fn checkbox_control(
         .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let theme = cx.theme();
     let checked = state != CheckboxState::Unchecked;
     let fill = if checked {
@@ -248,7 +249,7 @@ fn checkbox_control(
                 .border_color(disabled_color(theme.muted_foreground, disabled))
         })
         .when(!disabled && focus.is_focused(window), |indicator| {
-            indicator.focus_ring_style(window, cx)
+            indicator.shadow(crate::surfaces::focus_shadows(cx))
         })
         .when(state == CheckboxState::Checked, |indicator| {
             indicator.child(

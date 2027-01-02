@@ -33,12 +33,11 @@ impl RootView {
         id: axlauncher_ui::ElementId,
         window: &mut Window,
         cx: &mut axlauncher_ui::App,
-    ) -> Option<axlauncher_ui::Img> {
-        use axlauncher_ui::Styled;
+    ) -> Option<(axlauncher_ui::ImageSource, f32)> {
         let art = &self.library.art;
         let ready = art.cover_ready(entry);
         let opacity = axlauncher_ui::motion::image_reveal((id, "cover"), ready, window, cx);
-        ready.then(|| art.cover(entry).opacity(opacity))
+        ready.then(|| (art.cover(entry), opacity))
     }
 
     pub(in crate::panel) fn collect_artwork(

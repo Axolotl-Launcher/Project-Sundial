@@ -4,15 +4,15 @@
 use axlauncher_core::desktop::settings::{MotionPreference, ThemeChoice};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, QuietTabs,
-    Window, h_flex, library, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Div, IntoElement, Label, Palette,
+    QuietTabs, Window, h_flex, library, v_flex,
 };
 
 use crate::i18n::tr;
-use crate::palette_for;
 
 use super::RootView;
 
+mod accent;
 mod language;
 mod minecraft_roots;
 mod navigation;
@@ -27,47 +27,71 @@ pub(super) use state::EnvironmentFeedback;
 impl RootView {
     pub(super) fn render_environment(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let read_only = self.appearance_readonly();
-        let themes = Self::appearance_choices(
-            self.theme,
-            [
-                (ThemeChoice::Dark, "settings.theme.dark"),
-                (ThemeChoice::Light, "settings.theme.light"),
-            ]
-            .map(|(choice, key)| {
-                (
-                    choice,
-                    key,
-                    library::AppearancePreview::Theme(palette_for(choice)),
-                )
-            }),
-            read_only,
-            |view, choice, window, cx| view.autosave(choice, |s| &mut s.theme, window, cx),
-            cx,
-        );
         let game = Label::new(tr(cx, "settings.game-language.follow"))
             .id("game-language-follow")
             .text_sm()
             .text_color(cx.theme().muted_foreground);
-        let motion = self.motion_settings(read_only, cx);
+        let languages = library::settings_group(
+            tr(cx, "settings.languages"),
+            DesignIcon::Languages,
+            cx,
+        )
+        .child(v_flex().child(self.render_language_picker(cx)).child(
+            library::preference_row(tr(cx, "settings.game-language.label"), game, cx),
+        ));
         v_flex()
             .id("environment")
-            .gap_3()
+            .px_4()
             .w_full()
             .flex_shrink_0()
-            .child(self.navigation_controls(read_only, cx))
-            .child(
-                library::settings_group(tr(cx, "settings.theme"), DesignIcon::Palette, cx)
-                    .child(themes),
-            )
-            .child(motion)
-            .child(
-                library::settings_group(tr(cx, "settings.languages"), DesignIcon::Languages, cx)
-                    .pb_2()
-                    .child(v_flex().child(self.render_language_picker(cx)).child(
-                        library::preference_row(tr(cx, "settings.game-language.label"), game, cx),
-                    )),
+            .child(self.navigation_controls(read_only, cx).px_0())
+            .children(
+                [
+                    self.theme_controls(read_only, cx),
+                    self.motion_settings(read_only, cx),
+                    languages,
+                ]
+                .into_iter()
+                .map(|section| {
+                    section
+                        .px_0()
+                        .py_3()
+                        .border_t_1()
+                        .border_color(cx.theme().input)
+                }),
             )
             .into_any_element()
+    }
+
+    fn theme_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
+        use library::AppearancePreview::{System, Theme};
+
+        let themes = Self::appearance_choices(
+            self.theme,
+            [
+                (
+                    ThemeChoice::Dark,
+                    "settings.theme.dark",
+                    Theme(Palette::Dark),
+                ),
+                (
+                    ThemeChoice::Light,
+                    "settings.theme.light",
+                    Theme(Palette::Light),
+                ),
+                (ThemeChoice::System, "settings.theme.system", System),
+            ],
+            read_only,
+            |view, choice, window, cx| view.autosave(choice, |s| &mut s.theme, window, cx),
+            cx,
+        );
+        library::settings_group_with_actions(
+            tr(cx, "settings.theme"),
+            DesignIcon::Palette,
+            Some(themes),
+            cx,
+        )
+        .child(self.accent_controls(read_only, cx))
     }
 
     pub(super) fn render_directories(&self, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -107,17 +131,17 @@ impl RootView {
         .when_some(notice, |group, notice| group.child(notice))
     }
 
-    fn appearance_choices<T: Copy + Eq + 'static>(
+    fn appearance_choices<T: Copy + Eq + 'static, const N: usize>(
         selected: T,
-        choices: [(T, &'static str, library::AppearancePreview); 2],
+        choices: [(T, &'static str, library::AppearancePreview); N],
         read_only: bool,
         on_select: impl Fn(&mut Self, T, &mut Window, &mut Context<'_, Self>) + Copy + 'static,
         cx: &Context<'_, Self>,
     ) -> Div {
         h_flex()
-            .w_full()
-            .gap_3()
-            .children(choices.map(|(choice, key, preview)| {
+            .flex_shrink_0()
+            .gap_2()
+            .children(choices.into_iter().map(|(choice, key, preview)| {
                 library::appearance_choice(key, tr(cx, key), preview, selected == choice, cx)
                     .disabled(read_only)
                     .debug_selector(move || key.into())

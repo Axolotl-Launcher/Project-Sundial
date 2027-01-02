@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::NavigationFrame;
+use super::{NavigationFrame, selection::RailSelection};
 use gpui_kit::{
     base::{LogicalStyledExt, TestSupportExt as _, Transition, transition},
     component::{Selectable, button::ButtonCustomVariant},
@@ -31,7 +31,7 @@ pub fn tag(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let muted = cx.theme().muted_foreground;
     let (fill, text): (Hsla, Hsla) = match kind {
         TagKind::Primary => (
@@ -91,7 +91,7 @@ pub fn category_chip(
     warning: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let label = label.into();
     let (button, label_color, count_color, weight) = if selected {
         let accent = rgb(colors.accent_text).into();
@@ -109,7 +109,7 @@ pub fn category_chip(
         };
         (
             unselected_chip(id, cx),
-            rgb(colors.icon_button_foreground).into(),
+            cx.theme().foreground,
             count_color,
             tokens::INPUT_WEIGHT,
         )
@@ -118,7 +118,6 @@ pub fn category_chip(
         .h(tokens::SMALL_BUTTON_HEIGHT)
         .rounded(tokens::SMALL_BUTTON_RADIUS)
         .px(tokens::SELECT_START)
-        .selected(selected)
         .toggled(selected)
         .accessibility_label(crate::SharedString::from(format!("{label}, {count}")))
         .child(
@@ -150,14 +149,17 @@ pub fn category_chip(
 }
 
 fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let style = ButtonCustomVariant::new(cx)
-        .foreground(rgb(colors.icon_button_foreground).into())
+        .color(cx.theme().secondary)
+        .foreground(cx.theme().foreground)
         .hover(hover)
         .active(active);
-    Button::new(id).custom(style)
+    Button::new(id)
+        .custom(style)
+        .when(cx.theme().is_dark(), crate::surfaces::highlight_control)
 }
 
 pub fn navigation_tile(
@@ -167,16 +169,7 @@ pub fn navigation_tile(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
-    let color = if selected {
-        colors.accent_text
-    } else {
-        colors.icon_button_foreground
-    };
-    let glyph = icon
-        .into()
-        .size(tokens::NAV_ICON_SIZE)
-        .text_color(rgb(color));
+    let glyph = icon.into().size(tokens::NAV_ICON_SIZE);
     navigation_tile_with_art(id, glyph, label, selected, cx)
 }
 
@@ -188,20 +181,24 @@ pub fn navigation_tile_with_art(
     cx: &App,
 ) -> Button {
     let label = label.into();
-    let colors = Palette::current(cx).colors();
-    let selected_bg = rgb(colors.nav_selected).into();
+    let theme = cx.theme();
     let foreground = if selected {
-        cx.theme().sidebar_accent_foreground
+        theme.sidebar_accent_foreground
     } else {
-        cx.theme().sidebar_foreground
+        theme.sidebar_foreground
     };
     let style = ButtonCustomVariant::new(cx)
         .foreground(foreground)
-        .hover(rgba(colors.icon_button_hover).into())
-        .active(selected_bg);
+        .hover_foreground(theme.foreground);
     tile_button(id, label.clone(), selected, style)
         .selected(selected)
-        .child(navigation_tile_content(icon, label, selected, 1.))
+        .child(navigation_tile_content(
+            icon,
+            label,
+            selected,
+            1.,
+            selected.then_some(theme.ring),
+        ))
 }
 
 fn tile_button(
@@ -210,19 +207,18 @@ fn tile_button(
     selected: bool,
     style: ButtonCustomVariant,
 ) -> Button {
-    Button::new(id)
-        .custom(style)
-        .toggled(selected)
+    super::navigation_button(id, selected, style)
         .w(tokens::NAV_WIDTH)
         .h(tokens::NAV_HEIGHT)
-        .py_0()
-        .px_0()
-        .rounded(tokens::NAV_RADIUS)
         .accessibility_label(label.clone())
         .tooltip(label)
 }
 
 impl NavigationFrame {
+    fn tile_marker(self, selected: bool, cx: &App) -> Option<Hsla> {
+        (selected && self.rail_selection.is_none()).then_some(cx.theme().ring)
+    }
+
     pub fn departing_tile(
         self,
         icon: Icon,
@@ -232,15 +228,20 @@ impl NavigationFrame {
     ) -> Div {
         let theme = cx.theme();
         let glyph = icon.size(tokens::NAV_ICON_SIZE);
-        navigation_tile_content(glyph, caption.into(), selected, self.labels)
-            .w(self.tile_width())
-            .h(self.tile_height())
-            .rounded(tokens::NAV_RADIUS)
-            .text_color(theme.sidebar_foreground)
-            .when(selected, |tile| {
-                tile.bg(theme.sidebar_accent)
-                    .text_color(theme.sidebar_accent_foreground)
-            })
+        navigation_tile_content(
+            glyph,
+            caption.into(),
+            selected,
+            self.labels,
+            self.tile_marker(selected, cx),
+        )
+        .w(self.tile_width())
+        .h(self.tile_height())
+        .text_color(if selected {
+            theme.sidebar_accent_foreground
+        } else {
+            theme.sidebar_foreground
+        })
     }
 
     pub fn sidebar_tile(
@@ -269,26 +270,15 @@ impl NavigationFrame {
             cx,
         );
         let theme = cx.theme();
-        let tint = Hsla::from(rgba(Palette::current(cx).colors().icon_button_hover)).opacity(hover);
-        let selection = theme.sidebar_accent.opacity(amount);
-        let fill = if selection.a > 0. {
-            let alpha = tint.a + selection.a * (1. - tint.a);
-            selection.blend(tint.alpha(tint.a / alpha)).alpha(alpha)
-        } else {
-            tint
-        };
         let foreground = theme
             .sidebar_foreground
+            .blend(theme.foreground.opacity(hover))
             .blend(theme.sidebar_accent_foreground.opacity(amount));
-        let style = ButtonCustomVariant::new(cx)
-            .foreground(foreground)
-            .hover(fill)
-            .active(theme.secondary_active);
-        let glyph = icon.size(tokens::NAV_ICON_SIZE).text_color(foreground);
+        let style = ButtonCustomVariant::new(cx).foreground(foreground);
+        let glyph = icon.size(tokens::NAV_ICON_SIZE);
         tile_button(id, label.into(), selected, style)
             .w(self.tile_width())
             .h(self.tile_height())
-            .bg(fill)
             .on_hover(move |over, _, cx| hovered.write(cx, *over))
             .when(!self.shows_labels(), |button| {
                 button
@@ -300,6 +290,7 @@ impl NavigationFrame {
                 caption.into(),
                 selected,
                 self.labels,
+                self.tile_marker(selected, cx),
             ))
     }
 }
@@ -309,12 +300,15 @@ fn navigation_tile_content(
     label: SharedString,
     selected: bool,
     visibility: f32,
+    marker: Option<Hsla>,
 ) -> Div {
     v_flex()
+        .relative()
         .size_full()
         .items_center()
         .justify_center()
         .gap(tokens::NAV_GAP * visibility)
+        .children(marker.map(RailSelection::marker))
         .child(icon)
         .when(visibility > 0., |tile| {
             tile.child(
@@ -367,7 +361,11 @@ pub fn navigation_rail(
         .pt(tokens::SIDEBAR_TOP)
         .pb(tokens::SIDEBAR_BOTTOM)
         .overflow_y_scroll()
-        .child(group().children(primary))
+        .child(
+            group()
+                .children(primary)
+                .children(frame.rail_selection.map(RailSelection::render)),
+        )
         .child(div().flex_1().min_h(tokens::SIDEBAR_SPACER_MIN))
         .child(group().children(footer))
         .into_any_element()

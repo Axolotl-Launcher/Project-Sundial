@@ -3,13 +3,13 @@
 
 use gpui_kit::{
     base::{LogicalStyledExt, Transition, transition},
-    component::Colorize,
+    prelude::FluentBuilder,
 };
 
 use crate::{
-    ActiveTheme, App, Button, Div, ElementId, FontWeight, Img, InteractiveElement, Palette,
-    ParentElement, Pixels, SharedString, Skeleton, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, h_flex, px, relative, rgb, tokens, v_flex,
+    ActiveTheme, App, Button, CARD_RADIUS, Div, ElementId, FontWeight, Img, InteractiveElement,
+    Palette, ParentElement, Pixels, SharedString, Skeleton, Stateful, StatefulInteractiveElement,
+    Styled, Window, div, h_flex, px, relative, rgb, tokens, v_flex,
 };
 
 #[cfg(all(test, feature = "test-support"))]
@@ -20,14 +20,13 @@ use crate::discover_cover::{
 #[cfg(test)]
 use crate::discover_cover::{COVER_HEIGHT, FALLBACK_ICON, name_color};
 
-const CARD_RADIUS: Pixels = px(20.);
 const CARD_INSET: Pixels = px(6.);
 const BADGE_SIZE: Pixels = px(50.);
-const BADGE_RADIUS: Pixels = px(15.);
-const BADGE_RING: Pixels = px(3.);
+const BADGE_RADIUS: Pixels = px(14.);
+const BADGE_RING: Pixels = px(4.);
 const BADGE_OVERLAP: Pixels = px(26.);
-const PILL_HEIGHT: Pixels = px(34.);
-const PILL_RADIUS: Pixels = px(17.);
+const PILL_HEIGHT: Pixels = tokens::CONTROL_HEIGHT;
+const PILL_RADIUS: Pixels = tokens::CONTROL_RADIUS;
 const PILL_WIDTH: Pixels = px(76.);
 pub(super) const PILL_INSET: Pixels = px(10.);
 const CARD_BODY_TOP: Pixels = px(4.);
@@ -39,7 +38,7 @@ const CARD_META_LINE: Pixels = px(18.);
 const CARD_SUMMARY: Pixels = px(13.);
 const CARD_SUMMARY_LINE: Pixels = px(20.);
 pub(super) const META_ICON: Pixels = px(14.);
-pub(super) const MARKER_HEIGHT: Pixels = px(26.);
+pub(super) const MARKER_HEIGHT: Pixels = tokens::TAG_HEIGHT;
 const HOVER_LIFT: Pixels = px(2.);
 
 fn card_padding() -> Pixels {
@@ -87,29 +86,21 @@ pub fn project_card(
                 cx.notify();
             });
         });
-    let colors = Palette::current(cx).colors();
-    let fill: crate::Hsla = rgb(if selected {
-        colors.project_selected
-    } else {
-        colors.card
-    })
-    .into();
-    let hover = if progress > 0. {
-        cx.theme().foreground.mix_oklab(fill, 0.045 * progress)
-    } else {
-        fill
-    };
+    let background = crate::surfaces::tile_background(selected, progress, cx);
     let border = cx.theme().ring.opacity(if previewed { 0.68 } else { 0. });
-    let opacity = if focus.contains_focused(window, cx) {
-        1.
+    let focused = focus.contains_focused(window, cx);
+    let opacity = if focused { 1. } else { progress };
+    let shadow = if focused && window.last_input_was_keyboard() {
+        crate::surfaces::focus_shadows(cx)
     } else {
-        progress
+        crate::panel_shadow(cx)
     };
     let surface = card_surface()
         .size_full()
         .top(-HOVER_LIFT * progress)
-        .bg(hover)
-        .shadow(crate::panel_shadow(cx))
+        .bg(background)
+        .children(crate::material::grain(CARD_RADIUS, cx))
+        .shadow(shadow)
         .border_color(border);
     ProjectCard {
         frame,
@@ -141,7 +132,7 @@ fn badge_surface(compact: bool, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded(BADGE_RADIUS + BADGE_RING)
-        .bg(rgb(Palette::current(cx).colors().card))
+        .bg(rgb(Palette::active(cx).card))
 }
 
 pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<Div> {
@@ -190,7 +181,9 @@ pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<D
         .id(("catalog-loading-card", slot))
         .h(project_card_height(compact))
         .border_color(theme.transparent)
-        .bg(rgb(Palette::current(cx).colors().card))
+        .bg(crate::surfaces::tile_background(false, 0., cx))
+        .when(theme.is_dark(), |tile| tile.shadow(crate::panel_shadow(cx)))
+        .children(crate::material::grain(CARD_RADIUS, cx))
         .child(cover)
         .child(badge)
         .child(text)

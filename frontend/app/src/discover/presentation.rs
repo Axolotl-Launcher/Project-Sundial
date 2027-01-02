@@ -8,8 +8,8 @@ use axlauncher_ui::{Pixels, ScrollAnchor, ScrollHandle, point, project_card_heig
 const MIN_CARD_WIDTH: Pixels = px(252.);
 pub(super) const GRID_GAP: Pixels = px(14.);
 const MAX_COLUMNS: usize = 4;
-pub(super) const SEARCH_HEIGHT: Pixels = px(46.);
-pub(super) const CONTROL_HEIGHT: Pixels = px(34.);
+pub(super) const SEARCH_HEIGHT: Pixels = axlauncher_ui::BUTTON_HEIGHT;
+pub(super) const CONTROL_HEIGHT: Pixels = axlauncher_ui::BUTTON_HEIGHT;
 pub(super) const CONTROL_TEXT: Pixels = px(13.5);
 pub(super) const CAPTION_TEXT: Pixels = px(11.5);
 pub(super) const LIST_ROW_HEIGHT: Pixels = px(78.);

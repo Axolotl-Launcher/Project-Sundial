@@ -17,11 +17,6 @@ use crate::{
 
 type ChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
-const SEGMENT_TRACK_HEIGHT: crate::Pixels = px(38.);
-const SEGMENT_TRACK_RADIUS: crate::Pixels = px(13.);
-const SEGMENT_TRACK_PADDING: crate::Pixels = px(2.);
-const SEGMENT_HEIGHT: crate::Pixels = px(32.);
-const SEGMENT_RADIUS: crate::Pixels = px(10.);
 const SEGMENT_INSET: crate::Pixels = px(8.);
 const SEGMENT_GAP: crate::Pixels = px(2.);
 const FOLDER_INSET: crate::Pixels = px(14.);
@@ -140,31 +135,19 @@ impl RenderOnce for QuietTabs {
                 }
             })
             .collect();
-        let list = Tabs::new(id).flex().flex_row();
+        let list = Tabs::new(id)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(SEGMENT_GAP);
         match shape {
-            Shape::Segmented => segmented_track(list, cx)
-                .child(selection_indicator(
-                    indicator,
-                    SEGMENT_RADIUS,
-                    SEGMENT_TRACK_PADDING,
-                    1.,
-                    None,
-                ))
-                .children(tabs)
-                .into_any_element(),
-            Shape::Capsule => capsule_track(list, cx)
-                .child(selection_indicator(
-                    indicator,
-                    SEGMENT_HEIGHT / 2.,
-                    CAPSULE_INSET,
-                    0.76,
-                    None,
-                ))
+            Shape::Segmented | Shape::Capsule => list
+                .self_start()
+                .h(tokens::CONTROL_HEIGHT)
+                .child(selection_indicator(indicator, tokens::CONTROL_RADIUS))
                 .children(tabs)
                 .into_any_element(),
             Shape::Folder => list
-                .items_end()
-                .gap(SEGMENT_GAP)
                 .min_h(tokens::TAB_BAR_HEIGHT)
                 .children(tabs)
                 .into_any_element(),
@@ -188,11 +171,8 @@ fn base_tab(spec: TabSpec, label: SharedString, cx: &App) -> Tab {
         selected,
         on_change,
     } = spec;
-    let ring = cx.theme().ring;
     Tab::new(id)
-        .border_1()
-        .border_color(cx.theme().transparent)
-        .focus_visible(move |style| style.border_color(ring))
+        .focus_visible(|style| style.shadow(crate::surfaces::focus_shadows(cx)))
         .disabled(on_change.is_none())
         .selected(selected)
         .accessibility_label(label)
@@ -200,30 +180,6 @@ fn base_tab(spec: TabSpec, label: SharedString, cx: &App) -> Tab {
         .when_some(on_change, |tab, handler| {
             tab.on_click(move |_, window, cx| handler(&index, window, cx))
         })
-}
-
-fn segmented_track(list: Tabs, cx: &App) -> Tabs {
-    let theme = cx.theme();
-    list.items_center()
-        .self_start()
-        .gap(SEGMENT_GAP)
-        .h(SEGMENT_TRACK_HEIGHT)
-        .p(SEGMENT_TRACK_PADDING)
-        .rounded(SEGMENT_TRACK_RADIUS)
-        .bg(theme.tab_bar_segmented)
-        .border_1()
-        .border_color(theme.border)
-}
-
-const CAPSULE_INSET: crate::Pixels = px(3.);
-
-fn capsule_track(list: Tabs, cx: &App) -> Tabs {
-    list.items_center()
-        .gap(SEGMENT_GAP)
-        .h(SEGMENT_TRACK_HEIGHT)
-        .p(CAPSULE_INSET)
-        .rounded_full()
-        .bg(cx.theme().tab_bar_segmented.opacity(0.46))
 }
 
 fn segment(
@@ -234,7 +190,7 @@ fn segment(
     cx: &App,
 ) -> AnyElement {
     let capsule = shape == Shape::Capsule;
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let selected = spec.selected;
     let foreground = if selected {
         cx.theme().foreground
@@ -257,22 +213,21 @@ fn segment(
                 div()
                     .text_size(tokens::SELECT_TEXT)
                     .line_height(tokens::SELECT_LINE)
-                    .font_weight(tokens::SELECT_WEIGHT)
+                    .font_weight(if selected {
+                        tokens::ACTION_WEIGHT
+                    } else {
+                        tokens::INPUT_WEIGHT
+                    })
                     .child(item.label.clone()),
             )
         });
     base_tab(spec, item.label, cx)
-        .h(SEGMENT_HEIGHT)
+        .h(tokens::CONTROL_HEIGHT)
         .px(if capsule { px(12.) } else { SEGMENT_INSET })
-        .rounded(if capsule {
-            SEGMENT_HEIGHT / 2.
-        } else {
-            SEGMENT_RADIUS
-        })
+        .rounded_full()
         .when(selected, |tab| {
             let indicator = indicator.clone();
-            let expansion = if capsule { px(0.) } else { px(1.) };
-            tab.on_prepaint(move |bounds, _, _| indicator.set(Some(bounds.dilate(expansion))))
+            tab.on_prepaint(move |bounds, _, _| indicator.set(Some(bounds)))
         })
         .when(!selected, |tab| tab.hover(move |style| style.bg(hover)))
         .child(content)
@@ -280,11 +235,11 @@ fn segment(
 }
 
 fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let selected = spec.selected;
     let muted = cx.theme().muted_foreground;
     let (foreground, weight) = if selected {
-        (cx.theme().foreground, tokens::SELECT_WEIGHT)
+        (cx.theme().foreground, tokens::ACTION_WEIGHT)
     } else {
         (muted, tokens::INPUT_WEIGHT)
     };
@@ -311,10 +266,14 @@ fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
                 .child(count)
         }));
     base_tab(spec, item.label, cx)
-        .h(tokens::TAB_HEIGHT)
+        .h(tokens::CONTROL_HEIGHT)
         .px(FOLDER_INSET)
-        .rounded_t(tokens::CONTROL_RADIUS)
-        .when(selected, |tab| tab.bg(cx.theme().background))
+        .rounded_full()
+        .when(selected, |tab| tab.bg(cx.theme().secondary))
+        .when(
+            selected && cx.theme().is_dark(),
+            crate::surfaces::highlight_control,
+        )
         .when(!selected, |tab| {
             let hover = rgba(colors.icon_button_hover);
             tab.hover(move |style| style.bg(hover))
