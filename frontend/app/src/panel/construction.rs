@@ -156,9 +156,7 @@ impl RootView {
     }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
-        let navigation_preferences = Self::navigation_preferences(&loaded);
         let downloads = Self::new_downloads(&init.events, window, cx);
-        let creating = Self::new_creating(&init.events, cx);
         #[cfg(feature = "dev-tools")]
         let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
         Self {
@@ -168,6 +166,8 @@ impl RootView {
             backdrop: axlauncher_ui::WindowBackgroundAppearance::Opaque,
             settings_search: Self::new_settings_search(window, cx),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
+            navigation_preferences: Self::navigation_preferences(&loaded),
+            creating: Self::new_creating(&init.events, cx),
             download_indicator: Self::new_download_indicator(&downloads, cx),
             downloads,
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
@@ -184,7 +184,6 @@ impl RootView {
             notice: loaded.notice,
             pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
-            navigation_preferences,
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,
@@ -197,7 +196,6 @@ impl RootView {
             accounts: init.accounts,
             profile_creation: init.profile_creation,
             instances: instances::InstancesState::new(init.instances),
-            creating,
             instance_operations: instances::InstanceOperations::default(),
             instance_subscriptions: instances::InstanceBindings::default(),
             java: init.java,

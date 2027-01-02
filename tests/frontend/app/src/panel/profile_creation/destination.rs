@@ -154,7 +154,6 @@ fn a_creation_without_paths_releases_the_reserved_name() {
     let app = TestAppContext::single();
     let events = lifecycle.events();
     let startup = Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         loaded: crate::Loaded {
             paths: None,
