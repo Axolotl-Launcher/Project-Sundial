@@ -138,6 +138,20 @@ async fn curseforge_scans_each_loader_and_merges_unmarked_files() {
     );
 }
 
+#[test]
+fn checked_page_accepts_the_final_accessible_page_beyond_the_result_window() {
+    let request = PageRequest::new(9_950, 50).unwrap();
+    let files = (0..50).map(|_| file(vec![])).collect();
+    let (files, next) = checked_page(page(request, 10_001, files), request).unwrap();
+    assert_eq!(files.len(), 50);
+    assert!(next.is_none());
+    let request = PageRequest::new(0, 50).unwrap();
+    assert!(checked_page(page(request, 2, vec![]), request).is_err());
+    let (files, next) = checked_page(page(request, 1, vec![file(vec![])]), request).unwrap();
+    assert_eq!(files.len(), 1);
+    assert!(next.is_none());
+}
+
 async fn first_page(request: PageRequest) -> Result<Page<File>, CatalogError> {
     if request.index() > 0 {
         return std::future::pending().await;
