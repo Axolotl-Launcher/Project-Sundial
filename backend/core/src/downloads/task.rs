@@ -103,6 +103,13 @@ impl Drop for TaskOwner {
 }
 
 impl TaskStages {
+    pub(in crate::desktop) fn set_artwork(&self, artwork: super::downloads::TaskArtwork) {
+        self.inner.update(self.id, |entry| {
+            entry.artwork = Arc::new(artwork);
+            true
+        });
+    }
+
     pub(in crate::desktop) fn drivers(&self) -> &super::composition::DesktopDrivers {
         &self.inner.drivers
     }

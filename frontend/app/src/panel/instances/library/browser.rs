@@ -101,7 +101,7 @@ impl RootView {
         self.show_schematic(request.0.clone(), window, cx);
     }
 
-    fn select_section(
+    pub(super) fn select_section(
         &mut self,
         location: Option<FolderLocation>,
         window: &mut Window,

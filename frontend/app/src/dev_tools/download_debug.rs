@@ -263,7 +263,9 @@ impl DownloadDebug {
             .gap_3()
             .child(Label::new(stats.protocol()).text_sm())
             .children(values.into_iter().map(|(key, value)| {
-                Label::new(crate::i18n::interpolate(tr(cx, key), &[("value", &value)])).text_sm()
+                Label::new(crate::i18n::interpolate(tr(cx, key), &[("value", &value)]))
+                    .id(key)
+                    .text_sm()
             }))
     }
 

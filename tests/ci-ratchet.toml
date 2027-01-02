@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "0e2f4b340af828456d64f70f0150d0d5487c283a"
+measured_at = "73fab1288c86681783a0658e5fb134fffedc9a6e"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 13
@@ -25,11 +25,11 @@ workspace_lint_allows = 1
 cargo_lint_inheritance_exceptions = 0
 deny_exceptions = 1
 prod_unwrap = 13
-prod_expect = 150
+prod_expect = 146
 prod_panic = 1
 prod_todo = 0
 prod_unimplemented = 0
-panic_family_total = 164
+panic_family_total = 160
 prod_unreachable = 4
 ignored_tests = 5
 todo_markers = 0
@@ -43,7 +43,7 @@ ts_eslint_disable = 0
 ts_expect_error = 0
 ts_ignore = 0
 ts_any = 0
-ui_overflow_clipping = 129
+ui_overflow_clipping = 126
 ui_raw_dialog_opens = 0
 desktop_raw_runtime_waits = 0
 native_unbounded_waits = 0
@@ -51,11 +51,11 @@ shutdown_owners_missing_deadlines = 0
 desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 3305
+rust_test_count = 3375
 node_test_count = 439
 policy_test_count = 138
-frontend_test_count = 630
-ui_component_test_count = 73
+frontend_test_count = 671
+ui_component_test_count = 74
 
 # --- coverage: disabled until the first measured run ---
 coverage_measured = false

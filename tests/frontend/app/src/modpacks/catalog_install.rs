@@ -90,6 +90,7 @@ fn assert_restored_pickers(
     form.project.alternatives = Some((Provider::CurseForge, "42".into()));
     let modern = form.versions.clone();
     let alternate = CatalogProject {
+        artwork: axlauncher_core::desktop::downloads::TaskArtwork::default(),
         provider: Provider::CurseForge,
         project_id: "42".into(),
         name: form.project.name.clone(),
@@ -147,6 +148,7 @@ impl Fixture {
 
     fn show(&self, window: &mut Window, cx: &mut App) -> Entity<CatalogForm> {
         let project = CatalogProject {
+            artwork: axlauncher_core::desktop::downloads::TaskArtwork::default(),
             alternatives: None,
             provider: Provider::Modrinth,
             project_id: "fixture".into(),

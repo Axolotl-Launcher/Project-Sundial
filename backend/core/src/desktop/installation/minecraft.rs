@@ -22,6 +22,10 @@ pub struct StagedMinecraftPack {
 }
 
 impl StagedMinecraftPack {
+    pub(in crate::desktop) fn published_directory(&self) -> PathBuf {
+        self.target.published_directory()
+    }
+
     pub(in crate::desktop) fn instance_id(&self) -> InstanceId {
         self.target.instance()
     }
@@ -112,6 +116,10 @@ struct NativeStage {
 }
 
 impl NativeStage {
+    fn published_directory(&self) -> PathBuf {
+        self.tree.versions().join(&self.name)
+    }
+
     fn upgrade_payload(&self) -> PathBuf {
         ManagedFile::MinecraftUpgradePayload.path(self.stage.staging())
     }

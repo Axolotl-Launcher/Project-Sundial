@@ -11,32 +11,39 @@ pub struct LogEvent {
 }
 
 impl LogEvent {
+    // no-trace: pure log event parser inside launch analysis.
     pub fn parse(text: &str) -> Vec<Self> {
-        let mut events = Vec::new();
-        for (line, text) in text.lines().enumerate() {
-            append(&mut events, line + 1, text);
-        }
-        events
+        matching(text, |_| true).collect()
+    }
+
+    // no-trace: pure log event parser inside launch analysis.
+    pub(crate) fn errors(text: &str) -> impl Iterator<Item = Self> {
+        matching(text, |level| matches!(level, "ERROR" | "FATAL"))
     }
 }
 
-fn append(events: &mut Vec<LogEvent>, line: usize, text: &str) {
-    let Some((thread, level, logger, message)) = fields(text) else {
-        if let Some(event) = events.last_mut()
-            && event.message.len() < 64 * 1024
+fn matching(text: &str, include: fn(&str) -> bool) -> impl Iterator<Item = LogEvent> {
+    let mut lines = text.lines().enumerate().peekable();
+    std::iter::from_fn(move || {
+        let (line, (thread, level, logger, message)) = lines.find_map(|(line, text)| {
+            let header = fields(text)?;
+            include(header.1).then_some((line, header))
+        })?;
+        let mut message: String = message.chars().take(64 * 1024).collect();
+        while message.len() < 64 * 1024
+            && let Some((_, continuation)) = lines.next_if(|(_, text)| fields(text).is_none())
         {
-            event.message.push('\n');
-            event.message.extend(text.chars().take(4000));
+            message.push('\n');
+            message.extend(continuation.chars().take(4000));
         }
-        return;
-    };
-    events.push(LogEvent {
-        level: level.to_owned(),
-        thread: thread.to_owned(),
-        logger: logger.map(str::to_owned),
-        message: message.chars().take(64 * 1024).collect(),
-        line,
-    });
+        Some(LogEvent {
+            level: level.to_owned(),
+            thread: thread.to_owned(),
+            logger: logger.map(str::to_owned),
+            message,
+            line: line + 1,
+        })
+    })
 }
 
 fn fields(text: &str) -> Option<(&str, &str, Option<&str>, &str)> {

@@ -58,6 +58,19 @@ impl Inventory {
 }
 
 impl ContentIndexDebug {
+    pub(in crate::panel::instances) fn review_mods(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.inventory.kind = Some(ResourceKind::Mod);
+        self.inventory.enabled = None;
+        self.inventory
+            .input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.reset_results(cx);
+    }
+
     fn search_changed(
         &mut self,
         _: Entity<InputState>,

@@ -119,7 +119,7 @@ fn checked_page(
 ) -> Result<(Vec<File>, Option<PageRequest>), CatalogError> {
     let page = page.validate(request)?;
     let next = page.next_request();
-    let total = page.total_count();
+    let total = page.accessible_count();
     let files = page.into_items();
     let count = u32::try_from(files.len()).map_err(|_| CatalogError::InvalidResponse)?;
     if next.is_none() && request.index() + count < total {

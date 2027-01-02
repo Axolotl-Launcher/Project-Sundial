@@ -16,6 +16,7 @@ fn an_installed_game_with_missing_java_admits_runtime_preparation() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let attempt = LaunchAttempt::begin(job, &events).unwrap();
+    let (_terminal, received) = super::installation::watch_attempt(&events, &attempt);
     let result = attempt.run(
         Player::offline("Player"),
         SettingsSnapshot::download_options(None),
@@ -23,6 +24,21 @@ fn an_installed_game_with_missing_java_admits_runtime_preparation() {
     assert!(
         matches!(result, Err(LaunchFailure::Failed(reason)) if reason.contains("installation is not enabled"))
     );
+    let terminal = received
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(
+        terminal.outcome(),
+        LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(42))
+    );
+    assert!(
+        terminal
+            .reason()
+            .unwrap()
+            .contains("installation is not enabled")
+    );
+    assert!(!terminal.has_report());
+    assert!(received.try_recv().is_err());
     let (_, tasks) = events.download_center().snapshot();
     assert!(tasks.iter().any(|task| task.kind()
         == crate::desktop::downloads::DownloadTaskKind::Install {

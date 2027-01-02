@@ -49,3 +49,23 @@ fn launch_shows_starting_from_spawn_until_ready() {
         "Installing game files…"
     );
 }
+
+#[test]
+fn opens_the_guide_only_for_unexpected_endings() {
+    use super::{LaunchFailureKind, LaunchOutcome, needs_guide};
+    use axlauncher_core::desktop::launching::{CrashKind, StartupFailure};
+    for outcome in [
+        LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(21)),
+        LaunchOutcome::StartupFailed(StartupFailure::SpawnFailed),
+        LaunchOutcome::Crashed(CrashKind::AbnormalExit),
+    ] {
+        assert!(needs_guide(outcome));
+    }
+    for outcome in [
+        LaunchOutcome::Exited,
+        LaunchOutcome::Stopped,
+        LaunchOutcome::Canceled,
+    ] {
+        assert!(!needs_guide(outcome));
+    }
+}

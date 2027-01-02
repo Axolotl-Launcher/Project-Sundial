@@ -87,6 +87,12 @@ impl InstallPreparation {
             update.version().number.as_str(),
             DownloadTaskKind::ModpackUpgrade,
         )?;
+        owner
+            .stages()
+            .set_artwork(crate::desktop::downloads::TaskArtwork {
+                instance: Some(source.directory().to_owned()),
+                ..Default::default()
+            });
         let catalog = update.catalog();
         let target = super::request::UpgradeTarget {
             source,
@@ -263,12 +269,14 @@ impl ModpackHandler {
                     .await
             }
             Source::Catalog {
+                artwork,
                 data,
                 pack,
                 automatic,
                 minecraft,
             } => {
                 let owner = begin_task(&self.downloads, &folder)?;
+                owner.stages().set_artwork(*artwork);
                 preparation
                     .catalog(
                         data,

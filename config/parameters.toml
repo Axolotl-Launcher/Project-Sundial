@@ -676,18 +676,25 @@ value = "100"
 summary = "Maximum finished downloads kept in the download center."
 
 [[parameter]]
-name = "LABEL_LIMIT"
-owner = "backend/core/src/downloads/center.rs"
-kind = "number"
-value = "160"
-summary = "Maximum label length in the download center."
-
-[[parameter]]
 name = "PUBLISH_RETRY"
 owner = "backend/core/src/downloads/center.rs"
 kind = "duration"
 value = "Duration::from_millis(20)"
 summary = "Retry delay for publishing download center updates."
+
+[[parameter]]
+name = "LABEL_LIMIT"
+owner = "backend/core/src/downloads/contract.rs"
+kind = "number"
+value = "160"
+summary = "Maximum label length in the download center."
+
+[[parameter]]
+name = "TASK_ICON_LIMIT"
+owner = "backend/core/src/downloads/contract.rs"
+kind = "number"
+value = "5"
+summary = "Maximum number of overlapping resource icons on a download card."
 
 [[parameter]]
 name = "DRAIN_TIMEOUT"
@@ -1073,6 +1080,20 @@ owner = "backend/owners/crash_analysis/src/budget.rs"
 kind = "number"
 value = "48"
 summary = "Maximum banner bytes in a crash report."
+
+[[parameter]]
+name = "EVIDENCE_LIMIT"
+owner = "backend/owners/crash_analysis/src/resolve.rs"
+kind = "number"
+value = "8000"
+summary = "Maximum retained crash evidence events per log and in the combined result."
+
+[[parameter]]
+name = "EVIDENCE_TEXT_LIMIT"
+owner = "backend/owners/crash_analysis/src/resolve.rs"
+kind = "number"
+value = "500"
+summary = "Maximum characters retained for each crash evidence excerpt or rule capture."
 
 [[parameter]]
 name = "ASSET_FLOOR"
@@ -2319,6 +2340,34 @@ owner = "backend/owners/log_share/src/lib.rs"
 kind = "number"
 value = "30"
 summary = "Maximum Retry-After seconds honoured by the log share client."
+
+[[parameter]]
+name = "MCLOGS"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "url"
+value = "\"https://api.mclo.gs/1/log\""
+summary = "Endpoint for creating and deleting mclo.gs logs."
+
+[[parameter]]
+name = "MCLOGS_MAX_BYTES"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "10 * 1024 * 1024"
+summary = "Maximum bytes in one mclo.gs log."
+
+[[parameter]]
+name = "MCLOGS_MAX_LINES"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "25_000"
+summary = "Maximum lines in one mclo.gs log."
+
+[[parameter]]
+name = "MCLOGS_PUBLIC"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "url"
+value = "\"https://mclo.gs\""
+summary = "Trusted public origin for mclo.gs links."
 
 [[parameter]]
 name = "REQUEST_TIMEOUT"
@@ -3798,6 +3847,13 @@ value = "\"https://www.mcimg.com/\""
 summary = "Shimu website origin."
 
 [[parameter]]
+name = "SWEEP_DURATION"
+owner = "frontend/app/src/panel/downloads/artwork.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(1800)"
+summary = "Time for one highlight pass across a running download stage."
+
+[[parameter]]
 name = "SAMPLE_INTERVAL"
 owner = "frontend/app/src/panel/downloads/page.rs"
 kind = "duration"
@@ -3894,6 +3950,20 @@ owner = "frontend/app/src/panel/instances/content_index/reload.rs"
 kind = "duration"
 value = "Duration::from_secs(1)"
 summary = "Delay before retrying a failed content index reload."
+
+[[parameter]]
+name = "COPY_CONFIRMATION"
+owner = "frontend/app/src/panel/instances/crash_dialog/logs/search.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Duration of the log copy confirmation."
+
+[[parameter]]
+name = "FILTER_DEBOUNCE"
+owner = "frontend/app/src/panel/instances/crash_dialog/logs/search.rs"
+kind = "duration"
+value = "Duration::from_millis(65)"
+summary = "Delay before filtering large crash logs."
 
 [[parameter]]
 name = "FRESH_WINDOW"

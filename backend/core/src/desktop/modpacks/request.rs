@@ -38,6 +38,7 @@ pub(super) enum Source {
         minecraft: Option<MinecraftRoot>,
     },
     Catalog {
+        artwork: Box<crate::desktop::downloads::TaskArtwork>,
         data: DataDir,
         pack: CatalogPack,
         automatic: bool,
@@ -128,6 +129,16 @@ impl ModpackRequest {
         }
     }
 
+    // no-trace: attaches display metadata to an unsubmitted request.
+    #[must_use]
+    pub fn with_artwork(mut self, images: crate::desktop::downloads::TaskArtwork) -> Self {
+        if let Source::Catalog { artwork, .. } = &mut self.source {
+            **artwork = images;
+        }
+        self
+    }
+
+    // no-trace: builds a request without submitting or starting a download.
     pub fn catalog(
         data: DataRoot,
         pack: CatalogPack,
@@ -138,6 +149,7 @@ impl ModpackRequest {
     ) -> Self {
         Self {
             source: Source::Catalog {
+                artwork: Box::default(),
                 data: data.0,
                 pack,
                 automatic,

@@ -263,6 +263,9 @@ impl PendingInstall {
         let pack = stage_pack(plan, &data, minecraft, owner.stages())
             .map_err(ModpackInstallError::Preparation)?;
         let (link, artwork) = link.unzip();
+        if let Some(images) = artwork.as_ref().and_then(ArtworkSource::task_artwork) {
+            owner.stages().set_artwork(images);
+        }
         Ok(Self {
             owner,
             pack,

@@ -39,10 +39,23 @@ pub(crate) enum Launch {
     },
     Exited,
     Canceled,
+    JavaRequired {
+        major: u32,
+        reason: Option<String>,
+    },
     Failed(String),
 }
 
 impl Launch {
+    pub(crate) fn exit_detail(&self, language: LauncherLanguage) -> Option<String> {
+        match self {
+            Self::StartupFailed { exit, .. } | Self::Crashed { exit, .. } => {
+                exit_detail(*exit, language)
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn is_active(&self) -> bool {
         matches!(
             self,
@@ -84,6 +97,13 @@ impl Launch {
             }
             Self::Exited => text(language, "launch.exited"),
             Self::Canceled => text(language, "launch.cancelled"),
+            Self::JavaRequired { major, .. } => {
+                return crate::i18n::interpolate(
+                    text(language, "launch.java-required"),
+                    &[("major", &major.to_string())],
+                )
+                .into();
+            }
             Self::Failed(error) => error,
         };
         std::borrow::Cow::Borrowed(message)
@@ -127,25 +147,40 @@ pub(crate) struct LaunchTask {
     ),
 }
 
-pub(crate) fn terminal_message(
+fn terminal_message(
     key: &'static str,
     exit: Option<axlauncher_core::desktop::launching::ExitStatusFacts>,
     language: LauncherLanguage,
 ) -> String {
-    let mut message = text(language, key).to_owned();
+    let message = text(language, key);
+    match exit_detail(exit, language) {
+        Some(detail) => format!("{message} {detail}"),
+        None => message.to_owned(),
+    }
+}
+
+fn exit_detail(
+    exit: Option<axlauncher_core::desktop::launching::ExitStatusFacts>,
+    language: LauncherLanguage,
+) -> Option<String> {
     if let Some(code) = exit.and_then(|exit| exit.code) {
         let code = if (code as u32) >= 0xc000_0000 && ![-1, -2].contains(&code) {
             format!("0x{:08X}", code as u32)
         } else {
             code.to_string()
         };
-        message.push(' ');
-        message.push_str(&crate::i18n::interpolate(
+        Some(crate::i18n::interpolate(
             text(language, "launch.exit-code"),
             &[("code", &code)],
-        ));
+        ))
+    } else {
+        exit?.signal.map(|signal| {
+            crate::i18n::interpolate(
+                text(language, "launch.exit-signal"),
+                &[("signal", &signal.to_string())],
+            )
+        })
     }
-    message
 }
 
 fn kind_key(kind: axlauncher_core::desktop::launching::StartupFailure) -> &'static str {

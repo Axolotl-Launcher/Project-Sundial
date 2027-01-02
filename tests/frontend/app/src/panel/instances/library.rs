@@ -11,6 +11,8 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 #[path = "library/browser.rs"]
 mod browser;
+#[path = "library/crash_dialog.rs"]
+mod crash_dialog;
 #[path = "library/deletion.rs"]
 mod deletion;
 #[path = "library/screenshots.rs"]

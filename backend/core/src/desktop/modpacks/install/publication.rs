@@ -144,7 +144,7 @@ impl PendingInstall {
             metadata,
             self.pack_record(lock.as_ref()),
         ) {
-            Ok((_, instance)) => self.complete(instance),
+            Ok((directory, instance)) => self.complete(directory, instance),
             Err(failure) => {
                 task.abort_commit();
                 task.reset_stage(StageKind::Publish);
@@ -164,9 +164,13 @@ impl PendingInstall {
         Publication::Settled(ModpackTerminalOutcome::Cancelled)
     }
 
-    fn complete(self, instance: InstanceId) -> Publication<Box<PendingInstall>> {
+    fn complete(
+        self,
+        directory: std::path::PathBuf,
+        instance: InstanceId,
+    ) -> Publication<Box<PendingInstall>> {
         let root_data_packs = self.pack.has_root_data_packs();
-        self.owner.finish(TaskOutcome::Completed);
+        finish_install(self.owner, directory);
         Publication::Settled(ModpackTerminalOutcome::Installed {
             root_data_packs,
             instance,
@@ -211,10 +215,14 @@ impl PendingInstall {
         let record = self.link.as_ref().zip(lock);
         let published = InstallTarget::for_game(&self.game)
             .ok_or_else(|| "No supported installer for this game.".to_owned())
-            .and_then(|target| publish(self.pack.into_minecraft()?, &self.data, &target, record));
+            .and_then(|target| {
+                let pack = self.pack.into_minecraft()?;
+                let directory = pack.published_directory();
+                publish(pack, &self.data, &target, record).map(|instance| (directory, instance))
+            });
         match published {
-            Ok(instance) => {
-                self.owner.finish(TaskOutcome::Completed);
+            Ok((directory, instance)) => {
+                finish_install(self.owner, directory);
                 Publication::Settled(ModpackTerminalOutcome::Installed {
                     root_data_packs,
                     instance,
@@ -226,4 +234,14 @@ impl PendingInstall {
             }
         }
     }
+}
+
+fn finish_install(owner: TaskOwner, directory: std::path::PathBuf) {
+    owner
+        .stages()
+        .set_artwork(crate::desktop::downloads::TaskArtwork {
+            instance: Some(directory),
+            ..Default::default()
+        });
+    owner.finish(TaskOutcome::Completed);
 }
