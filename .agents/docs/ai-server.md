@@ -5,7 +5,8 @@
 
 `axlauncher_ai_server` is the runtime catalog and provider-selection foundation
 under `core::desktop::ai_server`. It does not issue inference requests, expose a
-local HTTP server, bundle a metadata snapshot, or persist API keys.
+local HTTP server, bundle a metadata snapshot, or persist API keys. Inference
+requests and protocol adapters live in [ai-client](ai-client.md).
 
 ## Source and contract
 

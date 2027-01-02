@@ -15,6 +15,7 @@ dev-tools = []
 
 [dependencies]
 axlauncher_accounts = { workspace = true }
+axlauncher_ai_client = { workspace = true }
 axlauncher_ai_server = { workspace = true }
 axlauncher_attributes = { workspace = true }
 axlauncher_banner = { workspace = true }

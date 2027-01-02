@@ -11,6 +11,7 @@ members = [
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
+  "backend/owners/content/ai_client",
   "backend/owners/content/ai_server",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
@@ -77,6 +78,7 @@ license = "GPL-3.0-only"
 
 [workspace.dependencies]
 atomicwrites = "0.4.4"
+axlauncher_ai_client = { path = "backend/owners/content/ai_client" }
 axlauncher_ai_server = { path = "backend/owners/content/ai_server" }
 axlauncher_crash_analysis = { path = "backend/owners/crash_analysis" }
 axlauncher_game_window = { path = "backend/owners/game_window" }
