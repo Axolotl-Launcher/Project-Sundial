@@ -25,7 +25,7 @@ mod error;
 pub use super::minecraft_root::MinecraftRoot;
 pub use error::SettingsError;
 
-pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SettingsDocument {
@@ -47,6 +47,7 @@ pub struct LoadedSettings {
     pub origin: SettingsOrigin,
 }
 
+// no-trace: Desktop bootstrap and settings commands own the observation for this locked document read.
 pub fn load_settings(paths: &DataDir) -> Result<LoadedSettings, SettingsError> {
     let _guard = lock_settings(paths)?;
     let path = paths.document(Document::Settings);
@@ -64,28 +65,18 @@ pub fn load_settings(paths: &DataDir) -> Result<LoadedSettings, SettingsError> {
         Err(source) => return Err(SettingsError::Read { path, source }),
     };
 
-    let schema = match serde_json::from_slice::<Schema>(&bytes) {
-        Ok(schema) => schema,
-        Err(_) => return quarantine(path, paths),
-    };
-    if schema.schema_version != SETTINGS_SCHEMA_VERSION {
-        return Ok(LoadedSettings {
+    match decode_settings(&path, &bytes) {
+        Ok((data, _)) => Ok(LoadedSettings {
+            data,
+            origin: SettingsOrigin::Stored,
+        }),
+        Err(SettingsError::RefusedSchema { found, .. }) => Ok(LoadedSettings {
             data: SettingsData::default(),
-            origin: SettingsOrigin::ReadOnlyOtherSchema {
-                found: schema.schema_version,
-            },
-        });
+            origin: SettingsOrigin::ReadOnlyOtherSchema { found },
+        }),
+        Err(SettingsError::RefusedUnreadable { .. }) => quarantine(path, paths),
+        Err(error) => Err(error),
     }
-    let document = match serde_json::from_slice::<RawSettings>(&bytes)
-        .and_then(|mut document| read_settings_data(&mut document.data))
-    {
-        Ok(document) => document,
-        Err(_) => return quarantine(path, paths),
-    };
-    Ok(LoadedSettings {
-        data: document,
-        origin: SettingsOrigin::Stored,
-    })
 }
 
 #[derive(Deserialize, Serialize)]
@@ -96,19 +87,42 @@ struct RawSettings {
     extra: Map<String, Value>,
 }
 
-fn read_settings_data(raw: &mut Map<String, Value>) -> serde_json::Result<SettingsData> {
-    migrate_download_connections(raw);
-    serde_json::from_value(Value::Object(raw.clone()))
-}
-
-#[axlauncher_attributes::compat(
-    reason = "Read retired max_concurrent_downloads key from early schema 1 settings.json",
-    remove_when = "SETTINGS_SCHEMA_VERSION is bumped to 2"
-)]
-fn migrate_download_connections(raw: &mut Map<String, Value>) {
-    if let Some(previous) = raw.remove("max_concurrent_downloads") {
-        raw.entry("download_connections").or_insert(previous);
-    }
+#[axlauncher_attributes::compat_scope]
+fn decode_settings(
+    path: &Path,
+    bytes: &[u8],
+) -> Result<(SettingsData, RawSettings), SettingsError> {
+    let unreadable = || SettingsError::RefusedUnreadable {
+        path: path.to_owned(),
+    };
+    let schema: Schema = serde_json::from_slice(bytes).map_err(|_| unreadable())?;
+    let parse = || serde_json::from_slice::<RawSettings>(bytes).map_err(|_| unreadable());
+    let document = match schema.schema_version {
+        SETTINGS_SCHEMA_VERSION => parse()?,
+        #[compat(
+            reason = "Read schema 1 launcher settings including the retired download limit key",
+            remove_when = "The launcher no longer supports upgrading schema 1 settings"
+        )]
+        1 => {
+            let mut document = parse()?;
+            if let Some(previous) = document.data.remove("max_concurrent_downloads") {
+                document
+                    .data
+                    .entry("download_connections")
+                    .or_insert(previous);
+            }
+            document
+        }
+        found => {
+            return Err(SettingsError::RefusedSchema {
+                path: path.to_owned(),
+                found,
+            });
+        }
+    };
+    let data =
+        serde_json::from_value(Value::Object(document.data.clone())).map_err(|_| unreadable())?;
+    Ok((data, document))
 }
 
 fn quarantine(path: PathBuf, paths: &DataDir) -> Result<LoadedSettings, SettingsError> {

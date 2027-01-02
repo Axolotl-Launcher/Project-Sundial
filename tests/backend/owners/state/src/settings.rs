@@ -56,9 +56,9 @@ fn a_missing_file_is_created_with_defaults() {
     assert_eq!(loaded.data, SettingsData::default());
 
     let written = fs::read_to_string(paths.document(Document::Settings)).expect("read back");
-    assert!(written.contains(r#""schema_version": 1"#));
     assert!(written.contains(r#""theme": "dark""#));
     let document: Value = serde_json::from_str(&written).unwrap();
+    assert_eq!(document["schema_version"], 2);
     assert!(document["data"].get("default_page").is_none());
     assert!(document["data"].get("telemetry").is_none());
     assert!(document["data"].get("default_game_language").is_none());
@@ -218,7 +218,7 @@ fn an_unreadable_document_is_quarantined_and_defaults_apply() {
 fn a_document_from_another_schema_is_read_only() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
-    let contents = r#"{"schema_version":2,"data":{"theme":"light"}}"#;
+    let contents = r#"{"schema_version":3,"data":{"theme":"unknown"}}"#;
     let path = seed(&paths, contents);
     let before = fs::read(&path).expect("before");
 
@@ -226,7 +226,7 @@ fn a_document_from_another_schema_is_read_only() {
 
     assert_eq!(
         loaded.origin,
-        SettingsOrigin::ReadOnlyOtherSchema { found: 2 }
+        SettingsOrigin::ReadOnlyOtherSchema { found: 3 }
     );
     assert_eq!(loaded.data, SettingsData::default());
     assert_eq!(fs::read(&path).expect("after"), before);
@@ -236,7 +236,7 @@ fn a_document_from_another_schema_is_read_only() {
 fn saving_over_another_schema_is_refused() {
     let temp = TempRoot::new();
     let paths = DataDir::isolated(temp.path()).unwrap();
-    let contents = r#"{"schema_version":2,"data":{"theme":"light"}}"#;
+    let contents = r#"{"schema_version":3,"data":{"theme":"unknown"}}"#;
     let path = seed(&paths, contents);
     let before = fs::read(&path).expect("before");
 
@@ -244,7 +244,7 @@ fn saving_over_another_schema_is_refused() {
 
     assert!(matches!(
         error,
-        SettingsError::RefusedSchema { found: 2, .. }
+        SettingsError::RefusedSchema { found: 3, .. }
     ));
     assert_eq!(fs::read(&path).expect("after"), before);
 }
@@ -279,6 +279,9 @@ fn saving_preserves_fields_written_by_a_newer_build() {
     assert!(text.contains("future_setting"), "{text}");
     assert!(text.contains("\"theme\": \"dark\""), "{text}");
 }
+
+#[path = "settings/appearance.rs"]
+mod appearance;
 
 #[path = "settings/schema.rs"]
 mod schema;
