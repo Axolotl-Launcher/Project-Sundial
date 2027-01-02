@@ -11,6 +11,19 @@ use cap_std::fs::{Dir, Metadata};
 use std::{fs::File, io, path::Path, time::SystemTime};
 
 impl InstanceFiles<'_> {
+    // no-trace: the browser command owns the trace for all selected files
+    pub fn copy_files(
+        &self,
+        sources: &[(std::path::PathBuf, u64, SystemTime)],
+        destination: &Path,
+    ) -> io::Result<()> {
+        let mut batch = super::batch::FileBatch::new(destination)?;
+        for (path, size, modified) in sources {
+            Entry::open(self.0, path, Some(*size), *modified)?.stage_file(&mut batch)?;
+        }
+        batch.publish()
+    }
+
     pub fn copy_entry(
         &self,
         relative: &Path,
@@ -97,6 +110,14 @@ impl<'a> Entry<'a> {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(())
+    }
+
+    fn stage_file(mut self, batch: &mut super::batch::FileBatch) -> io::Result<()> {
+        let (Source::File(file), Some(size)) = (&mut self.source, self.size) else {
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        batch.stage(self.relative, file, size)?;
+        self.check_stamp()
     }
 
     fn copy_to(self, folder: &Path, target: &Path) -> io::Result<()> {

@@ -54,7 +54,10 @@ enum PanelError {
 
 pub(in crate::panel) struct OpenContentProject(pub ProjectRef);
 pub(in crate::panel) struct ContentFeedback(pub String);
-pub(in crate::panel) struct BrowseContent;
+pub(in crate::panel) enum BrowseContent {
+    Catalog,
+    Schematics,
+}
 
 impl EventEmitter<OpenContentProject> for ContentIndexDebug {}
 impl EventEmitter<ContentFeedback> for ContentIndexDebug {}

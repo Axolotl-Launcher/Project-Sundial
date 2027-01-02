@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use axlauncher_storage::ManagedFile;
@@ -29,6 +29,7 @@ const RESOURCE_KINDS: [ResourceKind; 7] = [
     ResourceKind::World,
     ResourceKind::Screenshot,
 ];
+pub const SCHEMATICS_FOLDER: &str = "schematics";
 pub(super) const MODS_FOLDER: &str = "mods";
 pub(super) const RESOURCE_PACKS_FOLDER: &str = "resourcepacks";
 pub(super) const SHADER_PACKS_FOLDER: &str = "shaderpacks";
@@ -97,16 +98,8 @@ pub(super) fn scan_content_folder(
     kind: ResourceKind,
 ) -> io::Result<Vec<Resource>> {
     let mut entries = Vec::new();
-    visit(directory, |entry, metadata| {
-        collect_entry(
-            folder,
-            kind,
-            &entry,
-            &metadata,
-            &mut Vec::new(),
-            &mut entries,
-        );
-        Ok(())
+    visit_files(directory, false, |path, metadata| {
+        collect_entry(folder, kind, &path, &metadata, &mut entries);
     })?;
     entries.sort_unstable_by(|left, right| left.relative_path.cmp(&right.relative_path));
     Ok(entries)
@@ -129,13 +122,7 @@ fn scan_inventory(
     root: &Path,
     kinds: impl IntoIterator<Item = ResourceKind>,
 ) -> io::Result<Vec<Resource>> {
-    let metadata = fs::symlink_metadata(root)?;
-    if !metadata.is_dir() || is_link(&metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::NotADirectory,
-            "invalid resource root",
-        ));
-    }
+    validate_root(root)?;
     let mut resources = Vec::new();
     for kind in kinds {
         collect_kind(root, kind, &mut resources)?;
@@ -150,7 +137,7 @@ fn collect_kind(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) 
         ResourceKind::ResourcePack => RESOURCE_PACKS_FOLDER,
         ResourceKind::ShaderPack => SHADER_PACKS_FOLDER,
         ResourceKind::DataPack => "datapacks",
-        ResourceKind::Schematic => "schematics",
+        ResourceKind::Schematic => SCHEMATICS_FOLDER,
         ResourceKind::World => return scan_saves(root, kind, resources),
         ResourceKind::Screenshot => "screenshots",
     };
@@ -178,52 +165,94 @@ pub fn count_enabled_mods(root: &Path) -> io::Result<usize> {
     Ok(count)
 }
 
+fn validate_root(root: &Path) -> io::Result<()> {
+    let metadata = fs::symlink_metadata(root)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            "invalid resource root",
+        ));
+    }
+    Ok(())
+}
+
+// no-trace: directory reads run under the browser query span
+pub fn schematic_files(root: &Path) -> io::Result<Vec<(PathBuf, fs::Metadata)>> {
+    validate_root(root)?;
+    let mut files = Vec::new();
+    visit_files(&root.join(SCHEMATICS_FOLDER), true, |path, metadata| {
+        if toggle_base_path(ResourceKind::Schematic, &path.to_string_lossy()).is_some() {
+            files.push((path, metadata));
+        }
+    })?;
+    files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    Ok(files)
+}
+
 fn scan_folder(
     root: &Path,
     folder: &str,
     kind: ResourceKind,
     resources: &mut Vec<Resource>,
 ) -> io::Result<()> {
-    let mut pending = vec![folder.to_owned()];
-    while let Some(folder) = pending.pop() {
-        let directory = if kind == ResourceKind::Mod {
-            ManagedFile::InstanceMods.path(root)
-        } else {
-            root.join(&folder)
-        };
-        visit(&directory, |entry, metadata| {
-            collect_entry(&folder, kind, &entry, &metadata, &mut pending, resources);
-            Ok(())
-        })?;
-    }
-    Ok(())
+    let directory = if kind == ResourceKind::Mod {
+        ManagedFile::InstanceMods.path(root)
+    } else {
+        root.join(folder)
+    };
+    visit_files(
+        &directory,
+        kind == ResourceKind::Schematic,
+        |path, metadata| {
+            collect_entry(folder, kind, &path, &metadata, resources);
+        },
+    )
 }
 
 fn collect_entry(
     folder: &str,
     kind: ResourceKind,
-    entry: &fs::DirEntry,
+    path: &Path,
     metadata: &fs::Metadata,
-    pending: &mut Vec<String>,
     resources: &mut Vec<Resource>,
 ) {
-    let Ok(name) = entry.file_name().into_string() else {
+    let Some(name) = path.to_str() else { return };
+    let Some(enabled) = resource_state(kind, name) else {
         return;
     };
-    let relative_path = format!("{folder}/{name}");
-    if metadata.is_dir() && kind == ResourceKind::Schematic {
-        pending.push(relative_path);
-    } else if metadata.is_file()
-        && let Some(enabled) = resource_state(kind, &name)
-    {
-        resources.push(Resource {
-            relative_path,
-            kind,
-            size_bytes: Some(metadata.len()),
-            modified: metadata.modified().ok(),
-            enabled,
-        });
+    let name = name.replace(std::path::MAIN_SEPARATOR, "/");
+    resources.push(Resource {
+        relative_path: format!("{folder}/{name}"),
+        kind,
+        size_bytes: Some(metadata.len()),
+        modified: metadata.modified().ok(),
+        enabled,
+    });
+}
+
+fn visit_files(
+    directory: &Path,
+    recursive: bool,
+    mut file: impl FnMut(PathBuf, fs::Metadata),
+) -> io::Result<()> {
+    let mut pending = vec![PathBuf::new()];
+    while let Some(folder) = pending.pop() {
+        let current = if folder.as_os_str().is_empty() {
+            directory.to_owned()
+        } else {
+            directory.join(&folder)
+        };
+        visit(&current, |entry, metadata| {
+            let path = folder.join(entry.file_name());
+            match metadata.file_type() {
+                kind if recursive && kind.is_dir() => pending.push(path),
+                kind if kind.is_file() => file(path, metadata),
+                _ => (),
+            }
+            Ok(())
+        })?;
     }
+    Ok(())
 }
 
 fn scan_saves(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) -> io::Result<()> {

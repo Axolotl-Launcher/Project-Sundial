@@ -17,8 +17,10 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let checkbox =
-            (self.origin == InstanceFolder::Files).then(|| self.file_checkbox(index, window, cx));
+        let checkbox = self
+            .origin
+            .supports_file_actions()
+            .then(|| self.file_checkbox(index, window, cx));
         file(&self.items[index], self.origin, checkbox, highlight, cx)
     }
 
@@ -38,7 +40,7 @@ impl Browser {
             view.toggle_file(index, event, window, cx);
         });
         quiet_row_checkbox(
-            format!("browser-select:{}", item.path().display()),
+            format!("browser-select:{:?}", item.path()),
             item.name().to_owned(),
             state,
             false,

@@ -108,7 +108,7 @@ impl RootView {
     pub(in crate::panel) fn browse_instance_content(
         &mut self,
         _: &Entity<ContentIndexDebug>,
-        _: &BrowseContent,
+        request: &BrowseContent,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -118,6 +118,12 @@ impl RootView {
         else {
             return;
         };
+        if matches!(request, BrowseContent::Schematics) {
+            use axlauncher_core::desktop::instance_queries::{FolderLocation, InstanceFolder};
+            let location = FolderLocation::new(entry, InstanceFolder::Schematics);
+            self.select_section(Some(location), window, cx);
+            return;
+        }
         let (Some(instance), Some(paths)) = (entry.content_instance(), self.paths.clone()) else {
             return;
         };

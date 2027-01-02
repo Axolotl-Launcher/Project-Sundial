@@ -5,6 +5,7 @@ use super::screenshot_images::Thumbnails;
 use super::{RootView, filters};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
+    content::ResourceKind,
     events::DesktopEvents,
     instance_model::Instance,
     instance_queries::{BrowserItem, FolderLocation, InstanceFolder},
@@ -22,8 +23,10 @@ mod file_row;
 mod files;
 mod logs;
 mod preview;
+mod schematics;
 mod toolbar;
 use logs::LogView;
+use schematics::SelectKind;
 struct OpenSchematic(std::path::PathBuf);
 impl axlauncher_ui::EventEmitter<OpenSchematic> for Browser {}
 impl axlauncher_ui::EventEmitter<files::FileRequest> for Browser {}
@@ -68,7 +71,8 @@ impl RootView {
     ) -> Div {
         let current = self
             .active_browser(entry, cx)
-            .map(|panel| panel.read(cx).origin);
+            .map(|panel| panel.read(cx).origin)
+            .filter(|section| *section != InstanceFolder::Schematics);
         let mut row = h_flex().w_full().gap_1();
         for (folder, icon, key) in SECTIONS {
             let active = current == folder;
@@ -101,7 +105,7 @@ impl RootView {
         self.show_schematic(request.0.clone(), window, cx);
     }
 
-    pub(super) fn select_section(
+    pub(in crate::panel) fn select_section(
         &mut self,
         location: Option<FolderLocation>,
         window: &mut Window,
@@ -109,8 +113,15 @@ impl RootView {
     ) {
         let events = self.events.clone();
         self.library.browser = location.map(|location| {
-            let browser = cx.new(|cx| Browser::new(location, events, window, cx));
+            let editable = self
+                .content_instance()
+                .and_then(|id| self.content_instance_entry(id))
+                .and_then(Instance::content_instance)
+                .is_some();
+            let browser = cx.new(|cx| Browser::new(location, events, editable, window, cx));
             cx.subscribe_in(&browser, window, Self::browser_schematic)
+                .detach();
+            cx.subscribe_in(&browser, window, Self::switch_kind)
                 .detach();
             Self::subscribe_files(&browser, window, cx);
             browser
@@ -163,6 +174,7 @@ pub(super) struct Browser {
     visible: Vec<usize>,
     selection: files::Selection,
     busy: bool,
+    editable: bool,
     focus: axlauncher_ui::FocusHandle,
     scroll: UniformListScrollHandle,
     loading: Option<Task<()>>,
@@ -179,6 +191,7 @@ impl Browser {
     fn new(
         location: FolderLocation,
         events: DesktopEvents,
+        editable: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -193,6 +206,7 @@ impl Browser {
             visible: vec![],
             selection: files::Selection::default(),
             busy: false,
+            editable,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             loading: None,
@@ -374,6 +388,7 @@ impl Render for Browser {
 fn empty_message(section: InstanceFolder) -> &'static str {
     match section {
         InstanceFolder::Files => "browser.empty-folder",
+        InstanceFolder::Schematics => "workshop.empty",
         InstanceFolder::Worlds => "browser.empty-worlds",
         InstanceFolder::Screenshots => "browser.empty-shots",
         InstanceFolder::Logs => "browser.empty-logs",

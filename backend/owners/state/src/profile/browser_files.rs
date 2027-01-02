@@ -15,7 +15,39 @@ pub enum BrowserEdit<'a> {
     Recycle(&'a GameDir),
 }
 
+fn schematic_source(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let label = name.to_string_lossy();
+    axlauncher_domain::is_portable_directory_name(&label)
+        && super::toggle_state(super::ResourceKind::Schematic, &label).is_some()
+}
+
 impl ContentFiles {
+    // no-trace: the instance import command spans the entire locked batch
+    pub fn import_schematics(&self, sources: &[std::path::PathBuf]) -> io::Result<()> {
+        if sources.is_empty() || !sources.iter().all(|source| schematic_source(source)) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        InstanceFiles::new(self.directory()).import_files(super::SCHEMATICS_FOLDER, sources)
+    }
+
+    // no-trace: the browser command owns the trace for the locked selection
+    pub fn copy_schematics(
+        &self,
+        sources: impl Iterator<Item = (std::path::PathBuf, Option<u64>, Option<SystemTime>)>,
+        destination: &Path,
+    ) -> io::Result<()> {
+        let mut entries = Vec::new();
+        for (path, size, modified) in sources {
+            self.check_browser_edit(&path, BrowserEdit::CopyTo(destination))?;
+            let invalid = io::ErrorKind::InvalidData;
+            entries.push((path, size.ok_or(invalid)?, modified.ok_or(invalid)?));
+        }
+        InstanceFiles::new(self.directory()).copy_files(&entries, destination)
+    }
+
     pub fn check_browser_edit(&self, relative: &Path, edit: BrowserEdit<'_>) -> io::Result<()> {
         if relative.as_os_str().is_empty()
             || !relative

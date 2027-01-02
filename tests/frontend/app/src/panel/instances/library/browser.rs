@@ -9,6 +9,105 @@ use axlauncher_ui::ActiveTheme;
 #[path = "browser/selection.rs"]
 mod selection;
 
+fn choose_content_kind(window: &mut VisualTestContext, key: &'static str) {
+    click(window, "inventory-kind");
+    window.run_until_parked();
+    let point = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let label = crate::i18n::tr(cx, key);
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.visible()
+                    && node.role() == Some(gpui::Role::MenuItem)
+                    && node.label() == Some(label)
+            })
+            .unwrap_or_else(|| panic!("Missing content kind {key}"))
+            .bounds()
+            .center()
+    });
+    window.simulate_click(point, Modifiers::default());
+}
+
+#[test]
+fn invalid_minecraft_settings_disable_schematic_import() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join(".minecraft");
+    let directory = root.join("versions/External");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("External.json"),
+        r#"{"id":"External","clientVersion":"1.20.1"}"#,
+    )
+    .unwrap();
+    let settings = axlauncher_storage::ManagedFile::MinecraftInstanceSettings.path(&directory);
+    let original = br#"{"schema_version":9}"#;
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, original).unwrap();
+    let launcher = temp.path().join("launcher");
+    let data = axlauncher_storage::DataDir::isolated(&launcher).unwrap();
+    axlauncher_state::locations::update_locations(&data, |locations| {
+        locations.save_minecraft_root(axlauncher_state::MinecraftRoot::new(root));
+        Ok(())
+    })
+    .unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(&launcher, &lifecycle);
+    window.update(|w, cx| {
+        view.update(cx, |view, cx| {
+            let entry = view
+                .instances
+                .entries()
+                .find(|e| e.name() == "External")
+                .unwrap();
+            assert!(entry.content_instance().is_none());
+            view.show_instance_content(entry.id(), w, cx);
+        });
+    });
+    wait_for(&mut window, "inventory-kind");
+    choose_content_kind(&mut window, "library.schematics");
+    wait_for(&mut window, "browser-import-schematics");
+    assert!(!super::settings::button_enabled(
+        &mut window,
+        "browser-import-schematics"
+    ));
+    assert_eq!(std::fs::read(settings).unwrap(), original);
+    app.quit();
+}
+
+#[test]
+fn instance_content_imports_and_selects_schematics_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    let page = app.read(|cx| view.read(cx).page);
+    choose_content_kind(&mut window, "library.schematics");
+    wait_for(&mut window, "browser-import-schematics");
+    let source = root.path().join("bridge.litematic");
+    std::fs::write(&source, b"bridge").unwrap();
+    click(&mut window, "browser-import-schematics");
+    app.simulate_path_prompt_response(|_| Some(vec![source]));
+    wait_for(&mut window, "browser-entry:bridge.litematic");
+    for width in [640., 1128.] {
+        window.simulate_resize(size(px(width), px(900.)));
+        wait_for(&mut window, "browser-entry:bridge.litematic");
+        let kind = window.debug_bounds("inventory-kind").unwrap();
+        let import = window.debug_bounds("browser-import-schematics").unwrap();
+        assert!(import.right() <= px(width) && kind.right() < import.left());
+    }
+    selection::toggle(&mut window, "bridge.litematic", false);
+    wait_for(&mut window, "browser-copy");
+    wait_for(&mut window, "browser-delete");
+    click(&mut window, "browser-entry:bridge.litematic");
+    click(&mut window, "navigate-back");
+    wait_for(&mut window, "browser-entry:bridge.litematic");
+    choose_content_kind(&mut window, "library.mods");
+    wait_for(&mut window, "content-index-toolbar");
+    assert_eq!(app.read(|cx| view.read(cx).page), page);
+    app.quit();
+}
+
 #[test]
 fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     let root = tempfile::tempdir().unwrap();

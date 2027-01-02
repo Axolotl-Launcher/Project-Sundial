@@ -51,8 +51,8 @@ pub use installation::{mark_failed, mark_installed, mark_installed_if_current, r
 pub use pack::{read_pack_lock, unlink_pack};
 pub use resource_directory::{ContentDestination, ContentFileError, ContentFileStamp};
 pub use resources::{
-    Resource, ResourceKind, ToggleState, content_kind, count_enabled_mods, data_pack_worlds,
-    is_screenshot_name, scan_kind, scan_resources, toggle_state,
+    Resource, ResourceKind, SCHEMATICS_FOLDER, ToggleState, content_kind, count_enabled_mods,
+    data_pack_worlds, is_screenshot_name, scan_kind, scan_resources, schematic_files, toggle_state,
 };
 pub use update::{
     ProfileUpdateError, rename_if_current, rename_with_folder_if_current, set_memory_if_current,

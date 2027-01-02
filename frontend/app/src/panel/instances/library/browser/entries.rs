@@ -14,7 +14,7 @@ use axlauncher_ui::{
 
 fn row_height(section: InstanceFolder) -> axlauncher_ui::Pixels {
     px(match section {
-        InstanceFolder::Files => 50.,
+        InstanceFolder::Files | InstanceFolder::Schematics => 50.,
         InstanceFolder::Worlds => 92.,
         InstanceFolder::Screenshots => 212.,
         InstanceFolder::Logs => 62.,
@@ -59,7 +59,7 @@ impl Browser {
         )
         .track_scroll(&self.scroll)
         .size_full();
-        if self.origin == InstanceFolder::Files {
+        if self.origin.supports_file_actions() {
             list.interactivity()
                 .on_click(cx.listener(Self::click_file_background));
         }
@@ -139,7 +139,7 @@ impl Browser {
         let hover = cx.theme().list_hover;
         let row = div()
             .id(ElementId::Name(
-                format!("browser-entry:{}", item.path().display()).into(),
+                format!("browser-entry:{:?}", item.path()).into(),
             ))
             .debug_selector(|| format!("browser-entry:{}", item.name()))
             .min_w_0()
@@ -156,7 +156,7 @@ impl Browser {
             .when(!selected, |row| row.hover(move |s| s.bg(hover)))
             .cursor_pointer()
             .child(contents);
-        if self.origin == InstanceFolder::Files {
+        if self.origin.supports_file_actions() {
             return self.file_row(row, index, cx);
         }
         let entry = item.clone();
@@ -171,7 +171,7 @@ impl Browser {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let panel = cx.weak_entity();
-        let disabled = self.busy;
+        let disabled = self.busy || !self.editable;
         row.on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
             view.click_file(index, event, window, cx);

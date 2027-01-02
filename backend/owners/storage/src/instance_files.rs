@@ -241,6 +241,7 @@ fn ensure_directory(path: &Path, create: bool) -> io::Result<bool> {
     }
 }
 
+mod batch;
 mod browser;
 mod tree;
 

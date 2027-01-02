@@ -12,7 +12,8 @@ use crate::desktop::instance_discovery::discover_changed_root;
 use crate::desktop::instance_model::{
     Instance, InstanceDirectorySnapshot, InstanceDiscovery, InstanceRoot,
 };
-use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit};
+use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit, submit_traced};
+use axlauncher_observability::operation_span;
 
 const DIRECTORY_READ: CallbackOptions =
     CallbackOptions::new("instance-directory-read", 0, DIRECTORY_READ_TIMEOUT);
@@ -39,9 +40,55 @@ pub mod screenshots;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceFolder {
     Files,
+    Schematics,
     Worlds,
     Screenshots,
     Logs,
+}
+
+impl InstanceFolder {
+    // no-trace: pure folder capability check used during row rendering
+    pub fn supports_file_actions(self) -> bool {
+        matches!(self, Self::Files | Self::Schematics)
+    }
+}
+
+pub fn import_schematics(
+    events: &DesktopEvents,
+    data: DataRoot,
+    instance: Instance,
+    sources: Vec<std::path::PathBuf>,
+) -> Reply<(), InstanceCommandError> {
+    let root = instance
+        .location()
+        .registered_root()
+        .cloned()
+        .map_or(InstanceRoot::Workspace, InstanceRoot::Minecraft);
+    submit_traced(events, root.scope(&data, events), move |trace| {
+        let _span = operation_span("instance.schematics.import", trace).entered();
+        let target = instance
+            .content_instance()
+            .ok_or_else(|| edit_error(std::io::ErrorKind::InvalidInput))?;
+        let files = target.files(&data.0).map_err(edit_error)?;
+        files.import_schematics(&sources).map_err(edit_error)
+    })
+}
+
+fn query<T: Send + 'static>(
+    events: &DesktopEvents,
+    read: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Reply<T, BrowseError> {
+    let event = EventEnvelope::new(
+        axlauncher_event::EventScope::System,
+        EventOrigin::User,
+        DirectoryRead(()),
+    );
+    events.query(event, DIRECTORY_READ, move |_| async move {
+        tokio::task::spawn_blocking(read)
+            .await
+            .map_err(|_| SchedulerError::Interrupted)?
+            .map_err(BrowseError::Io)
+    })
 }
 
 pub fn open_folder(
