@@ -8,7 +8,9 @@ use tokio_util::{sync::CancellationToken, task::AbortOnDropHandle};
 
 #[path = "desktop/accounts/service.rs"]
 pub mod accounts;
-#[path = "ai_server.rs"]
+#[path = "ai/client.rs"]
+pub mod ai_client;
+#[path = "ai/server.rs"]
 pub mod ai_server;
 #[path = "bootstrap.rs"]
 pub mod bootstrap;

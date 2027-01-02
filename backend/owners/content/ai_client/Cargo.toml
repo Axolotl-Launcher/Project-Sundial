@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026-2027 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "axlauncher_ai_client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "AI provider inference client with streaming chat protocols"
+repository.workspace = true
+license.workspace = true
+
+[[test]]
+name = "ai_client"
+path = "../../../../tests/backend/owners/content/ai_client/tests/client.rs"
+
+[[test]]
+name = "ai_client_streaming"
+path = "../../../../tests/backend/owners/content/ai_client/tests/streaming.rs"
+
+[dependencies]
+axlauncher_ai_server = { workspace = true }
+axlauncher_network_spi = { workspace = true }
+futures = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+bytes = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

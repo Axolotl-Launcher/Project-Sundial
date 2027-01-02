@@ -112,7 +112,7 @@ mod lab_edge;
 use lab_edge::lab_edge;
 #[path = "event_paths/win32_boundary.rs"]
 mod win32_boundary;
-use content::instance_content_edge;
+use content::{ai_client_edge, instance_content_edge};
 
 fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
     if let Some(required) = platform_dependency(owner) {
@@ -148,6 +148,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_ai_server" => {
             matches!(dependency, "axlauncher_network_spi" | "axlauncher_storage")
         }
+        "axlauncher_ai_client" => ai_client_edge(dependency),
         "axlauncher_storage" => {
             matches!(dependency, "axlauncher_spi" | "axlauncher_storage_layout")
         }

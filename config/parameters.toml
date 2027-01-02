@@ -725,6 +725,83 @@ value = "Duration::from_secs(1)"
 summary = "Timeout for an event processor task."
 
 [[parameter]]
+name = "MAX_ERROR_MESSAGE_BYTES"
+owner = "backend/owners/content/ai_client/src/error.rs"
+kind = "number"
+value = "2048"
+summary = "Maximum bytes of a rendered AI provider error message."
+
+[[parameter]]
+name = "DEFAULT_MAX_OUTPUT_TOKENS"
+owner = "backend/owners/content/ai_client/src/protocol.rs"
+kind = "number"
+value = "4096"
+summary = "Default output token budget when a protocol requires one."
+
+[[parameter]]
+name = "MAX_TOOL_ARGUMENT_BYTES"
+owner = "backend/owners/content/ai_client/src/protocol.rs"
+kind = "number"
+value = "1024 * 1024"
+summary = "Maximum bytes of normalized tool call arguments."
+
+[[parameter]]
+name = "MAX_SSE_EVENT_BYTES"
+owner = "backend/owners/content/ai_client/src/stream.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Maximum bytes of one AI streaming SSE event."
+
+[[parameter]]
+name = "STREAM_IDLE_TIMEOUT"
+owner = "backend/owners/content/ai_client/src/stream.rs"
+kind = "duration"
+value = "Duration::from_secs(120)"
+summary = "Idle timeout between AI streaming response chunks."
+
+[[parameter]]
+name = "ERROR_BODY_TIMEOUT"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for reading an AI provider error body."
+
+[[parameter]]
+name = "MAX_ERROR_BODY_BYTES"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Maximum bytes read from an AI provider error body."
+
+[[parameter]]
+name = "MAX_REQUEST_BYTES"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum bytes of an AI inference request body."
+
+[[parameter]]
+name = "MAX_RESPONSE_BYTES"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum bytes of a non-streaming AI response."
+
+[[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "duration"
+value = "Duration::from_secs(120)"
+summary = "Timeout for AI request headers and non-streaming responses."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/content/ai_client/src/transport.rs"
+kind = "text"
+value = "concat!( \"Axolotl-2.0/\", env!(\"CARGO_PKG_VERSION\"), \" (\", env!(\"CARGO_PKG_REPOSITORY\"), \")\" )"
+summary = "User agent sent by the AI inference client."
+
+[[parameter]]
 name = "INDEX_URL"
 owner = "backend/owners/content/ai_server/src/lib.rs"
 kind = "url"
@@ -3649,6 +3726,27 @@ owner = "frontend/app/src/dev_tools/ai_server_debug.rs"
 kind = "number"
 value = "24"
 summary = "Maximum visible AI providers in the debug panel."
+
+[[parameter]]
+name = "DEBUG_STREAM_DEADLINE"
+owner = "frontend/app/src/dev_tools/ai_server_debug/client.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Overall deadline for a Debug page streaming AI client test."
+
+[[parameter]]
+name = "MAX_STREAM_RESULT_BYTES"
+owner = "frontend/app/src/dev_tools/ai_server_debug/client.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Maximum retained bytes of streamed AI text and tool arguments in the Debug page."
+
+[[parameter]]
+name = "MAX_PREVIEW_CHARS"
+owner = "frontend/app/src/dev_tools/ai_server_debug/client_view.rs"
+kind = "number"
+value = "4000"
+summary = "Maximum characters of AI debug output shown on the debug page."
 
 [[parameter]]
 name = "RESULTS_PER_PAGE"
