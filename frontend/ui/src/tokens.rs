@@ -5,8 +5,12 @@ use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
 
 pub(crate) mod list;
 
+pub const PAGE_RADIUS: Pixels = px(16.);
 pub const CARD_RADIUS: Pixels = px(20.);
 pub const LIST_ROW_RADIUS: Pixels = px(14.);
+pub(super) const APPEARANCE_CHOICE_WIDTH: Pixels = px(84.);
+pub(super) const APPEARANCE_SAMPLE_HEIGHT: Pixels = px(44.);
+pub(super) const APPEARANCE_SAMPLE_RADIUS: Pixels = px(8.);
 pub(super) const CONTROL_RADIUS: Pixels = px(18.);
 pub(super) const ACTION_HEIGHT: Pixels = px(40.);
 pub(super) const ACTION_RADIUS: Pixels = px(20.);

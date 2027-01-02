@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::state::remember;
 use super::*;
 
 #[test]

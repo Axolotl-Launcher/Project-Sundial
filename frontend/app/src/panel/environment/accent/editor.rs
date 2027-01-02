@@ -7,20 +7,26 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Accent, AccentPreview, ActiveTheme, App, Button, ButtonVariants, ColorPicked, ColorPicker,
     Context, Disableable, Div, Entity, Focusable, InputEvent, InputState, IntoElement, Palette,
-    Render, WeakEntity, Window, WindowExt, div, h_flex, open_quiet_dialog, px, rgb, text_input,
-    v_flex,
+    Render, Window, WindowExt, div, h_flex, open_quiet_dialog, px, rgb, text_input, v_flex,
 };
 
-use super::{RootView, color, hex, swatch};
-use crate::{accent_for, i18n::tr, palette_for};
+use super::{color, hex, swatch};
+use crate::i18n::tr;
 
-pub(super) fn open(view: &RootView, window: &mut Window, cx: &mut Context<'_, RootView>) {
-    let owner = cx.weak_entity();
-    let editor = cx.new(|cx| Editor::new(view, owner, window, cx));
+type ApplyColor = Box<dyn Fn(&[u8; 3], &mut Window, &mut App)>;
+
+pub(super) fn open(
+    draft: Accent,
+    recent: Vec<[u8; 3]>,
+    apply: impl Fn(&[u8; 3], &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let editor = cx.new(|cx| Editor::new(draft, recent, Box::new(apply), window, cx));
     let first = Cell::new(true);
     open_quiet_dialog(window, cx, move |dialog, window, cx| {
         if first.replace(false) {
-            let focus = editor.read(cx).input.read(cx).focus_handle(cx);
+            let focus = editor.read(cx).focus_handle(cx);
             focus.focus(window, cx);
         }
         let confirm = editor.clone();
@@ -46,7 +52,7 @@ pub(super) fn parse_hex(text: &str) -> Option<[u8; 3]> {
 }
 
 struct Editor {
-    owner: WeakEntity<RootView>,
+    on_apply: ApplyColor,
     input: Entity<InputState>,
     picker: Entity<ColorPicker>,
     recent: Vec<[u8; 3]>,
@@ -56,14 +62,20 @@ struct Editor {
     valid: bool,
 }
 
+impl Focusable for Editor {
+    fn focus_handle(&self, cx: &App) -> axlauncher_ui::FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+}
+
 impl Editor {
     fn new(
-        view: &RootView,
-        owner: WeakEntity<RootView>,
+        draft: Accent,
+        recent: Vec<[u8; 3]>,
+        on_apply: ApplyColor,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let draft = accent_for(view.accent);
         let input = cx.new(|cx| InputState::new(window, cx).default_value(hex(draft.rgb)));
         let picker = cx.new(|cx| {
             ColorPicker::new(
@@ -82,12 +94,12 @@ impl Editor {
         )
         .detach();
         Self {
-            owner,
+            on_apply,
             input,
             picker,
             draft,
-            recent: view.recent_accents.clone(),
-            palette: palette_for(view.theme),
+            recent,
+            palette: Palette::current(cx),
             sample: AccentPreview::current(cx),
             valid: true,
         }
@@ -104,9 +116,7 @@ impl Editor {
             InputEvent::Change => {
                 let value = parse_hex(&self.input.read(cx).value());
                 self.valid = value.is_some();
-                if let Some(color) = value {
-                    self.update_color(color, cx);
-                }
+                self.update_color(value.unwrap_or(self.draft.rgb), cx);
                 cx.notify();
             }
             InputEvent::PressEnter {
@@ -142,13 +152,7 @@ impl Editor {
         let Some(value) = parse_hex(&self.input.read(cx).value()) else {
             return;
         };
-        if let Some(owner) = self.owner.upgrade() {
-            owner.update(cx, |view, cx| {
-                if !view.appearance_readonly() {
-                    view.choose_color(value, window, cx);
-                }
-            });
-        }
+        (self.on_apply)(&value, window, cx);
         window.close_dialog(cx);
     }
 
@@ -161,7 +165,7 @@ impl Editor {
                 self.draft.rgb == value,
                 cx,
             )
-            .debug_selector(move || format!("recent-accent-{i}").into())
+            .debug_selector(move || format!("recent-accent-{i}"))
             .on_click(cx.listener(move |editor, _, window, cx| editor.choose(value, window, cx)))
         });
         h_flex()
@@ -253,11 +257,10 @@ fn preview(colors: AccentPreview, cx: &App) -> Div {
     h_flex()
         .w_full()
         .min_w_0()
-        .overflow_hidden()
         .rounded_lg()
         .text_xs()
         .bg(rgb(colors.card))
-        .child(div().w_2().h_full().bg(rgb(colors.sidebar)))
+        .child(div().w_2().h_full().rounded_l_lg().bg(rgb(colors.sidebar)))
         .child(
             h_flex()
                 .flex_1()
@@ -273,6 +276,10 @@ fn preview(colors: AccentPreview, cx: &App) -> Div {
 
 impl Render for Editor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if self.palette.mode() != cx.theme().mode {
+            self.palette = Palette::current(cx);
+            self.sample = self.draft.preview(self.palette);
+        }
         v_flex()
             .w_full()
             .gap_3()

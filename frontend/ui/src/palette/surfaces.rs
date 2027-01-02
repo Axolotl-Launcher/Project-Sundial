@@ -5,7 +5,8 @@ use gpui_kit::base::{POPUP_PRIORITY, Positioner, Presence, Transition, layer_pri
 
 use crate::{
     ActiveTheme, AnyElement, App, BoxShadow, Div, ElementId, Hsla, IntoElement, Palette,
-    ParentElement, Pixels, Styled, Window, deferred, px, rgb, rgba, tokens, v_flex,
+    ParentElement, Pixels, Styled, Window, deferred, linear_color_stop, linear_gradient, px, rgb,
+    rgba, tokens, v_flex,
 };
 
 const POPUP_GAP: Pixels = px(4.);
@@ -92,6 +93,53 @@ impl SurfaceLevels {
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).menu_elevation()
     }
+}
+
+pub(super) fn chrome_fill(highlight: f32) -> Hsla {
+    Hsla::from(rgb(0xFFFFFF)).opacity(0.09 + 0.05 * highlight)
+}
+
+pub fn tile_surface<T: Styled + crate::ParentElement>(
+    tile: T,
+    radius: crate::Pixels,
+    cx: &App,
+) -> T {
+    tile.rounded(radius)
+        .bg(tile_background(false, 0., cx))
+        .shadow(panel_shadow(cx))
+        .children(crate::material::grain(radius, cx))
+}
+
+pub fn tile_hover(cx: &App) -> crate::Background {
+    if cx.theme().is_dark() {
+        tile_background(false, 1., cx)
+    } else {
+        cx.theme().secondary_hover.into()
+    }
+}
+
+pub(crate) fn tile_background(selected: bool, hover: f32, cx: &App) -> crate::Background {
+    use gpui_kit::component::Colorize as _;
+    let colors = Palette::active(cx);
+    let tint = |color| {
+        let fill = Hsla::from(rgb(color));
+        if hover > 0. {
+            cx.theme().foreground.mix_oklab(fill, 0.045 * hover)
+        } else {
+            fill
+        }
+    };
+    if selected {
+        return tint(colors.project_selected).into();
+    }
+    if !cx.theme().is_dark() {
+        return tint(colors.card).into();
+    }
+    linear_gradient(
+        180.,
+        linear_color_stop(tint(colors.card), 0.),
+        linear_color_stop(tint(colors.preview_surface), 1.),
+    )
 }
 
 pub(crate) fn focus_shadows(cx: &App) -> Vec<BoxShadow> {
@@ -207,6 +255,12 @@ pub(crate) fn anchored_menu(
     deferred(popup)
         .with_priority(layer_priority(POPUP_PRIORITY))
         .into_any_element()
+}
+
+pub(crate) fn menu_check(disabled: bool, ink: Hsla, cx: &App) -> crate::Icon {
+    crate::Icon::new(crate::IconName::Check)
+        .size(tokens::MENU_CHECK_SIZE)
+        .text_color(if disabled { ink } else { cx.theme().ring })
 }
 
 pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> Option<Hsla> {

@@ -195,7 +195,8 @@ pub fn home_dock(cx: &App) -> Div {
         .border_1()
         .border_color(surfaces.border)
         .when(cx.theme().is_dark(), |dock| {
-            crate::library::tile_surface(dock, DOCK_RADIUS, cx).border_color(cx.theme().transparent)
+            crate::surfaces::tile_surface(dock, DOCK_RADIUS, cx)
+                .border_color(cx.theme().transparent)
         })
 }
 

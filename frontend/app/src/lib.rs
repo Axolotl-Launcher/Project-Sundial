@@ -58,7 +58,6 @@ pub(crate) use tests::{
 };
 
 pub(crate) struct Startup {
-    pub(crate) palette: Palette,
     pub(crate) loaded: Loaded,
     pub(crate) instances: Vec<(InstanceRoot, InstanceDiscovery)>,
     pub(crate) events: DesktopEvents,
@@ -69,6 +68,28 @@ pub(crate) struct Startup {
 }
 
 impl Startup {
+    fn theme(&self) -> ThemeChoice {
+        self.loaded
+            .settings
+            .as_ref()
+            .map(|settings| settings.theme())
+            .unwrap_or_default()
+    }
+
+    fn apply_palette(
+        &self,
+        window: &kit::Window,
+        cx: &mut kit::App,
+    ) -> (ThemeChoice, AccentPreferences) {
+        let theme = self.theme();
+        let accent = self.accent();
+        let palette = palette_for(theme, window.appearance());
+        if accent_for(accent).install(cx) || Palette::current(cx) != palette {
+            palette.apply(cx);
+        }
+        (theme, accent)
+    }
+
     fn accent(&self) -> AccentPreferences {
         self.loaded
             .settings
@@ -78,14 +99,7 @@ impl Startup {
     }
 
     fn from_snapshot(snapshot: StartupSnapshot) -> Self {
-        let palette = snapshot
-            .state
-            .settings
-            .as_ref()
-            .map(|settings| palette_for(settings.theme()))
-            .unwrap_or(Palette::Dark);
         Self {
-            palette,
             loaded: snapshot.state,
             instances: snapshot.instances,
             events: snapshot.events,
@@ -176,7 +190,7 @@ pub fn run(
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
     let stopping = Rc::clone(&lifecycle);
     let quit_flush = Rc::clone(&flush_logs);
-    let palette = startup.palette;
+    let theme = startup.theme();
     let accent = startup.accent();
     let open = move |cx: &mut kit::App| {
         i18n::set_language(
@@ -207,7 +221,7 @@ pub fn run(
         cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &shutdown, &quit_flush))
             .detach();
         accent_for(accent).install(cx);
-        let ready = palette.install_with_fonts(cx, faces);
+        let ready = palette_for(theme, cx.window_appearance()).install_with_fonts(cx, faces);
         cx.spawn(async move |cx| {
             ready.await;
             cx.update(open);
@@ -350,10 +364,14 @@ pub(crate) fn accent_for(preferences: AccentPreferences) -> axlauncher_ui::Accen
     }
 }
 
-pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {
+pub(crate) fn palette_for(theme: ThemeChoice, appearance: kit::WindowAppearance) -> Palette {
     match theme {
         ThemeChoice::Dark => Palette::Dark,
         ThemeChoice::Light => Palette::Light,
+        ThemeChoice::System => match appearance {
+            kit::WindowAppearance::Light | kit::WindowAppearance::VibrantLight => Palette::Light,
+            kit::WindowAppearance::Dark | kit::WindowAppearance::VibrantDark => Palette::Dark,
+        },
     }
 }
 

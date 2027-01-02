@@ -324,7 +324,7 @@ impl RenderOnce for AccountCapsule {
             .flex_shrink_0()
             .rounded_full()
             .bg(if theme.is_dark() {
-                crate::library::chrome_fill(hover.max(active))
+                crate::surfaces::chrome_fill(hover.max(active))
             } else {
                 theme
                     .secondary

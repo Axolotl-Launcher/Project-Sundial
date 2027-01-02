@@ -6,7 +6,7 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::settings::{NavigationPosition, NavigationPreferences};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, Window, library, v_flex,
+    Context, DesignIcon, Disableable, Div, NavigationLayout, QuietSwitch, Window, library,
 };
 
 impl RootView {
@@ -31,16 +31,13 @@ impl RootView {
             .on_change(cx.listener(|view, enabled, window, cx| {
                 view.update_navigation(|nav| nav.show_labels = *enabled, window, cx);
             }));
-        let rows = v_flex()
-            .child(position.pb_3())
-            .child(library::preference_row(label, labels, cx));
-        library::settings_group(
+        library::settings_group_with_actions(
             tr(cx, "settings.navigation.title"),
             DesignIcon::PanelLeft,
+            Some(position),
             cx,
         )
-        .pb_2()
-        .child(rows)
+        .child(library::preference_row(label, labels, cx))
     }
 
     fn navigation_choices(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {

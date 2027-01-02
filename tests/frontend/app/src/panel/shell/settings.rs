@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::panel::{RootView, home::home_window};
-use axlauncher_core::desktop::settings::SettingsSnapshot;
+use axlauncher_core::desktop::settings::{AccentPreferences, SettingsSnapshot};
 use axlauncher_storage::DataDir;
 use axlauncher_ui::{Accent, AccentPreview, ActiveTheme, Entity};
 use std::time::Instant;
@@ -174,113 +174,8 @@ fn assert_saved_appearance(app: &TestAppContext, view: &Entity<RootView>) {
     });
 }
 
-#[test]
-fn navigation_previews_align_with_themes_and_switch_the_selected_card() -> gpui::Result<()> {
-    with_settings_data(|app, window, view, _| {
-        for width in [640., 1128.] {
-            check_navigation_previews(app, window, view, width);
-        }
-    })
-}
-
-fn check_navigation_previews(
-    app: &TestAppContext,
-    window: &mut VisualTestContext,
-    view: &Entity<RootView>,
-    width: f32,
-) {
-    window.simulate_resize(size(px(width), px(1024.)));
-    let left = element_bounds(window, "settings.navigation.left");
-    let top = element_bounds(window, "settings.navigation.top");
-    let dark = element_bounds(window, "settings.theme.dark");
-    let light = element_bounds(window, "settings.theme.light");
-    assert_eq!(left.top(), top.top());
-    assert_eq!(left.left(), dark.left());
-    assert_eq!(left.right(), dark.right());
-    assert_eq!(top.left(), light.left());
-    assert_eq!(top.right(), light.right());
-    assert!(left.size.height > px(100.) && left.bottom() < dark.top());
-    assert!(left.right() < top.left() && top.right() <= px(width));
-    assert!(find_element_bounds(window, "default-game-language").is_none());
-    element_bounds(window, "game-language-follow");
-    let category = element_bounds(window, "settings.general");
-    window.update(|w, cx| {
-        let scale = w.scale_factor();
-        let quads = w.painted_quads();
-        assert!(
-            quads.iter().any(|quad| {
-                quad.bounds == category.scale(scale)
-                    && quad.background.as_solid() == Some(cx.theme().sidebar_accent)
-                    && quad.corner_radii.top_left == px(8.).scale(scale)
-            }),
-            "selected settings category should use menu corners"
-        );
-        for card in [left, top, dark, light] {
-            let bounds = card.scale(scale);
-            let frame = quads
-                .iter()
-                .find(|quad| quad.bounds == bounds && quad.border_widths.top == px(2.).scale(scale))
-                .unwrap_or_else(|| panic!("missing appearance frame at {bounds:?}"));
-            let radii = frame.corner_radii;
-            assert_eq!(
-                [
-                    radii.top_left,
-                    radii.top_right,
-                    radii.bottom_right,
-                    radii.bottom_left
-                ],
-                [px(20.).scale(scale); 4],
-                "appearance frame at {bounds:?}"
-            );
-        }
-    });
-    check_preview_marks(window, left, false);
-    check_preview_marks(window, top, true);
-    for id in ["settings.navigation.left", "settings.navigation.top"] {
-        let choice = element_bounds(window, id);
-        click_point(window, choice.center());
-        check_selected_card(window, id);
-    }
-    wait_for_save(app, view, |saved| {
-        saved.navigation().position == axlauncher_core::desktop::settings::NavigationPosition::Top
-    });
-}
-
-fn check_selected_card(window: &mut VisualTestContext, active: &'static str) {
-    window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let snapshots = accessibility_snapshots(w);
-        for id in ["settings.navigation.left", "settings.navigation.top"] {
-            let key = ElementId::from(id);
-            let choice = snapshots
-                .iter()
-                .find(|s| s.path().last() == Some(&key))
-                .unwrap();
-            assert_eq!(choice.role(), Some(Role::Button));
-            assert_eq!(choice.checked(), Some(id == active));
-            assert_eq!(choice.label(), Some(crate::i18n::tr(cx, id)));
-        }
-    });
-}
-
-fn check_preview_marks(window: &mut VisualTestContext, card: Bounds<Pixels>, horizontal: bool) {
-    window.update(|w, _| {
-        let scale = w.scale_factor();
-        let quads = w.painted_quads();
-        let mut marks = quads
-            .iter()
-            .filter(|quad| {
-                card.scale(scale).contains(&quad.bounds.center())
-                    && quad.bounds.size == size(px(12.), px(12.)).scale(scale)
-            })
-            .map(|quad| quad.bounds.origin)
-            .collect::<Vec<_>>();
-        marks.dedup();
-        assert_eq!(marks.len(), 4, "{marks:?}");
-        assert_eq!(marks[0].x == marks[1].x, !horizontal);
-        assert_eq!(marks[0].y == marks[1].y, horizontal);
-    });
-}
+#[path = "settings/previews.rs"]
+mod previews;
 
 #[test]
 fn read_only_appearance_prevents_edits_and_keeps_the_selected_motion_tab() -> gpui::Result<()> {
@@ -294,10 +189,14 @@ fn read_only_appearance_prevents_edits_and_keeps_the_selected_motion_tab() -> gp
         click_point(window, tab.center());
         let light = element_bounds(window, "settings.theme.light");
         click_point(window, light.center());
+        click_accent(window, "settings.theme.system");
         click_accent(window, "settings.accent.violet");
         click_accent(window, "settings.accent.custom");
         assert!(find_element_bounds(window, "accent-apply").is_none());
-        assert_eq!(app.read(|cx| view.read(cx).accent), Default::default());
+        assert_eq!(
+            app.read(|cx| view.read(cx).accent),
+            AccentPreferences::default()
+        );
         check_disabled_motion_tabs(window);
         app.read(|cx| {
             let root = view.read(cx);
@@ -382,7 +281,7 @@ fn exercise_accent_settings() -> gpui::Result<()> {
         let saved = axlauncher_core::desktop::settings::SettingsClient::load(data).unwrap();
         assert_eq!(crate::accent_for(saved.accent()), choice);
         click_accent(window, "settings.accent.reset");
-        wait_for_save(app, view, |s| s.accent() == Default::default());
+        wait_for_save(app, view, |s| s.accent() == AccentPreferences::default());
         assert_eq!(
             app.read(AccentPreview::current),
             Accent::default().preview(Palette::Light)
@@ -442,7 +341,10 @@ fn accent_picker_drag_updates_both_axes_and_escape_discards_changes() -> gpui::R
             click_count: 1,
             ..Default::default()
         });
-        assert_eq!(app.read(|cx| view.read(cx).accent), Default::default());
+        assert_eq!(
+            app.read(|cx| view.read(cx).accent),
+            AccentPreferences::default()
+        );
         click_accent(window, "accent-apply");
         let choice = app.read(|cx| view.read(cx).accent);
         assert_eq!(choice.rgb, [64, 128, 128]);

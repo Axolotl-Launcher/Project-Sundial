@@ -25,6 +25,21 @@ fn accent_command_publishes_and_reloads_the_same_preference() {
 }
 
 #[test]
+fn following_the_system_round_trips_without_storing_the_effective_theme() {
+    let fixture = fixture();
+    let request = SettingsRequest::Theme(ThemeChoice::System);
+    let returned = reply(fixture.service.submit(request.clone()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(returned.payload().snapshot().theme(), ThemeChoice::System);
+    assert_eq!(
+        SettingsClient::load(&fixture.data).unwrap().theme(),
+        ThemeChoice::System
+    );
+    assert!(reply(fixture.service.submit(request)).unwrap().is_none());
+}
+
+#[test]
 fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
     let fixture = fixture();
     let (sender, observed) = mpsc::channel();

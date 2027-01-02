@@ -10,10 +10,10 @@ use gpui_kit::{
 
 use super::SelectState;
 use crate::{
-    ActiveTheme, AnyElement, App, Context, FontWeight, Hsla, Icon, IconName, IndexPath,
-    InteractiveElement, IntoElement, Length, ListSizingBehavior, MouseButton, ParentElement, Role,
-    ScrollableElement, Scrollbar, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, h_flex, px, rems, rgb, rgba,
+    ActiveTheme, AnyElement, App, Context, FontWeight, Hsla, IndexPath, InteractiveElement,
+    IntoElement, Length, ListSizingBehavior, MouseButton, ParentElement, Role, ScrollableElement,
+    Scrollbar, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, h_flex, px,
+    rems, rgb, rgba,
     surfaces::{choice_background, menu_surface},
     tokens, uniform_list, v_flex,
 };
@@ -200,15 +200,7 @@ where
         Some(
             row.child(row_text(item.render(window, cx), text_color, weight))
                 .when(checked, |el| {
-                    el.child(
-                        Icon::new(IconName::Check)
-                            .size(tokens::MENU_CHECK_SIZE)
-                            .text_color(if disabled {
-                                text_color
-                            } else {
-                                cx.theme().ring
-                            }),
-                    )
+                    el.child(crate::surfaces::menu_check(disabled, text_color, cx))
                 })
                 .into_any_element(),
         )

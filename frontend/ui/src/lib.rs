@@ -3,7 +3,7 @@
 
 #[path = "palette/accent.rs"]
 mod accent;
-pub use accent::{Accent, AccentPreview};
+pub use accent::{Accent, AccentPreview, Palette};
 mod asset_source;
 mod card;
 mod cart;
@@ -48,6 +48,8 @@ mod page_scroll;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
+#[path = "shell/library/settings.rs"]
+mod settings_controls;
 mod shell;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
@@ -55,8 +57,8 @@ mod tokens;
 
 pub use tokens::{
     CARD_RADIUS, COMPACT_BUTTON_HEIGHT, COMPACT_INLINE_GAP, CONTROL_HEIGHT as BUTTON_HEIGHT,
-    HOME_BADGE_SIDE, HOME_PICKER_SIDE, LAYOUT_INSET, LIST_ROW_RADIUS, PINNED_COVER_RADIUS,
-    SELECT_TEXT as COMPACT_TEXT, TOOLBAR_GAP,
+    HOME_BADGE_SIDE, HOME_PICKER_SIDE, LAYOUT_INSET, LIST_ROW_RADIUS, PAGE_RADIUS,
+    PINNED_COVER_RADIUS, SELECT_TEXT as COMPACT_TEXT, TOOLBAR_GAP,
 };
 #[path = "shell/workflow.rs"]
 pub mod workflow;
@@ -150,12 +152,12 @@ pub use overlays::{
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
+pub use palette::{NoticeColors, cover_fallback_background, warning_notice_colors};
 pub use shell::{
-    NavigationFrame, NavigationLayout, PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind,
-    TitleAccount, TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip,
-    edge_tabs, folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat,
-    home_stats, home_version_block, home_version_loader, navigation_rail, navigation_tile,
+    NavigationFrame, NavigationLayout, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleAccount,
+    TitleNavigation, TopNavigation, breadcrumb, breadcrumb_item, category_chip, edge_tabs,
+    folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat, home_stats,
+    home_version_block, home_version_loader, navigation_rail, navigation_tile,
     navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
     title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
     title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,

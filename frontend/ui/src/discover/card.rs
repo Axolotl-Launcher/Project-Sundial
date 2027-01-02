@@ -86,7 +86,7 @@ pub fn project_card(
                 cx.notify();
             });
         });
-    let background = crate::library::tile_background(selected, progress, cx);
+    let background = crate::surfaces::tile_background(selected, progress, cx);
     let border = cx.theme().ring.opacity(if previewed { 0.68 } else { 0. });
     let focused = focus.contains_focused(window, cx);
     let opacity = if focused { 1. } else { progress };
@@ -181,7 +181,7 @@ pub fn project_card_skeleton(slot: usize, compact: bool, cx: &App) -> Stateful<D
         .id(("catalog-loading-card", slot))
         .h(project_card_height(compact))
         .border_color(theme.transparent)
-        .bg(crate::library::tile_background(false, 0., cx))
+        .bg(crate::surfaces::tile_background(false, 0., cx))
         .when(theme.is_dark(), |tile| tile.shadow(crate::panel_shadow(cx)))
         .children(crate::material::grain(CARD_RADIUS, cx))
         .child(cover)

@@ -8,47 +8,15 @@ use axlauncher_ui::{
     ElementId, Icon, QuietTabs, SharedString, Window, div, h_flex, px, rgb, v_flex,
 };
 
-use super::RootView;
+use super::{
+    RootView,
+    state::{PRESETS, custom},
+};
 use crate::i18n::tr;
 
 mod editor;
 
-const RECENT_ACCENT_LIMIT: usize = 6;
-const PRESETS: [(&str, [u8; 3]); 8] = [
-    ("settings.accent.pink", [218, 37, 118]),
-    ("settings.accent.violet", [137, 84, 217]),
-    ("settings.accent.indigo", [89, 101, 216]),
-    ("settings.accent.blue", [22, 116, 209]),
-    ("settings.accent.teal", [0, 135, 127]),
-    ("settings.accent.green", [40, 132, 72]),
-    ("settings.accent.orange", [196, 91, 24]),
-    ("settings.accent.red", [209, 61, 80]),
-];
-
-fn custom(value: [u8; 3]) -> bool {
-    !PRESETS.iter().any(|(_, color)| *color == value)
-}
-
-fn remember(recent: &mut Vec<[u8; 3]>, color: [u8; 3]) {
-    if !custom(color) {
-        return;
-    }
-    recent.retain(|&entry| entry != color);
-    recent.insert(0, color);
-    recent.truncate(RECENT_ACCENT_LIMIT);
-}
-
 impl RootView {
-    pub(super) fn remember_accent(&mut self, saved: AccentPreferences) {
-        if self
-            .settings
-            .as_ref()
-            .is_some_and(|before| before.accent().rgb != saved.rgb)
-        {
-            remember(&mut self.recent_accents, saved.rgb);
-        }
-    }
-
     fn choose_color(&mut self, rgb: [u8; 3], window: &mut Window, cx: &mut Context<'_, Self>) {
         let choice = AccentPreferences { rgb, ..self.accent };
         self.autosave(choice, |s| &mut s.accent, window, cx);
@@ -57,6 +25,9 @@ impl RootView {
     pub(super) fn accent_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
         let reset = tr(cx, "settings.accent.reset");
         let actions = h_flex()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .py_3()
             .w_full()
             .gap_2()
             .child(
@@ -87,25 +58,33 @@ impl RootView {
                         view.autosave(AccentPreferences::default(), |s| &mut s.accent, window, cx);
                     })),
             );
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .text_sm()
+            .child(actions)
+            .child(self.background_controls(read_only, cx))
+    }
+
+    fn background_controls(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
         let tabs = QuietTabs::segmented("accent-background")
             .tab(None, tr(cx, "settings.accent.classic"))
             .tab(None, tr(cx, "settings.accent.atmosphere"))
-            .selected_index(usize::from(self.accent.atmosphere))
-            .when(!read_only, |tabs| {
-                tabs.on_change(cx.listener(|view, index: &usize, window, cx| {
-                    let choice = AccentPreferences {
-                        atmosphere: *index == 1,
-                        ..view.accent
-                    };
-                    view.autosave(choice, |s| &mut s.accent, window, cx);
-                }))
-            });
+            .selected_index(usize::from(self.accent.atmosphere));
+        let tabs = if read_only {
+            tabs
+        } else {
+            tabs.on_change(cx.listener(Self::select_background))
+        };
         let hint = if self.accent.atmosphere {
             "settings.accent.atmosphere-hint"
         } else {
             "settings.accent.classic-hint"
         };
-        let background = h_flex()
+        h_flex()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .pt_3()
             .gap_2()
             .child(
                 v_flex()
@@ -120,14 +99,35 @@ impl RootView {
                             .child(tr(cx, hint)),
                     ),
             )
-            .child(tabs);
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .gap_2()
-            .text_sm()
-            .child(actions)
-            .child(background)
+            .child(tabs)
+    }
+
+    fn select_background(
+        &mut self,
+        index: &usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let choice = AccentPreferences {
+            atmosphere: *index == 1,
+            ..self.accent
+        };
+        self.autosave(choice, |s| &mut s.accent, window, cx);
+    }
+
+    fn open_color_editor(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.appearance_readonly() {
+            return;
+        }
+        let apply =
+            cx.listener(|view, value: &[u8; 3], window, cx| view.choose_color(*value, window, cx));
+        editor::open(
+            crate::accent_for(self.accent),
+            self.recent_accents.clone(),
+            apply,
+            window,
+            cx,
+        );
     }
 
     fn swatches(&self, read_only: bool, cx: &Context<'_, Self>) -> Div {
@@ -154,30 +154,26 @@ impl RootView {
                         .child(Icon::new(DesignIcon::Plus).size_4()),
                 )
         };
+        let presets = PRESETS.into_iter().map(|(id, value)| {
+            let choose =
+                cx.listener(move |view, _, window, cx| view.choose_color(value, window, cx));
+            swatch(id, tr(cx, id), value, selected == value, cx)
+                .debug_selector(move || id.into())
+                .disabled(read_only)
+                .on_click(choose)
+        });
+        let open = cx.listener(|view, _, window, cx| view.open_color_editor(window, cx));
         h_flex()
             .flex_wrap()
             .justify_end()
             .gap_0p5()
             .flex_1()
             .min_w_0()
-            .children(PRESETS.into_iter().map(|(id, value)| {
-                swatch(id, tr(cx, id), value, selected == value, cx)
-                    .debug_selector(move || id.into())
-                    .disabled(read_only)
-                    .on_click(
-                        cx.listener(move |view, _, window, cx| {
-                            view.choose_color(value, window, cx)
-                        }),
-                    )
-            }))
+            .children(presets)
             .child(
                 edit.debug_selector(move || key.into())
                     .disabled(read_only)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        if !view.appearance_readonly() {
-                            editor::open(view, window, cx);
-                        }
-                    })),
+                    .on_click(open),
             )
     }
 }

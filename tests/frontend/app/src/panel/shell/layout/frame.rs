@@ -94,7 +94,9 @@ pub(super) fn assert_settings_layout(window: &mut VisualTestContext, left: Pixel
     let light = element_bounds(window, "settings.theme.light");
     assert_eq!(dark.top(), light.top());
     assert!(dark.right() < light.left() && light.right() < heading.right());
-    assert!(light.size.height > px(100.));
+    let system = element_bounds(window, "settings.theme.system");
+    assert!(light.right() < system.left() && system.right() < heading.right());
+    assert!(light.size.height < px(96.));
 }
 
 fn assert_settings_platform(window: &mut VisualTestContext) {

@@ -4,16 +4,10 @@
 use std::{borrow::Cow, io, rc::Rc};
 
 use crate::{
-    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, rgba,
-    tokens,
+    ActiveTheme, App, Hsla, Palette, SharedString, fonts, kit, motion_tokens, palette_colors, rgb,
+    rgba, tokens,
 };
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Palette {
-    Dark,
-    Light,
-}
 
 impl Palette {
     pub fn mode(self) -> ThemeMode {
@@ -79,21 +73,6 @@ impl Palette {
         });
     }
 
-    pub(super) fn current(cx: &App) -> Self {
-        if cx.theme().is_dark() {
-            Self::Dark
-        } else {
-            Self::Light
-        }
-    }
-
-    pub(super) fn colors(self) -> &'static palette_colors::Colors {
-        match self {
-            Self::Dark => &palette_colors::DARK,
-            Self::Light => &palette_colors::LIGHT,
-        }
-    }
-
     pub(crate) fn supporting_icon(self) -> Hsla {
         let colors = self.colors();
         rgb(match self {
@@ -101,13 +80,6 @@ impl Palette {
             Self::Light => colors.icon_button_foreground,
         })
         .into()
-    }
-
-    pub(super) fn list_colors(self) -> &'static tokens::list::ListColors {
-        match self {
-            Self::Dark => &tokens::list::DARK,
-            Self::Light => &tokens::list::LIGHT,
-        }
     }
 
     fn configure(

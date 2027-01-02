@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_ui::ActiveTheme;
-
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;
@@ -59,9 +57,8 @@ impl RootView {
     }
 
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let accent = startup.accent();
+        let (theme, accent) = startup.apply_palette(window, cx);
         let Startup {
-            palette,
             loaded,
             instances,
             events,
@@ -70,9 +67,6 @@ impl RootView {
             content,
             mode,
         } = startup;
-        if crate::accent_for(accent).install(cx) || cx.theme().mode != palette.mode() {
-            palette.apply(cx);
-        }
         let motion_preference = Self::install_mode(&loaded, mode, cx);
         let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
@@ -81,11 +75,6 @@ impl RootView {
         let ui = ui_scheduler(cx);
         let workspace_input = Self::new_workspace_input(loaded.settings.as_ref(), window, cx);
         let profile_creation = Self::new_profile_creation(&loaded, events.clone(), window, cx);
-        let theme = loaded
-            .settings
-            .as_ref()
-            .map(SettingsSnapshot::theme)
-            .unwrap_or_default();
         let modpack_attempts = cx.new(|_| ModpackAttempts::new(modpacks.clone()));
         let download_sources = Self::new_download_sources(loaded.settings.as_ref(), window, cx);
         let accounts = Self::new_accounts(&loaded, events.clone(), window, cx);
@@ -127,6 +116,10 @@ impl RootView {
     }
 
     fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.observe_window_appearance(window, |view, window, cx| {
+            view.system_appearance_changed(window.appearance(), cx)
+        })
+        .detach();
         view.configure_backdrop(window, cx);
         view.apply_navigation_layout(cx);
         view.initialize_events(window, cx);

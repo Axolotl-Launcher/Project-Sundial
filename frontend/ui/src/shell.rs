@@ -47,7 +47,6 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
-pub const PAGE_RADIUS: crate::Pixels = px(16.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
 const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);

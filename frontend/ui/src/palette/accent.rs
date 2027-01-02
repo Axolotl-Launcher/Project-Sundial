@@ -2,9 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{
-    App, Global, Hsla, Palette, Rgba, palette_colors::Colors, rgb, tokens::list::ListColors,
+    ActiveTheme, App, Global, Hsla, Rgba,
+    palette_colors::{self, Colors},
+    rgb,
+    tokens::{self, list::ListColors},
 };
 use gpui_kit::component::{Colorize as _, theme::oklch};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    Dark,
+    Light,
+}
 
 const WHITE: u32 = 0xFFFFFF;
 const BUTTON_CONTRAST: f32 = 4.5;
@@ -113,6 +122,28 @@ impl Accent {
 }
 
 impl Palette {
+    pub fn current(cx: &App) -> Self {
+        if cx.theme().is_dark() {
+            Self::Dark
+        } else {
+            Self::Light
+        }
+    }
+
+    pub(super) fn colors(self) -> &'static palette_colors::Colors {
+        match self {
+            Self::Dark => &palette_colors::DARK,
+            Self::Light => &palette_colors::LIGHT,
+        }
+    }
+
+    pub(super) fn list_colors(self) -> &'static tokens::list::ListColors {
+        match self {
+            Self::Dark => &tokens::list::DARK,
+            Self::Light => &tokens::list::LIGHT,
+        }
+    }
+
     fn scheme(self, cx: &App) -> Option<&Scheme> {
         let pair = cx.try_global::<PalettePair>()?;
         Some(match self {
@@ -171,14 +202,14 @@ struct Tone {
 impl Tone {
     fn from_rgb(color: u32) -> Self {
         let pixel = rgb(color);
-        let [r, g, b] = [pixel.r, pixel.g, pixel.b].map(linear);
-        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
-        let a = 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s;
-        let b = 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s;
+        let [red, green, blue] = [pixel.r, pixel.g, pixel.b].map(linear);
+        let long = (0.412_221_46 * red + 0.536_332_55 * green + 0.051_445_995 * blue).cbrt();
+        let medium = (0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue).cbrt();
+        let short = (0.088_302_46 * red + 0.281_718_85 * green + 0.629_978_7 * blue).cbrt();
+        let a = 1.977_998_5 * long - 2.428_592_2 * medium + 0.450_593_7 * short;
+        let b = 0.025_904_037 * long + 0.782_771_77 * medium - 0.808_675_77 * short;
         Self {
-            lightness: 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+            lightness: 0.210_454_26 * long + 0.793_617_8 * medium - 0.004_072_047 * short,
             chroma: a.hypot(b).min(0.22),
             hue: b.atan2(a).to_degrees(),
         }
@@ -196,16 +227,16 @@ impl Tone {
         backgrounds: &[u32],
         ratio: f32,
     ) -> (u32, f32) {
+        let (step, fallback) = if lighter { (0.01, WHITE) } else { (-0.01, 0) };
         let mut lightness = start;
         loop {
             let ink = self.shade(lightness, strength);
-            if backgrounds.iter().all(|&base| contrast(ink, base) >= ratio) {
-                return (ink, lightness);
+            let readable = backgrounds.iter().all(|&base| contrast(ink, base) >= ratio);
+            match (readable, lightness) {
+                (true, _) => return (ink, lightness),
+                (false, 0. | 1.) => return (fallback, lightness),
+                _ => lightness = (lightness + step).clamp(0., 1.),
             }
-            if lightness <= 0. || lightness >= 1. {
-                return (if lighter { WHITE } else { 0 }, lightness);
-            }
-            lightness = (lightness + if lighter { 0.01 } else { -0.01 }).clamp(0., 1.);
         }
     }
 

@@ -30,7 +30,6 @@ fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let events = lifecycle.events();
     let (loaded, settings) = bootstrap::load_startup_with_events(data.clone(), &events);
     crate::Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
@@ -194,7 +193,7 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
         assert_eq!(app.read(|cx| view.read(cx).page), page);
         let close = window.debug_bounds("instance-settings-close").unwrap();
         let body = window.debug_bounds("instance-settings").unwrap();
-        assert_eq!(close.size, size(px(38.), px(38.)));
+        assert_eq!(close.size, size(px(36.), px(36.)));
         assert!(close.bottom() <= body.top());
         assert_eq!(close.right(), body.right());
         window.simulate_click(close.center(), Modifiers::default());

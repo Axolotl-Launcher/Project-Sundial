@@ -8,7 +8,7 @@ use axlauncher_core::desktop::settings::{
     NavigationPreferences, SettingsRequest, SettingsSnapshot, ThemeChoice,
 };
 use axlauncher_ui::{
-    App, Context, NavigationLayout, NotificationType, Window, WindowExt, quiet_toast,
+    ActiveTheme, App, Context, NavigationLayout, NotificationType, Window, WindowExt, quiet_toast,
 };
 
 use super::RootView;
@@ -197,6 +197,21 @@ impl RootView {
         }
     }
 
+    pub(in crate::panel) fn system_appearance_changed(
+        &mut self,
+        appearance: axlauncher_ui::WindowAppearance,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.theme != ThemeChoice::System {
+            return;
+        }
+        let palette = palette_for(self.theme, appearance);
+        if cx.theme().mode != palette.mode() {
+            palette.apply(cx);
+            cx.notify();
+        }
+    }
+
     fn sync_appearance(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let saved = self.settings.as_ref();
         let pending = &self.appearance_saves;
@@ -209,7 +224,7 @@ impl RootView {
             self.theme = theme;
             self.accent = accent;
             crate::accent_for(accent).install(cx);
-            palette_for(theme).apply(cx);
+            palette_for(theme, window.appearance()).apply(cx);
         }
         if self.navigation_preferences != navigation {
             self.navigation_preferences = navigation;

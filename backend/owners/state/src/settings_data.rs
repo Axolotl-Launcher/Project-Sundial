@@ -17,6 +17,7 @@ pub enum ThemeChoice {
     #[default]
     Dark,
     Light,
+    System,
 }
 
 const DEFAULT_ACCENT_RGB: [u8; 3] = [218, 37, 118];
@@ -38,16 +39,16 @@ impl Default for AccentPreferences {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct AccentDocument {
+struct PreferenceDocument<T> {
     #[serde(flatten)]
-    preferences: AccentPreferences,
+    preferences: T,
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
 }
 
-impl AccentDocument {
+impl<T: Default + PartialEq> PreferenceDocument<T> {
     fn is_default(&self) -> bool {
-        self.preferences == AccentPreferences::default() && self.extra.is_empty()
+        self == &Self::default()
     }
 }
 
@@ -74,14 +75,6 @@ impl Default for NavigationPreferences {
             show_labels: true,
         }
     }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct NavigationDocument {
-    #[serde(flatten)]
-    preferences: NavigationPreferences,
-    #[serde(flatten)]
-    extra: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,11 +119,11 @@ pub struct SettingsData {
     #[serde(
         default,
         deserialize_with = "document::read_preference",
-        skip_serializing_if = "AccentDocument::is_default"
+        skip_serializing_if = "PreferenceDocument::is_default"
     )]
-    accent: AccentDocument,
+    accent: PreferenceDocument<AccentPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
-    navigation: NavigationDocument,
+    navigation: PreferenceDocument<NavigationPreferences>,
     #[serde(default, deserialize_with = "document::read_preference")]
     motion_preference: MotionPreference,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -318,8 +311,8 @@ impl Default for SettingsData {
         Self {
             memory: MemoryAllocation::default(),
             theme: ThemeChoice::default(),
-            accent: AccentDocument::default(),
-            navigation: NavigationDocument::default(),
+            accent: PreferenceDocument::default(),
+            navigation: PreferenceDocument::default(),
             motion_preference: MotionPreference::default(),
             launcher_language: LauncherLanguagePreference::default(),
             download_connections: default_download_connections(),

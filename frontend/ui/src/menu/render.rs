@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use crate::surfaces::choice_background;
 use crate::{
-    ActiveTheme, AnyElement, App, Context, Div, ElementId, FontWeight, Hsla, Icon, IconName,
+    ActiveTheme, AnyElement, App, Context, Div, ElementId, FontWeight, Hsla, Icon,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, div, h_flex, px, rgb, rgba, tokens, v_flex,
 };
@@ -233,15 +233,11 @@ impl QuietMenuItem {
             })
             .child(self.render_content(appearance, cx))
             .when(self.checked == Some(true), |row| {
-                row.child(
-                    Icon::new(IconName::Check)
-                        .size(tokens::MENU_CHECK_SIZE)
-                        .text_color(if self.disabled {
-                            appearance.icon
-                        } else {
-                            cx.theme().ring
-                        }),
-                )
+                row.child(crate::surfaces::menu_check(
+                    self.disabled,
+                    appearance.icon,
+                    cx,
+                ))
             })
             .into_any_element()
     }

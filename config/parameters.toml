@@ -3757,7 +3757,7 @@ summary = "Sampling interval of the downloads page."
 
 [[parameter]]
 name = "RECENT_ACCENT_LIMIT"
-owner = "frontend/app/src/panel/environment/accent.rs"
+owner = "frontend/app/src/panel/environment/state.rs"
 kind = "number"
 value = "6"
 summary = "Number of recently applied custom colors retained in the active launcher session."

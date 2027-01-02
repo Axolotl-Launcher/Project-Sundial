@@ -176,6 +176,35 @@ fn render_filter_checkbox(
         .into_any_element()
 }
 
+fn filter_label(
+    item: &QuietFilterItem,
+    checked: bool,
+    foreground: crate::Hsla,
+    colors: &crate::palette_colors::Colors,
+    cx: &App,
+) -> crate::Div {
+    h_flex()
+        .min_w_0()
+        .flex_1()
+        .items_center()
+        .gap(tokens::MENU_ITEM_INSET)
+        .child(render_filter_checkbox(checked, colors, cx))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(tokens::SELECT_TEXT)
+                .line_height(tokens::SELECT_LINE)
+                .font_weight(if checked {
+                    FontWeight::BOLD
+                } else {
+                    tokens::INPUT_WEIGHT
+                })
+                .text_color(foreground)
+                .child(item.label.clone()),
+        )
+}
+
 fn render_filter_row(
     index: usize,
     item: &QuietFilterItem,
@@ -214,28 +243,7 @@ fn render_filter_row(
         .hover(move |row| row.bg(hover))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(move |view, _, _, cx| view.toggle(index, cx)))
-        .child(
-            h_flex()
-                .min_w_0()
-                .flex_1()
-                .items_center()
-                .gap(tokens::MENU_ITEM_INSET)
-                .child(render_filter_checkbox(checked, colors, cx))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(tokens::SELECT_TEXT)
-                        .line_height(tokens::SELECT_LINE)
-                        .font_weight(if checked {
-                            FontWeight::BOLD
-                        } else {
-                            tokens::INPUT_WEIGHT
-                        })
-                        .text_color(foreground)
-                        .child(item.label.clone()),
-                ),
-        )
+        .child(filter_label(item, checked, foreground, colors, cx))
         .when_some(item.count.clone(), |row, count| {
             row.child(
                 div()
