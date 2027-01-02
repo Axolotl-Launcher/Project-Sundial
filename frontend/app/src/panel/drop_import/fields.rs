@@ -18,7 +18,6 @@ impl Review {
         batch: Batch,
         targets: Vec<Target>,
         service: DesktopContent,
-        inspector: axlauncher_core::desktop::modpacks::ModpackClient,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let target = targets
@@ -34,8 +33,6 @@ impl Review {
             world: None,
             status: None,
             service,
-            inspector,
-            inspecting: false,
             ui: ui_scheduler(cx),
         }
     }
@@ -87,9 +84,6 @@ impl Review {
     }
 
     fn can_import(&self) -> bool {
-        if self.inspecting {
-            return false;
-        }
         if self.batch.resources.is_empty() {
             return !self.batch.packs.is_empty();
         }

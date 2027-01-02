@@ -53,7 +53,7 @@ pub(crate) fn validate(
     Ok(name.to_owned())
 }
 
-pub(super) fn reserve(taken: &mut TakenFolders, destination: Option<&MinecraftRoot>, name: &str) {
+pub(crate) fn reserve(taken: &mut TakenFolders, destination: Option<&MinecraftRoot>, name: &str) {
     let root = destination
         .cloned()
         .map_or(InstanceRoot::Workspace, InstanceRoot::Minecraft);

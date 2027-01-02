@@ -9,8 +9,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, CheckboxState, Context, Div, Window, WindowExt, cart_caption, h_flex, open_quiet_dialog,
-    page_scroll, primary_button, px, quiet_checkbox, secondary_button, v_flex,
+    App, CheckboxState, Context, Div, Window, WindowExt, cart_caption, h_flex, page_scroll,
+    primary_button, px, quiet_checkbox, secondary_button, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -42,16 +42,20 @@ impl RootView {
             },
         ));
         let form = cx.new(|_| LauncherReview { groups, confirm });
-        open_quiet_dialog(window, cx, move |dialog, window, cx| {
-            let viewport = window.viewport_size();
-            let (body, footer) =
-                form.update(cx, |form, cx| (form.body(window, cx), form.footer(cx)));
-            dialog
-                .width(px(600.).min(viewport.width - px(48.)))
-                .title(tr(cx, "drop.launcher-title"))
-                .child(body)
-                .footer(footer)
-        });
+        crate::import_dialog::open(
+            "drop.launcher-title",
+            window,
+            cx,
+            move |dialog, window, cx| {
+                let viewport = window.viewport_size();
+                let (body, footer) =
+                    form.update(cx, |form, cx| (form.body(window, cx), form.footer(cx)));
+                dialog
+                    .width(px(600.).min(viewport.width - px(48.)))
+                    .child(body)
+                    .footer(footer)
+            },
+        );
     }
 
     fn import_launcher(
