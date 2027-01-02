@@ -4,8 +4,8 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, CatalogMark, CheckboxState, Context,
-    DesignIcon, Icon, IntoElement, SurfaceLevels, Window, control_shadow, div, h_flex, px,
-    quiet_popover, quiet_row_checkbox, v_flex,
+    DesignIcon, Icon, IntoElement, SurfaceLevels, Window, div, h_flex, px, quiet_popover,
+    quiet_row_checkbox, v_flex,
 };
 
 use super::presentation::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, SEARCH_HEIGHT};
@@ -20,13 +20,11 @@ impl Discover {
         let title = tr(cx, "discover.source");
         let label = format!("{title} · {}", scope_label(self.scope, cx));
         let trigger = Button::new("catalog-source")
-            .ghost()
+            .secondary()
             .w(px(88.))
             .h(SEARCH_HEIGHT)
             .p_0()
             .rounded_full()
-            .bg(SurfaceLevels::current(cx).card)
-            .shadow(control_shadow(cx))
             .accessibility_label(label.clone())
             .tooltip(label)
             .child(source_icon(self.scope, cx));
@@ -80,7 +78,7 @@ impl Discover {
             view.toggle_provider(provider, window, cx);
         });
         let disabled = self.scope == SearchScope::Only(provider) && provider != Provider::BbsMc;
-        let hover = cx.theme().muted;
+        let hover = SurfaceLevels::menu_hover(false, cx);
         quiet_row_checkbox(
             format!("discover-source-{label}"),
             label,

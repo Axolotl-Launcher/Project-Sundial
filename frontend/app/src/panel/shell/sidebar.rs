@@ -29,7 +29,7 @@ pub(super) const FOOTER: &[Page] = &[
 impl RootView {
     pub(super) fn render_sidebar(
         &self,
-        frame: NavigationFrame,
+        mut frame: NavigationFrame,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -37,6 +37,10 @@ impl RootView {
             return div().w_0().into_any_element();
         }
         let selected = self.selected_page();
+        let mut pages = PRIMARY.iter().chain(FOOTER);
+        if let Some(index) = pages.position(|&page| page == selected) {
+            frame.prepare_sidebar_selection(index, PRIMARY.len(), FOOTER.len(), window, cx);
+        }
         let mut tile = |page: Page| Self::rail_tile(page, frame, selected == page, window, cx);
         navigation_rail(
             "main-sidebar",

@@ -76,6 +76,7 @@ impl<V: 'static> Calendar<'_, V> {
             .accessibility_label(tr(cx, id))
             .debug_selector(move || id.into())
             .size(px(26.))
+            .rounded_full()
             .px_0()
             .on_click(cx.listener(move |root, _, _, cx| {
                 select(root, month.saturating_add(step.months()));

@@ -291,28 +291,32 @@ impl JobObject {
         Ok(stats.ActiveProcesses)
     }
 
-    #[allow(
-        unsafe_code,
-        reason = "The aligned bounded buffer holds the job PID header and its usize process IDs."
-    )]
     pub fn process_ids(&self) -> io::Result<Vec<u32>> {
-        let mut capacity: usize = 64;
-        loop {
-            let mut buffer = vec![0usize; buffer_slots(capacity)?];
-            let bytes = byte_len(buffer.len())?;
-            let success = unsafe {
-                QueryInformationJobObject(
-                    self.handle.as_raw_handle(),
-                    JobObjectBasicProcessIdList,
-                    buffer.as_mut_ptr().cast(),
-                    bytes,
-                    std::ptr::null_mut(),
-                )
-            };
-            match process_query(success, &buffer, capacity)? {
-                Some(ids) => return Ok(ids),
-                None => capacity = grow_capacity(capacity)?,
-            }
+        process_ids(&self.handle)
+    }
+}
+
+#[allow(
+    unsafe_code,
+    reason = "The aligned bounded buffer holds the job PID header and its usize process IDs."
+)]
+fn process_ids(handle: &OwnedHandle) -> io::Result<Vec<u32>> {
+    let mut capacity: usize = 64;
+    loop {
+        let mut buffer = vec![0usize; buffer_slots(capacity)?];
+        let bytes = byte_len(buffer.len())?;
+        let success = unsafe {
+            QueryInformationJobObject(
+                handle.as_raw_handle(),
+                JobObjectBasicProcessIdList,
+                buffer.as_mut_ptr().cast(),
+                bytes,
+                std::ptr::null_mut(),
+            )
+        };
+        match process_query(success, &buffer, capacity)? {
+            Some(ids) => return Ok(ids),
+            None => capacity = grow_capacity(capacity)?,
         }
     }
 }

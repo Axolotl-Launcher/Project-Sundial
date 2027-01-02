@@ -91,7 +91,7 @@ fn assert_underline(window: &mut VisualTestContext, page: Page) {
 fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui::Result<()> {
     with_shell(|_, window, _| {
         position(window, false);
-        check_account_spacing(window, 16.);
+        check_account_spacing(window);
         assert!(find_element_bounds(window, "navigation-separate").is_none());
         click(window, "navigation-labels");
         let rail = element_bounds(window, "main-sidebar");
@@ -117,10 +117,10 @@ fn sidebar_and_title_icons_show_immediate_tooltips_on_the_correct_side() -> gpui
     })
 }
 
-fn check_account_spacing(window: &mut VisualTestContext, gap: f32) {
+fn check_account_spacing(window: &mut VisualTestContext) {
     if let Some(minimize) = window.debug_bounds("shell-minimize") {
         let account = bounds(window, "title-account-slot");
-        assert_eq!(minimize.left() - account.right(), px(gap));
+        assert_eq!(minimize.left() - account.right(), px(8.));
     }
 }
 
@@ -261,64 +261,14 @@ fn check_title_fit(window: &mut VisualTestContext, width: f32) {
 #[path = "adaptive/preferences.rs"]
 mod preferences;
 
-#[test]
-fn horizontal_feedback_has_clearance_while_the_underline_stays_flush() -> gpui::Result<()> {
-    with_shell(|app, window, _| {
-        position(window, true);
-        window.simulate_resize(size(px(1600.), px(760.)));
-        for palette in [Palette::Dark, Palette::Light] {
-            app.update(|cx| palette.apply(cx));
-            check_press(window);
-        }
-    })
-}
-
-fn check_press(window: &mut VisualTestContext) {
-    let target = element_bounds(window, "navigate-settings");
-    let label = bounds(window, "navigate-settings-caption");
-    assert_eq!(label.center().y, target.center().y + px(2.));
-    assert_underline(window, Page::Settings);
-    let position = point(target.center().x, target.top() + px(1.));
-    hover_point(window, position);
-    window.simulate_event(MouseDownEvent {
-        position,
-        button: MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    assert_pressed_surface(window, target);
-    window.simulate_event(MouseUpEvent {
-        position,
-        button: MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-}
-
-fn assert_pressed_surface(window: &mut VisualTestContext, target: Bounds<Pixels>) {
-    window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let color = cx.theme().secondary_active;
-        let scale = w.scale_factor();
-        let button = target.scale(scale);
-        let background = w
-            .painted_quads()
-            .into_iter()
-            .filter(|quad| quad.background.as_solid() == Some(color))
-            .find(|quad| quad.bounds.contains(&button.center()))
-            .expect("the press should paint feedback inside the hit area");
-        assert!(background.bounds.top() >= button.top() + px(4.).scale(scale));
-        assert!(background.bounds.bottom() <= button.bottom() - px(4.).scale(scale));
-        assert!(background.bounds.left() > button.left());
-        assert!(background.bounds.right() < button.right());
-    });
-}
+#[path = "adaptive/press.rs"]
+mod press;
 
 #[test]
 fn top_navigation_keeps_detail_back_and_the_origin_at_minimum_size() -> gpui::Result<()> {
     with_shell(|app, window, view| {
         position(window, true);
-        check_account_spacing(window, 8.);
+        check_account_spacing(window);
         window.simulate_resize(size(px(720.), px(560.)));
         click(window, "navigate-home");
         click(window, "home-empty-primary");

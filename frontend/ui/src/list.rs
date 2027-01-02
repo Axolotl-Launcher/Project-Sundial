@@ -6,7 +6,7 @@ use gpui_kit::{base::LogicalStyledExt, component::button::ButtonCustomVariant};
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
     Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, TagKind, div, h_flex,
-    rgb, rgba, tag,
+    px, rgb, rgba, tag,
     tokens::{self, list},
     v_flex,
 };
@@ -66,11 +66,12 @@ pub fn list_row(
     selected: bool,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let row = h_flex()
         .id(id)
         .w_full()
         .flex_shrink_0()
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(rgb(row_fill(colors, index, selected)));
     match kind {
         ListRowKind::Instance => row
@@ -105,10 +106,11 @@ pub fn list_cell(kind: ListRowKind, column: ListColumn) -> Div {
 }
 
 pub fn list_art(kind: ListRowKind, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let radius = match kind {
         ListRowKind::Resource => list::ART_LARGE_RADIUS,
-        ListRowKind::Instance | ListRowKind::Content => list::ART_RADIUS,
+        ListRowKind::Instance => px(12.),
+        ListRowKind::Content => list::ART_RADIUS,
     };
     h_flex()
         .size(art_size(kind))
@@ -151,7 +153,7 @@ pub fn list_icon_button(
     label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let (side, glyph) = match kind {
@@ -198,7 +200,7 @@ pub fn list_update_icon(icon: impl Into<Icon>, cx: &App) -> Div {
         .child(
             icon.into()
                 .size(list::ACTION_ICON)
-                .text_color(rgb(Palette::current(cx).list_colors().update)),
+                .text_color(rgb(Palette::current(cx).rows(cx).update)),
         )
 }
 
@@ -229,7 +231,7 @@ pub fn list_group_toggle(
     expanded: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let hover = rgba(colors.icon_button_hover).into();
     let active = rgba(colors.icon_button_active).into();
     let label = label.into();
@@ -257,7 +259,7 @@ pub fn list_group_toggle(
                 .child(
                     Icon::new(chevron)
                         .size(list::GROUP_CHEVRON)
-                        .text_color(rgb(colors.icon_button_foreground)),
+                        .text_color(Palette::current(cx).supporting_icon()),
                 )
                 .child(
                     div()
@@ -271,7 +273,7 @@ pub fn list_group_toggle(
 }
 
 pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     h_flex()
         .w_full()
         .flex_shrink_0()
@@ -294,7 +296,7 @@ pub fn list_section_label(label: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub fn list_header(kind: ListRowKind, cx: &App) -> Div {
-    let colors = Palette::current(cx).list_colors();
+    let colors = Palette::current(cx).rows(cx);
     let header = h_flex()
         .w_full()
         .flex_shrink_0()
@@ -318,7 +320,7 @@ pub fn list_header_cell(
     sort: Option<ListSort>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     let color = if sort.is_some() {
         rgb(colors.accent_text).into()
     } else {

@@ -329,7 +329,7 @@ fn verify_default(app: &TestAppContext, view: &gpui::Entity<RootView>) {
 fn verify_cover_fade(window: &mut VisualTestContext) {
     for (palette, color, opacity) in [
         (Palette::Light, 0xFFFFFF, 0.97),
-        (Palette::Dark, 0x12141D, 0.97),
+        (Palette::Dark, 0x11101D, 0.97),
     ] {
         let (quads, scale, background) = window.update(|w, cx| {
             palette.apply(cx);

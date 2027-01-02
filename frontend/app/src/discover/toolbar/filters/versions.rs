@@ -3,11 +3,10 @@ use axlauncher_core::desktop::launching::{self, MinecraftCatalog, MinecraftVersi
 use axlauncher_core::desktop::settings::DownloadOptions;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, Context, DismissEvent, Div, ElementId,
-    Entity, EventEmitter, FocusHandle, Focusable, InputEvent, InputState, IntoElement,
-    KeyDownEvent, Render, ScrollStrategy, SurfaceLevels, UniformListScrollHandle, Window,
-    control_shadow, div, h_flex, px, search_input, secondary_button, title_popup_empty,
-    uniform_list, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, DismissEvent, Div, ElementId, Entity,
+    EventEmitter, FocusHandle, Focusable, InputEvent, InputState, IntoElement, KeyDownEvent,
+    Render, ScrollStrategy, SurfaceLevels, UniformListScrollHandle, Window, div, h_flex, px,
+    search_input, secondary_button, title_popup_empty, uniform_list, v_flex,
 };
 
 use super::choices::{choice, hint, menu_surface};
@@ -184,26 +183,15 @@ impl VersionMenu {
             .debug_selector(|| "discover-version-channel".into())
             .my_1()
             .h(CONTROL_HEIGHT)
-            .p(px(3.))
-            .rounded_full()
-            .bg(axlauncher_ui::DiscoverColors::current(cx).track)
+            .gap_1()
             .children(channels.map(|(snapshots, key)| self.channel_button(snapshots, key, cx)))
     }
 
     fn channel_button(&self, snapshots: bool, key: &'static str, cx: &Context<'_, Self>) -> Button {
         let active = snapshots == self.snapshots;
-        Button::new(key)
-            .ghost()
+        axlauncher_ui::library::choice(key, active, cx)
             .flex_1()
-            .h(px(28.))
-            .rounded_full()
             .text_size(CONTROL_TEXT)
-            .when(active, |button| {
-                button
-                    .bg(SurfaceLevels::current(cx).card)
-                    .shadow(control_shadow(cx))
-            })
-            .toggled(active)
             .label(tr(cx, key))
             .on_click(cx.listener(move |menu, _, window, cx| {
                 menu.snapshots = snapshots;
@@ -218,7 +206,7 @@ impl VersionMenu {
         let key = ElementId::Name(format!("discover-version-{id}").into());
         let row = choice(key, &id, None, selected, cx)
             .when(self.highlight == Some(index), |row| {
-                row.bg(cx.theme().secondary_hover)
+                row.bg(SurfaceLevels::menu_hover(selected, cx))
             })
             .on_click(cx.listener(move |menu, _, _, cx| menu.pick(Some(id.clone()), cx)));
         Some(row)

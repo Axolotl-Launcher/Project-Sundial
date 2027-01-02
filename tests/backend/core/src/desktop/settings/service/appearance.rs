@@ -4,6 +4,42 @@
 use super::*;
 
 #[test]
+fn accent_command_publishes_and_reloads_the_same_preference() {
+    let fixture = fixture();
+    let mut accent = SettingsClient::load(&fixture.data).unwrap().accent();
+    accent.rgb = [22, 116, 209];
+    accent.atmosphere = true;
+    let request = SettingsRequest::Accent(accent);
+    let event = reply(fixture.service.submit(request.clone()))
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(event.payload().change(), SettingsChangeView::Accent(choice) if *choice == accent)
+    );
+    assert_eq!(event.payload().snapshot().accent(), accent);
+    assert_eq!(
+        SettingsClient::load(&fixture.data).unwrap().accent(),
+        accent
+    );
+    assert!(reply(fixture.service.submit(request)).unwrap().is_none());
+}
+
+#[test]
+fn following_the_system_round_trips_without_storing_the_effective_theme() {
+    let fixture = fixture();
+    let request = SettingsRequest::Theme(ThemeChoice::System);
+    let returned = reply(fixture.service.submit(request.clone()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(returned.payload().snapshot().theme(), ThemeChoice::System);
+    assert_eq!(
+        SettingsClient::load(&fixture.data).unwrap().theme(),
+        ThemeChoice::System
+    );
+    assert!(reply(fixture.service.submit(request)).unwrap().is_none());
+}
+
+#[test]
 fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
     let fixture = fixture();
     let (sender, observed) = mpsc::channel();

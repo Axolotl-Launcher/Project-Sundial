@@ -100,6 +100,11 @@ impl SettingsSnapshot {
         self.data.theme()
     }
 
+    // no-trace: Reads the accent from the current settings snapshot.
+    pub fn accent(&self) -> super::AccentPreferences {
+        self.data.accent()
+    }
+
     // no-trace: Reads the already-loaded navigation snapshot without dispatch or I/O.
     pub fn navigation(&self) -> super::NavigationPreferences {
         self.data.navigation()
