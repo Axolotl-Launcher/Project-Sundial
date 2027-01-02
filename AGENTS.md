@@ -106,8 +106,12 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Check the [review lessons](.agents/docs/review-lessons.md) for the rules that
   touch your change before requesting review, and cite the `P-xx` rule
   identifier when a review finding repeats one of them.
-- Remove obsolete Axolotl paths. For required historical upstream formats and
-  active schema transitions, mark production branches with `#[compat(reason = "...", remove_when = "...")]`.
+- Supporting older Minecraft releases is product functionality. Keep version-specific
+  game formats and rules in the owning capability table or codec. Test both sides
+  of each cutoff. These rules do not incur compatibility debt or require `#[compat]`
+  solely because a Minecraft version is old.
+- Remove obsolete Axolotl paths. For other required historical upstream formats
+  and active launcher schema transitions, mark production branches with `#[compat(reason = "...", remove_when = "...")]`.
   For fields, variants or match arms use `#[compat_scope]` above the enclosing item's derives.
   Never alias either macro. [Compatibility policy](tests/tests/external_formats.rs)
   excludes operational retries, mirror failover, OS fallback and same-schema `extra` fields.

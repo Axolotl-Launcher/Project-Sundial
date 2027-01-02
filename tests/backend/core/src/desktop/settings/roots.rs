@@ -7,6 +7,98 @@ use super::*;
 use crate::desktop::settings::WorkspaceAction;
 
 #[test]
+fn launcher_drop_rechecks_the_reviewed_root_and_rejects_duplicates() {
+    let fixture = fixture();
+    let path = fixture._root.path().join(".minecraft");
+    let versions = path.join("versions");
+    std::fs::create_dir_all(&versions).unwrap();
+    let reviewed = canonical_game_path(&path).unwrap();
+    let import = || {
+        reply(
+            fixture
+                .service
+                .submit(SettingsRequest::ImportMinecraftInstances(
+                    [(reviewed.clone(), ["Meadow".to_owned()].into())].into(),
+                )),
+        )
+    };
+    std::fs::rename(&versions, path.join("moved")).unwrap();
+    assert!(import().is_err());
+    assert_eq!(
+        SettingsClient::load(&fixture.data)
+            .unwrap()
+            .minecraft_roots()
+            .len(),
+        0
+    );
+    std::fs::create_dir(&versions).unwrap();
+    assert!(import().is_err());
+    std::fs::create_dir(versions.join("Meadow")).unwrap();
+    std::fs::write(versions.join("Meadow/Meadow.json"), "{}").unwrap();
+    assert!(import().unwrap().is_some());
+    assert!(import().is_err());
+    assert_eq!(
+        SettingsClient::load(&fixture.data)
+            .unwrap()
+            .minecraft_roots()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn launcher_drop_commits_multiple_roots_atomically_and_extends_the_selection() {
+    let fixture = fixture();
+    let make = |name: &str| {
+        let root = fixture._root.path().join(name);
+        for folder in ["A", "B"] {
+            let version = root.join("versions").join(folder);
+            std::fs::create_dir_all(&version).unwrap();
+            std::fs::write(version.join(format!("{folder}.json")), "{}").unwrap();
+        }
+        canonical_game_path(&root).unwrap()
+    };
+    let first = make("one");
+    let second = make("two");
+    let ambiguous = first.join("versions/ambiguous");
+    std::fs::create_dir(&ambiguous).unwrap();
+    std::fs::write(ambiguous.join("one.json"), "{}").unwrap();
+    std::fs::write(ambiguous.join("two.json"), "{}").unwrap();
+    let import = |choices: &[(&std::path::PathBuf, &str)]| {
+        let groups = choices
+            .iter()
+            .map(|(path, name)| ((*path).clone(), [name.to_string()].into()))
+            .collect();
+        reply(
+            fixture
+                .service
+                .submit(SettingsRequest::ImportMinecraftInstances(groups)),
+        )
+    };
+    let load = || {
+        SettingsClient::load(&fixture.data)
+            .unwrap()
+            .minecraft_roots()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert!(import(&[(&first, "A"), (&second, "Missing")]).is_err());
+    assert!(import(&[(&first, "ambiguous")]).is_err());
+    assert!(load().is_empty());
+    assert!(import(&[(&first, "A"), (&second, "B")]).unwrap().is_some());
+    let roots = load();
+    assert_eq!(roots.len(), 2);
+    assert!(roots[0].includes("A") && !roots[0].includes("B"));
+    assert!(!roots[0].includes("ambiguous"));
+    assert!(roots[1].includes("B") && !roots[1].includes("A"));
+    assert!(import(&[(&first, "B")]).unwrap().is_some());
+    let updated = load();
+    assert_eq!(updated[0].id(), roots[0].id());
+    assert!(updated[0].includes("A") && updated[0].includes("B"));
+    assert_eq!(updated[1], roots[1]);
+}
+
+#[test]
 fn root_commands_validate_against_the_latest_committed_workspace() {
     let fixture = fixture();
     let workspace = fixture._root.path().join("new workspace");

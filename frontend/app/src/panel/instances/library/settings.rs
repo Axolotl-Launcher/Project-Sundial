@@ -23,10 +23,26 @@ use std::{
     rc::Rc,
 };
 
+#[derive(Clone, Copy)]
+pub(super) enum FirstSection {
+    Memory,
+    Java,
+}
+
 impl RootView {
     pub(in crate::panel) fn open_instance_settings(
         &self,
         path: &Path,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.instance_settings_at(path, FirstSection::Memory, window, cx);
+    }
+
+    pub(super) fn instance_settings_at(
+        &self,
+        path: &Path,
+        first: FirstSection,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -45,7 +61,7 @@ impl RootView {
             let height = (window.viewport_size().height - px(160.)).max(px(140.));
             let memory = editor.as_ref();
             let content = root
-                .update(cx, |v, cx| v.settings_body(&path, id, memory, cx))
+                .update(cx, |v, cx| v.settings_body(&path, id, memory, first, cx))
                 .ok()
                 .flatten();
             let content = dialog_body(content, scope.get(), &prompted, memory, window, cx);
@@ -76,6 +92,7 @@ impl RootView {
         path: &Path,
         id: InstanceId,
         editor: Option<&Entity<MemoryEditor>>,
+        first: FirstSection,
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
@@ -115,14 +132,13 @@ impl RootView {
             library::settings_group(tr(cx, "instance-settings.manage"), DesignIcon::Folder, cx)
                 .child(self.manage_actions(entry, dirty, cx))
                 .children(self.render_instance_export(entry, cx));
+        let body = v_flex().gap_3().w_full().child(head);
+        let body = match first {
+            FirstSection::Memory => body.children(editor.cloned()).child(runtime),
+            FirstSection::Java => body.child(runtime).children(editor.cloned()),
+        };
         Some(
-            v_flex()
-                .gap_3()
-                .w_full()
-                .child(head)
-                .children(editor.cloned())
-                .child(runtime)
-                .child(files)
+            body.child(files)
                 .child(self.appearance_controls(entry, cover, cx)),
         )
     }
@@ -136,6 +152,7 @@ impl RootView {
             "instance-settings.shared-hint"
         };
         library::settings_group(tr(cx, "instance-settings.runtime"), DesignIcon::Cpu, cx)
+            .debug_selector(|| "instance-runtime".into())
             .child(InstancePicker::new(self.java.clone(), entry, readonly))
             .children(isolation.map(|button| {
                 library::settings_row_with_hint(

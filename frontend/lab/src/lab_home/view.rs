@@ -193,6 +193,11 @@ impl LabHome {
                 |cx| cx.new(|cx| super::BannerDesigner::new(window, cx)),
                 |view, cx| view.open(self.root.clone(), cx),
             ),
+            Tool::RecipeGenerator => self.recipe_generator.page(
+                cx,
+                |cx| cx.new(|cx| super::RecipeGenerator::new(window, cx)),
+                |view, cx| view.open(self.root.clone(), cx),
+            ),
         }
     }
 

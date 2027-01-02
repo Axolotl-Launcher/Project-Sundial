@@ -20,6 +20,7 @@ use super::super::{
 use super::{
     download_task::PendingDownload,
     install::{ContentInstallReport, StagedInstall, prepare_install},
+    local::{self, LocalInstall, LocalReport, StagedLocal},
     plan::ContentPlan,
     switch::stage_switch,
     upgrade::{self, StagedItem},
@@ -41,6 +42,7 @@ pub(super) const CONTENT_HANDLER: CallbackOptions =
     CallbackOptions::new("content-mutation", 0, CONTENT_HANDLER_TIMEOUT);
 
 pub(super) enum ContentRequest {
+    Local(Vec<LocalInstall>),
     Install(ContentPlan, std::sync::Mutex<Option<oneshot::Sender<()>>>),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -49,6 +51,44 @@ pub(super) enum ContentRequest {
 }
 
 impl ContentRequest {
+    fn artwork(
+        &self,
+        instance: &ContentInstance,
+        entries: &[axlauncher_instance_content::ContentEntry],
+    ) -> crate::desktop::downloads::TaskArtwork {
+        use crate::desktop::downloads::{TASK_ICON_LIMIT, TaskArtwork};
+        let mut artwork = TaskArtwork {
+            instance: Some(instance.directory().to_owned()),
+            ..TaskArtwork::default()
+        };
+        let selected = match self {
+            Self::Switch(item, _) => std::slice::from_ref(item),
+            Self::Upgrade(items) => items.as_slice(),
+            _ => return artwork,
+        };
+        artwork.set_names(selected.iter().map(|item| {
+            entries
+                .iter()
+                .find(|entry| entry.relative_path == item.relative_path)
+                .and_then(|entry| entry.catalog_details().project_name)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| item.relative_path.rsplit('/').next().unwrap_or_default())
+        }));
+        artwork.local_icons = selected
+            .iter()
+            .filter_map(|item| {
+                entries
+                    .iter()
+                    .find(|entry| entry.relative_path == item.relative_path)?
+                    .icon
+                    .clone()
+            })
+            .take(TASK_ICON_LIMIT)
+            .collect();
+        artwork
+    }
+
     fn report_task_created(&self) -> Result<(), OperationError> {
         let Self::Install(_, sender) = self else {
             return Ok(());
@@ -64,7 +104,7 @@ impl ContentRequest {
 
     pub(super) fn kind(&self) -> ContentOperationKind {
         match self {
-            Self::Install(..) => ContentOperationKind::Install,
+            Self::Local(..) | Self::Install(..) => ContentOperationKind::Install,
             Self::Remove(..) => ContentOperationKind::Remove,
             Self::SetEnabled(..) => ContentOperationKind::SetEnabled,
             Self::Switch(..) => ContentOperationKind::Switch,
@@ -95,6 +135,7 @@ impl Command for ContentCommand {
 }
 
 pub(in crate::desktop::events::content) enum Prepared {
+    Local(StagedLocal),
     Install(PendingDownload, StagedInstall),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -103,6 +144,7 @@ pub(in crate::desktop::events::content) enum Prepared {
 }
 
 pub(in crate::desktop::events::content) enum Report {
+    Local(LocalReport),
     Install(ContentInstallReport),
     Remove(RemovalReport),
     SetEnabled(SetEnabledOutcome),
@@ -122,13 +164,15 @@ impl ContentHandler {
 
     async fn prepare(
         &self,
-        command: &ContentCommand,
+        event: &EventEnvelope<ContentCommand>,
         context: &CommandContext<()>,
     ) -> Result<Prepared, OperationError> {
+        let command = event.payload();
         self.tasks
             .quiesce(command.instance.game_directory())
             .await?;
         match &command.request {
+            ContentRequest::Local(items) => Self::stage_local(event, items, context).await,
             ContentRequest::Install(..) => {
                 self.stage(command, context, DownloadTaskKind::ContentInstall)
                     .await
@@ -148,19 +192,44 @@ impl ContentHandler {
         }
     }
 
+    async fn stage_local(
+        event: &EventEnvelope<ContentCommand>,
+        items: &[LocalInstall],
+        context: &CommandContext<()>,
+    ) -> Result<Prepared, OperationError> {
+        let trace = crate::desktop::events::trace(*event.metadata());
+        let command = event.payload();
+        let data = command.data.clone();
+        let instance = command.instance.clone();
+        let items = items.to_vec();
+        let cancel = context.cancellation().clone();
+        let stage = move || local::stage(&data, &instance, items, || cancel.is_cancelled());
+        tokio::task::spawn_blocking(move || local::traced("content.stage_local", trace, stage))
+            .await
+            .map_err(|_| OperationError::Runtime)?
+            .map(Prepared::Local)
+    }
+
     async fn stage(
         &self,
         command: &ContentCommand,
         context: &CommandContext<()>,
         kind: DownloadTaskKind,
     ) -> Result<Prepared, OperationError> {
+        let artwork = match &command.request {
+            ContentRequest::Install(plan, _) => plan.download_summary(),
+            request => request.artwork(&command.instance, &[]),
+        };
+        let title = artwork.item_names.first().cloned();
         let pending = PendingDownload::begin(
             &self.downloads,
             kind,
             &command.instance,
+            title,
             context.cancellation().clone(),
             &self.tasks,
         )?;
+        pending.stages()?.set_artwork(artwork);
         command.request.report_task_created()?;
         let cancellation = pending.stages()?.cancellation();
         tokio::select! {
@@ -196,6 +265,7 @@ impl ContentHandler {
             .read_list(runtime().ok_or(OperationError::Runtime)?, data, instance)
             .await?;
         let (data, instance, stages) = (data.clone(), instance.clone(), pending.stages()?);
+        stages.set_artwork(request.artwork(&instance, &listed.entries));
         match request {
             ContentRequest::Switch(selection, version) => {
                 let (selection, version) = (selection.clone(), version.clone());
@@ -230,7 +300,7 @@ impl Handler<ContentCommand> for ContentHandler {
                 biased;
                 () = context.cancellation().cancelled() => return Err(OperationError::Cancelled),
                 () = shutdown.cancelled() => return Err(OperationError::Cancelled),
-                result = self.prepare(command.payload(), &context) => result?,
+                result = self.prepare(command, &context) => result?,
             });
             Ok(HandlerOutcome::Continue)
         })

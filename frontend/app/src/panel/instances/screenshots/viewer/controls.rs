@@ -39,6 +39,7 @@ impl Viewer {
         let entry = shot.instance();
         let directory = entry.location().directory().to_owned();
         let instance = button("screenshot-instance", Tone::Plain, cx)
+            .rounded_full()
             .debug_selector(|| "screenshot-instance".into())
             .icon(DesignIcon::Boxes)
             .label(entry.name().to_owned())

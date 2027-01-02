@@ -27,6 +27,8 @@ mod download_dialog;
 mod drawer;
 #[path = "view/grid.rs"]
 mod grid;
+#[path = "view/results/list.rs"]
+mod list;
 #[path = "view/loading.rs"]
 mod loading;
 #[path = "view/manual_download.rs"]
@@ -228,18 +230,24 @@ impl Discover {
                         .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
                 )
             });
+        let results = page_scroll(scroll_id, v_flex().child(content)).track_scroll(scroll);
+        let results = if !full_page && self.presentation.layout() == ResultLayout::List {
+            list::list_viewport(results, PageLayout::new(window, cx).inset(), cx).into_any_element()
+        } else {
+            results.into_any_element()
+        };
         let page = v_flex()
             .size_full()
             .min_w_0()
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
-                page.bg(colors.background)
+                page.when(!cx.theme().is_dark(), |page| page.bg(colors.background))
                     .rounded(axlauncher_ui::PAGE_RADIUS)
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))
             })
             .when(full_page, |page| page.pt_4())
-            .child(page_scroll(scroll_id, v_flex().child(content)).track_scroll(scroll));
+            .child(results);
         motion::drill_in(page, "discover-project", full_page)
     }
 
@@ -263,9 +271,10 @@ impl Discover {
             .enumerate()
             .map(|(index, project)| {
                 let visible = window.use_keyed_state(("catalog-slot", index), cx, |_, _| true);
+                let position = (index, projects.len());
                 let content = (*visible.read(cx)).then(|| match layout {
                     ResultLayout::Grid => self.render_card(project, images, window, cx),
-                    ResultLayout::List => self.render_row(index, project, images, window, cx),
+                    ResultLayout::List => self.render_row(position, project, images, window, cx),
                 });
                 result_slot(height, visible)
                     .children(content)
@@ -274,7 +283,7 @@ impl Discover {
             .collect();
         match layout {
             ResultLayout::Grid => self.measured_grid(items),
-            ResultLayout::List => results::list_surface(items, cx),
+            ResultLayout::List => list::list_surface(items, cx),
         }
     }
 

@@ -1,5 +1,5 @@
 {
-  "archive_sha256": "5acb7552712ca321cab76485eaad28fefac1ccfc6fc0770bf623e703032b0c4e",
+  "archive_sha256": "5a8850b07baed6af20b0e3ab575cbe084f4a091177d52e4356c68807dcc7be8e",
   "files": [
     {
       "path": "items/1.12.json",
@@ -102,6 +102,11 @@
       "sha256": "a0d63afa330add841675b1661f804c3f003ec98838445c9f221e7ab47f74cdf9"
     },
     {
+      "path": "items/26.4.json",
+      "bytes": 266201,
+      "sha256": "303a785d0eabb74960e29d993e4ff239b671bbd5ab8918bbc5c779589488550a"
+    },
+    {
       "path": "tags/1.14.json",
       "bytes": 11086,
       "sha256": "bb4381d2388392910740755d20e5b99a72a8d305a27963df4e498be3380d8798"
@@ -192,29 +197,34 @@
       "sha256": "570f328039fe547674a39657f996172495491103e9ddee2565131359fd100508"
     },
     {
+      "path": "tags/26.4.json",
+      "bytes": 121668,
+      "sha256": "35c6fb1aaafe0bd4a69fa2eac77160c50d52fa1d34d0bde9a0dc58540f128d87"
+    },
+    {
       "path": "texture-atlas.json",
-      "bytes": 245600,
-      "sha256": "b50a8ac5accc9e8c68213752aec493ebc936030bdfdb0ec9cd9ce1dc3ae5638d"
+      "bytes": 243434,
+      "sha256": "c51636719342f7f6632e2adeb2c36238a962d6a2811da62800c33ee7a5b1eea4"
     },
     {
       "path": "texture-atlas.webp",
-      "bytes": 1101208,
-      "sha256": "8bcb2ec0e957a5bee27f1b22d97ad685321a3b5e9b3c6115672c448f8ce4241b"
+      "bytes": 1427948,
+      "sha256": "61bc8d7ac8ba53a814f1ecf21c9af2d87e734fd2bec7e58a2b66db231e8c7de9"
     },
     {
       "path": "vanilla/item-name-index.json",
-      "bytes": 219362,
-      "sha256": "d23db97330201046988e3753f16e7305ed34f71f11cd88276315d972cf3206ec"
+      "bytes": 223948,
+      "sha256": "76c21f8ccb099db4b561490c12bdfba09b63ee42120c6721786eabf4a42fb34d"
     },
     {
       "path": "vanilla/potion-items.json",
-      "bytes": 55183,
-      "sha256": "3824a829cde52ecec2c50f7409595dc24216af942587d503e1977e033fc163e0"
+      "bytes": 57153,
+      "sha256": "dc3ea7652e36d23e58714d1f9d40414d1b9937e9f956635c31379440b20e4001"
     },
     {
       "path": "vanilla/potions.json",
-      "bytes": 1385,
-      "sha256": "ed6a4d098061b4828062bca084f7de53cc65966de3c4abefab3d629e01cf9f30"
+      "bytes": 1442,
+      "sha256": "5efd8059c5d9e0745417210dc35b3e56a0404fdff6aa12981be1b462c5a814b1"
     }
   ]
 }

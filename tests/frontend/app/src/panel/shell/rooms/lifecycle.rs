@@ -75,7 +75,6 @@ fn closing_a_polling_window_releases_its_panel_only() -> gpui::Result<()> {
     let (_second, sibling) = rooms_window(
         &app,
         crate::Startup {
-            palette: Palette::Dark,
             mode: axlauncher_mode::ModeSource::default(),
             instances: Vec::new(),
             loaded,

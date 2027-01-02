@@ -17,14 +17,12 @@ test-support = ["dep:gpui-component"]
 axlauncher_mode = { workspace = true }
 gpui-component = { workspace = true, features = ["test-support"], optional = true }
 gpui-kit = { workspace = true }
+image = { workspace = true }
 tracing = { workspace = true }
 xz2 = { workspace = true, features = ["static"] }
 
 [dev-dependencies]
 skrifa = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-image = { workspace = true }
 
 [lints]
 workspace = true

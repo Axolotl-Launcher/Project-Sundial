@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::ai_server::{ProviderSummary, ServerStatus};
+use axlauncher_core::desktop::ai_server::{ModelRecord, ProviderSummary, ServerStatus};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, Disableable, Entity, GroupBox, Hsla, Input,
-    IntoElement, Label, Render, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, Button, Context, Disableable, ElementId, Entity, GroupBox, Hsla,
+    Input, IntoElement, Label, Render, Window, h_flex, v_flex,
 };
 
 use super::feedback::Feedback;
@@ -99,7 +99,7 @@ impl AiServerDebug {
                 .child(Label::new(text).text_xs().text_color(cx.theme().danger))
                 .into_any_element();
         }
-        let rows: Vec<AnyElement> = self
+        let rows = self
             .providers
             .iter()
             .take(MAX_VISIBLE_PROVIDERS)
@@ -117,7 +117,7 @@ impl AiServerDebug {
     fn render_models(&self, cx: &Context<'_, Self>) -> AnyElement {
         let total = self.models.len();
         let shown = total.min(MAX_VISIBLE_MODELS);
-        let rows: Vec<AnyElement> = self
+        let rows = self
             .models
             .iter()
             .take(MAX_VISIBLE_MODELS)
@@ -188,6 +188,7 @@ impl AiServerDebug {
     fn render_selection(&self, cx: &Context<'_, Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         v_flex()
+            .id("ai-server-selection")
             .gap_2()
             .child(Label::new(tr(cx, "ai-server.selection.title")).text_sm())
             .child(
@@ -307,7 +308,7 @@ fn cache_status_lines(status: &ServerStatus, cx: &Context<'_, AiServerDebug>) ->
     lines
 }
 
-fn provider_row(provider: &ProviderSummary, cx: &Context<'_, AiServerDebug>) -> AnyElement {
+fn provider_row(provider: &ProviderSummary, cx: &Context<'_, AiServerDebug>) -> Label {
     let state = tr(
         cx,
         match (provider.cached, provider.stale) {
@@ -329,13 +330,9 @@ fn provider_row(provider: &ProviderSummary, cx: &Context<'_, AiServerDebug>) -> 
     Label::new(text)
         .text_xs()
         .text_color(cx.theme().muted_foreground)
-        .into_any_element()
 }
 
-fn model_row(
-    record: &axlauncher_core::desktop::ai_server::ModelRecord,
-    cx: &Context<'_, AiServerDebug>,
-) -> AnyElement {
+fn model_row(record: &ModelRecord, cx: &Context<'_, AiServerDebug>) -> Label {
     let model = &record.model;
     let text = crate::i18n::interpolate(
         tr(cx, "ai-server.model.row"),
@@ -354,21 +351,25 @@ fn model_row(
     Label::new(text)
         .text_xs()
         .text_color(cx.theme().muted_foreground)
-        .into_any_element()
 }
 
 fn section_list(
     cx: &Context<'_, AiServerDebug>,
     title: &'static str,
     empty: &'static str,
-    rows: Vec<AnyElement>,
+    rows: Vec<Label>,
     note: Option<String>,
 ) -> AnyElement {
     let muted = cx.theme().muted_foreground;
+    let rows = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| label.id(ElementId::named_usize("catalog-row", index)));
     v_flex()
+        .id(title)
         .gap_1()
         .child(Label::new(tr(cx, title)).text_sm())
-        .when(rows.is_empty(), |column| {
+        .when(rows.len() == 0, |column| {
             column.child(Label::new(tr(cx, empty)).text_xs().text_color(muted))
         })
         .child(v_flex().gap_1().children(rows))

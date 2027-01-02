@@ -8,8 +8,8 @@ use super::{
 };
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex,
-    tokens, v_flex,
+    AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex, tokens,
+    v_flex,
 };
 
 struct Bar {
@@ -46,7 +46,7 @@ pub fn shell_title_bar(
         .h(TITLE_BAR_HEIGHT)
         .flex_shrink_0()
         .when(!cfg!(any(windows, target_os = "macos")), |header| {
-            header.bg(cx.theme().title_bar)
+            header.bg(crate::SurfaceLevels::chrome(cx, 1.))
         });
     let Some(menu) = menu else {
         return header.child(bar.standard(navigation, window, cx));

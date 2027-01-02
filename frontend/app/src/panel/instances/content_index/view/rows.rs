@@ -17,6 +17,7 @@ use axlauncher_ui::{
 
 use super::super::selection::Selection;
 use crate::i18n::tr;
+use crate::project_content::kind_label;
 mod update;
 use update::{update, update_button};
 
@@ -306,16 +307,6 @@ pub(super) fn row_menu(
                 .disabled(!versions),
             )
     })
-}
-
-fn kind_label(kind: ResourceKind, cx: &App) -> &'static str {
-    match kind {
-        ResourceKind::Mod => tr(cx, "discover.kind.mod"),
-        ResourceKind::ResourcePack => tr(cx, "discover.kind.resource-pack"),
-        ResourceKind::ShaderPack => tr(cx, "discover.kind.shader"),
-        ResourceKind::DataPack => tr(cx, "discover.kind.data-pack"),
-        ResourceKind::Schematic | ResourceKind::World | ResourceKind::Screenshot => "—",
-    }
 }
 
 fn toggle_item(path: &str, action: &Rc<RowHandler>, enabled: bool, cx: &App) -> QuietMenuItem {

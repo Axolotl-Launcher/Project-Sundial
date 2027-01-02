@@ -941,6 +941,7 @@ dependencies = [
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_observability",
+ "axlauncher_recipe",
  "axlauncher_scheduler_backend",
  "axlauncher_schematic",
  "axlauncher_seed_map",
@@ -1058,6 +1059,7 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
+ "qrcodegen",
  "rust-embed",
  "serde_json",
  "tempfile",
@@ -1202,6 +1204,7 @@ dependencies = [
  "axlauncher_expected_discard",
  "axlauncher_i18n",
  "axlauncher_lab_minecraft",
+ "axlauncher_recipe",
  "axlauncher_render",
  "axlauncher_storage",
  "axlauncher_ui",
@@ -1212,6 +1215,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "uuid",
  "xz2",
 ]
 
@@ -1443,6 +1447,7 @@ name = "axlauncher_platform_linux"
 version = "2.0.0-beta.0"
 dependencies = [
  "axlauncher_host",
+ "raw-window-handle",
 ]
 
 [[package]]
@@ -1486,6 +1491,20 @@ dependencies = [
  "syn 3.0.15",
  "tempfile",
  "tokio",
+ "zip",
+]
+
+[[package]]
+name = "axlauncher_recipe"
+version = "2.0.0-beta.0"
+dependencies = [
+ "axlauncher_domain",
+ "axlauncher_lab_minecraft",
+ "image",
+ "jiff 1.1.1",
+ "serde",
+ "serde_json",
+ "uuid",
  "zip",
 ]
 
@@ -1575,6 +1594,7 @@ dependencies = [
  "axlauncher_domain",
  "axlauncher_expected_discard",
  "axlauncher_mode",
+ "axlauncher_recipe",
  "axlauncher_storage",
  "dunce",
  "serde",
@@ -7129,6 +7149,12 @@ checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-error"

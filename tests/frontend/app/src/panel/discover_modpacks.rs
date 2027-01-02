@@ -31,7 +31,6 @@ fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let events = lifecycle.events();
     let startup = crate::Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         loaded: crate::Loaded {
             paths: None,
@@ -45,7 +44,7 @@ fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
         events,
     };
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        startup.palette.install(cx);
+        Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(startup, window, cx))

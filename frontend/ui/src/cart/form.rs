@@ -4,8 +4,7 @@
 use gpui_kit::base::LogicalStyledExt;
 
 use crate::cart::{
-    ROW_VERSION_LINE, ROW_VERSION_TEXT, SELECTOR_HEIGHT, SELECTOR_INSET, SELECTOR_RADIUS,
-    selector_body,
+    ROW_VERSION_LINE, ROW_VERSION_TEXT, SELECTOR_HEIGHT, SELECTOR_INSET, selector_body,
 };
 use crate::{
     ActiveTheme, App, Button, Div, ElementId, Hsla, Icon, IconName, IntoElement, Palette,
@@ -33,6 +32,14 @@ pub fn cart_field_trigger(
     cx: &App,
 ) -> Button {
     let value = value.into();
+    let palette = Palette::current(cx);
+    let ink = |color| {
+        if disabled && palette == Palette::Dark {
+            rgb(palette.colors().disabled).into()
+        } else {
+            color
+        }
+    };
     let supporting = div()
         .flex_1()
         .min_w_0()
@@ -40,7 +47,7 @@ pub fn cart_field_trigger(
         .text_size(list::META_TEXT)
         .line_height(list::META_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
-        .text_color(cx.theme().muted_foreground)
+        .text_color(ink(cx.theme().muted_foreground))
         .children(detail);
     secondary_button(id, disabled, cx)
         .accessibility_label(value.clone())
@@ -62,14 +69,14 @@ pub fn cart_field_trigger(
                         .text_size(tokens::SELECT_TEXT)
                         .line_height(tokens::SELECT_LINE)
                         .font_weight(tokens::SELECT_WEIGHT)
-                        .text_color(cx.theme().foreground)
+                        .text_color(ink(cx.theme().foreground))
                         .child(value),
                 )
                 .child(supporting)
                 .child(
                     Icon::new(IconName::ChevronDown)
                         .size(tokens::SELECT_CHEVRON_SIZE)
-                        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground)),
+                        .text_color(ink(palette.supporting_icon())),
                 ),
         )
 }
@@ -84,7 +91,7 @@ pub fn cart_pack_summary(
     h_flex()
         .w_full()
         .h(SELECTOR_HEIGHT)
-        .rounded(SELECTOR_RADIUS)
+        .rounded(tokens::LIST_ROW_RADIUS)
         .bg(cx.theme().secondary)
         .ps(SELECTOR_INSET, cx)
         .pe(SELECTOR_INSET, cx)
@@ -109,8 +116,8 @@ impl NoteTone {
     fn color(self, cx: &App) -> Hsla {
         match self {
             Self::Muted => cx.theme().muted_foreground,
-            Self::Accent => rgb(Palette::current(cx).colors().accent_text).into(),
-            Self::Danger => rgb(Palette::current(cx).colors().danger_text).into(),
+            Self::Accent => rgb(Palette::active(cx).accent_text).into(),
+            Self::Danger => rgb(Palette::active(cx).danger_text).into(),
             Self::Success => cx.theme().success,
         }
     }

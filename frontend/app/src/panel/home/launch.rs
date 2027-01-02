@@ -45,7 +45,12 @@ impl Phase {
             (_, Some(LaunchBlock::Busy)) => Self::Busy,
             (_, Some(LaunchBlock::MissingVersion)) => Self::MissingVersion,
             (
-                Some(Launch::StartupFailed { .. } | Launch::Crashed { .. } | Launch::Failed(_)),
+                Some(
+                    Launch::StartupFailed { .. }
+                    | Launch::Crashed { .. }
+                    | Launch::JavaRequired { .. }
+                    | Launch::Failed(_),
+                ),
                 _,
             ) => Self::Retry,
             _ => Self::Ready,
@@ -125,7 +130,7 @@ pub(super) const PINNED: Shape = Shape {
 impl RootView {
     pub(super) fn home_phase(&self, instance: &Instance, cx: &Context<'_, Self>) -> Phase {
         let directory = instance.location().directory();
-        let launch = self.launches.get(directory).map(|(_, launch)| launch);
+        let launch = self.launches.get(directory).map(|record| &record.status);
         if self
             .instance_operations
             .is(directory, InstanceOperation::Install)

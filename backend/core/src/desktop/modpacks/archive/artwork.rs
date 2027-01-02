@@ -31,6 +31,23 @@ pub(in crate::desktop::modpacks) enum ArtworkSource {
 }
 
 impl ArtworkSource {
+    pub(in crate::desktop::modpacks) fn task_artwork(
+        &self,
+    ) -> Option<crate::desktop::downloads::TaskArtwork> {
+        let Self::Urls { icon, cover } = self else {
+            return None;
+        };
+        let url = |source: &Option<ImageSource>| match source {
+            Some(ImageSource::Url(url)) => Some(url.clone()),
+            _ => None,
+        };
+        Some(crate::desktop::downloads::TaskArtwork {
+            icons: url(icon).into_iter().collect(),
+            cover: url(cover),
+            ..Default::default()
+        })
+    }
+
     fn urls(icon: Option<String>, cover: Option<String>) -> Self {
         Self::Urls {
             icon: icon.map(ImageSource::Url),

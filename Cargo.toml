@@ -25,6 +25,7 @@ members = [
   "backend/owners/installation/loader",
   "backend/owners/java_discovery",
   "backend/owners/lab/banner",
+  "backend/owners/lab/recipe",
   "backend/owners/lab/schematic",
   "backend/owners/lab/seed_map",
   "backend/owners/launch",
@@ -103,6 +104,8 @@ objc2-core-graphics = { version = "0.3.2", default-features = false }
 png = "0.18.1"
 pollster = "1.0.3"
 proc-macro2 = "1.0.107"
+qrcodegen = "1.8.0"
+raw-window-handle = "0.6.2"
 regex = "1.13.2"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 serde = { version = "1", features = ["derive"] }
@@ -215,6 +218,7 @@ axlauncher_multiplayer = { path = "backend/owners/minecraft/multiplayer" }
 axlauncher_network = { path = "backend/owners/network" }
 axlauncher_network_spi = { path = "backend/contracts/network_spi" }
 axlauncher_observability = { path = "backend/owners/observability" }
+axlauncher_recipe = { path = "backend/owners/lab/recipe" }
 axlauncher_render = { path = "frontend/render" }
 axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }

@@ -18,7 +18,7 @@ fn backdrop_reaches_the_title_and_all_navigation_layouts_but_not_the_page() -> g
         for _ in 0..2 {
             assert_shell_fills(window, !supported);
             assert_eq!(tile_is_opaque(window, "navigate-home"), !supported);
-            assert!(tile_is_opaque(window, "navigate-settings"));
+            assert_eq!(tile_is_opaque(window, "navigate-settings"), !supported);
             click(window, "navigation-labels");
         }
         position(window, true);

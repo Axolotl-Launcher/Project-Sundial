@@ -257,6 +257,7 @@ impl RootView {
             Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::Debug => vec![
+                super::instances::crash_dialog::preview::controls(cx),
                 self.debug.content_debug.clone().into_any_element(),
                 self.render_launch(cx),
                 self.render_download_debug(cx),
@@ -303,17 +304,15 @@ impl Render for RootView {
             cx,
         );
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
-        v_flex()
-            .size_full()
+        Self::external_drop_target(cx)
             .rounded_tl(radii.top_left)
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            .bg(cx.theme().sidebar.opacity(backdrop::chrome_opacity(
-                self.backdrop,
-                cx.theme().is_dark(),
-                window.appearance(),
-            )))
+            .bg(axlauncher_ui::SurfaceLevels::chrome(
+                cx,
+                backdrop::chrome_opacity(self.backdrop),
+            ))
             .when(back, |root| {
                 root.on_mouse_down(
                     MouseButton::Navigate(NavigationDirection::Back),
@@ -331,10 +330,18 @@ impl Render for RootView {
                     .child(self.render_page(frame, window, cx)),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
+            .children(Self::external_drop_mask(window, cx))
     }
 }
 
 impl RootView {
+    fn external_drop_target(cx: &Context<'_, Self>) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
+        v_flex()
+            .size_full()
+            .id("launcher-external-drop")
+            .on_drop(cx.listener(Self::receive_drop))
+    }
+
     fn render_page_content(
         &mut self,
         layout: PageLayout,

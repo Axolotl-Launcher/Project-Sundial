@@ -323,6 +323,7 @@ impl ProfileCreation {
                 )
             }));
         library::button(key, tone, cx)
+            .rounded(axlauncher_ui::LIST_ROW_RADIUS)
             .accessibility_label(format!("{id} · {category}"))
             .tooltip(format!("{id} · {category}"))
             .toggled(selected)

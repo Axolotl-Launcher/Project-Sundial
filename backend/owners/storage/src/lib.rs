@@ -31,6 +31,7 @@ pub use account_paths::protocol;
 pub mod rooms;
 pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
+pub use folders::launcher_paths;
 pub use folders::{
     FolderRemoval, is_real_directory, move_file, open_folder, recycle_file, recycle_folder,
     remove_file_permanently, remove_folder,
@@ -59,6 +60,46 @@ pub use workspace_use::{WorkspaceAccess, lock_workspace};
 
 pub fn open_for_read(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
+}
+
+// no-trace: streaming verification runs inside the caller's drop inspection or staging span.
+pub fn copy_selected_bytes(
+    source: impl io::Read,
+    mut output: impl io::Write,
+    size: u64,
+    cancelled: impl Fn() -> bool,
+) -> io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::BufRead;
+    let mut input = io::BufReader::new(source.take(size));
+    let mut digest = Sha256::new();
+    while input.get_ref().limit() > 0 {
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let bytes = match input.fill_buf() {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if bytes.is_empty() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        output.write_all(bytes)?;
+        digest.update(bytes);
+        let count = bytes.len();
+        input.consume(count);
+    }
+    Ok(digest.finalize().into())
+}
+
+// no-trace: the drop inspection and staging spans cover file opens without recording paths.
+pub fn open_selected_file(path: &Path) -> io::Result<fs::File> {
+    folders::require_file(path)?;
+    let file = open_for_read(path)?;
+    if !folders::regular(&file.metadata()?) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
 }
 
 pub fn folder_entry_names(folder: &Path) -> io::Result<impl Iterator<Item = io::Result<OsString>>> {

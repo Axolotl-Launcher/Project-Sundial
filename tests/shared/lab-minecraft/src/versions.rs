@@ -7,8 +7,8 @@ use std::cmp::Ordering;
 
 #[test]
 fn versions_cover_expected_pack_formats() {
-    assert_eq!(JavaVersionId::ALL.len(), 20);
-    assert_eq!(LATEST_JAVA_VERSION, JavaVersionId::V26p3);
+    assert_eq!(JavaVersionId::ALL.len(), 21);
+    assert_eq!(LATEST_JAVA_VERSION, JavaVersionId::V26p4);
     let legacy = get_java_version_meta(JavaVersionId::V1p12);
     assert_eq!(legacy.pack_format, None);
     assert!(!legacy.has_vanilla_tags);
@@ -17,7 +17,7 @@ fn versions_cover_expected_pack_formats() {
     let one_nineteen = get_java_version_meta(JavaVersionId::V1p19);
     assert_eq!(
         one_nineteen.pack_format,
-        Some(PackFormatVersion::Single(12))
+        Some(PackFormatVersion::Single(10))
     );
     let one_twenty = get_java_version_meta(JavaVersionId::V1p20);
     assert_eq!(one_twenty.pack_format, Some(PackFormatVersion::Single(15)));
@@ -38,14 +38,26 @@ fn versions_cover_expected_pack_formats() {
             minor: 0
         })
     );
-    let latest = get_java_version_meta(JavaVersionId::V26p3);
+    let previous = get_java_version_meta(JavaVersionId::V26p3);
     assert_eq!(
-        latest.pack_format,
+        previous.pack_format,
         Some(PackFormatVersion::MajorMinor {
             major: 121,
             minor: 0
         })
     );
+    let latest = get_java_version_meta(JavaVersionId::V26p4);
+    assert_eq!(JavaVersionId::ALL.first(), Some(&LATEST_JAVA_VERSION));
+    assert_eq!(JavaVersionId::parse("26.4"), Some(latest.id));
+    assert_eq!(
+        latest.pack_format,
+        Some(PackFormatVersion::MajorMinor {
+            major: 129,
+            minor: 0
+        })
+    );
+    assert_eq!(latest.recipe_dir, Some("recipe"));
+    assert_eq!(latest.tag_dir, Some("tags/item"));
     assert!(latest.has_vanilla_tags);
 }
 

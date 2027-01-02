@@ -53,6 +53,15 @@ pub(crate) fn validate(
     Ok(name.to_owned())
 }
 
+pub(crate) fn reserve(taken: &mut TakenFolders, destination: Option<&MinecraftRoot>, name: &str) {
+    let root = destination
+        .cloned()
+        .map_or(InstanceRoot::Workspace, InstanceRoot::Minecraft);
+    if let Some((_, folders)) = taken.iter_mut().find(|(entry, _)| *entry == root) {
+        folders.insert(name.to_lowercase());
+    }
+}
+
 fn folders_at<'a>(
     folders: &'a TakenFolders,
     destination: Option<&MinecraftRoot>,

@@ -15,7 +15,9 @@ use crate::desktop::{
     settings::DownloadOptions,
 };
 
-use super::{LaunchAttempt, LaunchFailure, LaunchJob, LaunchState};
+use super::{
+    DesktopEvents, LaunchFailure, LaunchFailureKind, LaunchJob, LaunchState, observe::Observation,
+};
 
 #[derive(Clone, Default)]
 pub struct LaunchControl {
@@ -54,10 +56,6 @@ impl LaunchControl {
 }
 
 impl LaunchJob {
-    pub(super) fn instance_folder(&self) -> &std::path::Path {
-        self.instance.location().directory()
-    }
-
     pub(super) fn game_tree(&self) -> &axlauncher_storage::GameDir {
         self.instance.location().tree()
     }
@@ -123,45 +121,69 @@ impl LaunchJob {
     }
 }
 
-impl LaunchAttempt {
+pub(super) enum PreparationFailure {
+    Launch(LaunchFailure),
+    Install(LaunchFailureKind, String),
+}
+
+impl From<LaunchFailure> for PreparationFailure {
+    fn from(failure: LaunchFailure) -> Self {
+        Self::Launch(failure)
+    }
+}
+
+pub(super) struct Preparation<'a> {
+    pub job: &'a mut LaunchJob,
+    pub control: &'a LaunchControl,
+    pub events: &'a DesktopEvents,
+    pub observation: &'a mut Observation,
+}
+
+impl Preparation<'_> {
     pub(super) async fn ensure_installed(
         &mut self,
         options: DownloadOptions,
-    ) -> Result<File, LaunchFailure> {
+    ) -> Result<File, PreparationFailure> {
         let lock = self.ensure_game_files(options.clone()).await?;
         self.ensure_java(options).await?;
         Ok(lock)
     }
 
-    async fn ensure_game_files(&mut self, options: DownloadOptions) -> Result<File, LaunchFailure> {
+    async fn ensure_game_files(
+        &mut self,
+        options: DownloadOptions,
+    ) -> Result<File, PreparationFailure> {
         let lock = self.job.lock_game_for_launch()?;
         let Err(missing) = self.job.check_files() else {
             return Ok(lock);
         };
         drop(lock);
         let cancellation = self.control.begin_installation()?;
-        let Some((request, instance)) = self.job.install_request(options, &self.events)? else {
-            return Err(missing);
+        let Some((request, instance)) = self.job.install_request(options, self.events)? else {
+            return Err(missing.into());
         };
         let request = request.with_cancellation(cancellation.clone());
-        self.advance(LaunchState::Installing);
+        self.observation.advance(LaunchState::Installing);
         let installed = tokio::task::spawn_blocking(move || install(request, &instance))
             .await
             .map_err(|error| LaunchFailure::Failed(error.to_string()))?;
         if cancellation.is_cancelled() || (self.control.is_requested() && installed.is_err()) {
-            return Err(LaunchFailure::Canceled);
+            return Err(LaunchFailure::Canceled.into());
         }
-        if let Some(version) = installed.map_err(LaunchFailure::Failed)? {
-            self.apply_installed_version(version);
+        if let Some(version) = installed.map_err(|reason| {
+            PreparationFailure::Install(LaunchFailureKind::NeedsInstall, reason)
+        })? {
+            self.observation.record_installed_version(&version);
+            self.job.apply_installed_version(version);
         }
         let lock = self.job.lock_game_for_launch()?;
         self.job.check_files()?;
         Ok(lock)
     }
 
-    async fn ensure_java(&mut self, options: DownloadOptions) -> Result<(), LaunchFailure> {
+    async fn ensure_java(&mut self, options: DownloadOptions) -> Result<(), PreparationFailure> {
         if self.control.is_requested() {
-            return Err(LaunchFailure::Canceled);
+            return Err(LaunchFailure::Canceled.into());
         }
         let inspection = self.job.inspect().map_err(super::launch_error)?;
         let Some(required) = inspection
@@ -178,23 +200,18 @@ impl LaunchAttempt {
         let cancellation = self.control.begin_installation()?;
         let request = self
             .job
-            .runtime_request(options, &self.events)?
+            .runtime_request(options, self.events)?
             .with_cancellation(cancellation.clone());
-        self.advance(LaunchState::Installing);
+        self.observation.advance(LaunchState::Installing);
         let result = tokio::task::spawn_blocking(move || request.provision_java(required))
             .await
             .map_err(|error| LaunchFailure::Failed(error.to_string()))?;
         if self.control.is_requested() || cancellation.is_cancelled() {
-            return Err(LaunchFailure::Canceled);
+            return Err(LaunchFailure::Canceled.into());
         }
-        result.map_err(LaunchFailure::Failed)
-    }
-
-    fn apply_installed_version(&mut self, version: String) {
-        if let Some(observation) = self.observation.as_mut() {
-            observation.record_installed_version(&version);
-        }
-        self.job.apply_installed_version(version);
+        result.map_err(|reason| {
+            PreparationFailure::Install(LaunchFailureKind::JavaRequired(required), reason)
+        })
     }
 }
 

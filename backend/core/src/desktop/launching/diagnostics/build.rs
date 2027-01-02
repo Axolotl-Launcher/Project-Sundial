@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::RunReport;
+use super::{RunReport, log_name};
 use crate::desktop::launching::LaunchJob;
 use axlauncher_content_index::{Cache, ContentPath, ScanFile, Sha1, unix_nanos};
-use axlauncher_crash_analysis::{AnalysisInput, Redactor};
+use axlauncher_crash_analysis::{Analysis, AnalysisInput, LogSource, Redactor};
 use axlauncher_launch::{
     artifacts::{BundleEntry, version_documents},
     plan::Session,
 };
 use axlauncher_mod_metadata::ModManifest;
-use axlauncher_spi::game::GameRun;
-use axlauncher_spi::game::LaunchCommand;
-use axlauncher_spi::game::RunArtifacts;
+use axlauncher_spi::game::{
+    ExitStatusFacts, GameRun, GameTermination, LaunchCommand, RunArtifacts,
+};
 use axlauncher_storage::{DiagnosticDirectory, GameDir};
 use std::{fmt::Write as _, path::Path};
 
@@ -23,24 +23,14 @@ pub(super) fn build(
     command: &LaunchCommand,
     run: &GameRun,
     session: &Session,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, &'static str> {
     let artifacts = run
         .artifacts
         .as_ref()
         .ok_or("run has no diagnostic artifacts")?;
     let mut notices = Vec::new();
     let (mods, inventory) = inventory(job, &command.working_directory, &mut notices);
-    let analysis = axlauncher_crash_analysis::analyze(&AnalysisInput {
-        exit: run.exit,
-        termination: run.termination,
-        ready: run.ready,
-        console: &artifacts.console,
-        report: artifacts.crash_report.as_deref(),
-        hs_err: artifacts.jvm_fatal_error.as_deref(),
-        latest: artifacts.latest_log.as_deref(),
-        debug: artifacts.debug_log.as_deref(),
-        mods: &mods,
-    });
+    let analysis = analyze(artifacts, &mods, run.termination, run.exit, run.ready);
     let gpu = axlauncher_crash_analysis::CrashReport::parse(
         artifacts.crash_report.as_deref().unwrap_or_default(),
     )
@@ -77,7 +67,7 @@ fn redactor(
     session: &Session,
     game: &GameDir,
     command: &LaunchCommand,
-) -> Result<Redactor, String> {
+) -> Result<Redactor, &'static str> {
     let (player, uuid, xuid) = session.diagnostic_identity();
     let host = axlauncher_storage::host_identity();
     let secrets = session
@@ -86,47 +76,73 @@ fn redactor(
         .into_iter()
         .collect::<Vec<_>>();
     Redactor::new()
-        .and_then(|redactor| redactor.with_identity(player, uuid, xuid))
-        .and_then(|redactor| redactor.with_user(host.user_name.as_deref()))
-        .and_then(|redactor| {
-            redactor.with_paths(
-                [
-                    (command.working_directory.as_path(), "[instance]"),
-                    (game.root(), "[game-root]"),
-                ]
-                .into_iter()
-                .chain(host.home.as_deref().map(|home| (home, "[home]"))),
-            )
-        })
+        .map_err(|_| "could not compile diagnostic redaction rules")?
+        .with_identity(player, uuid, xuid)
+        .map_err(|_| "could not compile player identity redaction rules")?
+        .with_user(host.user_name.as_deref())
+        .map_err(|_| "could not compile host user redaction rules")?
+        .with_paths(
+            [
+                (command.working_directory.as_path(), "[instance]"),
+                (game.root(), "[game-root]"),
+            ]
+            .into_iter()
+            .chain(host.home.as_deref().map(|home| (home, "[home]"))),
+        )
+        .map_err(|_| "could not compile diagnostic path redaction rules")
         .map(|redactor| redactor.with_secrets(secrets))
-        .map_err(|error| error.to_string())
 }
 
-fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
-    let console = artifacts
+pub(super) fn analyze(
+    artifacts: &RunArtifacts,
+    mods: &[ModManifest],
+    termination: GameTermination,
+    exit: ExitStatusFacts,
+    ready: bool,
+) -> Analysis {
+    axlauncher_crash_analysis::analyze(&AnalysisInput {
+        exit,
+        termination,
+        ready,
+        console: &artifacts.console,
+        report: artifacts.crash_report.as_deref(),
+        hs_err: artifacts.jvm_fatal_error.as_deref(),
+        latest: artifacts.latest_log.as_deref(),
+        debug: artifacts.debug_log.as_deref(),
+        mods,
+    })
+}
+
+pub(super) fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
+    let mut entries = Vec::new();
+    if artifacts
         .console
         .iter()
-        .map(|record| format!("[{:?}] {}\n", record.stream, record.text))
-        .collect();
-    let mut entries = vec![BundleEntry {
-        name: "logs/console.log".to_owned(),
-        content: console,
-    }];
-    entries.extend(
-        [
-            ("crash-report.txt", &artifacts.crash_report),
-            ("hs-err.log", &artifacts.jvm_fatal_error),
-            ("latest.log", &artifacts.latest_log),
-            ("debug.log", &artifacts.debug_log),
-        ]
-        .into_iter()
-        .filter_map(|(name, content)| {
-            Some(BundleEntry {
-                name: format!("logs/{name}"),
-                content: content.as_ref()?.clone(),
-            })
-        }),
-    );
+        .any(|record| !record.text.trim().is_empty())
+    {
+        let console = artifacts
+            .console
+            .iter()
+            .map(|record| format!("[{:?}] {}\n", record.stream, record.text))
+            .collect();
+        entries.push(BundleEntry {
+            name: format!("logs/{}", log_name(LogSource::Console)),
+            content: console,
+        });
+    }
+    for (source, content) in [
+        (LogSource::CrashReport, &artifacts.crash_report),
+        (LogSource::HsErr, &artifacts.jvm_fatal_error),
+        (LogSource::Latest, &artifacts.latest_log),
+        (LogSource::Debug, &artifacts.debug_log),
+    ] {
+        if let Some(text) = content.as_ref().filter(|text| !text.trim().is_empty()) {
+            entries.push(BundleEntry {
+                name: format!("logs/{}", log_name(source)),
+                content: text.clone(),
+            });
+        }
+    }
     entries
 }
 
@@ -295,3 +311,7 @@ fn command_text(command: &LaunchCommand) -> String {
         .collect::<Vec<_>>();
     <[_]>::join(&arguments, "\n")
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/backend/core/src/desktop/launching/diagnostics/build.rs"]
+mod tests;

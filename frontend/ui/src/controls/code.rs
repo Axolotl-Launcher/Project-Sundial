@@ -11,7 +11,7 @@ pub fn code_tag(
     value: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     h_flex()
         .id(id)
         .items_center()
@@ -38,7 +38,7 @@ pub fn code_block(
     value: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
-    let colors = Palette::current(cx).colors();
+    let colors = Palette::active(cx);
     div()
         .id(id)
         .w_full()

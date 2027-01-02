@@ -6,7 +6,8 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library,
+    px, v_flex,
 };
 
 impl RootView {
@@ -34,7 +35,21 @@ impl RootView {
             })
     }
 
-    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::Img {
+    pub(in crate::panel) fn download_cover(
+        &self,
+        entry: &Instance,
+        cx: &axlauncher_ui::App,
+    ) -> Div {
+        let image = axlauncher_ui::img(self.instance_cover(entry));
+        let cover = crate::panel::downloads::artwork::background(image, cx);
+        self.track_cover(cover, entry)
+    }
+
+    pub(in crate::panel) fn instance_cover_ready(&self, entry: &Instance) -> bool {
+        self.library.art.cover_ready(entry)
+    }
+
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::ImageSource {
         self.library.art.cover(entry)
     }
 
@@ -43,7 +58,7 @@ impl RootView {
         entry: &Instance,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> Option<(axlauncher_ui::Img, f32)> {
+    ) -> Option<(axlauncher_ui::ImageSource, f32)> {
         use axlauncher_ui::kit::base::{Transition, transition};
         let loaded = self.library.art.cover_ready(entry);
         let key = axlauncher_ui::ElementId::Name(
@@ -123,9 +138,12 @@ impl RootView {
         v_flex()
             .relative()
             .w_full()
-            .p(px(5.))
-            .rounded(px(18.))
-            .bg(library::surface(cx))
+            .p(px(6.))
+            .rounded(px(20.))
+            .bg(cx.theme().background)
+            .when(cx.theme().is_dark(), |tile| {
+                library::tile_surface(tile, px(20.), cx)
+            })
             .child(cover.h(px(if short { 82. } else { 126. })).child(title))
             .child(
                 h_flex()

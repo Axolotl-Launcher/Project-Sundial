@@ -9,8 +9,8 @@ use axlauncher_core::desktop::accounts::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, AsyncWindowContext, Button, Context, DesignIcon, Disableable,
-    ElementId, Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label,
-    Task, WeakEntity, Window, h_flex, library, primary_button, px, v_flex,
+    ElementId, Entity, FocusHandle, Focusable, InputEvent, InputState, IntoElement, Label, Task,
+    WeakEntity, Window, h_flex, library, primary_button, px, text_input, v_flex,
 };
 
 use crate::i18n::tr;
@@ -167,18 +167,21 @@ impl Form {
                 "third-party-url",
                 tr(cx, "accounts.third-party.url"),
                 disabled || self.expected.is_some(),
+                cx,
             ))
             .child(field(
                 &self.username,
                 "third-party-user",
                 tr(cx, "accounts.third-party.username"),
                 disabled,
+                cx,
             ))
             .child(field(
                 &self.password,
                 "third-party-password",
                 tr(cx, "accounts.third-party.password"),
                 disabled,
+                cx,
             ))
             .into_any_element()
     }
@@ -193,21 +196,17 @@ impl Form {
             self.focus_scope.focus(window, cx);
         }
     }
-    fn open(&mut self, server: Option<(AccountKey, String)>, window: &mut Window, cx: &mut App) {
+    fn open(&mut self, server: (Option<AccountKey>, String), window: &mut Window, cx: &mut App) {
         self.reset(window, cx);
         self.open = true;
-        let (expected, url) =
-            server.map_or_else(|| (None, String::new()), |(id, url)| (Some(id), url));
+        let (expected, url) = server;
+        let prefilled = !url.is_empty();
         self.expected = expected;
         self.url
             .update(cx, |input, cx| input.set_value(url, window, cx));
         self.username
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let focus = if expected.is_some() {
-            &self.username
-        } else {
-            &self.url
-        };
+        let focus = if prefilled { &self.username } else { &self.url };
         focus.read(cx).focus_handle(cx).focus(window, cx);
     }
 
@@ -299,7 +298,7 @@ impl AccountsPanel {
 
     pub(super) fn open_third_party(
         &mut self,
-        server: Option<(AccountKey, String)>,
+        server: (Option<AccountKey>, String),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -460,16 +459,16 @@ fn field(
     id: &'static str,
     name: &'static str,
     disabled: bool,
+    cx: &App,
 ) -> AnyElement {
     v_flex()
         .gap_1()
         .child(Label::new(name).id(format!("{id}-label")).text_sm())
         .child(
-            Input::new(input)
+            text_input(input, disabled, cx)
                 .id(id)
                 .aria_label(name)
-                .w_full()
-                .disabled(disabled),
+                .w_full(),
         )
         .into_any_element()
 }

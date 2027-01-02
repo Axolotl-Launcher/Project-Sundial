@@ -13,12 +13,14 @@ use axlauncher_storage::{
 
 use super::{is_link, read};
 
+pub(super) const MAX_NAME_BYTES: usize = 255;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileFolderName(String);
 
 impl ProfileFolderName {
+    // no-trace: Pure folder name validation. The profile command records the outcome.
     pub fn new(name: &str) -> io::Result<Self> {
-        const MAX_NAME_BYTES: usize = 255;
         let error = |message| io::Error::new(io::ErrorKind::InvalidInput, message);
         if !is_visible_instance_name(name) || !is_portable_directory_name(name) {
             return Err(error(

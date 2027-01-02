@@ -55,6 +55,14 @@ fn workspace() -> Workspace {
     serde_json::from_slice(&output.stdout).expect("Cargo workspace metadata")
 }
 
+fn workspace_package(name: &str) -> Package {
+    workspace()
+        .packages
+        .into_iter()
+        .find(|package| package.name == name)
+        .expect("workspace package")
+}
+
 fn provider_contract(package: &str) -> bool {
     matches!(
         package,
@@ -65,6 +73,7 @@ fn provider_contract(package: &str) -> bool {
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
         || directory == Path::new("backend/owners/lab/banner")
+        || directory == Path::new("backend/owners/lab/recipe")
         || directory == Path::new("backend/owners/lab/schematic")
         || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
@@ -98,6 +107,9 @@ fn scheduler_edge(owner: &str, dependency: &str) -> bool {
 
 #[path = "event_paths/content_boundaries.rs"]
 mod content;
+#[path = "crate_boundaries/lab_edge.rs"]
+mod lab_edge;
+use lab_edge::lab_edge;
 #[path = "event_paths/win32_boundary.rs"]
 mod win32_boundary;
 use content::instance_content_edge;
@@ -146,13 +158,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         ),
         "axlauncher_seed_map" => matches!(dependency, "axlauncher_storage" | "axlauncher_worker"),
         "axlauncher_content_render" => dependency == "axlauncher_ui",
-        "axlauncher_lab" | "axlauncher_frontend" => {
-            matches!(
-                dependency,
-                "axlauncher_ui" | "axlauncher_core" | "axlauncher_i18n" | "axlauncher_render"
-            ) || (owner == "axlauncher_frontend"
-                && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
-        }
+        "axlauncher_lab" | "axlauncher_frontend" => lab_edge(owner, dependency),
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
@@ -232,6 +238,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
             )
         }
         "axlauncher_observability" => matches!(owner, "axlauncher_network" | "axlauncher_worker"),
+        "axlauncher_recipe" => matches!(owner, "axlauncher_state"),
         _ => false,
     }
 }
@@ -239,6 +246,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
 fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
     match dependency {
         "axlauncher_event" => None,
+        "raw-window-handle" => Some(&["axlauncher_platform_linux"]),
         "x11rb" => Some(&["axlauncher_game_window"]),
         "listeners" => Some(&["axlauncher_launch"]),
         "if-addrs" => Some(&["axlauncher_network"]),
@@ -263,11 +271,8 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
     ) {
         return owner != name;
     }
-    if name == "axlauncher_lab_minecraft" {
-        return matches!(
-            owner,
-            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
-        );
+    if let Some(allowed) = lab_edge::dependency_allowed(owner, name) {
+        return allowed;
     }
     if name == "axlauncher_mode" {
         return matches!(
@@ -334,13 +339,21 @@ fn production_dependencies_respect_crate_boundaries() {
 }
 
 #[test]
+fn native_drop_dependencies_are_not_available_to_ui_or_feature_crates() {
+    for (dependency, owner) in [
+        ("raw-window-handle", "axlauncher_platform_linux"),
+        ("x11rb", "axlauncher_game_window"),
+    ] {
+        assert!(dependency_allowed(owner, dependency, None));
+        for caller in ["axlauncher_ui", "axlauncher_frontend", "axlauncher_core"] {
+            assert!(!dependency_allowed(caller, dependency, None));
+        }
+    }
+}
+
+#[test]
 fn core_links_the_account_owner_directly() {
-    let workspace = workspace();
-    let core = workspace
-        .packages
-        .iter()
-        .find(|p| p.name == "axlauncher_core")
-        .unwrap();
+    let core = workspace_package("axlauncher_core");
     assert!(
         core.dependencies
             .iter()
@@ -350,12 +363,7 @@ fn core_links_the_account_owner_directly() {
 
 #[test]
 fn the_frontend_does_not_link_modpack_acquisition() {
-    let workspace = workspace();
-    let frontend = workspace
-        .packages
-        .iter()
-        .find(|package| package.name == "axlauncher_frontend")
-        .expect("frontend package");
+    let frontend = workspace_package("axlauncher_frontend");
     assert!(
         frontend
             .dependencies
@@ -367,12 +375,7 @@ fn the_frontend_does_not_link_modpack_acquisition() {
 
 #[test]
 fn the_frontend_cannot_link_the_backend_scheduler() {
-    let workspace = workspace();
-    let frontend = workspace
-        .packages
-        .iter()
-        .find(|package| package.name == "axlauncher_frontend")
-        .expect("frontend package");
+    let frontend = workspace_package("axlauncher_frontend");
     for dependency in frontend
         .dependencies
         .iter()

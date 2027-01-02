@@ -4,6 +4,55 @@
 use super::*;
 
 #[test]
+fn accent_defaults_are_sparse_and_invalid_channels_do_not_reset_other_settings() {
+    let root = TempRoot::new();
+    let paths = DataDir::isolated(root.path()).unwrap();
+    let path = seed(
+        &paths,
+        r#"{"schema_version":1,"data":{"theme":"light","accent":{"rgb":[280,1,2]}}}"#,
+    );
+    let saved = load_settings(&paths).unwrap();
+    assert_eq!(saved.origin, SettingsOrigin::Stored);
+    assert_eq!(saved.data.theme(), ThemeChoice::Light);
+    assert_eq!(saved.data.accent(), AccentPreferences::default());
+    for rgb in [[0, 0, 0], [255, 255, 255], [218, 37, 118]] {
+        let choice = AccentPreferences {
+            rgb,
+            atmosphere: rgb != [218, 37, 118],
+        };
+        update_settings(&paths, |data| {
+            data.apply_change(SettingsChange::Accent(choice));
+        })
+        .unwrap();
+        assert_eq!(load_settings(&paths).unwrap().data.accent(), choice);
+    }
+    let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert!(doc["data"].get("accent").is_none());
+    assert_eq!(doc["data"]["theme"], "light");
+}
+
+#[test]
+fn accent_edits_keep_unknown_keys_in_the_same_document() {
+    let root = TempRoot::new();
+    let paths = DataDir::isolated(root.path()).unwrap();
+    let path = seed(
+        &paths,
+        r#"{"schema_version":1,"data":{"accent":{"atmosphere":true,"future":123}}}"#,
+    );
+    let mut choice = load_settings(&paths).unwrap().data.accent();
+    assert!(choice.atmosphere);
+    assert_eq!(choice.rgb, [218, 37, 118]);
+    choice.rgb = [33, 120, 170];
+    update_settings(&paths, |data| {
+        data.apply_change(SettingsChange::Accent(choice));
+    })
+    .unwrap();
+    let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(doc["data"]["accent"]["future"], 123);
+    assert_eq!(load_settings(&paths).unwrap().data.accent(), choice);
+}
+
+#[test]
 fn navigation_defaults_for_existing_settings_and_round_trips_all_choices() {
     let root = TempRoot::new();
     let paths = DataDir::isolated(root.path()).unwrap();

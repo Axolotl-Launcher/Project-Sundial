@@ -126,9 +126,10 @@ impl ActivityLog {
             | Launch::Stopping
             | Launch::Canceled => Level::Info,
             Launch::Exited | Launch::Stopped => Level::Success,
-            Launch::Failed(_) | Launch::StartupFailed { .. } | Launch::Crashed { .. } => {
-                Level::Error
-            }
+            Launch::Failed(_)
+            | Launch::JavaRequired { .. }
+            | Launch::StartupFailed { .. }
+            | Launch::Crashed { .. } => Level::Error,
         };
         self.push(
             level,

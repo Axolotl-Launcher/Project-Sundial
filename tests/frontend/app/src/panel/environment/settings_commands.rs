@@ -35,3 +35,22 @@ fn a_rejected_latest_choice_is_reported_even_if_an_older_reply_arrives_last() {
     assert_eq!(field.value(Some(&saved)), MotionPreference::System);
     assert!(saves.idle());
 }
+
+#[test]
+fn accent_reverts_color_and_atmosphere_together_after_a_failed_save() {
+    let mut saves = AppearanceSaves::default();
+    let saved = SettingsSnapshot::default();
+    let choice = AccentPreferences {
+        rgb: [0, 135, 127],
+        atmosphere: true,
+    };
+    let field = &mut saves.accent;
+    assert!(field.begin(saved.accent(), &saved).is_none());
+    assert!(
+        matches!(field.begin(choice, &saved), Some(SettingsRequest::Accent(next)) if next == choice)
+    );
+    assert_eq!(field.value(Some(&saved)), choice);
+    assert_eq!(field.finish(true, &saved), SaveOutcome::Reverted);
+    assert_eq!(field.value(Some(&saved)), saved.accent());
+    assert!(saves.idle());
+}

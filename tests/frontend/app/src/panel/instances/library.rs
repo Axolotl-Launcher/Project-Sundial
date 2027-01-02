@@ -11,6 +11,8 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 #[path = "library/browser.rs"]
 mod browser;
+#[path = "library/crash_dialog.rs"]
+mod crash_dialog;
 #[path = "library/deletion.rs"]
 mod deletion;
 #[path = "library/screenshots.rs"]
@@ -30,7 +32,6 @@ fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let events = lifecycle.events();
     let (loaded, settings) = bootstrap::load_startup_with_events(data.clone(), &events);
     crate::Startup {
-        palette: Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
         loaded,
@@ -119,6 +120,9 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
     );
     let cover = window.debug_bounds("tile-cover:Alpha").unwrap();
     let badge = window.debug_bounds("tile-badge:Alpha").unwrap();
+    assert_eq!(cover.size.height, px(160.));
+    assert_eq!(badge.size.width, px(58.));
+    assert_eq!(filters.size.height, px(36.));
     assert!(
         badge.top() < cover.bottom() && badge.bottom() > cover.bottom(),
         "{badge:?} {cover:?}"
@@ -191,7 +195,7 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
         assert_eq!(app.read(|cx| view.read(cx).page), page);
         let close = window.debug_bounds("instance-settings-close").unwrap();
         let body = window.debug_bounds("instance-settings").unwrap();
-        assert_eq!(close.size, size(px(38.), px(38.)));
+        assert_eq!(close.size, size(px(36.), px(36.)));
         assert!(close.bottom() <= body.top());
         assert_eq!(close.right(), body.right());
         window.simulate_click(close.center(), Modifiers::default());
@@ -279,7 +283,7 @@ fn check_title_layout(window: &mut VisualTestContext) {
     let drag = window.debug_bounds("shell-title-bar-drag").unwrap();
     assert_eq!(path.center().y, drag.center().y + px(1.));
     assert!(
-        path.bottom() <= px(44.) && path.right() <= drag.left(),
+        path.bottom() <= axlauncher_ui::TITLE_BAR_HEIGHT && path.right() <= drag.left(),
         "{path:?} {drag:?}"
     );
     assert!(drag.size.width >= px(54.), "{drag:?}");

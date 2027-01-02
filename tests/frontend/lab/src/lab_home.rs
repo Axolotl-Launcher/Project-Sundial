@@ -76,7 +76,7 @@ fn workshop_is_a_creation_tool_with_a_localized_breadcrumb() -> gpui::Result<()>
         });
         assert_eq!(
             home.read(cx).visible(cx),
-            vec![Tool::Workshop, Tool::BannerDesigner]
+            vec![Tool::Workshop, Tool::BannerDesigner, Tool::RecipeGenerator]
         );
     });
     click(&mut window, ("lab-enter", Tool::Workshop as usize));
@@ -218,6 +218,41 @@ fn banner_designer_exists_only_while_its_page_is_open() -> gpui::Result<()> {
         });
         window.update(|window, cx| window.draw(cx).clear(cx));
         let editor = app.read(|cx| home.read(cx).banner_designer.active().unwrap());
+        assert!(editor.upgrade().is_some());
+        app.update(|cx| cx.set_reduce_motion(!animated));
+        home.update(&mut window, |lab, cx| lab.back(cx));
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        if animated {
+            assert!(editor.upgrade().is_some());
+            app.update(|cx| cx.set_reduce_motion(true));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        window.run_until_parked();
+        assert!(editor.upgrade().is_none());
+    }
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn recipe_generator_exists_only_while_its_page_is_open() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, home) = axlauncher_ui::test_window!(&app, |cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| LabHome::new(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    for animated in [false, true] {
+        home.update(&mut window, |lab, cx| {
+            assert!(lab.recipe_generator.active().is_none());
+            lab.enter(Tool::RecipeGenerator, cx);
+        });
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        let editor = app.read(|cx| home.read(cx).recipe_generator.active().unwrap());
         assert!(editor.upgrade().is_some());
         app.update(|cx| cx.set_reduce_motion(!animated));
         home.update(&mut window, |lab, cx| lab.back(cx));

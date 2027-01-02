@@ -337,6 +337,28 @@ without changing the workflow, set the repository variables
 `CI_LINUX_RUNNER`, `CI_WINDOWS_RUNNER` and `CI_MACOS_RUNNER` to their runner
 labels; unset variables keep the default hosted labels.
 
+### Ratchet comments
+
+If parallel PRs conflict in `tests/ci-ratchet.toml`, the comment workflow can
+recalculate the merged totals even when GitHub cannot create a merge commit.
+
+On an open PR targeting `main`, a collaborator with write access can post one
+of these commands as the entire text of a new conversation comment.
+
+| Command | Result |
+| --- | --- |
+| `/ratchet check` | Preview the merged metrics in a reply. Works for forks and leaves branches untouched. |
+| `/ratchet` | Merge `main` into the same-repository PR branch if needed, resolve a generated baseline conflict using the `main` copy, then commit any recalculated limits separately and push to the PR branch. |
+
+The [workflow](.github/workflows/ratchet.yml) runs the default branch scripts
+against Git objects. Other conflicts, manual policy changes, regressions or
+moved revisions stop the update. Resolve other conflicts first and retry on
+the current PR. Only the write job needs the `ratchet` environment restricted
+to `main` and its `RATCHET_APP_PRIVATE_KEY` for `axl-bot`.
+
+The bot never uses `--allow-debt`. The existing local and CI checks still
+require a baseline update for improvements.
+
 ### Rust line coverage
 
 The [coverage workflow](.github/workflows/coverage.yml) runs weekly on Sunday

@@ -8,6 +8,7 @@ pub mod locations;
 #[path = "settings/minecraft_root.rs"]
 mod minecraft_root;
 pub mod profile;
+pub mod recipe_generator;
 pub mod schematics;
 pub mod seed_map;
 mod settings;
@@ -17,8 +18,8 @@ mod settings_data;
 mod test_support;
 
 pub use settings::{
-    DownloadSource, LauncherLanguage, LoadedSettings, MinecraftRoot, MotionPreference,
-    NavigationPosition, NavigationPreferences, SETTINGS_SCHEMA_VERSION, SettingsChange,
-    SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference, ThemeChoice,
-    load_settings, save_settings, try_update_settings, update_settings,
+    AccentPreferences, DownloadSource, LauncherLanguage, LoadedSettings, MinecraftRoot,
+    MotionPreference, NavigationPosition, NavigationPreferences, SETTINGS_SCHEMA_VERSION,
+    SettingsChange, SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference,
+    ThemeChoice, load_settings, save_settings, try_update_settings, update_settings,
 };

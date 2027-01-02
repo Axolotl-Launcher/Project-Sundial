@@ -3,11 +3,15 @@
 
 use crate::{
     Analysis, AnalysisInput, Confidence, CrashReport, Evidence, Finding, JvmFatalError, LogEvent,
-    SourceKind, Unrecognized, analyzers, rules,
+    LogSource, SourceKind, Unrecognized, analyzers, rules,
 };
-use axlauncher_spi::game::GameTermination;
-use axlauncher_spi::game::Stream;
+use axlauncher_spi::game::{ConsoleRecord, GameTermination, StartupFailure, Stream};
+use std::collections::VecDeque;
 
+const EVIDENCE_LIMIT: usize = 8000;
+const EVIDENCE_TEXT_LIMIT: usize = 500;
+
+// no-trace: pure rule matching on captured launch evidence without I/O or trace context.
 pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
     if !matches!(
         input.termination,
@@ -16,10 +20,11 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
         return Analysis::default();
     }
     let report = CrashReport::parse(input.report.unwrap_or_default());
-    let evidence = evidence(input, &report);
+    let (evidence, fatal) = evidence(input, &report);
+    let unknown = || unknown(&report, &evidence, fatal);
     let Ok(rules) = rules::rules() else {
         return Analysis {
-            unrecognized: Some(unknown(&report, &evidence)),
+            unrecognized: Some(unknown()),
             ..Default::default()
         };
     };
@@ -39,6 +44,12 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
         merge(&mut findings, finding);
     }
     analyzers::refine(input.mods, &mut findings);
+    let loader_exit = matches!(
+        input.termination,
+        GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady)
+    ) && !evidence
+        .iter()
+        .any(|item| item.source == SourceKind::TerminalException);
     let primary = findings
         .iter()
         .position(|finding| {
@@ -46,10 +57,11 @@ pub fn analyze(input: &AnalysisInput<'_>) -> Analysis {
                 .evidence
                 .iter()
                 .any(|evidence| evidence.source != SourceKind::LogEventError)
+                || (loader_exit && analyzers::is_dependency_finding(finding.id))
         })
         .map(|position| findings.remove(position));
     Analysis {
-        unrecognized: primary.is_none().then(|| unknown(&report, &evidence)),
+        unrecognized: primary.is_none().then(unknown),
         primary,
         secondary: findings,
     }
@@ -78,6 +90,11 @@ fn match_rule(
         {
             continue;
         }
+        let mut matched = item.clone();
+        if let Some(hit) = captures.get(0) {
+            matched.line_in_event = item.text[..hit.start()].matches('\n').count();
+            matched.line += matched.line_in_event;
+        }
         let captures = rule
             .pattern
             .capture_names()
@@ -85,7 +102,7 @@ fn match_rule(
             .filter_map(|name| {
                 captures
                     .name(name)
-                    .map(|value| (name.to_owned(), value.as_str().chars().take(500).collect()))
+                    .map(|value| (name.to_owned(), excerpt(value.as_str())))
             })
             .collect();
         candidates.push((
@@ -101,7 +118,7 @@ fn match_rule(
                 captures,
                 mods: Vec::new(),
                 actions: rule.definition.actions.clone(),
-                evidence: vec![item.clone()],
+                evidence: vec![matched],
                 title_key: &rule.definition.title_key,
                 body_key: &rule.definition.body_key,
             },
@@ -109,37 +126,84 @@ fn match_rule(
     }
 }
 
-fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> Vec<Evidence> {
+struct ErrorLog {
+    source: LogSource,
+    fatal: Option<LogEvent>,
+    recent: VecDeque<LogEvent>,
+}
+
+fn error_log(source: LogSource, text: Option<&str>) -> ErrorLog {
+    let mut recent = VecDeque::new();
+    let mut fatal = None;
+    for event in LogEvent::errors(text.unwrap_or_default()) {
+        if event.level == "FATAL" {
+            fatal = Some(event.clone());
+        }
+        if recent.len() == EVIDENCE_LIMIT {
+            recent.pop_front();
+        }
+        recent.push_back(event);
+    }
+    ErrorLog {
+        source,
+        fatal,
+        recent,
+    }
+}
+
+fn evidence(input: &AnalysisInput<'_>, report: &CrashReport) -> (Vec<Evidence>, Option<FatalLine>) {
     let mut evidence = report_evidence(report);
-    if let Some(frame) = JvmFatalError::parse(input.hs_err.unwrap_or_default()).problematic_frame {
-        push(&mut evidence, SourceKind::HsErrFrame, 1, &frame);
-    }
-    let raw_logs =
-        [input.latest, input.debug].map(|text| LogEvent::parse(text.unwrap_or_default()));
-    if report.terminal_exception().is_none() {
-        push_fatal(&mut evidence, &raw_logs, input.console);
-    }
-    push_console(&mut evidence, input.console, input.ready);
-    for event in raw_logs
-        .iter()
-        .flatten()
-        .rev()
-        .filter(|event| matches!(event.level.as_str(), "ERROR" | "FATAL"))
-    {
+    if let Some((line, frame)) = JvmFatalError::frame(input.hs_err.unwrap_or_default()) {
         push(
             &mut evidence,
-            SourceKind::LogEventError,
-            event.line,
-            &event.message,
+            SourceKind::HsErrFrame,
+            Some(LogSource::HsErr),
+            line,
+            frame,
         );
+    }
+    let logs = [
+        error_log(LogSource::Latest, input.latest),
+        error_log(LogSource::Debug, input.debug),
+    ];
+    let console = console_lines(input.console);
+    let fatal = if report.terminal_exception().is_none() {
+        push_fatal(&mut evidence, &logs, &console)
+    } else {
+        None
+    };
+    push_console(&mut evidence, &console, input.ready);
+    for log in logs.iter().rev() {
+        for event in log.recent.iter().rev() {
+            push(
+                &mut evidence,
+                SourceKind::LogEventError,
+                Some(log.source),
+                event.line,
+                &event.message,
+            );
+        }
     }
     push(
         &mut evidence,
         SourceKind::Exit,
+        None,
         0,
         &format!("{:?} {:?}", input.termination, input.exit),
     );
-    evidence
+    (evidence, fatal)
+}
+
+fn console_lines(console: &[ConsoleRecord]) -> Vec<(usize, &ConsoleRecord)> {
+    let mut line = 1;
+    console
+        .iter()
+        .map(|record| {
+            let start = line;
+            line += 1 + record.text.matches('\n').count();
+            (start, record)
+        })
+        .collect()
 }
 
 fn report_evidence(report: &CrashReport) -> Vec<Evidence> {
@@ -148,6 +212,7 @@ fn report_evidence(report: &CrashReport) -> Vec<Evidence> {
         push(
             &mut evidence,
             SourceKind::TerminalException,
+            Some(LogSource::CrashReport),
             terminal.line,
             &format!("{}: {}", terminal.class, terminal.message),
         );
@@ -156,24 +221,33 @@ fn report_evidence(report: &CrashReport) -> Vec<Evidence> {
         push(
             &mut evidence,
             SourceKind::ExceptionChain,
+            Some(LogSource::CrashReport),
             cause.line,
             &format!("{}: {}", cause.class, cause.message),
         );
     }
     for (line, detail) in &report.details {
-        push(&mut evidence, SourceKind::ReportDetails, *line, detail);
+        push(
+            &mut evidence,
+            SourceKind::ReportDetails,
+            Some(LogSource::CrashReport),
+            *line,
+            detail,
+        );
     }
     evidence
 }
 
-fn push_console(
-    evidence: &mut Vec<Evidence>,
-    console: &[axlauncher_spi::game::ConsoleRecord],
-    ready: bool,
-) {
-    for (line, record) in console.iter().enumerate().rev() {
+fn push_console(evidence: &mut Vec<Evidence>, console: &[(usize, &ConsoleRecord)], ready: bool) {
+    for &(line, record) in console.iter().rev() {
         if record.stream == Stream::Stderr && record.level.is_none() {
-            push(evidence, SourceKind::JvmStderr, line + 1, &record.text);
+            push(
+                evidence,
+                SourceKind::JvmStderr,
+                Some(LogSource::Console),
+                line,
+                &record.text,
+            );
         }
         if !ready
             && record.stream == Stream::Stdout
@@ -187,53 +261,91 @@ fn push_console(
             push(
                 evidence,
                 SourceKind::JvmInitialization,
-                line + 1,
+                Some(LogSource::Console),
+                line,
                 &record.text,
             );
         }
         if matches!(record.level.as_deref(), Some("ERROR" | "FATAL")) {
-            push(evidence, SourceKind::LogEventError, line + 1, &record.text);
+            push(
+                evidence,
+                SourceKind::LogEventError,
+                Some(LogSource::Console),
+                line,
+                &record.text,
+            );
         }
     }
 }
 
-fn push_fatal(
-    evidence: &mut Vec<Evidence>,
-    logs: &[Vec<LogEvent>; 2],
-    console: &[axlauncher_spi::game::ConsoleRecord],
-) {
-    if let Some(event) = logs
-        .iter()
-        .find_map(|events| events.iter().rfind(|event| event.level == "FATAL"))
-    {
-        push(
-            evidence,
-            SourceKind::TerminalException,
-            event.line,
-            &event.message,
-        );
-    } else if let Some((line, record)) = console
-        .iter()
-        .enumerate()
-        .rfind(|(_, record)| record.level.as_deref() == Some("FATAL"))
-    {
-        push(
-            evidence,
-            SourceKind::TerminalException,
-            line + 1,
-            &record.text,
-        );
-    }
+struct FatalLine {
+    offset: usize,
+    text: String,
 }
 
-fn push(evidence: &mut Vec<Evidence>, source: SourceKind, line: usize, text: &str) {
-    if evidence.len() >= 8000 {
+fn excerpt(text: &str) -> String {
+    text.chars().take(EVIDENCE_TEXT_LIMIT).collect()
+}
+
+fn push_fatal(
+    evidence: &mut Vec<Evidence>,
+    logs: &[ErrorLog],
+    console: &[(usize, &ConsoleRecord)],
+) -> Option<FatalLine> {
+    if evidence.len() >= EVIDENCE_LIMIT {
+        return None;
+    }
+    let (source, line, text) = logs
+        .iter()
+        .find_map(|log| {
+            let event = log.fatal.as_ref()?;
+            Some((log.source, event.line, event.message.as_str()))
+        })
+        .or_else(|| {
+            let &(line, record) = console
+                .iter()
+                .rfind(|(_, record)| record.level.as_deref() == Some("FATAL"))?;
+            Some((LogSource::Console, line, record.text.as_str()))
+        })?;
+    let fatal = if text.contains('\n') {
+        CrashReport::parse(text)
+            .terminal_exception()
+            .and_then(|error| {
+                let offset = error.line - 1;
+                Some(FatalLine {
+                    offset,
+                    text: excerpt(text.lines().nth(offset)?),
+                })
+            })
+    } else {
+        None
+    };
+    push(
+        evidence,
+        SourceKind::TerminalException,
+        Some(source),
+        line,
+        text,
+    );
+    fatal
+}
+
+fn push(
+    evidence: &mut Vec<Evidence>,
+    source: SourceKind,
+    log: Option<LogSource>,
+    line: usize,
+    text: &str,
+) {
+    if evidence.len() >= EVIDENCE_LIMIT {
         return;
     }
     evidence.push(Evidence {
         source,
+        log,
         line,
-        text: text.chars().take(500).collect(),
+        line_in_event: 0,
+        text: excerpt(text),
     });
 }
 
@@ -247,12 +359,16 @@ fn rank(source: SourceKind) -> u8 {
         SourceKind::LogEventError => 1,
     }
 }
-fn unknown(report: &CrashReport, evidence: &[Evidence]) -> Unrecognized {
+fn unknown(report: &CrashReport, evidence: &[Evidence], fatal: Option<FatalLine>) -> Unrecognized {
+    let terminal = evidence
+        .iter()
+        .find(|item| item.source == SourceKind::TerminalException);
+    let line_in_event = fatal.as_ref().map_or(0, |line| line.offset);
     Unrecognized {
-        terminal_exception: evidence
-            .iter()
-            .find(|item| item.source == SourceKind::TerminalException)
-            .map(|item| item.text.clone()),
+        terminal_excerpt: fatal.map(|line| line.text),
+        terminal_exception: terminal.map(|item| item.text.clone()),
+        terminal_location: terminal.and_then(|item| Some((item.log?, item.line + line_in_event))),
+        line_in_event,
         suspected_mods: report.suspected_mods.clone(),
     }
 }
@@ -275,3 +391,7 @@ fn merge(findings: &mut Vec<Finding>, finding: Finding) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/crash_analysis/src/resolve.rs"]
+mod tests;

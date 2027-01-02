@@ -26,6 +26,7 @@ pub enum JavaVersionId {
     V26p1,
     V26p2,
     V26p3,
+    V26p4,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +45,8 @@ pub struct JavaVersionMeta {
 }
 
 impl JavaVersionId {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
+        Self::V26p4,
         Self::V26p3,
         Self::V26p2,
         Self::V26p1,
@@ -89,6 +91,7 @@ impl JavaVersionId {
             Self::V26p1 => "26.1",
             Self::V26p2 => "26.2",
             Self::V26p3 => "26.3",
+            Self::V26p4 => "26.4",
         }
     }
 
@@ -117,7 +120,7 @@ impl JavaVersionId {
             Self::V1p16 => Some(PackFormatVersion::Single(6)),
             Self::V1p17 => Some(PackFormatVersion::Single(7)),
             Self::V1p18 => Some(PackFormatVersion::Single(9)),
-            Self::V1p19 => Some(PackFormatVersion::Single(12)),
+            Self::V1p19 => Some(PackFormatVersion::Single(10)),
             Self::V1p20 => Some(PackFormatVersion::Single(15)),
             Self::V1p21 => Some(PackFormatVersion::Single(48)),
             Self::V1p21_2 => Some(PackFormatVersion::Single(57)),
@@ -140,6 +143,10 @@ impl JavaVersionId {
             Self::V26p2 => Some(PackFormatVersion::MajorMinor {
                 major: 107,
                 minor: 1,
+            }),
+            Self::V26p4 => Some(PackFormatVersion::MajorMinor {
+                major: 129,
+                minor: 0,
             }),
             Self::V26p3 => Some(PackFormatVersion::MajorMinor {
                 major: 121,
@@ -169,7 +176,8 @@ impl JavaVersionId {
             | Self::V1p21_11
             | Self::V26p1
             | Self::V26p2
-            | Self::V26p3 => (Some("recipe"), Some("tags/item")),
+            | Self::V26p3
+            | Self::V26p4 => (Some("recipe"), Some("tags/item")),
         }
     }
 }
@@ -208,6 +216,14 @@ impl LoadedVersionResources {
             items_by_id,
             vanilla_tags,
         }
+    }
+
+    pub fn iter_items(&self) -> impl ExactSizeIterator<Item = &ItemInfo> {
+        self.items.iter()
+    }
+
+    pub fn vanilla_tags(&self) -> Arc<VanillaTags> {
+        Arc::clone(&self.vanilla_tags)
     }
 
     pub fn item(&self, id: &str) -> Option<&ItemInfo> {

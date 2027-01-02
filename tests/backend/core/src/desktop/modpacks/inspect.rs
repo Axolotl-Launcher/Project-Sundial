@@ -1,7 +1,8 @@
 use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_spi::{LoaderKind, LoaderRequest, LoaderResolution, ModLoader};
 
-use super::{Fixture, VERSION, block_on, discover, game_ready, zip};
+use super::{DroppedFile, Fixture, VERSION, block_on, discover, game_ready, zip};
+use std::fs;
 
 const MAVEN: &str = "https://maven.neoforged.net/releases/net/neoforged/forge";
 const COORDINATE: &str = "1.20.1-47.1.5";
@@ -100,4 +101,40 @@ fn inspected_curseforge_neoforge_builds_resolve_to_the_same_artifact_as_the_pick
         );
         assert_eq!(primary.sha1.as_deref(), Some(SHA1));
     }
+}
+
+#[test]
+fn drop_inspection_reuses_pack_readers() {
+    let fixture = Fixture::new(game_ready);
+    let pack = fixture.pack();
+    let path = fixture.root.path().join("fixture.mrpack");
+    let inspected = block_on(fixture.client.inspect_drop(path)).unwrap();
+    assert!(matches!(inspected, DroppedFile::Pack(view) if view.name() == pack.name()));
+}
+
+#[test]
+fn drop_inspection_accepts_a_littleskin_shortcut() {
+    let fixture = Fixture::new(game_ready);
+    let shortcut = fixture.root.path().join("login.url");
+    fs::write(
+        &shortcut,
+        "[InternetShortcut]\nURL=https://littleskin.cn/api/yggdrasil\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        block_on(fixture.client.inspect_drop(shortcut)).unwrap(),
+        DroppedFile::Shortcut(_)
+    ));
+}
+
+#[test]
+fn drop_inspection_rejects_an_untrusted_shortcut() {
+    let fixture = Fixture::new(game_ready);
+    let shortcut = fixture.root.path().join("login.url");
+    fs::write(
+        &shortcut,
+        "[InternetShortcut]\nURL=https://example.org/api/yggdrasil\n",
+    )
+    .unwrap();
+    assert!(block_on(fixture.client.inspect_drop(shortcut)).is_err());
 }

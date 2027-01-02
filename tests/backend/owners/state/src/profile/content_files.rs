@@ -323,3 +323,24 @@ fn linked_paths_do_not_reach_outside_the_instance() {
     ));
     assert_eq!(fs::read(file).unwrap(), b"outside");
 }
+
+#[test]
+fn resource_names_bound_the_final_extension_and_reject_device_aliases() {
+    for (destination, extension) in [
+        (ContentDestination::Mods, ".jar"),
+        (ContentDestination::ResourcePacks, ".zip"),
+        (ContentDestination::ShaderPacks, ".zip"),
+        (ContentDestination::DataPacks("World".to_owned()), ".zip"),
+    ] {
+        let stem = "木".repeat(83);
+        assert!(destination.accepts(&format!("{stem}ab{extension}")));
+        assert!(!destination.accepts(&format!("{stem}abc{extension}")));
+        for name in ["CON", "lpt9", "aux", "COM1", "NUL", "PRN"] {
+            assert!(!destination.accepts(&format!("{name}{extension}")));
+        }
+        for tail in [".", " "] {
+            assert!(!destination.accepts(&format!("file{extension}{tail}")));
+        }
+        assert!(destination.accepts(&format!("concert{extension}")));
+    }
+}

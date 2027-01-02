@@ -4,8 +4,8 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div,
-    Entity, Focusable, FontWeight, Icon, Input, InputEvent, InputState, IntoElement, Label,
-    QuietSwitch, SurfaceLevels, Window, div, h_flex, library, primary_button, px, v_flex,
+    Entity, Focusable, FontWeight, Icon, InputEvent, InputState, IntoElement, Label, QuietSwitch,
+    SurfaceLevels, Window, div, h_flex, library, primary_button, px, text_input, v_flex,
 };
 
 use crate::i18n::tr;
@@ -114,7 +114,9 @@ impl AccountsPanel {
         .label_text(tr(cx, "accounts.third-party.account"), cx)
         .track_focus(&self.third_party_trigger())
         .disabled(disabled)
-        .on_click(cx.listener(move |view, _, window, cx| view.open_third_party(None, window, cx)));
+        .on_click(cx.listener(move |view, _, window, cx| {
+            view.open_third_party((None, String::new()), window, cx)
+        }));
         let offline = method_tile(
             "add-offline-account",
             Icon::new(DesignIcon::UserRound).size(px(24.)),
@@ -153,7 +155,7 @@ impl AccountsPanel {
             .gap_2()
             .child(Label::new(tr(cx, "accounts.offline.player-name")).text_sm())
             .child(
-                Input::new(&self.name)
+                text_input(&self.name, false, cx)
                     .id("saved-offline-name")
                     .aria_label(tr(cx, "accounts.offline.player-name"))
                     .w_full(),
@@ -162,7 +164,7 @@ impl AccountsPanel {
             .when(self.custom_uuid, |form| {
                 form.child(Label::new(tr(cx, "accounts.offline.uuid")).text_sm())
                     .child(
-                        Input::new(&self.uuid)
+                        text_input(&self.uuid, false, cx)
                             .id("saved-offline-uuid")
                             .aria_label(tr(cx, "accounts.offline.uuid"))
                             .w_full(),
@@ -321,7 +323,7 @@ fn method_tile(id: &'static str, art: impl IntoElement, cx: &App) -> MethodTile 
         .flex_1()
         .min_w(px(132.))
         .h(px(150.))
-        .rounded(px(16.))
+        .rounded(axlauncher_ui::CARD_RADIUS)
         .bg(SurfaceLevels::current(cx).floor)
         .debug_selector(move || id.into());
     MethodTile {

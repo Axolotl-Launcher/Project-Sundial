@@ -36,7 +36,7 @@ pub use content_changes::{
     scan_destination,
 };
 pub use content_files::{
-    BackupOutcome, ContentFiles, ContentRemoval, ContentReplacement, ContentStage, RemovedContent,
+    BackupOutcome, ContentFiles, ContentRemoval, ContentReplacement, RemovedContent,
     ReplacedContent, content_file_location, content_location, lock_content_files, remove_content,
     replace_content, set_content_enabled, stage_content,
 };
@@ -59,7 +59,10 @@ pub use update::{
 };
 pub use write::save;
 use write::write_marker;
-pub use {staged::StagedProfile, upgrade::InstanceUpgradeSnapshot};
+pub use {
+    staged::{ContentStage, StagedProfile},
+    upgrade::InstanceUpgradeSnapshot,
+};
 
 const SCHEMA_VERSION: u32 = 1;
 

@@ -246,6 +246,7 @@ fn install(mut config: LogConfig) -> Result<InstalledLogging, String> {
             });
             tracing_subscriber::registry()
                 .with(reload_layer)
+                .with(crate::redact::DropPrivacy)
                 .with(console)
                 .with(file_layer)
                 .try_init()
@@ -260,6 +261,7 @@ fn install(mut config: LogConfig) -> Result<InstalledLogging, String> {
             });
             tracing_subscriber::registry()
                 .with(reload_layer)
+                .with(crate::redact::DropPrivacy)
                 .with(console)
                 .with(file_layer)
                 .try_init()

@@ -29,7 +29,6 @@ fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> 
     let (mut loaded, _) = bootstrap::load_startup_with_events(data.clone(), &events);
     loaded.paths = None;
     crate::Startup {
-        palette: axlauncher_ui::Palette::Dark,
         mode: axlauncher_mode::ModeSource::default(),
         instances: crate::scan_instances(Some(&data), None),
         loaded,

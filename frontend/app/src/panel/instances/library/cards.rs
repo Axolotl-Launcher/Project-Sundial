@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026-2027 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::super::{loader_kind, loader_label};
 use super::{RootView, instance_row};
 use crate::{
     i18n::{interpolate, tr},
@@ -12,7 +11,7 @@ use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
-    FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
+    FontWeight, QuietMenuItem, Window, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
@@ -31,13 +30,15 @@ impl RootView {
         let frame = axlauncher_ui::instance_cover(image, cx);
         let cover = art.track(frame, entry, InstanceArt::Cover);
         let badge = art.instance_badge(entry, false, cx);
-        let launch = self.library_play(entry, false, cx);
+        let launch = self
+            .library_play_with_tone(entry, false, Tone::Cover, cx)
+            .debug_selector(|| format!("tile-play:{}", entry.name()));
         let title = self.tile_title(entry, cx);
         let foot = v_flex()
             .w_full()
             .min_w_0()
-            .px_3()
-            .gap_2()
+            .px(px(10.))
+            .gap_1()
             .child(title)
             .child(Self::version_line(entry, cx))
             .child(Self::time_line(entry, cx));
@@ -47,33 +48,40 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(19.))
-            .p(px(5.))
+            .p(px(6.))
             .pb(px(15.))
-            .bg(library::surface(cx))
-            .shadow(axlauncher_ui::panel_shadow(cx))
+            .map(|tile| library::tile_surface(tile, axlauncher_ui::CARD_RADIUS, cx))
             .cursor_pointer()
-            .hover(|s| s.bg(cx.theme().secondary_hover))
+            .hover(|s| s.bg(library::tile_hover(cx)))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )
             .child(
                 cover
                     .debug_selector(|| format!("tile-cover:{}", entry.name()))
-                    .h(px(155.)),
+                    .child(launch.absolute().right_2().bottom_2()),
             )
             .child(
-                h_flex()
-                    .w_full()
-                    .px_2()
-                    .mt(-px(36.))
-                    .justify_between()
-                    .items_end()
-                    .child(badge.debug_selector(|| format!("tile-badge:{}", entry.name())))
-                    .child(div().mb_1().child(launch)),
+                badge
+                    .debug_selector(|| format!("tile-badge:{}", entry.name()))
+                    .ml_2()
+                    .mt(-px(28.)),
             )
             .child(foot)
             .into_any_element()
+    }
+
+    fn launch_details(&self, entry: &Instance, cx: &Context<'_, Self>) -> Option<Button> {
+        let path = entry.location().directory();
+        if !self.has_crash_report(path) {
+            return None;
+        }
+        let directory = path.to_owned();
+        let open = Self::tile_handler(cx.weak_entity(), move |view, window, cx| {
+            cx.stop_propagation();
+            view.show_crash_report(&directory, window, cx);
+        });
+        Some(super::super::crash_dialog::details_button(path, open, cx))
     }
 
     fn tile_title(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {
@@ -86,8 +94,13 @@ impl RootView {
                     .min_w_0()
                     .truncate()
                     .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .child(entry.name().to_owned()),
+            )
+            .children(
+                self.launch_details(entry, cx).map(|button| {
+                    button.debug_selector(|| format!("tile-details:{}", entry.name()))
+                }),
             )
             .child(self.tile_actions(entry, cx))
     }
@@ -106,8 +119,8 @@ impl RootView {
         .icon(DesignIcon::Ellipsis)
         .tooltip(tr(cx, "instances.more"))
         .accessibility_label(tr(cx, "instances.more"))
-        .w(px(27.))
-        .h(px(27.))
+        .size(axlauncher_ui::BUTTON_HEIGHT)
+        .rounded_full()
         .px_0();
         let view = cx.weak_entity();
         let label = tr(
@@ -144,7 +157,7 @@ impl RootView {
         cx: &Context<'_, Self>,
     ) -> Button {
         let directory = entry.location().directory().to_owned();
-        let status = self.launches.get(&directory).map(|(_, status)| status);
+        let status = self.launches.get(&directory).map(|record| &record.status);
         let action = instance_row::launch_action(status);
         let stopping = action == instance_row::RowAction::Stop;
         let (label, disabled, icon) = if stopping {
@@ -175,13 +188,13 @@ impl RootView {
             tone
         };
         let accent_icon = !stopping && !disabled && !matches!(tone, Tone::Primary);
-        let glyph = if !large && matches!(tone, Tone::Primary) {
+        let glyph = if !large && matches!(tone, Tone::Primary | Tone::Cover) {
             library::solid_play_icon()
         } else {
             icon.into()
         };
         button(id, tone, cx)
-            .when(accent_icon, |b| b.icon_color(cx.theme().link))
+            .when(accent_icon, |b| b.icon_color(cx.theme().ring))
             .disabled(disabled)
             .icon(glyph)
             .accessibility_label(format!("{} · {}", tr(cx, label), entry.name()))
@@ -193,20 +206,6 @@ impl RootView {
                 cx.stop_propagation();
                 view.handle_row_action(&directory, action, window, cx)
             }))
-    }
-
-    pub(super) fn version_line(entry: &Instance, cx: &App) -> Div {
-        let kind = loader_kind(entry);
-        h_flex()
-            .gap_4()
-            .min_w_0()
-            .child(card_loader(kind, loader_label(kind), cx))
-            .children(
-                entry
-                    .game()
-                    .and_then(|game| game.base())
-                    .map(|v| list_meta(Some(DesignIcon::Tag.into()), v.to_owned(), cx)),
-            )
     }
 
     pub(super) fn time_line(entry: &Instance, cx: &App) -> Div {
@@ -332,22 +331,19 @@ impl RootView {
         let badge = self.library.art.instance_badge(entry, false, cx);
         let title = list_title(kind, entry.name().to_owned(), false, cx);
         let root = entry.location().label(tr(cx, "settings.workspace.label"));
-        let status = self.launches.get(&path).and_then(|(version, status)| {
+        let status = self.launches.get(&path).and_then(|record| {
+            let status = &record.status;
             let game = entry.game()?;
-            (status.is_active() || game.version().or_else(|| game.base()) == Some(version.as_str()))
-                .then(|| status.message(crate::i18n::language(cx)).into_owned())
+            (status.is_active()
+                || game.version().or_else(|| game.base()) == Some(record.version.as_str()))
+            .then(|| status.message(crate::i18n::language(cx)).into_owned())
         });
         let meta = list_meta_line()
             .children(status.map(|message| list_meta(None, message, cx)))
             .child(list_meta(Some(DesignIcon::Folder.into()), root, cx));
-        let directory = path.clone();
-        let report = Self::tile_handler(cx.weak_entity(), move |view, window, cx| {
-            cx.stop_propagation();
-            view.show_crash_report(&directory, window, cx);
-        });
         let details = self
-            .has_crash_report(&path)
-            .then(|| super::super::crash_dialog::details_button(&path, report, cx));
+            .launch_details(entry, cx)
+            .map(|button| button.debug_selector(|| format!("row-details:{}", entry.name())));
         let actions = h_flex()
             .gap_2()
             .flex_shrink_0()

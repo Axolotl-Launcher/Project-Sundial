@@ -12,10 +12,13 @@ use uuid::Uuid;
 
 use super::MinecraftRoot;
 
+pub type LauncherFolders = std::collections::BTreeMap<PathBuf, std::collections::BTreeSet<String>>;
+
 #[derive(Debug, Clone)]
 pub(super) enum RootChange {
     Workspace(Option<PathBuf>),
     Add(PathBuf),
+    Import(LauncherFolders),
     Remove(Uuid),
     CancelWorkspace,
 }
@@ -30,8 +33,9 @@ impl RootChange {
             Self::Workspace(selected) => request_workspace(&paths, locations, selected)?,
             Self::Add(candidate) => {
                 let path = add_root(paths, locations, &candidate)?;
-                locations.add_minecraft_root(MinecraftRoot::new(path));
+                locations.save_minecraft_root(MinecraftRoot::new(path));
             }
+            Self::Import(reviewed) => import_folders(paths, locations, reviewed)?,
             Self::Remove(id) => locations.remove_minecraft_root(id),
             Self::CancelWorkspace => {
                 locations.change_workspace(WorkspaceChange::Cancel);
@@ -39,6 +43,35 @@ impl RootChange {
         }
         Ok(())
     }
+}
+
+fn import_folders(
+    paths: DataDir,
+    locations: &mut Locations,
+    reviewed: LauncherFolders,
+) -> Result<(), LocationsError> {
+    if reviewed.is_empty() {
+        return Err(invalid_location("Select at least one instance."));
+    }
+    for (root, selected) in reviewed {
+        let previous = locations
+            .minecraft_roots()
+            .find(|entry| entry.path() == root);
+        let path = if previous.is_some() {
+            axlauncher_storage::canonical_game_path(&root)?
+        } else {
+            add_root(paths.clone(), locations, &root)?
+        };
+        if path != root {
+            return Err(invalid_location(
+                "The selected Minecraft directory changed.",
+            ));
+        }
+        let available = axlauncher_minecraft_instances::import_folders(&path, || false)?;
+        let registration = MinecraftRoot::from_selection(path, previous, available, &selected)?;
+        locations.save_minecraft_root(registration);
+    }
+    Ok(())
 }
 
 fn request_workspace(
