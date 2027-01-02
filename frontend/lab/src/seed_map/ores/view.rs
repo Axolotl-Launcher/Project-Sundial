@@ -102,7 +102,14 @@ impl SeedMap {
             .when_some(self.ore_art.button(kind), |b, icon| {
                 b.child(img(icon).size(px(TOGGLE_ICON)).flex_shrink_0())
             })
-            .when(named, |b| b.child(Label::new(label).text_xs().truncate()))
+            .when(named, |b| {
+                b.child(
+                    Label::new(label)
+                        .id(("map-ore-label", usize::from(kind.index())))
+                        .text_xs()
+                        .truncate(),
+                )
+            })
             .into_any_element()
     }
 

@@ -34,6 +34,7 @@ impl Discover {
     }
 }
 
+#[track_caller]
 pub(super) fn show_download_links(
     name: String,
     versions: Entity<CatalogVersions>,
@@ -74,12 +75,17 @@ fn version_links(version: &VersionSummary, cx: &App) -> impl IntoElement + use<>
                     .max_h_48()
                     .overflow_y_scrollbar()
                     .gap_2()
-                    .children(downloads.iter().map(|download| download_link(download, cx))),
+                    .children(
+                        downloads
+                            .iter()
+                            .enumerate()
+                            .map(|(index, download)| download_link(index, download, cx)),
+                    ),
             )
         })
 }
 
-fn download_link(download: &ExternalDownload, cx: &App) -> Link {
+fn download_link(index: usize, download: &ExternalDownload, cx: &App) -> Link {
     let label = match download.site() {
         DownloadSite::Baidu => tr(cx, "discover.bbsmc-download.baidu").to_owned(),
         DownloadSite::Quark => tr(cx, "discover.bbsmc-download.quark").to_owned(),
@@ -90,7 +96,7 @@ fn download_link(download: &ExternalDownload, cx: &App) -> Link {
     };
     let url = download.url().as_str().to_owned();
     let ring = cx.theme().ring;
-    Link::new(ElementId::Name(url.clone().into()))
+    Link::new(ElementId::Name(format!("bbsmc-download-{index}").into()))
         .href(url)
         .text_color(cx.theme().link)
         .text_decoration_1()

@@ -20,7 +20,7 @@ const ICON_SIDE: f32 = 32.;
 impl Inspector {
     pub(in crate::seed_map::details) fn loot_tab(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let Some(select) = self.loot.select.as_ref() else {
-            return small(tr(cx, "seed-map.details.no-loot"));
+            return small("loot-no-loot", tr(cx, "seed-map.details.no-loot"));
         };
         let picker = compact_select(select, false, cx)
             .id("structure-container")
@@ -36,10 +36,14 @@ impl Inspector {
             .children(self.copy_button(cx));
         let mut tab = v_flex().flex_1().min_h_0().gap_2().text_sm().child(row);
         if self.loot.busy {
-            tab = tab.child(Label::new(tr(cx, "seed-map.details.loading")));
+            tab = tab
+                .child(Label::new(tr(cx, "seed-map.details.loading")).id("structure-loot-loading"));
         }
         if let Some(error) = self.loot.error {
-            tab = tab.child(Label::new(tr(cx, crate::seed_map::query_message(error))));
+            tab = tab.child(
+                Label::new(tr(cx, crate::seed_map::query_message(error)))
+                    .id("structure-loot-error"),
+            );
         }
         if self.loot.error == Some(super::QueryError::Unavailable) {
             tab = tab.child(
@@ -134,14 +138,19 @@ impl Inspector {
             parts.push(note.text_xs().text_color(muted).into_any_element());
         }
         if !shown.loot.supported {
-            parts.push(small(tr(cx, "seed-map.details.no-loot")));
+            parts.push(small("loot-no-loot", tr(cx, "seed-map.details.no-loot")));
         }
         if shown.loot.truncated {
-            parts.push(small(tr(cx, "seed-map.details.loot-truncated")));
+            parts.push(small(
+                "loot-truncated",
+                tr(cx, "seed-map.details.loot-truncated"),
+            ));
         }
         if !shown.loot.unresolved_tables.is_empty() {
             let tables = shown.loot.unresolved_tables.iter();
-            let tables = tables.map(|table| small(labels::table(table, cx)));
+            let tables = tables
+                .enumerate()
+                .map(|(index, table)| unresolved_note(index, table, cx));
             let heading = Label::new(tr(cx, "seed-map.details.unresolved"));
             parts.push(
                 v_flex()
@@ -158,7 +167,7 @@ impl Inspector {
         } else {
             "seed-map.details.loot-no-matches"
         };
-        parts.push(small(tr(cx, key)));
+        parts.push(small(format!("loot-note:{key}"), tr(cx, key)));
         parts
     }
 
@@ -273,9 +282,13 @@ impl Inspector {
     }
 }
 
-pub(super) fn small(text: &str) -> AnyElement {
+fn unresolved_note(index: usize, table: &str, cx: &Context<'_, Inspector>) -> AnyElement {
+    small(format!("loot-unresolved-{index}"), labels::table(table, cx))
+}
+
+pub(super) fn small(id: impl Into<axlauncher_ui::ElementId>, text: &str) -> AnyElement {
     Label::new(text.to_owned())
-        .id(format!("loot-note-{text}"))
+        .id(id)
         .text_xs()
         .into_any_element()
 }

@@ -367,6 +367,7 @@ fn field(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
         .gap_1()
         .child(
             Label::new(tr(cx, label))
+                .id(label)
                 .text_xs()
                 .text_color(cx.theme().muted_foreground),
         )

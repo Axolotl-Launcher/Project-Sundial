@@ -4,7 +4,8 @@
 use axlauncher_core::desktop::ai_server::{
     AiError, ProviderAuthMode, ProviderKeyClass, ProviderKeyInput, ProviderSelection,
 };
-use axlauncher_ui::Context;
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{Context, IntoElement, Label};
 
 use super::AiServerDebug;
 use crate::i18n::tr;
@@ -86,5 +87,24 @@ fn fallback_label(fallback: bool, cx: &Context<'_, AiServerDebug>) -> &'static s
         tr(cx, "ai-server.fallback.yes")
     } else {
         tr(cx, "ai-server.fallback.no")
+    }
+}
+
+pub(super) fn rendered_feedback(
+    id: &'static str,
+    feedback: &Feedback,
+    cx: &Context<'_, AiServerDebug>,
+) -> impl IntoElement + use<> {
+    Label::new(feedback.text.clone())
+        .id(id)
+        .text_sm()
+        .text_color(feedback_color(feedback.error, cx))
+}
+
+fn feedback_color(error: bool, cx: &Context<'_, AiServerDebug>) -> Hsla {
+    if error {
+        cx.theme().danger
+    } else {
+        cx.theme().success
     }
 }

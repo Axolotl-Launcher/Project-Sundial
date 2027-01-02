@@ -38,11 +38,13 @@ impl Inspector {
                     .min_w_0()
                     .child(
                         Label::new(title)
+                            .id("structure-title")
                             .font_weight(axlauncher_ui::FontWeight::BOLD)
                             .truncate(),
                     )
                     .child(
                         Label::new(format!("{version} · {x}, {z}"))
+                            .id("structure-coordinates")
                             .text_xs()
                             .text_color(cx.theme().muted_foreground),
                     ),

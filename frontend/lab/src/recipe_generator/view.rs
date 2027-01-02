@@ -241,8 +241,9 @@ impl RecipeGenerator {
                     .text_sm()
                     .font_weight(FontWeight::BOLD),
                 )
-                .children(issues.iter().map(|issue| {
+                .children(issues.iter().enumerate().map(|(index, issue)| {
                     Label::new(issue_label(issue, cx))
+                        .id(("recipe-generator-issue", index))
                         .text_xs()
                         .text_color(cx.theme().danger)
                 }))

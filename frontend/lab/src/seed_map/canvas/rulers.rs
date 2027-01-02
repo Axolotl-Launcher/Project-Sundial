@@ -160,13 +160,17 @@ impl SeedMap {
             .gap_2()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(Label::new(format!("X {x}  Z {z}")).flex_shrink_0());
+            .child(
+                Label::new(format!("X {x}  Z {z}"))
+                    .id("map-cursor-position")
+                    .flex_shrink_0(),
+            );
         if self.chrome.chunk_grid && width >= 960. {
             let [cx_, cz] = at.map(|v| v.div_euclid(16).to_string());
             let chunk = tr(cx, "seed-map.cursor-chunk")
                 .replace("{x}", &cx_)
                 .replace("{z}", &cz);
-            row = row.child(Label::new(chunk).flex_shrink_0());
+            row = row.child(Label::new(chunk).id("map-cursor-chunk").flex_shrink_0());
         }
         if width >= 740.
             && let Some(id) = self.tiles.sample(at, self.camera.level())
@@ -179,7 +183,7 @@ impl SeedMap {
                         .rounded_full()
                         .bg(axlauncher_ui::rgb(color)),
                 )
-                .child(Label::new(name).truncate());
+                .child(Label::new(name).id("map-cursor-biome").truncate());
         }
         Some(row.into_any_element())
     }

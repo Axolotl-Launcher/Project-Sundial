@@ -282,6 +282,7 @@ fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
     plan.project_name(project).unwrap_or(project.as_str())
 }
 
+#[track_caller]
 fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
     let initial = name.chars().next().map(|c| c.to_uppercase().to_string());
     Label::new(initial.unwrap_or_default())

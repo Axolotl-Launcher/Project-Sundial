@@ -184,6 +184,7 @@ impl Workshop {
                 .child(code_tag("workshop-format", format, cx)),
         );
         col = col.child(field_row(
+            "workshop-field:bounds",
             tr(cx, "workshop.bounds"),
             code_tag("workshop-bounds", bounds, cx),
             cx,
@@ -204,6 +205,7 @@ impl Workshop {
         .filter_map(|(key, v)| Some((key, v?)))
         {
             col = col.child(field_row(
+                format!("workshop-field:{key}"),
                 tr(cx, key),
                 div().min_w_0().truncate().child(value),
                 cx,

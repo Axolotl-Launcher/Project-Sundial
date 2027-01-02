@@ -155,6 +155,7 @@ fn coverage_notes(preview: &UploadPreview, cx: &App) -> Vec<Label> {
             tr(cx, key),
             &[("files", &<[_]>::join(files, ", "))],
         ))
+        .id(key)
         .text_sm()
     })
     .collect()

@@ -281,6 +281,7 @@ fn limit_field(
         .child(Label::new(label).id(id).text_sm())
         .children(hint.map(|hint| {
             Label::new(hint)
+                .id(format!("{id}-hint"))
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
         }));

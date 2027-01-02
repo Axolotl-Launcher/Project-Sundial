@@ -192,7 +192,9 @@ impl SeedMap {
             }))
             .children(icon)
             .when(!compact, |b| {
-                b.gap_1p5().px_1p5().child(Label::new(label).truncate())
+                b.gap_1p5()
+                    .px_1p5()
+                    .child(Label::new(label).id(("map-badge-label", id)).truncate())
             })
             .into_any_element()
     }

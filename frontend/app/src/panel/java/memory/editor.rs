@@ -241,6 +241,7 @@ impl MemoryEditor {
             .items_center()
             .child(
                 Label::new(tr(cx, "settings.memory.editor.maximum"))
+                    .id("maximum-heap-label")
                     .text_sm()
                     .when(!self.inline(), |label| label.w_24())
                     .flex_shrink_0(),
@@ -254,7 +255,7 @@ impl MemoryEditor {
                     .when(self.inline(), |field| field.w_32())
                     .flex_none()
                     .accessibility_label(tr(cx, "settings.memory.editor.input-name"))
-                    .suffix(Label::new("MiB").text_xs()),
+                    .suffix(Label::new("MiB").id("maximum-heap-unit").text_xs()),
             )
     }
 

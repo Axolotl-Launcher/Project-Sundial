@@ -306,6 +306,7 @@ fn section_heading(key: &'static str, action: AnyElement, cx: &App) -> AnyElemen
         .items_center()
         .child(
             Label::new(tr(cx, key))
+                .id(key)
                 .text_xs()
                 .font_weight(FontWeight::BOLD),
         )

@@ -101,7 +101,12 @@ impl SeedMap {
                     .flex_none()
                     .h_6()
                     .justify_center()
-                    .child(Label::new(text.clone()).truncate().text_sm())
+                    .child(
+                        Label::new(text.clone())
+                            .id(("map-pack-name", i))
+                            .truncate()
+                            .text_sm(),
+                    )
                     .tooltip(move |window, cx| quiet_tooltip(text.clone(), window, cx)),
             );
         }
@@ -121,6 +126,7 @@ impl SeedMap {
         for (_, key) in warnings.into_iter().filter(|(show, _)| *show) {
             body = body.child(
                 Label::new(tr(cx, key))
+                    .id(format!("map-pack-warning:{key}"))
                     .text_xs()
                     .text_color(cx.theme().warning),
             );

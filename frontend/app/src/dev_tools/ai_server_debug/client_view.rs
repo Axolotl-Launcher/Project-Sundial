@@ -120,8 +120,9 @@ impl AiServerDebug {
                     .text_color(muted),
             )
             .child(Label::new(text).text_sm().w_full().whitespace_normal())
-            .children(result.tool_calls.iter().map(|call| {
+            .children(result.tool_calls.iter().enumerate().map(|(index, call)| {
                 Label::new(tool_call_line(call, cx))
+                    .id(("ai-client-tool-call", index))
                     .text_xs()
                     .text_color(muted)
                     .into_any_element()

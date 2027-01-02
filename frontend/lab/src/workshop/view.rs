@@ -219,10 +219,12 @@ impl Workshop {
             .gap_2()
             .child(div().flex_1().text_sm().child(e))
             .child(
-                action("workshop.close", false, cx).on_click(cx.listener(|this, _, _, cx| {
-                    this.error = None;
-                    cx.notify();
-                })),
+                action_with_id("workshop.dismiss-error", "workshop.close", false, cx).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.error = None;
+                        cx.notify();
+                    }),
+                ),
             )
     }
 }
