@@ -53,6 +53,7 @@ members = [
   "shared/attributes",
   "shared/expected-discard",
   "shared/i18n",
+  "shared/image-format",
   "shared/lab-minecraft",
   "shared/mode",
   "shared/scheduler",
@@ -196,6 +197,7 @@ axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
 axlauncher_host_shell = { path = "host/shell" }
 axlauncher_i18n = { path = "shared/i18n" }
+axlauncher_image_format = { path = "shared/image-format" }
 axlauncher_install = { path = "backend/owners/installation/install" }
 axlauncher_install_runtime = { path = "backend/owners/installation/install_runtime" }
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }

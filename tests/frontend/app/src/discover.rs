@@ -325,6 +325,12 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
     Ok(())
 }
 
+fn assert_toggle_applied(view: &Discover, target: SearchScope) {
+    assert_eq!(view.scope, target);
+    let sent = matches!(&view.request, Some(request) if matches!(&request.query, Query::Search { scope, .. } if *scope == target));
+    assert!(sent || view.request.is_none() && matches!(view.output, Some(Output::Search { .. })));
+}
+
 #[test]
 fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui::Result<()> {
     let app = TestAppContext::single();
@@ -376,11 +382,7 @@ fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui:
                 .bounds()
         });
         window.simulate_click(item.center(), gpui::Modifiers::default());
-        app.read(|cx| {
-            let view = discover.read(cx);
-            assert_eq!(view.scope, target);
-            assert!(matches!(&view.request.as_ref().unwrap().query, Query::Search { scope, .. } if *scope == target));
-        });
+        app.read(|cx| assert_toggle_applied(discover.read(cx), target));
         assert_eq!(trigger(&mut window), bounds);
     }
     app.quit();

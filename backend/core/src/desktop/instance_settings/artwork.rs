@@ -5,6 +5,7 @@ use super::{
     BrowseError, DataRoot, DesktopEvents, Instance, InstanceCommandError, InstanceRoot, Reply,
     browser, edit_error, submit,
 };
+use axlauncher_image_format::ImageFormat as SniffedImageFormat;
 use axlauncher_storage::{DiagnosticDirectory, InstanceArt, InstanceFiles, open_for_read};
 use image::{ImageFormat, ImageReader, Limits, imageops::FilterType};
 use std::{
@@ -132,7 +133,7 @@ pub(super) fn normalize_bytes(
     if image.width() > width || image.height() > height {
         return encode(image.resize(width, height, FilterType::Triangle));
     }
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if SniffedImageFormat::sniff(&bytes) == Some(SniffedImageFormat::Png) {
         return Ok(bytes);
     }
     encode(image)
